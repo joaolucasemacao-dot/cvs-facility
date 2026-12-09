@@ -18,19 +18,8 @@ export function AgentScope({ agent, children, className }: { agent?: AgentId | n
 
 // ---------- logo ----------
 export function Logo({ size = 36 }: { size?: number }) {
-  const colors = ['#E5383B', '#06B6D4', '#1E3A8A', '#F97316', '#D4A017', '#8B5CF6', '#16A34A'];
-  const c = 256, r = 168, gap = 0.11;
-  return (
-    <svg width={size} height={size} viewBox="0 0 512 512" className="brand-logo" aria-label="CVS Facility">
-      {colors.map((col, i) => {
-        const a0 = (i / 7) * Math.PI * 2 - Math.PI / 2 + gap / 2;
-        const a1 = ((i + 1) / 7) * Math.PI * 2 - Math.PI / 2 - gap / 2;
-        const p = (a: number) => `${c + r * Math.cos(a)} ${c + r * Math.sin(a)}`;
-        return <path key={col} d={`M ${p(a0)} A ${r} ${r} 0 0 1 ${p(a1)}`} stroke={col} strokeWidth={48} fill="none" />;
-      })}
-      <text x="256" y="292" textAnchor="middle" fontFamily="Inter, Arial, sans-serif" fontWeight={800} fontSize={104} letterSpacing={-4} fill="#0E1116">CVS</text>
-    </svg>
-  );
+  // logo oficial da CVS Facility (public/brand)
+  return <img src={size > 120 ? './brand/logo-512.webp' : './brand/logo-160.webp'} width={size} height={size} alt="CVS Facility" className="brand-logo" style={{ objectFit: 'contain', flex: 'none' }} />;
 }
 
 // ---------- toasts ----------

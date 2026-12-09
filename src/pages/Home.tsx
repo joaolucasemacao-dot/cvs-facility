@@ -1,5 +1,6 @@
+import { FotoGuardada } from '../components/BusinessPhotos';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowRight, Sparkles, Inbox, CalendarDays, Activity as ActivityIcon, Plug } from 'lucide-react';
+import { ArrowRight, Sparkles, Inbox, CalendarDays, Activity as ActivityIcon, Plug, ImagePlus } from 'lucide-react';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
 import { AGENTS, agentList, type AgentId } from '../agents/registry';
@@ -44,13 +45,33 @@ export function Home() {
 
   return (
     <div className="page">
-      <div className="topbar">
-        <div>
-          <h1>{greeting()}{firstName ? `, ${firstName}` : ''} 👋</h1>
-          <div className="sub">Sua equipe da {company.tradeName || company.name || 'CVS Facility'} está trabalhando.</div>
-        </div>
-        <a href="#/aprovacoes" className="btn ghost hide-mobile"><Inbox size={18} /> {approvals.length} para aprovar</a>
-      </div>
+      {company.capa ? (
+        <section className="capa-painel">
+          <FotoGuardada chave={company.capa} alt={company.tradeName || company.name || 'Sua empresa'} />
+          <div className="capa-texto">
+            <div>
+              <h1>{greeting()}{firstName ? `, ${firstName}` : ''} 👋</h1>
+              <div className="sub">Sua equipe da {company.tradeName || company.name || 'CVS Facility'} está trabalhando.</div>
+            </div>
+            <a href="#/aprovacoes" className="btn ghost hide-mobile"><Inbox size={18} /> {approvals.length} para aprovar</a>
+          </div>
+        </section>
+      ) : (
+        <>
+          <div className="topbar">
+            <div>
+              <h1>{greeting()}{firstName ? `, ${firstName}` : ''} 👋</h1>
+              <div className="sub">Sua equipe da {company.tradeName || company.name || 'CVS Facility'} está trabalhando.</div>
+            </div>
+            <a href="#/aprovacoes" className="btn ghost hide-mobile"><Inbox size={18} /> {approvals.length} para aprovar</a>
+          </div>
+          <a href="#/ajustes" className="banner info" style={{ textDecoration: 'none', marginBottom: 16 }}>
+            <ImagePlus size={20} />
+            <span className="grow"><b>Deixe o painel com a cara do seu negócio.</b> Coloque até 3 fotos da sua empresa em Ajustes e escolha a capa.</span>
+            <ArrowRight size={18} />
+          </a>
+        </>
+      )}
 
       {!aiOn && (
         <a href="#/integracoes" className="banner info mt8" style={{ textDecoration: 'none', marginBottom: 16 }}>

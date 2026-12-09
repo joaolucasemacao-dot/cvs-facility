@@ -10,7 +10,6 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts tests/server/*.test.ts",
-    "icons": "node scripts/make-icons.mjs",
     "server": "node --experimental-strip-types --disable-warning=ExperimentalWarning server/index.ts",
     "start": "npm run server"
   },

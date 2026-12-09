@@ -7,6 +7,7 @@ import { Field, Logo, Modal, Spinner, toast } from '../components/ui';
 import { checkConnector, cleanUrl } from '../services/connector';
 import { onConnectorConnected, useSync } from '../services/sync';
 import { CompanyForm } from './Settings';
+import { BusinessPhotos } from '../components/BusinessPhotos';
 import { testKey, friendlyError } from '../lib/ai';
 import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
@@ -62,7 +63,7 @@ export function Onboarding() {
     <div className="onboard">
       <div className="onboard-card">
         <div className="row between">
-          <Logo />
+          <Logo size={84} />
           <div className="row" style={{ gap: 6 }} aria-label={`Etapa ${step + 1} de ${STEPS.length}`}>
             {STEPS.map((_, i) => <span key={i} className="dot" style={{ width: i === step ? 22 : 8, background: i <= step ? 'var(--ink)' : 'var(--line)' }} />)}
           </div>
@@ -92,6 +93,9 @@ export function Onboarding() {
             <h2 className="onboard-title">Sua empresa</h2>
             <p className="text2 mt8 small">Digite o CNPJ que nós buscamos o resto. Você pode completar depois em Ajustes.</p>
             <div className="mt16"><CompanyForm /></div>
+            <h3 className="mt24" style={{ fontSize: 16 }}>Fotos do seu negócio</h3>
+            <p className="small text2 mt8" style={{ marginBottom: 12 }}>Coloque até 3 fotos (fachada, recepção, equipe). Toque na estrela para escolher a capa do seu painel. Dá para fazer depois em Ajustes.</p>
+            <BusinessPhotos compacto />
             <div className="row between mt24">
               <button className="btn ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /> Voltar</button>
               <button className="btn primary" onClick={() => setStep(2)}>{company.tradeName || company.name ? 'Continuar' : 'Pular por agora'} <ArrowRight size={16} /></button>

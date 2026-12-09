@@ -55,7 +55,7 @@ p { margin: 0; }
   display: flex; flex-direction: column; padding: 20px 14px; gap: 4px; z-index: 20; overflow-y: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px; }
-.brand-logo { width: 36px; height: 36px; flex: none; }
+.brand-logo { flex: none; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.12)); }
 .brand-name { font-weight: 800; font-size: 17px; letter-spacing: -0.02em; line-height: 1.1; }
 .brand-sub { font-size: 11.5px; color: var(--muted); font-weight: 500; }
 .nav-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 14px 12px 6px; }
@@ -395,3 +395,25 @@ h2.onboard-title { font-size: 28px; }
 @media (max-width: 640px) { .voz-row { grid-template-columns: 34px minmax(0, 1fr) auto; } .voz-row select { grid-column: 1 / -1; grid-row: 2; } }
 /* com uma janela aberta no celular, o player sobe para o topo e não cobre o campo de digitar */
 @media (max-width: 920px) { body:has(.overlay) .voice-player { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); } }
+
+/* Fotos do negócio */
+.fotos-negocio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.foto-slot { position: relative; aspect-ratio: 4 / 3; border-radius: 18px; border: 2px dashed var(--line-strong); background: var(--surface-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); cursor: pointer; overflow: hidden; font: inherit; }
+.foto-slot.cheio { border: 2px solid transparent; cursor: default; padding: 0; }
+.foto-slot.capa { border-color: var(--ink); }
+.foto-slot img, .foto-slot .foto-vazia { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto-vazia { background: var(--surface-2); }
+.foto-estrela, .foto-apagar { position: absolute; top: 8px; border: 0; border-radius: 999px; background: rgba(255,255,255,0.92); color: var(--ink); height: 32px; min-width: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+.foto-estrela { left: 8px; } .foto-apagar { right: 8px; padding: 0; width: 32px; }
+.foto-slot.capa .foto-estrela { background: var(--ink); color: #fff; }
+@media (max-width: 640px) { .fotos-negocio { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Capa do painel com a foto do negócio */
+.capa-painel { position: relative; border-radius: 28px; overflow: hidden; min-height: 210px; margin-bottom: 18px; display: flex; align-items: flex-end; box-shadow: var(--shadow); }
+.capa-painel > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.capa-painel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,12,16,0) 25%, rgba(10,12,16,0.72) 100%); }
+.capa-painel .capa-texto { position: relative; z-index: 1; padding: 24px 26px; color: #fff; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; width: 100%; flex-wrap: wrap; }
+.capa-painel h1 { font-size: 30px; color: #fff; letter-spacing: -0.02em; }
+.capa-painel .sub { color: rgba(255,255,255,0.86); margin-top: 4px; }
+.capa-painel .btn.ghost { background: rgba(255,255,255,0.92); }
+@media (max-width: 640px) { .capa-painel { min-height: 170px; border-radius: 22px; } .capa-painel h1 { font-size: 24px; } .capa-painel .capa-texto { padding: 18px; } }

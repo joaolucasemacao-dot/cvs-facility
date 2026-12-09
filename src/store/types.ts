@@ -22,6 +22,10 @@ export interface Company {
   openHour: string; // "08:00"
   closeHour: string; // "18:00"
   workDays: number[]; // 0=domingo ... 6=sábado
+  /** até 3 fotos do negócio (chaves dos arquivos guardados) */
+  fotos?: string[];
+  /** a foto escolhida como capa do painel */
+  capa?: string;
 }
 
 export interface Settings {

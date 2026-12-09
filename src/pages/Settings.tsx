@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, Trash2, Building2, Brain, Database, Volume1, Volume2, AlertTriangle } from 'lucide-react';
+import { Download, Upload, Trash2, Building2, Brain, Database, Volume1, Volume2, AlertTriangle, Image as ImageIcon } from 'lucide-react';
+import { BusinessPhotos } from '../components/BusinessPhotos';
 import { AGENTS, agentList, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMotor, setVoz, useVozConfig, useVozInfo, type ClaudeVoice } from '../lib/voz';
@@ -168,6 +169,7 @@ export function SettingsPage() {
       <div className="topbar"><div><h1>Ajustes</h1><div className="sub">Dados da empresa, cérebro dos agentes e seus dados.</div></div></div>
       <div className="stack">
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Building2 size={18} /> Empresa</h3><span className="hint">Usado por todos os agentes e nas notas fiscais</span></div><CompanyForm /></div>
+        <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Fotos do seu negócio</h3><span className="hint">A escolhida vira a capa do painel</span></div><BusinessPhotos /></div>
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Brain size={18} /> Cérebro dos agentes</h3><a href="#/integracoes" className="small bold" style={{ textDecoration: 'none' }}>Conectar chave</a></div>
           <div className="grid g2">

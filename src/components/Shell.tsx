@@ -27,7 +27,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
     <div className="app" style={agentVars(agentRoute && AGENTS[agentRoute] ? agentRoute : null)}>
       <aside className="sidebar">
         <div className="brand">
-          <Logo />
+          <Logo size={46} />
           <div>
             <div className="brand-name">CVS Facility</div>
             <div className="brand-sub">{company.tradeName || company.name || 'Sua empresa no automático'}</div>
