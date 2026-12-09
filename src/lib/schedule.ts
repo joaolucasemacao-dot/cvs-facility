@@ -1,4 +1,4 @@
-// Agenda do OP — regras puras (usadas pelo app e pelo servidor CVS Connector).
+// Agenda do Lex — regras puras (usadas pelo app e pelo servidor CVS Connector).
 // Horários são locais ("YYYY-MM-DDTHH:mm"); no servidor, defina TZ=America/Sao_Paulo.
 import type { CalendarEvent, Company } from '../store/types';
 import { addDays, fromLocalISO, fromYMD, toLocalISO, toYMD } from './dates.ts';

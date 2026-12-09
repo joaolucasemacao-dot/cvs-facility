@@ -14,9 +14,9 @@ MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "a
 # Como os nomes dos agentes e siglas devem soar (o motor leria "Joe" como "Jiô").
 PRONUNCIA = {
     "Joe": "Djôu",
-    "Mac": "Méqui",
-    "Finn": "Fin",
-    "OP": "Ópi",
+    "Jesse": "Djéssi",
+    "Milton": "Míltom",
+    "Lex": "Léks",
     "Harvey": "Rárvei",
     "Sherlock": "Xérloque",
     "Hamilton": "Rémilton",

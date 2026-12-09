@@ -1,4 +1,4 @@
-// Finn: entende despesas faladas, calcula fluxo de caixa, lucro e projeções.
+// Milton: entende despesas faladas, calcula fluxo de caixa, lucro e projeções.
 import { getApp } from '../store/store';
 import type { Transaction, TxCategory } from '../store/types';
 import { FINN_PROMPT } from '../agents/prompts';

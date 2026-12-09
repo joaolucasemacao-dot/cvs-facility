@@ -76,7 +76,7 @@ export function loadExampleData() {
   app.addCharge({ customer: 'Beatriz Nogueira', phone: '11966665555', description: 'Clareamento — saldo', amount: 600, due: ymd(3), status: 'aberta' });
   app.addCharge({ customer: 'Mariana Alves Costa', phone: '11955554444', description: 'Manutenção ortodôntica', amount: 320, due: ymd(-12), status: 'paga' });
 
-  // OP
+  // Lex
   app.bookMeeting({ title: 'Avaliação — lentes de contato dental', date: ymd(1), time: '10:00', durationMin: 60, contactName: 'Paula Martins', phone: '11944443333', source: 'joe', notes: 'Veio pelo Instagram, interesse em lentes.' });
   app.bookMeeting({ title: 'Reunião com fornecedor de implantes', date: ymd(2), time: '15:00', durationMin: 45, source: 'manual' });
   app.addTask({ title: 'Renovar alvará da vigilância sanitária', due: ymd(5), status: 'todo', priority: 'alta' });

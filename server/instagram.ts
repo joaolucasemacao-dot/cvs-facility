@@ -1,4 +1,4 @@
-// Mac → Instagram: o servidor guarda a arte e publica sozinho no horário (feed ou story),
+// Jesse → Instagram: o servidor guarda a arte e publica sozinho no horário (feed ou story),
 // mesmo com o app fechado. A Meta exige um link público da imagem: servimos em /media/<id>.jpg.
 import { randomBytes } from 'node:crypto';
 import type { Post } from '../src/store/types';
@@ -120,7 +120,7 @@ export function registerInstagram(router: Router, deps: Deps) {
           db.prepare("UPDATE ig_posts SET status = 'publicado', ig_media_id = ?, error = NULL, updated_at = ? WHERE id = ?").run(igId, iso(), row.id);
           mutateState(db, (d) => {
             d.posts = ((d.posts ?? []) as Post[]).map((p) => (p.id === row.post_id ? { ...p, status: 'publicado' as const } : p));
-            addActivity(d, 'mac', `Mac publicou ${row.kind === 'story' ? 'um story' : 'um post'} no Instagram.`, '#/agente/mac');
+            addActivity(d, 'mac', `Jesse publicou ${row.kind === 'story' ? 'um story' : 'um post'} no Instagram.`, '#/agente/mac');
           });
           log('instagram', `Publicado ${row.kind} ${row.post_id} (${igId}).`);
         } catch (e) {
@@ -130,7 +130,7 @@ export function registerInstagram(router: Router, deps: Deps) {
           db.prepare('UPDATE ig_posts SET status = ?, attempts = ?, error = ?, publish_at = ?, updated_at = ? WHERE id = ?')
             .run(final ? 'erro' : 'agendado', attempts, msg, final ? row.publish_at : new Date(Date.now() + attempts * 5 * 60_000).toISOString(), iso(), row.id);
           log('instagram', `Falha ao publicar ${row.post_id} (tentativa ${attempts}): ${msg}`);
-          if (final) mutateState(db, (d) => { addActivity(d, 'mac', `Mac não conseguiu publicar no Instagram: ${msg}`, '#/agente/mac'); });
+          if (final) mutateState(db, (d) => { addActivity(d, 'mac', `Jesse não conseguiu publicar no Instagram: ${msg}`, '#/agente/mac'); });
         }
       }
       // limpa imagens já publicadas há mais de 7 dias

@@ -58,7 +58,7 @@ test('link da agenda (.ics) com fuso correto e segredo', async () => {
     assert.match(ics, /DTSTART:20261210T130000Z/); // 10h em São Paulo = 13h UTC
     assert.match(ics, /DTEND:20261210T140000Z/);
     assert.ok(ics.includes('SUMMARY:Avaliação\\; Ana'));
-    assert.ok(ics.includes('X-WR-CALNAME:OP · Clínica\\, Vitta'));
+    assert.ok(ics.includes('X-WR-CALNAME:Lex · Clínica\\, Vitta'));
     assert.doesNotMatch(ics, /Cancelada/);
     assert.match(ics, /DTSTART;VALUE=DATE:20261215/);
     assert.ok(ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75));

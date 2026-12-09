@@ -6,9 +6,9 @@ const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerC
 const RULES: [RegExp, AgentId][] = [
   [/\bhamilton\b|nota fiscal|notas fiscais|\bnotas?\b|nfs-?e|emit/, 'hamilton'],
   [/\bjoe\b|whats|cliente.*(responde|atende)|venda|lead/, 'joe'],
-  [/\bmac\b|instagram|post|story|stories|foto|legenda/, 'mac'],
-  [/\bfinn?\b|\bfim\b|despesa|receita|caixa|lucro|gasto|pago|cobranca|financeir/, 'finn'],
-  [/\bop\b|agenda|tarefa|reuniao|prazo|lembr|processo/, 'op'],
+  [/\bjesse\b|\bjessi\b|\bmac\b|instagram|post|story|stories|foto|legenda/, 'mac'],
+  [/\bmilton\b|\bfinn?\b|\bfim\b|despesa|receita|caixa|lucro|gasto|pago|cobranca|financeir/, 'finn'],
+  [/\blex\b|\blequis\b|\bop\b|agenda|tarefa|reuniao|prazo|lembr|processo/, 'op'],
   [/\bharvey\b|contrato|juridic|lei|processo trabalhista|advogad|documento/, 'harvey'],
   [/\bsherlock\b|vaga|curriculo|candidat|funcionari|contrat(ar|acao)|equipe|rh\b/, 'sherlock'],
 ];

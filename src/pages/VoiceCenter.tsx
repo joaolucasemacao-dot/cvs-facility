@@ -39,7 +39,7 @@ export function VoiceCenter({ open, onClose }: { open: boolean; onClose: () => v
         </div>
       ) : (
       <div className="col" style={{ alignItems: 'center', gap: 16, textAlign: 'center' }}>
-        <p className="muted small">Pergunte ou peça. Ex.: <i>"Joe, você conseguiu algum cliente hoje?"</i>, <i>"Hamilton, emite as notas de hoje"</i>, <i>"OP, amanhã tenho que ligar pro contador"</i>, <i>"Finn, paguei 450 de internet"</i>.</p>
+        <p className="muted small">Pergunte ou peça. Ex.: <i>"Joe, você conseguiu algum cliente hoje?"</i>, <i>"Hamilton, emite as notas de hoje"</i>, <i>"Lex, amanhã tenho que ligar pro contador"</i>, <i>"Milton, paguei 450 de internet"</i>.</p>
         <MicButton onResult={(r) => r.transcript ? handle(r.transcript) : undefined} />
         <textarea className="textarea" value={text} onChange={(e) => handle(e.target.value)} placeholder="…ou escreva aqui" />
         <div style={{ width: '100%', textAlign: 'left' }}>

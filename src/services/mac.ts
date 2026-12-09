@@ -1,4 +1,4 @@
-// Mac: fotos do dia → posts e stories com tratamento de cinema e legendas originais.
+// Jesse: fotos do dia → posts e stories com tratamento de cinema e legendas originais.
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { getApp } from '../store/store';
 import type { Post, PostLook } from '../store/types';
@@ -124,7 +124,7 @@ export async function createFromPhotos(files: File[], brief: string, onStep?: (s
   const { brand, company, addPosts, log } = getApp();
   onStep?.('Guardando as fotos…');
   const keys = await Promise.all(files.map((f) => putBlob(f, 'ph_')));
-  onStep?.(aiReady() ? 'A Mac está analisando as fotos…' : 'Montando as artes…');
+  onStep?.(aiReady() ? 'A Jesse está analisando as fotos…' : 'Montando as artes…');
   const creatives = aiReady() ? await aiCreatives(files, brief) : files.map((_, i) => demoCreative(i));
   const handle = brand.handle || company.instagram || '';
   const accent = AGENTS.mac.color;
@@ -150,7 +150,7 @@ export async function createFromPhotos(files: File[], brief: string, onStep?: (s
     }
   }
   addPosts(posts);
-  log('mac', `Mac criou ${files.length} post(s) e ${files.length} story(s) com as fotos do dia.`, '#/agente/mac');
+  log('mac', `Jesse criou ${files.length} post(s) e ${files.length} story(s) com as fotos do dia.`, '#/agente/mac');
   return posts;
 }
 

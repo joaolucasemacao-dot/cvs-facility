@@ -5,10 +5,10 @@ Plataforma de gestão com uma equipe de agentes de IA. Cada agente é um "funcio
 | Agente | Área | Cor |
 |---|---|---|
 | **Hamilton** | Fiscal: emite as NFS-e com um comando | vermelho |
-| **Joe** | Vendas no WhatsApp; marca reuniões direto na agenda do OP | verde |
-| **Mac** | Social media: transforma as fotos do dia em posts e stories | roxo |
-| **Finn** | Financeiro: despesas por áudio, extrato do banco, caixa e projeções | dourado |
-| **OP** | Operações: agenda sem conflito, tarefas e prazos | laranja |
+| **Joe** | Vendas no WhatsApp; marca reuniões direto na agenda do Lex | verde |
+| **Jesse** | Social media: transforma as fotos do dia em posts e stories | roxo |
+| **Milton** | Financeiro: despesas por áudio, extrato do banco, caixa e projeções | dourado |
+| **Lex** | Operações: agenda sem conflito, tarefas e prazos | laranja |
 | **Harvey** | Jurídico: consultas, cofre de documentos, contratos | azul-escuro |
 | **Sherlock** | RH: vagas, triagem de candidatos, comunicados à equipe | ciano |
 
@@ -134,9 +134,9 @@ Os agentes respondem em texto e, ao mesmo tempo, **falam a resposta**.
 | Agente | Voz padrão | Ritmo |
 |---|---|---|
 | Joe | `pm_alex` | 1,05 |
-| Mac | `pf_dora*0.8+af_heart*0.2` (feminina) | 1,08 |
-| Finn | `pm_santa*0.7+bm_george*0.3` | 0,95 |
-| OP | `pm_alex*0.5+pm_santa*0.5` | 0,98 |
+| Jesse | `pf_dora*0.8+af_heart*0.2` (feminina) | 1,08 |
+| Milton | `pm_santa*0.7+bm_george*0.3` | 0,95 |
+| Lex | `pm_alex*0.5+pm_santa*0.5` | 0,98 |
 | Sherlock | `pm_alex*0.7+am_michael*0.3` | 1,02 |
 | Harvey | `pm_santa*0.85+am_michael*0.15` | 0,92 |
 | Hamilton | `pm_alex*0.85+am_michael*0.15` | 0,96 |
@@ -204,5 +204,5 @@ Os agentes respondem em texto e, ao mesmo tempo, **falam a resposta**.
 - **WhatsApp:** passadas 24 h da última mensagem do cliente, a Meta só permite responder com modelo (template) aprovado.
 - **Notas fiscais:** cada município pode exigir campos próprios na NFS-e. Teste em homologação e use `FOCUS_CAMPOS_EXTRAS` se o contador indicar.
 - **Plataformas de vagas** (LinkedIn, Indeed, Catho) não liberam publicação automática sem contrato de parceria. O Sherlock entrega o texto pronto para colar.
-- **Open Finance** exige contrato com um agregador (Pluggy, Belvo). Até lá, o Finn importa o extrato em OFX/CSV.
+- **Open Finance** exige contrato com um agregador (Pluggy, Belvo). Até lá, o Milton importa o extrato em OFX/CSV.
 - **Joe:** no WhatsApp ele lê texto. Para áudio, ele pede ao cliente para escrever.

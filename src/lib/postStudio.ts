@@ -1,4 +1,4 @@
-// Estúdio da Mac: tratamento cinematográfico + diagramação de posts (feed 4:5 e story 9:16),
+// Estúdio da Jesse: tratamento cinematográfico + diagramação de posts (feed 4:5 e story 9:16),
 // tudo feito no próprio aparelho com canvas — sem enviar a foto para nenhum servidor.
 import type { PostLook } from '../store/types';
 

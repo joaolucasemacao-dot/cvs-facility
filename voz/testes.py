@@ -37,7 +37,10 @@ class Texto(unittest.TestCase):
 @unittest.skipUnless(os.path.exists(os.path.join(os.environ.get("VOZ_MODELOS", "modelos"), "kokoro-v1.0-q8.onnx")), "modelo não instalado")
 class Audio(unittest.TestCase):
     def test_gera_audio_em_portugues(self):
-        from fastapi.testclient import TestClient
+        try:
+            from fastapi.testclient import TestClient
+        except (ImportError, RuntimeError) as e:  # cliente de teste opcional (pip install httpx)
+            self.skipTest(f"cliente de teste indisponível: {e}")
 
         from servidor_voz import app
 

@@ -77,7 +77,7 @@ function PostEditor({ post, onClose }: { post: Post | null; onClose: () => void 
               toast.ok(r.message);
             } else {
               updatePost(live.id, { status: 'aprovado' });
-              toast.ok('Aprovado. Ligue o Instagram no servidor para a Mac publicar sozinha — ou use Compartilhar.');
+              toast.ok('Aprovado. Ligue o Instagram no servidor para a Jesse publicar sozinha — ou use Compartilhar.');
             }
             onClose();
           }}><CheckCircle2 size={16} /> {instagramReady() ? 'Aprovar e agendar' : 'Aprovar'}</button>
@@ -147,7 +147,7 @@ export function MacPage() {
     if (!files.length) return;
     try {
       await createFromPhotos(files, brief, setStep);
-      toast.ok('A Mac terminou! Revise e aprove os posts.');
+      toast.ok('A Jesse terminou! Revise e aprove os posts.');
       setFiles([]);
       setBrief('');
       setTab('feed');
@@ -201,11 +201,11 @@ export function MacPage() {
               <p className="xsmall muted mt12">As fotos ficam no seu aparelho. O tratamento de cinema é feito aqui mesmo; só a análise criativa vai para a IA.</p>
             </div>
             <div className="card col" style={{ gap: 14 }}>
-              <div className="card-title" style={{ marginBottom: 0 }}><h3>2. Algum recado para a Mac? (opcional)</h3></div>
+              <div className="card-title" style={{ marginBottom: 0 }}><h3>2. Algum recado para a Jesse? (opcional)</h3></div>
               <textarea className="textarea" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="Ex.: hoje foi o dia do clareamento da Ana; quero destacar nossa nova sala." />
               <div className="row" style={{ justifyContent: 'center' }}><MicButton size="sm" onResult={(r) => r.transcript && setBrief((b) => (b ? `${b} ${r.transcript}` : r.transcript))} /><span className="small muted">Fale o recado</span></div>
               <div className="divider" style={{ margin: 0 }} />
-              <h3 style={{ fontSize: 16.5 }}>3. A Mac cria tudo</h3>
+              <h3 style={{ fontSize: 16.5 }}>3. A Jesse cria tudo</h3>
               <ul className="small text2" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
                 <li>Tratamento de cinema em cada foto (color grading, grão, vinheta)</li>
                 <li>Arte para o feed (4:5) e para o story (9:16)</li>
@@ -221,7 +221,7 @@ export function MacPage() {
         {(tab === 'feed' || tab === 'stories') && (() => {
           const list = tab === 'feed' ? feed : stories;
           return !list.length ? (
-            <div className="card"><Empty icon={<ImagePlus size={24} />} title="Nada por aqui ainda" text="Mande as fotos do dia e a Mac cria os posts." action={<button className="btn agent" onClick={() => setTab('hoje')}>Mandar fotos</button>} /></div>
+            <div className="card"><Empty icon={<ImagePlus size={24} />} title="Nada por aqui ainda" text="Mande as fotos do dia e a Jesse cria os posts." action={<button className="btn agent" onClick={() => setTab('hoje')}>Mandar fotos</button>} /></div>
           ) : (
             <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${tab === 'feed' ? 200 : 150}px, 1fr))` }}>
               {list.map((p) => <PostThumb key={p.id} post={p} onClick={() => setEdit(p)} />)}
@@ -247,7 +247,7 @@ export function MacPage() {
         )}
         {tab === 'marca' && (
           <div className="card">
-            <div className="card-title"><h3>Identidade da marca</h3><span className="hint">A Mac usa isso em todo conteúdo</span></div>
+            <div className="card-title"><h3>Identidade da marca</h3><span className="hint">A Jesse usa isso em todo conteúdo</span></div>
             <div className="grid g2">
               <Field label="@ do Instagram"><input className="input" value={brand.handle} onChange={(e) => patch({ brand: { ...brand, handle: e.target.value } })} placeholder="@suaempresa" /></Field>
               <Field label="Look padrão">

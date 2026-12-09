@@ -264,7 +264,7 @@ export async function ask(opts: {
 
 /**
  * Resposta estruturada (JSON validado pelo schema). Usado para extrair despesas, interpretar comandos fiscais,
- * gerar conteúdo da Mac etc. O código do app sempre revalida antes de agir.
+ * gerar conteúdo da Jesse etc. O código do app sempre revalida antes de agir.
  */
 export async function structured<T>(opts: {
   agent: AgentId;

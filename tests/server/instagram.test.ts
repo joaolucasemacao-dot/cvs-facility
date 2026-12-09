@@ -48,7 +48,7 @@ test('agenda, publica no horário e marca o post como publicado', async () => {
 
     const d = readState(s.db).data as { posts: { id: string; status: string }[]; activity: { text: string }[] };
     assert.equal(d.posts[0].status, 'publicado');
-    assert.match(d.activity[0].text, /Mac publicou um post/);
+    assert.match(d.activity[0].text, /Jesse publicou um post/);
     const list = await (await s.api('/api/instagram/agendados')).json();
     assert.deepEqual(list.map((x: { post_id: string; status: string }) => `${x.post_id}:${x.status}`).sort(), ['po_1:publicado', 'po_2:agendado']);
     // cancelar o futuro

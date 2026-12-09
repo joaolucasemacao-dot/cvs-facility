@@ -64,7 +64,7 @@ export function Home() {
         <Stat label="Receitas do mês" value={money(month.income)} delta={`Lucro ${money(month.profit)}`} tone={month.profit >= 0 ? 'good' : 'bad'} />
         <Stat label="Notas autorizadas no mês" value={invoices.filter((i) => i.status === 'autorizada' && i.competence.startsWith(today.slice(0, 7))).length} delta={`${invoices.filter((i) => i.status === 'aguardando_aprovacao').length} aguardando aprovação`} />
         <Stat label="Próximos compromissos" value={upcoming.length} delta={upcoming[0] ? `Próximo: ${relativeDay(upcoming[0].start)} ${fmtTime(upcoming[0].start)}` : 'Agenda livre'} />
-        <Stat label="Posts da Mac" value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />
+        <Stat label="Posts da Jesse" value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />
       </div>
 
       {approvals.length > 0 && (
@@ -99,7 +99,7 @@ export function Home() {
 
       <div className="grid g2 mt24">
         <div className="card">
-          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Agenda do OP</h3><a href="#/agente/op" className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
+          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Agenda do Lex</h3><a href="#/agente/op" className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
           {!upcoming.length ? <Empty icon={<CalendarDays size={22} />} title="Agenda livre" text="Reuniões fechadas pelo Joe aparecem aqui automaticamente." /> : (
             <div className="list">
               {upcoming.map((e) => (

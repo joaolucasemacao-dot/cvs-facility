@@ -1,4 +1,4 @@
-// Joe (WhatsApp) → OP (agenda). Toda reunião fechada pelo Joe passa pelo OP, que confere
+// Joe (WhatsApp) → Lex (agenda). Toda reunião fechada pelo Joe passa pelo Lex, que confere
 // disponibilidade e conflitos antes de gravar na agenda.
 import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { getApp } from '../store/store';
@@ -20,7 +20,7 @@ function fmtWhen(date: string, time: string) {
   return `${fmtDate(date, { weekday: true })}, às ${hm(time)}`;
 }
 
-/** Ação compartilhada (IA e modo demonstração): Joe pede ao OP para agendar. */
+/** Ação compartilhada (IA e modo demonstração): Joe pede ao Lex para agendar. */
 function bookViaOP(conv: Conversation, input: { nome: string; data: string; hora: string; duracao: number; assunto: string; obs: string }) {
   const { bookMeeting, log } = getApp();
   const r = bookMeeting({
@@ -36,7 +36,7 @@ function bookViaOP(conv: Conversation, input: { nome: string; data: string; hora
   });
   if (r.ok) {
     log('joe', `Joe fechou reunião com ${input.nome || conv.contactName} (${fmtWhen(input.data, input.hora)}).`, '#/agente/joe');
-    log('op', `OP colocou na agenda: ${r.event.title} — ${fmtWhen(input.data, input.hora)}.`, '#/agente/op');
+    log('op', `Lex colocou na agenda: ${r.event.title} — ${fmtWhen(input.data, input.hora)}.`, '#/agente/op');
   }
   return r;
 }
@@ -70,7 +70,7 @@ function joeTools(convId: string): ToolHandler[] {
     {
       def: {
         name: 'verificar_disponibilidade',
-        description: 'Consulta a agenda do OP e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
+        description: 'Consulta a agenda do Lex e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
         input_schema: obj({ data: str('Data no formato AAAA-MM-DD'), duracao_min: int('Duração em minutos (padrão 60)') }) as never,
       },
       run: (i) => {
@@ -91,7 +91,7 @@ function joeTools(convId: string): ToolHandler[] {
     {
       def: {
         name: 'agendar_reuniao',
-        description: 'Pede ao OP para colocar a reunião na agenda. Só use depois que o cliente CONFIRMOU data e horário.',
+        description: 'Pede ao Lex para colocar a reunião na agenda. Só use depois que o cliente CONFIRMOU data e horário.',
         input_schema: obj({
           nome_cliente: str(),
           data: str('AAAA-MM-DD'),

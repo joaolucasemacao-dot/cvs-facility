@@ -50,7 +50,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     onColor: '#FFFFFF',
     tagline: 'Atende seu WhatsApp, vende e marca reuniões.',
     description:
-      'Responde clientes no WhatsApp com o seu jeito de vender, qualifica cada contato e, quando fecha uma reunião, entrega direto para o OP colocar na agenda.',
+      'Responde clientes no WhatsApp com o seu jeito de vender, qualifica cada contato e, quando fecha uma reunião, entrega direto para o Lex colocar na agenda.',
     channels: ['WhatsApp Business'],
     image: null,
     trainingHints: [
@@ -62,7 +62,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   mac: {
     id: 'mac',
-    name: 'Mac',
+    name: 'Jesse',
     role: 'Marketing',
     area: 'Social Media',
     color: '#8B5CF6',
@@ -70,7 +70,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     onColor: '#FFFFFF',
     tagline: 'Transforma as fotos do dia em posts de cinema.',
     description:
-      'Você manda as fotos do dia; a Mac faz o tratamento cinematográfico, escreve as legendas, monta os stories e organiza o calendário do Instagram.',
+      'Você manda as fotos do dia; a Jesse faz o tratamento cinematográfico, escreve as legendas, monta os stories e organiza o calendário do Instagram.',
     channels: ['Instagram', 'Galeria de fotos'],
     image: null,
     trainingHints: [
@@ -82,7 +82,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   finn: {
     id: 'finn',
-    name: 'Finn',
+    name: 'Milton',
     role: 'Financeiro',
     area: 'Finanças',
     color: '#D4A017',
@@ -90,7 +90,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     onColor: '#FFFFFF',
     tagline: 'Receitas, despesas, caixa, lucro e projeções.',
     description:
-      'Você explica suas despesas por áudio; o Finn organiza tudo em categorias, controla o fluxo de caixa, as cobranças e projeta os próximos meses.',
+      'Você explica suas despesas por áudio; o Milton organiza tudo em categorias, controla o fluxo de caixa, as cobranças e projeta os próximos meses.',
     channels: ['Banco / Open Finance', 'Planilhas'],
     image: null,
     trainingHints: [
@@ -102,7 +102,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   op: {
     id: 'op',
-    name: 'OP',
+    name: 'Lex',
     role: 'Operações',
     area: 'Agenda & Processos',
     color: '#F97316',
@@ -111,7 +111,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     tagline: 'Agenda, tarefas, prazos e processos.',
     description:
       'Recebe as reuniões fechadas pelo Joe e coloca na agenda sem conflito de horário, organiza tarefas e prazos e mantém a empresa rodando.',
-    channels: ['Agenda (Google / celular)', 'Joe → OP'],
+    channels: ['Agenda (Google / celular)', 'Joe → Lex'],
     image: null,
     trainingHints: [
       'Seu horário de funcionamento e intervalos',

@@ -55,14 +55,14 @@ export interface AppState {
   approvals: Approval[];
   // Joe
   conversations: Conversation[];
-  // OP
+  // Lex
   events: CalendarEvent[];
   tasks: Task[];
-  // Finn
+  // Milton
   transactions: Transaction[];
   charges: Charge[];
   openingBalance: number;
-  // Mac
+  // Jesse
   posts: Post[];
   brand: Brand;
   // Harvey
@@ -96,7 +96,7 @@ export interface AppState {
   // Joe
   upsertConversation: (c: Conversation) => void;
   removeConversation: (id: string) => void;
-  // OP
+  // Lex
   freeSlots: (ymd: string, durationMin?: number) => string[];
   bookMeeting: (input: {
     title: string; date: string; time: string; durationMin: number; contactName?: string; phone?: string;
@@ -107,14 +107,14 @@ export interface AppState {
   addTask: (t: Omit<Task, 'id' | 'createdAt'>) => void;
   updateTask: (id: string, p: Partial<Task>) => void;
   removeTask: (id: string) => void;
-  // Finn
+  // Milton
   addTransactions: (txs: Omit<Transaction, 'id' | 'createdAt'>[]) => void;
   updateTransaction: (id: string, p: Partial<Transaction>) => void;
   removeTransaction: (id: string) => void;
   addCharge: (c: Omit<Charge, 'id' | 'createdAt'>) => void;
   updateCharge: (id: string, p: Partial<Charge>) => void;
   removeCharge: (id: string) => void;
-  // Mac
+  // Jesse
   addPosts: (p: Post[]) => void;
   updatePost: (id: string, p: Partial<Post>) => void;
   removePost: (id: string) => void;
@@ -216,7 +216,7 @@ export const useApp = create<AppState>()(
         }),
       removeConversation: (id) => set((s) => ({ conversations: s.conversations.filter((c) => c.id !== id) })),
 
-      // ---------------- OP ----------------
+      // ---------------- Lex ----------------
       freeSlots: (ymd, durationMin = 60) => {
         const { company, events } = get();
         return freeSlotsOf(company, events, ymd, durationMin);
@@ -248,7 +248,7 @@ export const useApp = create<AppState>()(
       updateTask: (id, p) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...p } : t)) })),
       removeTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
 
-      // ---------------- Finn ----------------
+      // ---------------- Milton ----------------
       addTransactions: (txs) =>
         set((s) => ({
           transactions: [...txs.map((t) => ({ ...t, id: uid('x_'), createdAt: nowISO() })), ...s.transactions],
@@ -260,7 +260,7 @@ export const useApp = create<AppState>()(
       updateCharge: (id, p) => set((s) => ({ charges: s.charges.map((c) => (c.id === id ? { ...c, ...p } : c)) })),
       removeCharge: (id) => set((s) => ({ charges: s.charges.filter((c) => c.id !== id) })),
 
-      // ---------------- Mac ----------------
+      // ---------------- Jesse ----------------
       addPosts: (p) => set((s) => ({ posts: [...p, ...s.posts] })),
       updatePost: (id, p) => set((s) => ({ posts: s.posts.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
       removePost: (id) => set((s) => ({ posts: s.posts.filter((x) => x.id !== id) })),

@@ -124,6 +124,6 @@ export const nomeDoAgente = (a: AgentId) => AGENTS[a].name;
 /** Pergunta (para conversar) ou ordem (para a página do agente executar)? */
 export function ehPergunta(texto: string): boolean {
   const t = texto.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const semNome = t.replace(/^(joe|mac|finn|op|harvey|sherlock|hamilton)[,:\s]+/, '');
+  const semNome = t.replace(/^(joe|jesse|lex|milton|mac|finn|op|harvey|sherlock|hamilton)[,:\s]+/, '');
   return /\?\s*$/.test(t) || /^(quant[oa]s?|qual|quais|como|quando|onde|por ?que|o que|ja|voce|tem|temos|teve|conseguiu|conseguimos|existe|ha |me (diz|conta|fala)|resum)/.test(semNome);
 }

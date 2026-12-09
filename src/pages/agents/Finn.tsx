@@ -45,7 +45,7 @@ function StatementImport({ onDone }: { onDone: () => void }) {
   const save = () => {
     const chosen = (rows ?? []).filter((r) => r.keep && !r.dup);
     addTransactions(chosen.map((r) => ({ type: r.type, description: r.description, category: r.category, amount: r.amount, date: r.date, recurrence: 'unica' as const, status: 'pago' as const, source: 'extrato' as const, importId: r.importId })));
-    log('finn', `Finn importou ${chosen.length} lançamento(s) do extrato ${fileName}.`, '#/agente/finn');
+    log('finn', `Milton importou ${chosen.length} lançamento(s) do extrato ${fileName}.`, '#/agente/finn');
     toast.ok(`${chosen.length} lançamento(s) importado(s).`);
     setRows(null);
     onDone();
@@ -61,7 +61,7 @@ function StatementImport({ onDone }: { onDone: () => void }) {
         </div>
       ) : (
         <>
-          <div className="banner info"><CheckCircle2 size={18} /> {rows.length} lançamento(s) em {fileName}.{dups ? ` ${dups} já estavam no Finn e foram desmarcados.` : ''} Confira as categorias e salve.</div>
+          <div className="banner info"><CheckCircle2 size={18} /> {rows.length} lançamento(s) em {fileName}.{dups ? ` ${dups} já estavam no Milton e foram desmarcados.` : ''} Confira as categorias e salve.</div>
           <div className="table-wrap mt12">
             <table className="table stack-mobile">
               <thead><tr><th /><th>Data</th><th>Descrição</th><th>Categoria</th><th className="right">Valor</th></tr></thead>
@@ -108,7 +108,7 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
     const ok = (items ?? []).filter((i) => i.keep && i.valor > 0);
     if (!ok.length) return toast.err('Nada selecionado com valor.');
     addTransactions(ok.map(toTransaction));
-    log('finn', `Finn registrou ${ok.length} lançamento(s) a partir do seu áudio.`, '#/agente/finn');
+    log('finn', `Milton registrou ${ok.length} lançamento(s) a partir do seu áudio.`, '#/agente/finn');
     toast.ok(`${ok.length} lançamento(s) salvos.`);
     setItems(null);
     setText('');
@@ -126,12 +126,12 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
         </div>
         <div className="col">
           <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="…ou escreva aqui" />
-          <button className="btn agent" disabled={busy || !text.trim()} onClick={() => analyze()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />} Finn, organiza isso</button>
+          <button className="btn agent" disabled={busy || !text.trim()} onClick={() => analyze()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />} Milton, organiza isso</button>
         </div>
       </div>
       {items && (
         <div className="mt16">
-          <div className="banner info"><CheckCircle2 size={18} /> Confira o que o Finn entendeu. Corrija o que precisar e salve — nada é lançado sem sua confirmação.</div>
+          <div className="banner info"><CheckCircle2 size={18} /> Confira o que o Milton entendeu. Corrija o que precisar e salve — nada é lançado sem sua confirmação.</div>
           <div className="table-wrap mt12">
             <table className="table stack-mobile">
               <thead><tr><th /><th>Descrição</th><th>Tipo</th><th>Categoria</th><th>Recorrência</th><th>Dia</th><th className="right">Valor</th></tr></thead>
@@ -269,7 +269,7 @@ export function FinnPage() {
       <div className="mt16 stack">
         {tab === 'visao' && (
           <>
-            {!transactions.length && <div className="banner info"><Mic size={18} /><span className="grow">Comece mandando um áudio explicando cada despesa da empresa. O Finn organiza tudo sozinho.</span><button className="btn agent sm" onClick={() => setTab('despesas')}>Gravar agora</button></div>}
+            {!transactions.length && <div className="banner info"><Mic size={18} /><span className="grow">Comece mandando um áudio explicando cada despesa da empresa. O Milton organiza tudo sozinho.</span><button className="btn agent sm" onClick={() => setTab('despesas')}>Gravar agora</button></div>}
             <div className="grid g4">
               <Stat label="Saldo em caixa" icon={<PiggyBank size={15} />} value={money(balance)} delta={`Saldo inicial ${money(openingBalance)}`} />
               <Stat label="Receitas do mês" icon={<TrendingUp size={15} />} value={money(cur.income)} />
@@ -291,8 +291,8 @@ export function FinnPage() {
               </div>
             </div>
             <div className="card">
-              <div className="card-title"><h3 className="row" style={{ gap: 6 }}>O que o Finn recomenda{advice && <SpeakButton agent="finn" text={advice} id="finn-advice" />}</h3><button className="btn agent sm" onClick={runAdvice} disabled={adviceBusy}>{adviceBusy ? <span className="spinner" /> : <Sparkles size={16} />} Analisar agora</button></div>
-              {advice ? <p className="md small">{advice}</p> : <p className="small muted">Toque em "Analisar agora" para o Finn olhar seus números e dizer o que fazer esta semana.</p>}
+              <div className="card-title"><h3 className="row" style={{ gap: 6 }}>O que o Milton recomenda{advice && <SpeakButton agent="finn" text={advice} id="finn-advice" />}</h3><button className="btn agent sm" onClick={runAdvice} disabled={adviceBusy}>{adviceBusy ? <span className="spinner" /> : <Sparkles size={16} />} Analisar agora</button></div>
+              {advice ? <p className="md small">{advice}</p> : <p className="small muted">Toque em "Analisar agora" para o Milton olhar seus números e dizer o que fazer esta semana.</p>}
             </div>
             <div className="card tight row between wrap">
               <span className="small text2">Saldo inicial do caixa (quanto havia na conta quando começou a usar o app)</span>

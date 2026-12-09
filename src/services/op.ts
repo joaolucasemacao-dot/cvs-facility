@@ -1,4 +1,4 @@
-// OP: tarefas a partir da fala do dono, plano do dia e exportação para a agenda do celular (.ics).
+// Lex: tarefas a partir da fala do dono, plano do dia e exportação para a agenda do celular (.ics).
 import { getApp } from '../store/store';
 import type { CalendarEvent, Task } from '../store/types';
 import { OP_PROMPT } from '../agents/prompts';
@@ -59,7 +59,7 @@ const esc = (s = '') => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/
 
 export function exportICS(events: CalendarEvent[]) {
   const { company } = getApp();
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CVS Facility//OP//PT-BR', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CVS Facility//Lex//PT-BR', 'CALSCALE:GREGORIAN'];
   for (const e of events.filter((x) => x.status !== 'cancelado')) {
     const s = fromLocalISO(e.start);
     const end = new Date(s.getTime() + e.durationMin * 60000);

@@ -253,7 +253,7 @@ function markAuthorized(inv: Invoice, r: TransmitResult): Invoice {
   const customer = getApp().customers.find((c) => c.id === done.customerId);
   log('hamilton', `Nota nº ${r.number} autorizada — ${customer?.name ?? ''} · ${money(done.amount)}`, '#/agente/hamilton');
   if (done.approvedByOwner) setHamilton({ approvedCount: getApp().hamilton.approvedCount + 1 });
-  // lança a receita no Finn (só em produção, para não sujar o caixa com testes)
+  // lança a receita no Milton (só em produção, para não sujar o caixa com testes)
   if (done.environment === 'producao') {
     addTransactions([{
       type: 'receita', description: `NFS-e ${r.number} — ${customer?.name ?? ''}`, category: 'Vendas de serviços',

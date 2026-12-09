@@ -1,4 +1,4 @@
-// Link de assinatura da agenda do OP (.ics). O Google Agenda e o iPhone assinam e atualizam sozinhos.
+// Link de assinatura da agenda do Lex (.ics). O Google Agenda e o iPhone assinam e atualizam sozinhos.
 import type { CalendarEvent, Task } from '../src/store/types';
 import type { Deps } from './app.ts';
 import { calendarSecret } from './config.ts';
@@ -30,7 +30,7 @@ function localToDate(s: string): Date {
 
 export function buildIcs(events: CalendarEvent[], tasks: Task[], calName: string, now = new Date()): string {
   const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CVS Facility//OP//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CVS Facility//Lex//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     `X-WR-CALNAME:${esc(calName)}`, 'X-PUBLISHED-TTL:PT15M', 'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
   ];
   for (const e of events) {
@@ -69,7 +69,7 @@ export function registerCalendar(router: Router, { config, db }: Deps) {
     if (!safeEqual(secret, calendarSecret(config))) throw new HttpError(404, 'Não encontrado.');
     const st = readState(db);
     const data = (st.data ?? {}) as { events?: CalendarEvent[]; tasks?: Task[]; company?: { tradeName?: string; name?: string } };
-    const name = `OP · ${data.company?.tradeName || data.company?.name || 'CVS Facility'}`;
+    const name = `Lex · ${data.company?.tradeName || data.company?.name || 'CVS Facility'}`;
     const body = buildIcs(data.events ?? [], data.tasks ?? [], name);
     res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(body);

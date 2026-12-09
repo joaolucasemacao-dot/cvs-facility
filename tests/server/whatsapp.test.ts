@@ -68,7 +68,7 @@ test('verificação do webhook pela Meta', async () => {
   } finally { await s.close(); }
 });
 
-test('cliente manda mensagem → Joe consulta o OP, marca e responde com o app fechado', async () => {
+test('cliente manda mensagem → Joe consulta o Lex, marca e responde com o app fechado', async () => {
   const day = nextWeekday();
   let step = 0;
   const sent: string[] = [];
@@ -116,7 +116,7 @@ test('cliente manda mensagem → Joe consulta o OP, marca e responde com o app f
     assert.deepEqual(conv.messages.map((m) => m.from), ['cliente', 'agente']);
     assert.equal(d.events.length, 1);
     assert.deepEqual([d.events[0].start, d.events[0].source, d.events[0].conversationId], [`${day}T10:00`, 'joe', conv.id]);
-    assert.ok(d.activity.some((a) => a.text.startsWith('OP colocou na agenda')));
+    assert.ok(d.activity.some((a) => a.text.startsWith('Lex colocou na agenda')));
     assert.equal(step, 3);
   } finally { await s.close(); }
 });

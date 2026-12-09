@@ -60,7 +60,7 @@ export function Manual() {
           <Steps items={[
             { t: 'Comece pelo "CVS Connector" — o servidor da empresa. Ele sincroniza celular e notebook e deixa o Joe atender 24 h.' },
             { t: 'No servidor, coloque a chave do Claude (cérebro dos agentes). Todos os aparelhos passam a usar.' },
-            { t: 'Depois ligue o WhatsApp (Joe), o Instagram (Mac) e o emissor de notas (Hamilton) — tudo pelo servidor.' },
+            { t: 'Depois ligue o WhatsApp (Joe), o Instagram (Jesse) e o emissor de notas (Hamilton) — tudo pelo servidor.' },
             { t: 'Cada integração tem um manual lateral com o passo a passo e ilustrações.' },
           ]} color="#E5383B" />
           <a href="#/integracoes" className="btn ghost sm mt12">Abrir Integrações</a>

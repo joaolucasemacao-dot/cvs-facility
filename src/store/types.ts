@@ -115,7 +115,7 @@ export interface Conversation {
   channel: 'simulacao' | 'whatsapp';
 }
 
-// ---------- OP ----------
+// ---------- Lex ----------
 export interface CalendarEvent {
   id: ID;
   title: string;
@@ -141,7 +141,7 @@ export interface Task {
   createdAt: string;
 }
 
-// ---------- Finn ----------
+// ---------- Milton ----------
 export type TxCategory =
   | 'Aluguel'
   | 'Folha de pagamento'
@@ -186,7 +186,7 @@ export interface Charge {
   createdAt: string;
 }
 
-// ---------- Mac ----------
+// ---------- Jesse ----------
 export type PostLook = 'cinema' | 'editorial' | 'noir' | 'golden' | 'clean';
 
 export interface Post {

@@ -17,7 +17,7 @@ export async function scheduleOnInstagram(p: Post): Promise<{ ok: boolean; messa
       method: 'POST',
       body: JSON.stringify({ postId: p.id, kind: p.format, caption: fullCaption(p), publishAt: p.scheduledFor, image: await fileToBase64(blob) }),
     });
-    return { ok: true, message: p.scheduledFor ? 'Agendado no Instagram: a Mac publica sozinha no horário.' : 'Enviado: a Mac publica em instantes.' };
+    return { ok: true, message: p.scheduledFor ? 'Agendado no Instagram: a Jesse publica sozinha no horário.' : 'Enviado: a Jesse publica em instantes.' };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }

@@ -1,5 +1,5 @@
 // Joe no servidor: responde o WhatsApp mesmo com o app fechado, usando o mesmo prompt,
-// os mesmos treinamentos e a mesma agenda do OP (documento sincronizado).
+// os mesmos treinamentos e a mesma agenda do Lex (documento sincronizado).
 import Anthropic from '@anthropic-ai/sdk';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { CalendarEvent, Conversation, LeadStage } from '../src/store/types';
@@ -24,13 +24,13 @@ const int = (description?: string) => ({ type: 'integer', ...(description ? { de
 const TOOLS: BetaTool[] = [
   {
     name: 'verificar_disponibilidade',
-    description: 'Consulta a agenda do OP e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
+    description: 'Consulta a agenda do Lex e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
     input_schema: obj({ data: str('Data no formato AAAA-MM-DD'), duracao_min: int('Duração em minutos (padrão 60)') }),
     strict: true,
   },
   {
     name: 'agendar_reuniao',
-    description: 'Pede ao OP para colocar a reunião na agenda. Só use depois que o cliente CONFIRMOU data e horário.',
+    description: 'Pede ao Lex para colocar a reunião na agenda. Só use depois que o cliente CONFIRMOU data e horário.',
     input_schema: obj({
       nome_cliente: str(), data: str('AAAA-MM-DD'), hora: str('HH:MM (24h)'), duracao_min: int(),
       assunto: str('Ex.: Avaliação inicial — implante'), observacoes: str('Detalhes úteis para o atendimento, ou vazio'),
@@ -108,7 +108,7 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       d.events = [...v.events, event].sort((a, b) => a.start.localeCompare(b.start));
       if (conv) upsertConversation(d, { ...conv, stage: 'reuniao', contactName: nome, pendingSlot: undefined, updatedAt: nowISO() });
       addActivity(d, 'joe', `Joe fechou reunião com ${nome} (${fmtWhen(date, hora)}) pelo WhatsApp.`, '#/agente/joe');
-      addActivity(d, 'op', `OP colocou na agenda: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/op');
+      addActivity(d, 'op', `Lex colocou na agenda: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/op');
       result = { agendado: true, evento: { titulo: event.title, inicio: event.start, duracao_min: dur }, endereco: v.company.address || null };
     });
     if (result === null) throw new Error('Os dados da empresa ainda não foram sincronizados.');
