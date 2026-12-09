@@ -42,3 +42,7 @@ services:
         sync: false
       - key: FOCUS_AMBIENTE
         value: homologacao
+      - key: VOZ_URL              # serviço de voz Kokoro (ex.: um Space grátis do Hugging Face) — veja voz/README.md
+        sync: false
+      - key: VOZ_TOKEN
+        sync: false

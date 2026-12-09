@@ -1,4 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { AGENTS, type AgentId } from '../agents/registry';
@@ -77,7 +78,8 @@ export function Modal({ open, onClose, title, children, footer, wide, agent }: {
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; };
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // sempre por cima de tudo (fora de cabeçalhos coloridos e de áreas com overflow/transform)
+  return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()} style={agentVars(agent)}>
       <div className={cls('modal', wide && 'wide')} role="dialog" aria-modal="true">
         <div className="modal-head">
@@ -87,7 +89,8 @@ export function Modal({ open, onClose, title, children, footer, wide, agent }: {
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -99,11 +102,12 @@ export function Drawer({ open, onClose, children, agent }: { open: boolean; onCl
     return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  return createPortal(
     <>
       <div className="drawer-overlay" onClick={onClose} />
       <aside className="drawer" style={agentVars(agent)}>{children}</aside>
-    </>
+    </>,
+    document.body,
   );
 }
 

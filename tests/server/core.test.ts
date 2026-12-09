@@ -85,3 +85,25 @@ test('ponte da IA: troca o token pela chave real e só libera /v1/messages', asy
     assert.equal((await s.api('/api/ai/v1/models', { method: 'POST' })).status, 404);
   } finally { await s.close(); }
 });
+
+test('ponte de voz: repassa ao serviço Kokoro com o token dele', async () => {
+  const s = await start({ voz: { url: 'http://voz.test', token: 'segredo-voz' } }, (c) => {
+    if (c.url === 'http://voz.test/falar') {
+      assert.equal(c.headers.authorization, 'Bearer segredo-voz');
+      assert.equal(JSON.parse(c.body).voz, 'pm_alex');
+      return new Response(new Uint8Array([82, 73, 70, 70, 1, 2, 3]), { status: 200, headers: { 'content-type': 'audio/wav', 'x-cache': 'miss' } });
+    }
+    if (c.url === 'http://voz.test/vozes') return json({ vozes: [{ id: 'pf_dora' }] });
+  });
+  try {
+    assert.equal((await (await s.api('/api/status')).json()).features.voz, true);
+    const r = await s.api('/api/voz/falar', { method: 'POST', body: JSON.stringify({ texto: 'Olá', voz: 'pm_alex' }) });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'audio/wav');
+    assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0, 4).toString(), 'RIFF');
+    assert.equal((await (await s.api('/api/voz/vozes')).json()).vozes[0].id, 'pf_dora');
+    assert.equal((await fetch(s.url + '/api/voz/falar', { method: 'POST' })).status, 401, 'precisa do token do Connector');
+  } finally { await s.close(); }
+  const sem = await start({ voz: { url: '', token: '' } });
+  try { assert.equal((await sem.api('/api/voz/vozes')).status, 503); } finally { await sem.close(); }
+});

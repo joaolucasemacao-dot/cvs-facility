@@ -16,6 +16,8 @@ export interface Config {
   instagram: { token: string; userId: string };
   graphBase: string;
   focus: { token: string; env: 'homologacao' | 'producao'; base: string; extra: Record<string, unknown> };
+  /** serviço de voz Kokoro (Python) — o Connector faz a ponte, o app nunca chama localhost em produção */
+  voz: { url: string; token: string };
   timezone: string;
 }
 
@@ -53,6 +55,7 @@ export function loadConfig(): Config {
       base: env('FOCUS_BASE_URL', focusEnv === 'producao' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br').replace(/\/$/, ''),
       extra: parseExtra(env('FOCUS_CAMPOS_EXTRAS')),
     },
+    voz: { url: env('VOZ_URL').replace(/\/$/, ''), token: env('VOZ_TOKEN') },
     timezone: env('TZ', 'America/Sao_Paulo'),
   };
 }
@@ -76,5 +79,6 @@ export function features(c: Config) {
     nfse: Boolean(c.focus.token),
     nfseAmbiente: c.focus.env,
     agenda: Boolean(c.publicUrl),
+    voz: Boolean(c.voz.url),
   };
 }

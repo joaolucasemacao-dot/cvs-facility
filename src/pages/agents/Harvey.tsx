@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Send, Upload, FileText, Trash2, ScanSearch, ExternalLink, Download, Copy, Scale, FolderLock, Eraser } from 'lucide-react';
+import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { DocCategory, LegalDoc } from '../../store/types';
@@ -38,7 +39,9 @@ function Consult() {
     setBusy(true);
     try {
       const answer = await askHarvey(t);
-      patch({ harveyChat: [...useApp.getState().harveyChat, { id: uid('h_'), role: 'assistant', text: answer, at: nowISO() }] });
+      const hid = uid('h_');
+      patch({ harveyChat: [...useApp.getState().harveyChat, { id: hid, role: 'assistant', text: answer, at: nowISO() }] });
+      void falar('harvey', answer, hid, { auto: true });
     } catch (e) {
       toast.err(friendlyError(e));
     }

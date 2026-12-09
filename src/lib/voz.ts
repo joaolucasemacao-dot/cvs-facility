@@ -1,0 +1,199 @@
+// Vozes dos agentes. Dois motores, sempre com a mesma interface:
+// 1) Kokoro (serviço de voz próprio, CPU, sem custo por áudio): no computador (127.0.0.1:8880, só quando o
+//    próprio app roda no computador) ou pelo servidor CVS Connector (/api/voz) no app publicado.
+// 2) Voz do Claude, quando o app está aberto dentro do claude.ai (lá o navegador não alcança outros endereços).
+// Um áudio por vez; o texto falado é exatamente a resposta do agente (o serviço só troca "R$ 10" por "dez reais").
+import { create } from 'zustand';
+import type { AgentId } from '../agents/registry';
+import type { VozConfig } from '../store/types';
+import { getApp, useApp } from '../store/store';
+import { connectorConf } from '../services/connector';
+import { hostTts } from './host';
+
+export type ClaudeVoice = 'buttery' | 'airy' | 'glassy' | 'rounded';
+
+/** Identidade de cada agente com as vozes reais do Kokoro (as 3 de português + misturas de timbre). */
+export const VOZES_PADRAO: Record<AgentId, { voz: string; ritmo: number; perfil: string }> = {
+  hamilton: { voz: 'pm_alex*0.85+am_michael*0.15', ritmo: 0.96, perfil: 'clara, confiável e explicativa' },
+  joe: { voz: 'pm_alex', ritmo: 1.05, perfil: 'masculina, comercial e confiante' },
+  mac: { voz: 'pf_dora*0.8+af_heart*0.2', ritmo: 1.08, perfil: 'feminina, comunicativa e energética' },
+  finn: { voz: 'pm_santa*0.7+bm_george*0.3', ritmo: 0.95, perfil: 'masculina, séria e madura' },
+  op: { voz: 'pm_alex*0.5+pm_santa*0.5', ritmo: 0.98, perfil: 'objetiva, organizada e tranquila' },
+  harvey: { voz: 'pm_santa*0.85+am_michael*0.15', ritmo: 0.92, perfil: 'elegante, firme e sofisticada' },
+  sherlock: { voz: 'pm_alex*0.7+am_michael*0.3', ritmo: 1.02, perfil: 'profissional, inteligente e comunicativa' },
+};
+const CLAUDE_PADRAO: Record<AgentId, ClaudeVoice> = { mac: 'airy', hamilton: 'rounded', joe: 'glassy', finn: 'buttery', op: 'glassy', harvey: 'rounded', sherlock: 'buttery' };
+
+export const VOZ_FABRICA: VozConfig = { ativo: true, modo: 'auto', mudo: false, volume: 0.9, velocidade: 1, vozes: {}, vozesClaude: {}, servico: '' };
+export const vozConfig = (): VozConfig => ({ ...VOZ_FABRICA, ...(getApp().settings.voz ?? {}) });
+export const useVozConfig = (): VozConfig => {
+  const v = useApp((s) => s.settings.voz);
+  return { ...VOZ_FABRICA, ...(v ?? {}) };
+};
+export function setVoz(p: Partial<VozConfig>) {
+  getApp().setSettings({ voz: { ...vozConfig(), ...p } });
+  if (p.volume !== undefined && audio) audio.volume = p.volume;
+  if ((p.mudo || p.ativo === false) && usePlayer.getState().estado !== 'parado') parar();
+}
+
+// ------------------------- onde está o serviço Kokoro -------------------------
+interface Servico { url: string; headers: Record<string, string>; onde: 'computador' | 'servidor' | 'personalizado' }
+
+const ehLocal = () => typeof location !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
+/** Nunca aponta o app publicado para o computador do desenvolvedor: localhost só quando o próprio app roda no computador. */
+export function servicoKokoro(): Servico | null {
+  const cfg = vozConfig();
+  if (cfg.servico.trim()) return { url: cfg.servico.trim().replace(/\/+$/, ''), headers: {}, onde: 'personalizado' };
+  const conf = connectorConf();
+  if (conf && getApp().integrations.connector.info?.features.voz) return { url: `${conf.url}/api/voz`, headers: { Authorization: `Bearer ${conf.token}` }, onde: 'servidor' };
+  if (ehLocal()) return { url: 'http://127.0.0.1:8880', headers: {}, onde: 'computador' };
+  return null;
+}
+
+export type Motor = { tipo: 'kokoro'; servico: Servico } | { tipo: 'claude' } | null;
+let ultimoMotor: { motor: Motor; em: number } | null = null;
+
+/** Descobre qual motor de voz está disponível agora (resultado guardado por 30 s). */
+export async function motorDisponivel(forcar = false): Promise<Motor> {
+  if (!forcar && ultimoMotor && Date.now() - ultimoMotor.em < 30_000) return ultimoMotor.motor;
+  let motor: Motor = null;
+  const s = servicoKokoro();
+  if (s) {
+    try {
+      const r = await fetch(`${s.url}/saude`, { headers: s.headers, signal: AbortSignal.timeout(2500) });
+      if (r.ok) motor = { tipo: 'kokoro', servico: s };
+    } catch { /* serviço desligado */ }
+  }
+  if (!motor && hostTts()) motor = { tipo: 'claude' };
+  ultimoMotor = { motor, em: Date.now() };
+  useVozInfo.setState({ motor: motor?.tipo ?? null, onde: motor?.tipo === 'kokoro' ? motor.servico.onde : null, checado: true });
+  return motor;
+}
+export const useVozInfo = create<{ motor: 'kokoro' | 'claude' | null; onde: Servico['onde'] | null; checado: boolean }>(() => ({ motor: null, onde: null, checado: false }));
+
+/** Vozes realmente instaladas no serviço (para as listas de escolha). */
+export async function listarVozes(): Promise<{ id: string; idioma: string; genero: string; portugues: boolean }[]> {
+  const m = await motorDisponivel();
+  if (m?.tipo !== 'kokoro') return [];
+  const r = await fetch(`${m.servico.url}/vozes`, { headers: m.servico.headers });
+  if (!r.ok) return [];
+  return ((await r.json()) as { vozes: { id: string; idioma: string; genero: string; portugues: boolean }[] }).vozes;
+}
+
+// ------------------------------- player único -------------------------------
+export type Estado = 'parado' | 'gerando' | 'tocando' | 'pausado';
+export const usePlayer = create<{ estado: Estado; chave: string | null; agente: AgentId | null; erro: string | null }>(() => ({ estado: 'parado', chave: null, agente: null, erro: null }));
+
+let audio: HTMLAudioElement | null = null;
+let controle: AbortController | null = null;
+let claudeFalando = false;
+const cacheAudio = new Map<string, string>(); // chave+voz+ritmo → objectURL (sessão)
+
+const vozDoAgente = (agent: AgentId) => vozConfig().vozes[agent] || VOZES_PADRAO[agent].voz;
+const ritmoDoAgente = (agent: AgentId) => Math.min(1.4, Math.max(0.7, VOZES_PADRAO[agent].ritmo * vozConfig().velocidade));
+
+export function parar() {
+  controle?.abort();
+  controle = null;
+  if (audio) { audio.pause(); audio.src = ''; audio = null; }
+  if (claudeFalando) { void hostTts()?.stop().catch(() => undefined); claudeFalando = false; }
+  usePlayer.setState({ estado: 'parado', chave: null, agente: null });
+}
+
+export function pausar() {
+  const st = usePlayer.getState();
+  if (st.estado !== 'tocando') return;
+  if (audio) audio.pause();
+  else if (claudeFalando) void hostTts()?.pause().catch(() => undefined);
+  usePlayer.setState({ estado: 'pausado' });
+}
+
+export function continuar() {
+  if (usePlayer.getState().estado !== 'pausado') return;
+  if (audio) void audio.play().catch(() => undefined);
+  else if (claudeFalando) void hostTts()?.resume().catch(() => undefined);
+  usePlayer.setState({ estado: 'tocando' });
+}
+
+/**
+ * O agente fala o texto. `auto`: chamada automática depois de uma resposta — respeita "desligado", "mudo" e
+ * "manual". Devolve uma mensagem de erro para mostrar, ou null.
+ */
+export async function falar(agent: AgentId, texto: string, chave: string, opts: { auto?: boolean; voz?: string } = {}): Promise<string | null> {
+  const cfg = vozConfig();
+  if (opts.auto && (!cfg.ativo || cfg.mudo || cfg.modo === 'manual')) return null;
+  if (!texto.trim()) return null;
+  parar(); // nunca duas respostas ao mesmo tempo
+  const motor = await motorDisponivel();
+  if (!motor) {
+    if (opts.auto) return null;
+    return ehLocal()
+      ? 'O serviço de voz não está ligado. Abra a pasta "voz" e rode iniciar-voz.bat (Windows) ou iniciar-voz.sh.'
+      : 'Nenhum serviço de voz encontrado. Ligue o serviço de voz no servidor (VOZ_URL) ou abra o app dentro do Claude.';
+  }
+  usePlayer.setState({ estado: 'gerando', chave, agente: agent, erro: null });
+
+  if (motor.tipo === 'claude') {
+    const t = hostTts();
+    claudeFalando = true;
+    usePlayer.setState({ estado: 'tocando' });
+    try {
+      await t.speak(texto.slice(0, 2000), { voice: cfg.vozesClaude[agent] ?? CLAUDE_PADRAO[agent], rate: ritmoDoAgente(agent), language: 'pt-BR' });
+      return null;
+    } catch (e) {
+      const code = (e as { code?: string })?.code;
+      if (code === 'stopped' || code === 'no_gesture') return null;
+      return code === 'not_granted' ? 'A leitura em voz alta está desligada para este app (Permissões).' : 'Não consegui falar agora.';
+    } finally {
+      if (usePlayer.getState().chave === chave) { claudeFalando = false; usePlayer.setState({ estado: 'parado', chave: null, agente: null }); }
+    }
+  }
+
+  const voz = opts.voz ?? vozDoAgente(agent);
+  const ritmo = ritmoDoAgente(agent);
+  const ck = `${chave}|${voz}|${ritmo.toFixed(2)}|${texto.length}`;
+  let url = cacheAudio.get(ck);
+  if (!url) {
+    controle = new AbortController();
+    try {
+      const r = await fetch(`${motor.servico.url}/falar`, {
+        method: 'POST', signal: controle.signal,
+        headers: { 'Content-Type': 'application/json', ...motor.servico.headers },
+        body: JSON.stringify({ texto: texto.slice(0, 6000), voz, velocidade: ritmo }),
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({})) as { detail?: string; mensagem?: string };
+        throw new Error(d.detail || d.mensagem || `O serviço de voz respondeu com erro ${r.status}.`);
+      }
+      url = URL.createObjectURL(await r.blob());
+      cacheAudio.set(ck, url);
+      if (cacheAudio.size > 40) { const [k, u] = cacheAudio.entries().next().value as [string, string]; URL.revokeObjectURL(u); cacheAudio.delete(k); }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return null;
+      ultimoMotor = null;
+      usePlayer.setState({ estado: 'parado', chave: null, agente: null, erro: (e as Error).message });
+      return `Não consegui gerar a voz: ${(e as Error).message}`;
+    } finally {
+      controle = null;
+    }
+  }
+  if (usePlayer.getState().chave !== chave) return null; // outra resposta começou enquanto gerava
+  const a = new Audio(url);
+  a.volume = cfg.volume;
+  audio = a;
+  a.onended = () => { if (audio === a) { audio = null; usePlayer.setState({ estado: 'parado', chave: null, agente: null }); } };
+  try {
+    await a.play();
+    usePlayer.setState({ estado: 'tocando' });
+    return null;
+  } catch {
+    // o navegador só toca som depois de um toque na página
+    usePlayer.setState({ estado: 'pausado' });
+    return opts.auto ? null : 'Toque em ▶ para ouvir.';
+  }
+}
+
+export const nomeMotor = (m: 'kokoro' | 'claude' | null, onde: Servico['onde'] | null) =>
+  m === 'kokoro' ? (onde === 'servidor' ? 'Kokoro pelo servidor' : onde === 'computador' ? 'Kokoro neste computador' : 'Kokoro (endereço personalizado)')
+    : m === 'claude' ? 'Voz do Claude' : 'Nenhum serviço de voz ligado';

@@ -3,6 +3,7 @@ import { useApp } from './store/store';
 import { useHashRoute } from './components/router';
 import { Shell } from './components/Shell';
 import { ConfirmHost, Toasts } from './components/ui';
+import { VoicePlayer } from './components/VoicePlayer';
 import { VoiceCenter } from './pages/VoiceCenter';
 import { Home } from './pages/Home';
 import { Team } from './pages/Team';
@@ -56,6 +57,7 @@ export default function App() {
         </Suspense>
       </Shell>
       <VoiceCenter open={voice} onClose={() => setVoice(false)} />
+      <VoicePlayer />
       <Toasts /><ConfirmHost />
     </>
   );

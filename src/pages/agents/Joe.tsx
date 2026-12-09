@@ -1,6 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Hand, MessageCirclePlus, Send, Sparkles, Trash2, UserRound, CalendarCheck } from 'lucide-react';
+import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Conversation, LeadStage } from '../../store/types';
@@ -43,6 +44,10 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
     try {
       const r = await joeRespond(conv.id);
       if (!r.sent && r.text) setSuggestion(r.text);
+      if (r.sent && r.text) {
+        const ultima = useApp.getState().conversations.find((c) => c.id === conv.id)?.messages.filter((m) => m.from === 'agente').at(-1);
+        void falar('joe', r.text, ultima?.id ?? `joe-${Date.now()}`, { auto: true });
+      }
     } catch (e) {
       toast.err(friendlyError(e));
     } finally {

@@ -3,6 +3,7 @@ import { AGENTS, type AgentId } from '../agents/registry';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
 import { AgentAvatar } from './AgentAvatar';
+import { AgentChatButton } from './AgentChat';
 
 export function AgentHero({ id, children, stats }: { id: AgentId; children?: ReactNode; stats?: { label: string; value: ReactNode }[] }) {
   const a = AGENTS[id];
@@ -33,7 +34,7 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
           ))}
         </div>
       )}
-      {children && <div className="row wrap mt16" style={{ gap: 10, position: 'relative', zIndex: 1 }}>{children}</div>}
+      <div className="row wrap mt16" style={{ gap: 10, position: 'relative', zIndex: 1 }}>{children}<AgentChatButton agent={id} /></div>
     </section>
   );
 }

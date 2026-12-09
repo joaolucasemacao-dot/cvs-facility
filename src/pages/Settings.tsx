@@ -1,12 +1,11 @@
-import { useRef } from 'react';
-import { Download, Upload, Trash2, Building2, Brain, Database, Volume2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Download, Upload, Trash2, Building2, Brain, Database, Volume1, Volume2, AlertTriangle } from 'lucide-react';
 import { AGENTS, agentList, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
-import { useHost } from '../lib/host';
-import { VOICES, speakAs, voiceOf, type Voice } from '../lib/voices';
+import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMotor, setVoz, useVozConfig, useVozInfo, type ClaudeVoice } from '../lib/voz';
 import { useApp, DEFAULT_MODEL } from '../store/store';
-import { Field, toast, confirmDialog } from '../components/ui';
-import { downloadBlob, nowISO, onlyDigits } from '../lib/util';
+import { Field, Switch, toast, confirmDialog } from '../components/ui';
+import { cls, downloadBlob, nowISO, onlyDigits } from '../lib/util';
 import { clearBlobs } from '../lib/blobs';
 import { formatDocument, isValidCNPJ, isValidEmail, isValidIBGE, UFS } from '../lib/validators';
 import { loadExampleData } from '../services/seed';
@@ -56,29 +55,83 @@ export function CompanyForm() {
   );
 }
 
-/** Vozes: ouça cada uma e escolha a de cada agente (voz do Claude). */
-function VoicesCard() {
-  const voices = useApp((s) => s.settings.voices);
-  const tts = useHost((h) => h.tts);
-  const { setSettings } = useApp.getState();
-  const hello = (id: AgentId) => `Oi! Eu sou ${AGENTS[id].name}, ${AGENTS[id].role.toLowerCase()} da equipe CVS Facility. Pode contar comigo.`;
+/** Vozes e áudio: liga/desliga, automático/manual, voz de cada agente, demonstração, velocidade, volume. */
+function VozesAudio() {
+  const cfg = useVozConfig();
+  const info = useVozInfo();
+  const [lista, setLista] = useState<{ id: string; idioma: string; genero: string; portugues: boolean }[]>([]);
+  const [checando, setChecando] = useState(false);
+  const verificar = async () => {
+    setChecando(true);
+    await motorDisponivel(true);
+    setLista(await listarVozes().catch(() => []));
+    setChecando(false);
+  };
+  useEffect(() => { void verificar(); }, [cfg.servico]); // eslint-disable-line react-hooks/exhaustive-deps
+  const demo = (id: AgentId) => `Oi! Eu sou ${AGENTS[id].name}, ${AGENTS[id].role.toLowerCase()} da equipe CVS Facility. Hoje temos R$ 1.250,00 a receber e 2 reuniões às 14h30.`;
+  const pt = lista.filter((v) => v.portugues);
+  const outras = lista.filter((v) => !v.portugues);
+  const restaurar = async () => {
+    if (!(await confirmDialog('Restaurar as configurações de voz de fábrica?', { okLabel: 'Restaurar' }))) return;
+    setVoz({ ...VOZ_FABRICA });
+    toast.ok('Vozes restauradas.');
+  };
   return (
     <div className="card">
-      <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Volume2 size={18} /> Vozes dos agentes</h3><span className="hint">Toque em ouvir e escolha</span></div>
-      {!tts && <p className="small text2" style={{ marginBottom: 12 }}>As vozes funcionam com o app aberto <b>dentro do Claude</b>, no Chrome do computador ou no app do Claude para computador.</p>}
-      <div className="col" style={{ gap: 10 }}>
-        {agentList().map((a) => (
-          <div key={a.id} className="row" style={{ gap: 10 }}>
-            <AgentAvatar id={a.id} size={34} />
-            <b className="small" style={{ width: 80 }}>{a.name}</b>
-            <select className="select grow" value={voiceOf(a.id)} onChange={(e) => setSettings({ voices: { ...(voices ?? {}), [a.id]: e.target.value as Voice } })}>
-              {VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-            </select>
-            <button className="btn ghost sm" disabled={!tts} onClick={async () => { const err = await speakAs(a.id, hello(a.id), `test-${a.id}`); if (err) toast.err(err); }}><Volume2 size={14} /> Ouvir</button>
+      <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Volume2 size={18} /> Vozes e áudio</h3><span className="hint">{nomeMotor(info.motor, info.onde)}</span></div>
+      <div className="grid g2">
+        <div className="row between"><div><b className="small">Respostas por voz</b><div className="xsmall muted">Os agentes falam as respostas.</div></div><Switch on={cfg.ativo} onChange={(v) => setVoz({ ativo: v })} /></div>
+        <div className="row between"><div><b className="small">Silenciar</b><div className="xsmall muted">Mudo rápido, sem perder suas escolhas.</div></div><Switch on={cfg.mudo} onChange={(v) => setVoz({ mudo: v })} /></div>
+        <Field label="Quando falar">
+          <div className="seg">
+            <button className={cls('seg-b', cfg.modo === 'auto' && 'on')} onClick={() => setVoz({ modo: 'auto' })}>Automático</button>
+            <button className={cls('seg-b', cfg.modo === 'manual' && 'on')} onClick={() => setVoz({ modo: 'manual' })}>Só quando eu tocar em ouvir</button>
           </div>
-        ))}
+        </Field>
+        <Field label={`Velocidade da fala: ${cfg.velocidade.toFixed(2).replace('.', ',')}×`}>
+          <div className="range-row"><span className="xsmall muted">mais calma</span><input type="range" min={0.8} max={1.25} step={0.05} value={cfg.velocidade} onChange={(e) => setVoz({ velocidade: Number(e.target.value) })} /><span className="xsmall muted">mais rápida</span></div>
+        </Field>
+        <Field label={`Volume: ${Math.round(cfg.volume * 100)}%`}>
+          <div className="range-row"><Volume1 size={16} /><input type="range" min={0} max={1} step={0.05} value={cfg.volume} onChange={(e) => setVoz({ volume: Number(e.target.value) })} /><Volume2 size={16} /></div>
+        </Field>
+        <Field label="Endereço do serviço de voz" help="Deixe vazio: o app acha sozinho (no computador ou pelo servidor).">
+          <div className="row" style={{ gap: 6 }}><input className="input grow" placeholder="automático" value={cfg.servico} onChange={(e) => setVoz({ servico: e.target.value })} /><button className="btn ghost sm" onClick={verificar} disabled={checando}>{checando ? <span className="spinner" /> : 'Verificar'}</button></div>
+        </Field>
       </div>
-      <p className="xsmall muted mt12">O Claude tem 4 vozes. Em português, algumas podem soar parecidas — ouça e escolha a que mais combina com cada agente.</p>
+
+      {info.checado && !info.motor && (
+        <div className="banner mt12"><AlertTriangle size={18} /><span className="small">Nenhum serviço de voz encontrado. No computador: abra a pasta <b>voz</b> do projeto e rode <b>iniciar-voz.bat</b>. No app publicado: ligue o serviço de voz no servidor (variável VOZ_URL).</span></div>
+      )}
+
+      <h4 className="mt16 small bold">Voz de cada agente</h4>
+      <div className="col mt8" style={{ gap: 10 }}>
+        {agentList().map((a) => {
+          const atual = info.motor === 'claude' ? (cfg.vozesClaude[a.id] ?? '') : (cfg.vozes[a.id] ?? '');
+          return (
+            <div key={a.id} className="voz-row">
+              <AgentAvatar id={a.id} size={34} />
+              <div style={{ minWidth: 0 }}><b className="small">{a.name}</b><div className="xsmall muted ellipsis">{VOZES_PADRAO[a.id].perfil}</div></div>
+              {info.motor === 'claude' ? (
+                <select className="select" value={atual || ''} onChange={(e) => setVoz({ vozesClaude: { ...cfg.vozesClaude, [a.id]: (e.target.value || undefined) as ClaudeVoice } })}>
+                  <option value="">Padrão do agente</option>
+                  {(['airy', 'buttery', 'glassy', 'rounded'] as ClaudeVoice[]).map((v, i) => <option key={v} value={v}>Voz do Claude {i + 1} ({v})</option>)}
+                </select>
+              ) : (
+                <select className="select" value={atual} onChange={(e) => setVoz({ vozes: { ...cfg.vozes, [a.id]: e.target.value || undefined } })}>
+                  <option value="">Padrão do agente ({VOZES_PADRAO[a.id].voz.replace(/\*[\d.]+/g, '').replace(/\+/g, ' + ')})</option>
+                  {pt.length > 0 && <optgroup label="Português do Brasil">{pt.map((v) => <option key={v.id} value={v.id}>{v.id} — {v.genero}</option>)}</optgroup>}
+                  {outras.length > 0 && <optgroup label="Outras línguas (falam com sotaque)">{outras.map((v) => <option key={v.id} value={v.id}>{v.id} — {v.idioma}, {v.genero}</option>)}</optgroup>}
+                </select>
+              )}
+              <button className="btn ghost sm" disabled={!info.motor} onClick={async () => { const err = await falar(a.id, demo(a.id), `demo-${a.id}`); if (err) toast.err(err); }}><Volume2 size={14} /> Ouvir</button>
+            </div>
+          );
+        })}
+      </div>
+      <div className="row between mt16 wrap" style={{ gap: 8 }}>
+        <p className="xsmall muted grow">O Kokoro tem 3 vozes nativas em português (1 feminina, 2 masculinas). As identidades dos agentes misturam timbres dessas vozes reais.</p>
+        <button className="btn ghost sm" onClick={restaurar}>Restaurar padrão</button>
+      </div>
     </div>
   );
 }
@@ -127,7 +180,7 @@ export function SettingsPage() {
             <Field label="Status"><div className="input row" style={{ background: 'var(--surface-2)' }}>{aiWhere === 'aparelho' ? '● Conectado (chave neste aparelho)' : aiWhere === 'servidor' ? '● Conectado (chave no servidor)' : aiWhere === 'plano' ? '● Usando o seu plano do Claude' : '○ Modo demonstração'}</div></Field>
           </div>
         </div>
-        <VoicesCard />
+        <VozesAudio />
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Database size={18} /> Seus dados</h3></div>
           <div className="row wrap" style={{ gap: 10 }}>

@@ -19,6 +19,7 @@ export const emptyCompany: Company = {
 
 const emptyIntegrations = (): Record<IntegrationId, IntegrationState> => ({
   connector: { status: 'desconectado', fields: {} },
+  voz: { status: 'desconectado', fields: {} },
   claude: { status: 'desconectado', fields: {} },
   whatsapp: { status: 'desconectado', fields: {} },
   instagram: { status: 'desconectado', fields: {} },
@@ -67,6 +68,8 @@ export interface AppState {
   // Harvey
   documents: LegalDoc[];
   harveyChat: AdvisorMessage[];
+  /** conversa do dono com cada agente (perguntas e respostas faladas) */
+  teamChat: Partial<Record<AgentId, AdvisorMessage[]>>;
   // Sherlock
   jobs: Job[];
   candidates: Candidate[];
@@ -162,6 +165,7 @@ const initialData = () => ({
   brand: { handle: '', tone: 'Profissional, acolhedor e confiante', audience: '', avoid: '', defaultLook: 'cinema' as const },
   documents: [] as LegalDoc[],
   harveyChat: [] as AdvisorMessage[],
+  teamChat: {} as Partial<Record<AgentId, AdvisorMessage[]>>,
   jobs: [] as Job[],
   candidates: [] as Candidate[],
   employees: [] as Employee[],

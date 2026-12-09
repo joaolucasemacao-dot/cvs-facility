@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileUp, Plus, Trash2, Sparkles, Wallet, TrendingUp, TrendingDown, PiggyBank, MessageCircle, CheckCircle2, AlertTriangle, Mic } from 'lucide-react';
+import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Transaction, TxCategory } from '../../store/types';
@@ -220,7 +221,7 @@ export function FinnPage() {
 
   const runAdvice = async () => {
     setAdviceBusy(true);
-    try { setAdvice(await financialAdvice()); } catch (e) { toast.err(friendlyError(e)); }
+    try { const t = await financialAdvice(); setAdvice(t); void falar('finn', t, 'finn-advice', { auto: true }); } catch (e) { toast.err(friendlyError(e)); }
     setAdviceBusy(false);
   };
 

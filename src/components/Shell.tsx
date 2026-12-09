@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen } from 'lucide-react';
+import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
 import { AGENTS, agentList, type AgentId } from '../agents/registry';
 import { syncNow, useSync } from '../services/sync';
+import { setVoz, useVozConfig } from '../lib/voz';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
 import { cls } from '../lib/util';
@@ -56,6 +57,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           <div className="xsmall muted" style={{ textAlign: 'center', marginTop: 10 }}>
             {aiOn ? '● Cérebro dos agentes conectado' : '○ Modo demonstração'}
           </div>
+          <MuteToggle />
           <SyncBadge />
         </div>
       </aside>
@@ -66,7 +68,10 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
             {agentRoute ? <AgentAvatar id={agentRoute} size={32} /> : <Logo size={32} />}
             <b style={{ fontSize: 16 }}>{agentRoute ? AGENTS[agentRoute].name : 'CVS Facility'}</b>
           </a>
-          <a href="#/ajustes" className="icon-btn plain" aria-label="Ajustes"><Settings size={20} /></a>
+          <div className="row" style={{ gap: 2 }}>
+            <MuteIcon />
+            <a href="#/ajustes" className="icon-btn plain" aria-label="Ajustes"><Settings size={20} /></a>
+          </div>
         </div>
         {children}
       </main>
@@ -91,6 +96,27 @@ function SyncBadge() {
   return (
     <button className="xsmall" title={st.message || label} onClick={() => void syncNow()} style={{ display: 'block', margin: '4px auto 0', background: 'none', border: 0, color, cursor: 'pointer' }}>
       ⟳ {label}
+    </button>
+  );
+}
+
+/** Voz dos agentes: ligada de fábrica; um toque silencia. */
+function MuteToggle() {
+  const cfg = useVozConfig();
+  if (!cfg.ativo) return null;
+  return (
+    <button className="xsmall" onClick={() => setVoz({ mudo: !cfg.mudo })} style={{ display: 'block', margin: '4px auto 0', background: 'none', border: 0, color: 'var(--muted)', cursor: 'pointer' }}>
+      {cfg.mudo ? '🔇 Voz dos agentes silenciada' : '🔊 Voz dos agentes ligada'}
+    </button>
+  );
+}
+
+function MuteIcon() {
+  const cfg = useVozConfig();
+  if (!cfg.ativo) return null;
+  return (
+    <button className="icon-btn plain" onClick={() => setVoz({ mudo: !cfg.mudo })} aria-label={cfg.mudo ? 'Ligar a voz dos agentes' : 'Silenciar a voz dos agentes'}>
+      {cfg.mudo ? <VolumeX size={20} /> : <Volume2 size={20} />}
     </button>
   );
 }

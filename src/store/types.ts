@@ -30,8 +30,27 @@ export interface Settings {
   onboarded: boolean;
   /** escala de esforço de raciocínio usada nas tarefas mais difíceis */
   effort: 'low' | 'medium' | 'high';
-  /** voz de cada agente quando ele fala (dentro do Claude) */
-  voices?: Partial<Record<AgentId, 'buttery' | 'airy' | 'glassy' | 'rounded'>>;
+  /** vozes e áudio das respostas dos agentes */
+  voz?: Partial<VozConfig>;
+}
+
+export interface VozConfig {
+  /** respostas por voz ligadas */
+  ativo: boolean;
+  /** automático: fala assim que o agente responde; manual: só quando você toca em ouvir */
+  modo: 'auto' | 'manual';
+  /** mudo rápido (sem perder as escolhas) */
+  mudo: boolean;
+  /** 0 a 1 */
+  volume: number;
+  /** multiplica o ritmo de cada agente (0,8 a 1,25) */
+  velocidade: number;
+  /** voz do Kokoro escolhida para cada agente (id ou mistura de vozes reais) */
+  vozes: Partial<Record<AgentId, string>>;
+  /** voz do Claude para cada agente, quando o app está aberto dentro do claude.ai */
+  vozesClaude: Partial<Record<AgentId, 'buttery' | 'airy' | 'glassy' | 'rounded'>>;
+  /** endereço do serviço de voz (vazio = automático) */
+  servico: string;
 }
 
 export interface TrainingItem {
@@ -357,6 +376,7 @@ export interface HamiltonConfig {
 // ---------- Integrações ----------
 export type IntegrationId =
   | 'connector'
+  | 'voz'
   | 'claude'
   | 'whatsapp'
   | 'instagram'
@@ -375,7 +395,7 @@ export interface IntegrationState {
 }
 
 export interface ConnectorInfo {
-  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean };
+  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; voz?: boolean };
   calendarUrl: string | null;
   checkedAt: string;
 }

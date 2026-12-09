@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Lock, ShieldCheck, Zap, Hand, FileText, AlertTriangle, CheckCircle2, XCircle, Clock, Printer, Pencil, Trash2, Users, Package, Receipt, Search,
 } from 'lucide-react';
+import { falar } from '../../lib/voz';
+import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { FiscalCustomer, FiscalService, HamiltonMode, Invoice, InvoiceStatus } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
@@ -380,6 +382,7 @@ export function HamiltonPage() {
     try {
       const cmd = await interpretCommand(text);
       setAnswer(cmd.resposta);
+      if (cmd.acao !== 'consultar') void falar('hamilton', cmd.resposta, `ham-${Date.now()}`, { auto: true });
       if (cmd.acao === 'emitir_lote') {
         const list = salesForPeriod(cmd.periodo, cmd.cliente);
         setBusy(false);
@@ -388,7 +391,9 @@ export function HamiltonPage() {
         const c = findCustomerByName(cmd.avulsa.tomador_nome);
         setSaleModal({ open: true, prefill: { customerId: c?.id, amount: cmd.avulsa.valor, customerName: cmd.avulsa.tomador_nome } });
       } else if (cmd.acao === 'consultar') {
-        setAnswer(`${cmd.resposta}\nEste mês: ${summary.monthCount} nota(s) autorizada(s), ${money(summary.monthValue)}. Pendentes para faturar: ${pendingSales.length}. Aguardando aprovação: ${summary.awaiting}.`);
+        const txt = `${cmd.resposta}\nEste mês: ${summary.monthCount} nota(s) autorizada(s), ${money(summary.monthValue)}. Pendentes para faturar: ${pendingSales.length}. Aguardando aprovação: ${summary.awaiting}.`;
+        setAnswer(txt);
+        void falar('hamilton', txt.replace(/\(s\)/g, 's'), `ham-${Date.now()}`, { auto: true });
       }
     } catch (e) {
       toast.err(friendlyError(e));
@@ -444,7 +449,7 @@ export function HamiltonPage() {
                 ))}
               </div>
               {progress && <div className="banner info mt12"><span className="spinner" />{progress}</div>}
-              {answer && !progress && <div className="banner info mt12" style={{ whiteSpace: 'pre-wrap' }}><Receipt size={18} />{answer}</div>}
+              {answer && !progress && <div className="banner info mt12" style={{ whiteSpace: 'pre-wrap' }}><Receipt size={18} /><span className="grow">{answer}</span><SpeakButton agent="hamilton" text={answer} id="ham-answer" /></div>}
             </div>
 
             <div className="card">

@@ -103,7 +103,52 @@ Testes (app e servidor):
 npm test
 ```
 
+Testes do serviço de voz:
+
+```bash
+cd voz && python testes.py
+```
+
 ---
+
+---
+
+## Voz dos agentes (Kokoro TTS)
+
+Os agentes respondem em texto e, ao mesmo tempo, **falam a resposta**.
+
+- **De fábrica:** a voz vem **ligada e automática**. O alto-falante na barra lateral (ou no topo, no celular) silencia.
+- **Ajustes › Vozes e áudio:**
+  - ligar ou desligar;
+  - automático ou só ao tocar em ouvir;
+  - a voz de cada agente, com botão para ouvir;
+  - velocidade e volume;
+  - restaurar o padrão.
+- **Player:** pausar, continuar, parar e volume. Nunca tocam duas respostas ao mesmo tempo.
+- **Perguntar ao agente:** botão no topo de cada agente, ou no "Falar com a equipe". Ex.: *"Joe, você conseguiu algum cliente hoje?"*
+
+**Motor:** Kokoro-82M (hexgrad, Apache 2.0) em CPU, pela pasta `voz/` (Python + FastAPI). Não tem chave de API nem custo por áudio.
+
+**Vozes:** o modelo tem 55 vozes, das quais **3 são do português do Brasil**: `pf_dora` (feminina), `pm_alex` e `pm_santa` (masculinas). Cada agente tem uma identidade, feita misturando timbres dessas vozes reais:
+
+| Agente | Voz padrão | Ritmo |
+|---|---|---|
+| Joe | `pm_alex` | 1,05 |
+| Mac | `pf_dora*0.8+af_heart*0.2` (feminina) | 1,08 |
+| Finn | `pm_santa*0.7+bm_george*0.3` | 0,95 |
+| OP | `pm_alex*0.5+pm_santa*0.5` | 0,98 |
+| Sherlock | `pm_alex*0.7+am_michael*0.3` | 1,02 |
+| Harvey | `pm_santa*0.85+am_michael*0.15` | 0,92 |
+| Hamilton | `pm_alex*0.85+am_michael*0.15` | 0,96 |
+
+**Onde a voz funciona:**
+
+- **No computador:** rode `voz/iniciar-voz.bat` (Windows) ou `voz/iniciar-voz.sh`. O app, rodando no mesmo computador, usa `http://127.0.0.1:8880`.
+- **No app publicado:**
+  - O Connector repassa os pedidos (`/api/voz`) ao serviço de voz definido em `VOZ_URL` e `VOZ_TOKEN`.
+  - Para hospedar de graça, use um Space do Hugging Face com a pasta `voz/`; o passo a passo está em `voz/README.md`.
+  - O app publicado nunca tenta acessar o `localhost` de ninguém.
+- **Dentro do Claude (claude.ai):** lá o navegador não alcança outros endereços, então os agentes usam a voz do próprio Claude.
 
 ## Como funciona por dentro
 

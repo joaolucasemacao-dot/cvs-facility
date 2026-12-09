@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarPlus, Copy, Download, Link2, Plus, Trash2, Sparkles, CheckCircle2, Clock, MessageCircle, ListTodo, Mic } from 'lucide-react';
+import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Task } from '../../store/types';
@@ -90,7 +91,7 @@ export function OpPage() {
 
   const runPlan = async () => {
     setBusy(true);
-    try { setPlan(await planMyDay()); } catch (e) { toast.err(friendlyError(e)); }
+    try { const t = await planMyDay(); setPlan(t); void falar('op', t, 'op-plan', { auto: true }); } catch (e) { toast.err(friendlyError(e)); }
     setBusy(false);
   };
 

@@ -5,3 +5,8 @@ data
 .env
 *.db
 *.db-*
+
+voz/.venv
+voz/modelos
+voz/cache
+__pycache__

@@ -9,6 +9,7 @@ import { registerWhatsApp } from './whatsapp.ts';
 import { registerInstagram } from './instagram.ts';
 import { registerCalendar } from './calendar.ts';
 import { registerAiProxy } from './aiproxy.ts';
+import { registerVoz } from './vozproxy.ts';
 
 export type Fetch = typeof fetch;
 
@@ -90,6 +91,7 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
   const instagram = registerInstagram(router, deps);
   registerCalendar(router, deps);
   registerAiProxy(router, deps);
+  registerVoz(router, deps);
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://localhost');

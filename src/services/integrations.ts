@@ -98,6 +98,28 @@ export const INTEGRATIONS: IntegrationDef[] = [
     },
   },
   {
+    id: 'voz',
+    name: 'Voz dos agentes (Kokoro)',
+    short: 'Os agentes falam as respostas com vozes naturais em português, sem custo por áudio.',
+    agents: ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton'],
+    phase: 1,
+    worksWithout: 'Dentro do Claude, os agentes já falam com a voz do Claude. Fora dele, ligue o serviço de voz Kokoro.',
+    fields: [],
+    steps: [
+      { title: 'No computador: instale o Python', text: 'Baixe o Python 3.10 ou mais novo em python.org e, na instalação, marque "Add python.exe to PATH".', ui: 'Add to PATH', url: 'https://www.python.org/downloads/' },
+      { title: 'Dê dois cliques em iniciar-voz.bat', text: 'Fica na pasta "voz" do projeto. Na primeira vez ele baixa o modelo (cerca de 120 MB). Deixe a janela aberta enquanto usa o app no computador.', ui: 'iniciar-voz.bat' },
+      { title: 'No app publicado: hospede a voz', text: 'Crie um Space grátis no Hugging Face (SDK Docker, CPU basic) com a pasta "voz" e o secret VOZ_TOKEN. Passo a passo em voz/README.md.', ui: 'New Space', url: 'https://huggingface.co/new-space' },
+      { title: 'Ligue no servidor', text: 'No Render › Environment do CVS Connector: VOZ_URL com o endereço do Space e VOZ_TOKEN com a mesma senha. O app passa a usar a voz pelo servidor.', ui: 'VOZ_URL' },
+      { title: 'Escolha as vozes', text: 'Em Ajustes › Vozes e áudio: ouça cada agente, troque a voz, a velocidade e o volume. A voz vem ligada e automática; o botão de alto-falante silencia.', ui: 'Vozes e áudio' },
+    ],
+    test: async () => {
+      const { motorDisponivel, nomeMotor } = await import('../lib/voz');
+      const m = await motorDisponivel(true);
+      if (!m) return { ok: false, message: 'Nenhum serviço de voz encontrado. No computador, rode iniciar-voz.bat; no app publicado, configure VOZ_URL no servidor.' };
+      return { ok: true, message: `Voz funcionando: ${nomeMotor(m.tipo, m.tipo === 'kokoro' ? m.servico.onde : null)}.` };
+    },
+  },
+  {
     id: 'whatsapp',
     name: 'WhatsApp Business',
     short: 'O Joe atende e agenda pelo WhatsApp oficial, 24 h por dia, mesmo com o app fechado.',

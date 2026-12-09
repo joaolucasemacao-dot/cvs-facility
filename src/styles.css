@@ -373,3 +373,25 @@ h2.onboard-title { font-size: 28px; }
   .table-wrap:has(.stack-mobile) { overflow: visible; }
 }
 .btn.danger.solid { background: var(--bad); color: #fff; border-color: var(--bad); }
+
+/* Player de voz dos agentes */
+.voice-player { position: fixed; right: 20px; bottom: 20px; z-index: 150; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow-lg); max-width: calc(100vw - 24px); }
+.voice-player .vp-info { display: flex; flex-direction: column; line-height: 1.15; min-width: 70px; }
+.vp-wave { display: inline-flex; gap: 3px; align-items: center; height: 18px; }
+.vp-wave i { width: 3px; height: 6px; border-radius: 2px; background: var(--agent); opacity: .5; }
+.vp-wave.on i { animation: vpw 0.9s ease-in-out infinite; opacity: 1; }
+.vp-wave.on i:nth-child(2) { animation-delay: .15s } .vp-wave.on i:nth-child(3) { animation-delay: .3s } .vp-wave.on i:nth-child(4) { animation-delay: .45s }
+@keyframes vpw { 0%, 100% { height: 5px } 50% { height: 17px } }
+@media (prefers-reduced-motion: reduce) { .vp-wave.on i { animation: none; height: 12px; } }
+.vp-vol { display: flex; align-items: center; gap: 4px; color: var(--text-2); }
+.vp-vol input { width: 80px; accent-color: var(--agent); }
+@media (max-width: 920px) { .voice-player { bottom: calc(92px + var(--safe-bottom)); right: 12px; left: 12px; justify-content: space-between; } .vp-vol input { width: 64px; } }
+.range-row { display: flex; align-items: center; gap: 10px; }
+.range-row input[type=range] { flex: 1; accent-color: var(--ink); }
+.seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg-b { border: 0; background: transparent; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.seg-b.on { background: var(--ink); color: #fff; }
+.voz-row { display: grid; grid-template-columns: 34px minmax(0, 170px) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+@media (max-width: 640px) { .voz-row { grid-template-columns: 34px minmax(0, 1fr) auto; } .voz-row select { grid-column: 1 / -1; grid-row: 2; } }
+/* com uma janela aberta no celular, o player sobe para o topo e não cobre o campo de digitar */
+@media (max-width: 920px) { body:has(.overlay) .voice-player { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); } }
