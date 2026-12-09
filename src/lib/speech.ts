@@ -1,5 +1,6 @@
 // Gravação de áudio + transcrição ao vivo (reconhecimento de fala do próprio aparelho, em pt-BR).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hostDictation } from './host';
 
 type SR = {
   lang: string;
@@ -51,6 +52,7 @@ export function useRecorder() {
   const rafRef = useRef<number | null>(null);
   const resolveRef = useRef<((r: RecorderResult) => void) | null>(null);
   const keepListening = useRef(false);
+  const dictRef = useRef<(() => void)[] | null>(null); // ditado do Claude ligado (com as inscrições a desfazer)
 
   const cleanup = useCallback(() => {
     if (timerRef.current) window.clearInterval(timerRef.current);
@@ -75,6 +77,35 @@ export function useRecorder() {
     finalRef.current = '';
     chunksRef.current = [];
     setElapsed(0);
+    // Dentro do Claude: o próprio Claude ouve e devolve o texto (precisa começar direto no toque, sem esperar nada antes)
+    const d = hostDictation();
+    if (d) {
+      const begin = d.start();
+      const subs: (() => void)[] = [
+        d.onPartial(({ text }: { text: string }) => setLive(`${finalRef.current} ${text}`.trim())),
+        d.onFinal(({ text }: { text: string }) => { finalRef.current += text; setLive(finalRef.current.trim()); }),
+        d.onState(({ state, reason }: { state: string; reason?: string }) => {
+          if (state === 'idle' && reason && reason !== 'stopped') {
+            setRecording(false);
+            if (timerRef.current) window.clearInterval(timerRef.current);
+            if (reason !== 'viewer_stopped' && reason !== 'hidden') setError(reason === 'not_granted' ? 'Permita o ditado quando o Claude perguntar, ou digite.' : 'O ditado parou. Toque de novo ou digite.');
+          }
+        }),
+      ];
+      dictRef.current = subs;
+      try {
+        await begin;
+        startRef.current = Date.now();
+        timerRef.current = window.setInterval(() => setElapsed(Math.round((Date.now() - startRef.current) / 1000)), 250);
+        setRecording(true);
+      } catch (e) {
+        subs.forEach((u) => u());
+        dictRef.current = null;
+        const code = (e as { code?: string })?.code;
+        setError(code === 'not_granted' ? 'O ditado não foi permitido. Libere em Permissões do artefato, ou digite.' : code === 'dismissed' ? 'Toque de novo e escolha Permitir para falar.' : 'Não consegui ouvir agora. Tente de novo ou digite.');
+      }
+      return;
+    }
     if (!canRecord && !canTranscribe) {
       setError('Este aparelho não permite gravar áudio pelo navegador. Digite a instrução no campo de texto.');
       return;
@@ -151,9 +182,17 @@ export function useRecorder() {
     }
   }, [cleanup]);
 
-  const stop = useCallback((): Promise<RecorderResult> => {
+  const stop = useCallback(async (): Promise<RecorderResult> => {
     keepListening.current = false;
     setRecording(false);
+    if (dictRef.current) {
+      const subs = dictRef.current;
+      dictRef.current = null;
+      try { await hostDictation()?.stop(); } catch { /* já parou */ }
+      subs.forEach((u) => u());
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      return { blob: null, transcript: finalRef.current.trim(), durationSec: Math.round((Date.now() - startRef.current) / 1000) };
+    }
     try { srRef.current?.stop(); } catch { /* noop */ }
     const rec = mediaRef.current;
     if (rec && rec.state === 'recording') {

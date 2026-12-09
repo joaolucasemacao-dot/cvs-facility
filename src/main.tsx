@@ -5,11 +5,13 @@ import App from './App';
 import { recoverInterrupted, reconcileProcessing } from './services/hamilton';
 import { refreshConnector } from './services/connector';
 import { startSync } from './services/sync';
+import { initHost } from './lib/host';
 import './styles.css';
 
 // funciona offline e instala como app; em ambientes que bloqueiam service worker, segue sem ele
 try { if ('serviceWorker' in navigator) registerSW({ immediate: true, onRegisterError: () => {} }); } catch { /* sem modo offline */ }
 recoverInterrupted();
+void initHost(); // dentro do Claude: plano do Claude como cérebro, ditado e downloads
 // servidor da empresa: atualiza o que está ligado, liga a sincronização e confere notas pendentes
 void refreshConnector().finally(() => { startSync(); void reconcileProcessing(); });
 setInterval(() => { void reconcileProcessing(); }, 60_000);

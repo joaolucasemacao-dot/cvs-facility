@@ -10,6 +10,7 @@ import { CompanyForm } from './Settings';
 import { testKey, friendlyError } from '../lib/ai';
 import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
+import { useHost } from '../lib/host';
 
 const STEPS = ['Boas-vindas', 'Sua empresa', 'Cérebro', 'Começar'];
 
@@ -21,6 +22,7 @@ export function Onboarding() {
   const company = useApp((s) => s.company);
   const { setSettings } = useApp.getState();
   const [joining, setJoining] = useState(false);
+  const plan = useHost((h) => h.sample);
   const [srv, setSrv] = useState({ url: '', token: '' });
 
   /** Aparelho novo: entra no servidor da empresa e baixa tudo de lá. */
@@ -101,18 +103,23 @@ export function Onboarding() {
           <div className="mt24">
             <h2 className="onboard-title row" style={{ gap: 10 }}><Brain size={26} /> Cérebro dos agentes</h2>
             <p className="text2 mt8 small">Com a chave do Claude, os agentes entendem tudo, escrevem, analisam fotos e documentos. Sem ela, funcionam em <b>modo demonstração</b>, com respostas prontas — ótimo para conhecer o app.</p>
+            {plan && (
+              <div className="banner good mt16"><Check size={18} /><span className="small grow">Você abriu a CVS Facility <b>dentro do Claude</b>: os agentes já usam o <b>seu plano do Claude</b> — sem chave e sem pagar à parte. Na primeira vez, o Claude pergunta se pode; toque em Permitir.</span><button className="btn primary sm" onClick={() => setStep(3)}>Continuar</button></div>
+            )}
+            {!plan && <>
             <ol className="small text2 mt16" style={{ paddingLeft: 18, lineHeight: 1.8 }}>
               <li>Entre em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a> e crie sua conta.</li>
               <li>Clique em <b>Create Key</b>, dê o nome "CVS Facility" e copie a chave.</li>
               <li>Cole aqui embaixo.</li>
             </ol>
             <input className="input mt12" type="password" autoComplete="off" placeholder="sk-ant-..." value={key} onChange={(e) => setKey(e.target.value)} />
+            </>}
             <div className="row between mt24 wrap" style={{ gap: 10 }}>
               <button className="btn ghost" onClick={() => setStep(1)}><ArrowLeft size={16} /> Voltar</button>
-              <div className="row" style={{ gap: 10 }}>
+              {!plan && <div className="row" style={{ gap: 10 }}>
                 <button className="btn ghost" onClick={() => setStep(3)}>Usar modo demonstração</button>
                 <button className="btn primary" disabled={!key.trim().startsWith('sk-') || testing} onClick={connect}>{testing ? <Spinner /> : <Check size={16} />} Conectar</button>
-              </div>
+              </div>}
             </div>
           </div>
         )}

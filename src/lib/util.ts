@@ -34,6 +34,12 @@ export const initials = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?';
 
 export function downloadBlob(blob: Blob, filename: string) {
+  // dentro do Claude, o próprio Claude salva o arquivo (com confirmação)
+  const host = (globalThis as { __cvsDownloads?: { save: (r: { filename: string; data: Blob }) => Promise<unknown> } }).__cvsDownloads;
+  if (host) {
+    host.save({ filename, data: blob }).catch(() => undefined);
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

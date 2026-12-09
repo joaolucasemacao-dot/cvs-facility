@@ -10,6 +10,7 @@ import { getApp, useApp, DEFAULT_MODEL } from '../store/store';
 import { nowContext } from './dates';
 import { companyContextOf, trainingContextOf } from './context';
 import { connectorConf } from '../services/connector';
+import { hostSample, useHost } from './host';
 
 export class AIUnavailableError extends Error {
   constructor() {
@@ -42,13 +43,20 @@ export function getClient(): Anthropic {
   return client;
 }
 
-export const aiReady = () => brainSource() !== null;
+/** Dentro do Claude, sem chave e sem servidor: os agentes usam o plano do Claude de quem está usando. */
+const usePlan = () => !brainSource() && !!hostSample();
+
+export const aiReady = () => brainSource() !== null || !!hostSample();
 
 /** Hook: a inteligência está ligada (chave aqui ou no servidor)? */
-export const useAiOn = () => useApp((s) => !!s.settings.anthropicKey.trim() || (s.integrations.connector.status === 'conectado' && !!s.integrations.connector.info?.features.ia));
+export const useAiOn = () => {
+  const plan = useHost((h) => h.sample);
+  const own = useApp((s) => !!s.settings.anthropicKey.trim() || (s.integrations.connector.status === 'conectado' && !!s.integrations.connector.info?.features.ia));
+  return own || plan;
+};
 
 /** Onde está a chave: 'aparelho' | 'servidor' | null */
-export const brainWhere = () => { const s = brainSource(); return s ? (s.baseURL ? 'servidor' : 'aparelho') : null; };
+export const brainWhere = (): 'aparelho' | 'servidor' | 'plano' | null => { const s = brainSource(); return s ? (s.baseURL ? 'servidor' : 'aparelho') : hostSample() ? 'plano' : null; };
 
 /** Contexto da empresa compartilhado com todos os agentes. */
 export function companyContext(): string {
@@ -112,6 +120,63 @@ async function create(params: {
 const textOf = (blocks: BetaContentBlock[]) =>
   blocks.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
 
+// ------------------- Plano do Claude (app aberto dentro do claude.ai) -------------------
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Turn = { role: 'user' | 'assistant'; content: string };
+
+function b64ToBlob(data: string, type: string): Blob {
+  const bin = atob(data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+/** Converte prompt mestre + conversa para o formato do Claude do plano (instruções vão num primeiro turno). */
+function toTurns(system: BetaTextBlockParam[], messages: BetaMessageParam[]): { turns: Turn[]; images: Blob[] } {
+  const images: Blob[] = [];
+  const turns: Turn[] = [{ role: 'user', content: `# Suas instruções (siga sempre)\n\n${system.map((b) => b.text).join('\n\n')}` }];
+  for (const m of messages) {
+    let text = '';
+    if (typeof m.content === 'string') text = m.content;
+    else for (const b of m.content as any[]) {
+      if (b.type === 'text') text += (text ? '\n' : '') + b.text;
+      else if (b.type === 'image' && b.source?.type === 'base64') images.push(b64ToBlob(b.source.data, b.source.media_type));
+      else if (b.type === 'document') {
+        if (b.source?.type === 'text') text += `\n${b.source.data}`;
+        else throw new Error('Para analisar PDF aqui dentro do Claude, envie o documento como foto (print das páginas) ou cole o texto.');
+      }
+    }
+    if (text.trim()) turns.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: text });
+  }
+  if (turns[turns.length - 1].role !== 'user') turns.push({ role: 'user', content: 'Continue.' });
+  return { turns, images };
+}
+
+const tierFor = (e?: Effort) => (e === 'high' ? 'complex' : e === 'low' ? 'quick' : 'default');
+
+function planError(e: any): Error {
+  const code = e?.code as string | undefined;
+  if (code === 'not_granted' || code === 'sampling_disabled' || code === 'not_declared') return new Error('Para os agentes pensarem aqui dentro do Claude, toque em Permitir quando o Claude perguntar. Se recusou, libere em Permissões (menu do artefato).');
+  if (code === 'rate_limited') return new Error(e?.reason === 'usage_limit' ? 'Você atingiu o limite de uso do seu plano do Claude. Tente mais tarde.' : 'Muitos pedidos ao mesmo tempo. Aguarde um pouco e tente de novo.');
+  if (code === 'refused') return new AIRefusalError('O agente não pode ajudar com esse pedido. Reformule ou fale com um profissional.');
+  if (code === 'session_expired') return new Error('Sua sessão do Claude expirou. Entre de novo no claude.ai.');
+  if (code === 'images_unavailable' || code === 'image_rejected') return new Error('Não consegui enviar a foto ao Claude aqui. Tente uma foto menor (JPG ou PNG).');
+  if (code === 'invalid_json') return new Error('Não consegui entender a resposta do agente. Tente novamente.');
+  if (code === 'prompt_too_large') return new Error('Conteúdo grande demais para uma vez só. Envie menos itens.');
+  return new Error(e?.message ? `O Claude não respondeu agora (${String(e.code ?? 'erro')}). Tente de novo.` : String(e));
+}
+
+async function planCall(system: BetaTextBlockParam[], messages: BetaMessageParam[], effort?: Effort, extra: Record<string, unknown> = {}, asJson = false): Promise<any> {
+  const sample = hostSample();
+  const { turns, images } = toTurns(system, messages);
+  const opts: Record<string, unknown> = { modelTier: tierFor(effort), ...(images.length ? { images } : {}), ...extra };
+  try {
+    return asJson ? await sample.json(turns, opts) : await sample(turns, opts);
+  } catch (e) {
+    throw planError(e);
+  }
+}
+
 export interface ToolHandler {
   def: BetaTool;
   run: (input: Record<string, unknown>) => Promise<unknown> | unknown;
@@ -136,6 +201,21 @@ export async function runAgent(opts: {
   maxSteps?: number;
 }): Promise<AgentRunResult> {
   const system = buildSystem(opts.agent, opts.master, opts.extra);
+  if (usePlan()) {
+    const calls: AgentRunResult['calls'] = [];
+    const tools = opts.tools.map((t) => ({
+      name: t.def.name,
+      description: String(t.def.description ?? ''),
+      inputSchema: t.def.input_schema,
+      execute: async (input: Record<string, unknown>) => {
+        const result = await t.run(input);
+        calls.push({ name: t.def.name, input, result });
+        return result ?? { ok: true };
+      },
+    }));
+    const r = await planCall(system, opts.messages, opts.effort, tools.length ? { tools } : { cache: false });
+    return { text: String(r.text ?? '').trim(), calls };
+  }
   const messages: BetaMessageParam[] = [...opts.messages];
   const calls: AgentRunResult['calls'] = [];
   const tools = opts.tools.map((t) => ({ ...t.def, strict: true }));
@@ -174,6 +254,10 @@ export async function ask(opts: {
   messages: BetaMessageParam[];
   effort?: Effort;
 }): Promise<string> {
+  if (usePlan()) {
+    const r = await planCall(buildSystem(opts.agent, opts.master, opts.extra), opts.messages, opts.effort, { cache: false });
+    return String(r.text ?? '').trim();
+  }
   const res = await create({ system: buildSystem(opts.agent, opts.master, opts.extra), messages: opts.messages, effort: opts.effort });
   return textOf(res.content);
 }
@@ -190,6 +274,11 @@ export async function structured<T>(opts: {
   schema: Record<string, unknown>;
   effort?: Effort;
 }): Promise<T> {
+  if (usePlan()) {
+    const content: BetaContentBlockParam[] = typeof opts.content === 'string' ? [{ type: 'text', text: opts.content }] : [...opts.content];
+    content.push({ type: 'text', text: `\n\nResponda SOMENTE com um valor JSON (sem texto antes ou depois) que siga exatamente este JSON Schema:\n${JSON.stringify(opts.schema)}` });
+    return (await planCall(buildSystem(opts.agent, opts.master, opts.extra), [{ role: 'user', content }], opts.effort, {}, true)) as T;
+  }
   const res = await create({
     system: buildSystem(opts.agent, opts.master, opts.extra),
     messages: [{ role: 'user', content: opts.content }],

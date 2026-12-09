@@ -93,7 +93,7 @@ export function SettingsPage() {
                 <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (mais rápido)</option>
               </select>
             </Field>
-            <Field label="Status"><div className="input row" style={{ background: 'var(--surface-2)' }}>{aiWhere === 'aparelho' ? '● Conectado (chave neste aparelho)' : aiWhere === 'servidor' ? '● Conectado (chave no servidor)' : '○ Modo demonstração'}</div></Field>
+            <Field label="Status"><div className="input row" style={{ background: 'var(--surface-2)' }}>{aiWhere === 'aparelho' ? '● Conectado (chave neste aparelho)' : aiWhere === 'servidor' ? '● Conectado (chave no servidor)' : aiWhere === 'plano' ? '● Usando o seu plano do Claude' : '○ Modo demonstração'}</div></Field>
           </div>
         </div>
         <div className="card">

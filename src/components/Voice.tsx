@@ -5,6 +5,7 @@ import { AGENTS, type AgentId } from '../agents/registry';
 import { useApp } from '../store/store';
 import { putBlob, blobUrl, deleteBlob } from '../lib/blobs';
 import { cls } from '../lib/util';
+import { useHost } from '../lib/host';
 import { fmtDate } from '../lib/dates';
 import { Modal, Switch, toast, Empty, confirmDialog } from './ui';
 
@@ -91,6 +92,7 @@ function AudioPlayer({ audioKey }: { audioKey?: string }) {
 export function AudioTrainer({ agent }: { agent: AgentId }) {
   const a = AGENTS[agent];
   const items = useApp((s) => s.training[agent]);
+  const hasDictation = useHost((h) => h.dictation);
   const { addTraining, updateTraining, removeTraining, log } = useApp.getState();
   const [draft, setDraft] = useState<{ result: RecorderResult; title: string; transcript: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -128,7 +130,7 @@ export function AudioTrainer({ agent }: { agent: AgentId }) {
           <p className="muted small mt8">Explique em áudio como {a.name} deve trabalhar. Fale como se estivesse treinando um funcionário novo.</p>
         </div>
         <MicButton onResult={onResult} label={`Toque e diga: "${a.name}, você tem que…"`} />
-        {!canTranscribe && (
+        {!canTranscribe && !hasDictation && (
           <p className="xsmall muted">Seu navegador grava o áudio, mas não transcreve sozinho. Depois de gravar, digite o resumo do que falou.</p>
         )}
         <button className="btn ghost sm" onClick={() => setDraft({ result: { blob: null, transcript: '', durationSec: 0 }, title: '', transcript: '' })}>
