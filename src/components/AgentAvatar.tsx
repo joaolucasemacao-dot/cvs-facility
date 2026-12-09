@@ -16,7 +16,12 @@ export function AgentAvatar({ id, size = 44, light }: { id: AgentId; size?: numb
   const a = AGENTS[id];
   const Icon = AGENT_ICONS[id];
   if (a.image) {
-    return <span className="avatar" style={{ width: size, height: size, background: a.color }}><img src={a.image} alt={a.name} /></span>;
+    // retrato do personagem, com o anel na cor do agente
+    return (
+      <span className="avatar foto" style={{ width: size, height: size, background: a.color, boxShadow: light ? '0 0 0 2px rgba(255,255,255,0.85)' : `0 0 0 2px #fff, 0 0 0 ${size >= 40 ? 4 : 3}px ${a.color}, 0 6px 14px color-mix(in srgb, ${a.color} 30%, transparent)` }}>
+        <img src={a.image} alt={a.name} loading="lazy" />
+      </span>
+    );
   }
   return (
     <span

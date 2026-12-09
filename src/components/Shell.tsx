@@ -43,7 +43,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
             className={cls('nav-item agent-nav', agentRoute === a.id && 'active')}
             style={{ ['--nav-color' as string]: a.color }}
           >
-            <span className="nav-dot" style={{ background: agentRoute === a.id ? '#fff' : a.color }} />
+            <AgentAvatar id={a.id} size={26} light={agentRoute === a.id} />
             <span className="grow">{a.name}</span>
             <span className="xsmall" style={{ opacity: 0.7 }}>{a.area.split(' ')[0]}</span>
           </a>

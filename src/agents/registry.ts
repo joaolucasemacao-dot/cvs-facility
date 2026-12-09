@@ -15,6 +15,8 @@ export interface AgentDef {
   channels: string[];
   /** Caminho da arte do personagem (ex.: '/agents/joe.png'). Enquanto for null, usamos o avatar com a inicial. */
   image: string | null;
+  /** personagem de corpo inteiro (fundo transparente) para o cabeçalho do agente */
+  body: string | null;
   /** Ideias do que gravar em áudio para treinar o agente */
   trainingHints: string[];
 }
@@ -32,7 +34,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'O carro-chefe da equipe. Valida cada dado antes de emitir, emite notas em lote com um único comando e aprende com as suas aprovações até poder trabalhar sozinho.',
     channels: ['Emissor de NFS-e / NF-e', 'Prefeitura / Sefaz'],
-    image: null,
+    image: './agents/hamilton.webp',
+    body: './agents/hamilton-corpo.webp',
     trainingHints: [
       'Quais serviços você vende e o código de cada um',
       'Quais clientes recebem nota e quando (na hora, no fim do dia, no fim do mês)',
@@ -52,7 +55,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Responde clientes no WhatsApp com o seu jeito de vender, qualifica cada contato e, quando fecha uma reunião, entrega direto para o Lex colocar na agenda.',
     channels: ['WhatsApp Business'],
-    image: null,
+    image: './agents/joe.webp',
+    body: './agents/joe-corpo.webp',
     trainingHints: [
       'Como você cumprimenta um cliente novo',
       'Seus serviços, preços e condições de pagamento',
@@ -72,7 +76,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Você manda as fotos do dia; a Jesse faz o tratamento cinematográfico, escreve as legendas, monta os stories e organiza o calendário do Instagram.',
     channels: ['Instagram', 'Galeria de fotos'],
-    image: null,
+    image: './agents/mac.webp',
+    body: './agents/mac-corpo.webp',
     trainingHints: [
       'Como é o tom da sua marca (sério, acolhedor, divertido)',
       'Quem é o seu cliente ideal',
@@ -92,7 +97,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Você explica suas despesas por áudio; o Milton organiza tudo em categorias, controla o fluxo de caixa, as cobranças e projeta os próximos meses.',
     channels: ['Banco / Open Finance', 'Planilhas'],
-    image: null,
+    image: './agents/finn.webp',
+    body: './agents/finn-corpo.webp',
     trainingHints: [
       'Cada despesa fixa: o que é, quanto custa e o dia que vence',
       'Suas fontes de receita',
@@ -112,7 +118,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Recebe as reuniões fechadas pelo Joe e coloca na agenda sem conflito de horário, organiza tarefas e prazos e mantém a empresa rodando.',
     channels: ['Agenda (Google / celular)', 'Joe → Lex'],
-    image: null,
+    image: './agents/op.webp',
+    body: './agents/op-corpo.webp',
     trainingHints: [
       'Seu horário de funcionamento e intervalos',
       'Quanto tempo dura cada tipo de reunião ou atendimento',
@@ -132,7 +139,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Analisa riscos, revisa e redige contratos, guarda seus documentos organizados e responde dúvidas com base na legislação brasileira.',
     channels: ['Cofre de documentos', 'Legislação (Planalto)'],
-    image: null,
+    image: './agents/harvey.webp',
+    body: './agents/harvey-corpo.webp',
     trainingHints: [
       'Tipo de empresa e área de atuação',
       'Contratos que você mais usa',
@@ -152,7 +160,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Publica vagas nas plataformas de emprego, faz a triagem dos candidatos, organiza a equipe e envia comunicados — sempre com a sua aprovação.',
     channels: ['Plataformas de vagas', 'WhatsApp'],
-    image: null,
+    image: './agents/sherlock.webp',
+    body: './agents/sherlock-corpo.webp',
     trainingHints: [
       'O perfil de funcionário que dá certo na sua empresa',
       'Benefícios e salários de cada cargo',

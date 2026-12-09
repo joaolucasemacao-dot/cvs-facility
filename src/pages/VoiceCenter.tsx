@@ -47,7 +47,7 @@ export function VoiceCenter({ open, onClose }: { open: boolean; onClose: () => v
           <div className="row wrap mt8" style={{ gap: 8 }}>
             {agentList().map((a) => (
               <button key={a.id} className="chip" style={target === a.id ? { background: a.color, color: '#fff', borderColor: a.color } : undefined} onClick={() => setTarget(a.id)}>
-                <span className="nav-dot" style={{ background: target === a.id ? '#fff' : a.color, width: 8, height: 8 }} />{a.name}
+                <AgentAvatar id={a.id} size={22} light={target === a.id} />{a.name}
               </button>
             ))}
           </div>

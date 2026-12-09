@@ -101,7 +101,7 @@ export function Home() {
           <a key={a.id} href={`#/agente/${a.id}`} className="card agent-card" style={agentVars(a.id)}>
             <span className="bar" />
             <div className="row between">
-              <AgentAvatar id={a.id} size={48} />
+              <AgentAvatar id={a.id} size={60} />
               <span className="chip agent">{a.role}</span>
             </div>
             <div>

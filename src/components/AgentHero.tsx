@@ -10,9 +10,10 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
   const trained = useApp((s) => s.training[id].filter((t) => t.active).length);
   const aiOn = useAiOn();
   return (
-    <section className="hero">
+    <section className={a.body ? 'hero com-figura' : 'hero'}>
+      {a.body && <img className="hero-figura" src={a.body} alt="" aria-hidden />}
       <div className="row" style={{ gap: 16, alignItems: 'flex-start', position: 'relative', zIndex: 1 }}>
-        <AgentAvatar id={id} size={64} light />
+        <span className="hero-avatar"><AgentAvatar id={id} size={64} light /></span>
         <div className="grow">
           <div className="role">{a.role} · {a.area}</div>
           <h1>{a.name}</h1>
