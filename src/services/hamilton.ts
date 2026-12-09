@@ -89,7 +89,7 @@ export function validateInvoice(inv: Invoice, opts: { allowDuplicate?: boolean }
 
   // Ambiente
   if (inv.environment === 'producao' && hamilton.provider === 'simulador') {
-    err('ambiente', 'Para emitir com valor fiscal, conecte um emissor de NFS-e em Integrações.');
+    err('ambiente', 'Para emitir com valor fiscal, conecte um emissor de NFS-e em Conexões.');
   }
 
   // MEI

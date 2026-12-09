@@ -1,0 +1,166 @@
+// Chaves enviadas pelo próprio app (tela Conexões): ficam guardadas no servidor, criptografadas,
+// e passam a valer na hora — sem precisar mexer nas variáveis do Render.
+// Uma chave enviada pelo app tem prioridade; apagando-a, volta a valer a variável do servidor (se houver).
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import type { Config } from './config.ts';
+import { features } from './config.ts';
+import type { DB } from './db.ts';
+import { HttpError, readJson, send, type Router } from './http.ts';
+
+export const CHAVES = [
+  'ANTHROPIC_API_KEY',
+  'WHATSAPP_TOKEN',
+  'WHATSAPP_PHONE_NUMBER_ID',
+  'WHATSAPP_APP_SECRET',
+  'WHATSAPP_VERIFY_TOKEN',
+  'INSTAGRAM_TOKEN',
+  'INSTAGRAM_USER_ID',
+  'FOCUS_TOKEN',
+  'FOCUS_AMBIENTE',
+  'VOZ_URL',
+  'VOZ_TOKEN',
+  'PUBLIC_URL',
+] as const;
+export type Chave = (typeof CHAVES)[number];
+
+/** Valores que podem aparecer de volta no app (não são senhas). */
+const VISIVEIS = new Set<Chave>(['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'INSTAGRAM_USER_ID', 'FOCUS_AMBIENTE', 'VOZ_URL', 'PUBLIC_URL']);
+
+function ler(c: Config, k: Chave): string {
+  switch (k) {
+    case 'ANTHROPIC_API_KEY': return c.anthropic.key;
+    case 'WHATSAPP_TOKEN': return c.whatsapp.token;
+    case 'WHATSAPP_PHONE_NUMBER_ID': return c.whatsapp.phoneId;
+    case 'WHATSAPP_APP_SECRET': return c.whatsapp.appSecret;
+    case 'WHATSAPP_VERIFY_TOKEN': return c.whatsapp.verifyToken;
+    case 'INSTAGRAM_TOKEN': return c.instagram.token;
+    case 'INSTAGRAM_USER_ID': return c.instagram.userId;
+    case 'FOCUS_TOKEN': return c.focus.token;
+    case 'FOCUS_AMBIENTE': return c.focus.env;
+    case 'VOZ_URL': return c.voz.url;
+    case 'VOZ_TOKEN': return c.voz.token;
+    case 'PUBLIC_URL': return c.publicUrl;
+  }
+}
+
+function gravar(c: Config, k: Chave, v: string) {
+  switch (k) {
+    case 'ANTHROPIC_API_KEY': c.anthropic.key = v; break;
+    case 'WHATSAPP_TOKEN': c.whatsapp.token = v; break;
+    case 'WHATSAPP_PHONE_NUMBER_ID': c.whatsapp.phoneId = v; break;
+    case 'WHATSAPP_APP_SECRET': c.whatsapp.appSecret = v; break;
+    case 'WHATSAPP_VERIFY_TOKEN': c.whatsapp.verifyToken = v; break;
+    case 'INSTAGRAM_TOKEN': c.instagram.token = v; break;
+    case 'INSTAGRAM_USER_ID': c.instagram.userId = v; break;
+    case 'FOCUS_TOKEN': c.focus.token = v; break;
+    case 'FOCUS_AMBIENTE': c.focus.env = v === 'producao' ? 'producao' : 'homologacao'; break;
+    case 'VOZ_URL': c.voz.url = v.replace(/\/+$/, ''); break;
+    case 'VOZ_TOKEN': c.voz.token = v; break;
+    case 'PUBLIC_URL': c.publicUrl = v.replace(/\/+$/, ''); break;
+  }
+}
+
+/** Confere um valor antes de guardar. Devolve a mensagem de erro, ou null. */
+function validar(k: Chave, v: string): string | null {
+  if (v.length > 4000) return 'valor grande demais';
+  if (/[\r\n\t]/.test(v)) return 'tem quebra de linha — copie de novo, só o código';
+  if (k === 'FOCUS_AMBIENTE' && v !== 'homologacao' && v !== 'producao') return 'use homologacao ou producao';
+  if ((k === 'VOZ_URL' || k === 'PUBLIC_URL') && !/^https?:\/\/[^\s/]+/.test(v)) return 'precisa começar com https://';
+  if ((k === 'WHATSAPP_PHONE_NUMBER_ID' || k === 'INSTAGRAM_USER_ID') && !/^\d{1,30}$/.test(v)) return 'é um número (só dígitos)';
+  if (k === 'ANTHROPIC_API_KEY' && !/^sk-ant-/.test(v)) return 'a chave da Anthropic começa com sk-ant-';
+  return null;
+}
+
+// --- cofre: AES-256-GCM com chave derivada do token do servidor ---
+const chaveCofre = (token: string) => createHash('sha256').update(`cvs-cofre|${token}`).digest();
+function cifrar(token: string, texto: string) {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', chaveCofre(token), iv);
+  const ct = Buffer.concat([c.update(texto, 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+}
+function decifrar(token: string, b64: string): string | null {
+  try {
+    const raw = Buffer.from(b64, 'base64');
+    const d = createDecipheriv('aes-256-gcm', chaveCofre(token), raw.subarray(0, 12));
+    d.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
+  } catch {
+    return null; // o token do servidor mudou: a chave antiga não abre mais
+  }
+}
+
+export function registerCredenciais(router: Router, config: Config, db: DB, log: (k: string, t: string) => void) {
+  db.exec('CREATE TABLE IF NOT EXISTS credenciais (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, updated_at TEXT NOT NULL)');
+  // o que veio das variáveis do servidor (fica valendo quando a chave do app é apagada)
+  const doServidor = Object.fromEntries(CHAVES.map((k) => [k, ler(config, k)])) as Record<Chave, string>;
+  const FOCUS_PADRAO = ['https://api.focusnfe.com.br', 'https://homologacao.focusnfe.com.br'];
+  const focusBaseFixa = !FOCUS_PADRAO.includes(config.focus.base); // endereço próprio (FOCUS_BASE_URL) fica como está
+
+  const guardadas = (): Partial<Record<Chave, string>> => {
+    const out: Partial<Record<Chave, string>> = {};
+    for (const row of db.prepare('SELECT chave, valor FROM credenciais').all() as { chave: string; valor: string }[]) {
+      if (!(CHAVES as readonly string[]).includes(row.chave)) continue;
+      const v = decifrar(config.token, row.valor);
+      if (v === null) log('erro', `Não consegui abrir a chave ${row.chave} (o token do servidor mudou). Envie de novo pelo app.`);
+      else out[row.chave as Chave] = v;
+    }
+    return out;
+  };
+
+  const aplicar = () => {
+    const g = guardadas();
+    for (const k of CHAVES) gravar(config, k, g[k] ?? doServidor[k]);
+    if (!focusBaseFixa) config.focus.base = FOCUS_PADRAO[config.focus.env === 'producao' ? 0 : 1];
+    return g;
+  };
+
+  // a palavra-senha do webhook do WhatsApp: o servidor cria sozinho (a pessoa só copia)
+  if (!doServidor.WHATSAPP_VERIFY_TOKEN && !guardadas().WHATSAPP_VERIFY_TOKEN) {
+    db.prepare('INSERT INTO credenciais (chave, valor, updated_at) VALUES (?, ?, ?) ON CONFLICT(chave) DO NOTHING')
+      .run('WHATSAPP_VERIFY_TOKEN', cifrar(config.token, `cvs-${randomBytes(12).toString('hex')}`), new Date().toISOString());
+  }
+  aplicar();
+
+  const resumo = () => {
+    const g = guardadas();
+    const chaves = Object.fromEntries(CHAVES.map((k) => {
+      const v = ler(config, k);
+      const origem = g[k] !== undefined ? 'app' : doServidor[k] ? 'servidor' : null;
+      return [k, { definida: Boolean(v), origem, ...(v ? (VISIVEIS.has(k) ? { valor: v } : { fim: v.length > 8 ? v.slice(-4) : '' }) : {}) }];
+    }));
+    return {
+      ok: true,
+      chaves,
+      features: features(config),
+      webhookWhatsapp: config.publicUrl ? `${config.publicUrl}/webhooks/whatsapp` : null,
+    };
+  };
+
+  router.add('GET', '/api/credenciais', ({ res }) => send(res, 200, resumo()));
+
+  router.add('PUT', '/api/credenciais', async ({ req, res }) => {
+    const body = await readJson<{ valores?: Record<string, unknown> }>(req, 64 * 1024);
+    const valores = body.valores;
+    if (!valores || typeof valores !== 'object' || Array.isArray(valores)) throw new HttpError(400, 'Envie { valores: { CHAVE: "valor" } }.');
+    const erros: string[] = [];
+    const pares: [Chave, string][] = [];
+    for (const [k, raw] of Object.entries(valores)) {
+      if (!(CHAVES as readonly string[]).includes(k)) { erros.push(`${k}: não é uma chave aceita`); continue; }
+      if (typeof raw !== 'string') { erros.push(`${k}: precisa ser texto`); continue; }
+      const v = raw.trim();
+      const e = v ? validar(k as Chave, v) : null;
+      if (e) erros.push(`${k}: ${e}`);
+      else pares.push([k as Chave, v]);
+    }
+    if (erros.length) throw new HttpError(400, `Confira: ${erros.join('; ')}.`);
+    const agora = new Date().toISOString();
+    for (const [k, v] of pares) {
+      if (v) db.prepare('INSERT INTO credenciais (chave, valor, updated_at) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, updated_at = excluded.updated_at').run(k, cifrar(config.token, v), agora);
+      else db.prepare('DELETE FROM credenciais WHERE chave = ?').run(k);
+    }
+    aplicar();
+    log('sistema', `Chaves atualizadas pelo app: ${pares.map(([k, v]) => `${k}${v ? '' : ' (apagada)'}`).join(', ')}.`);
+    send(res, 200, resumo());
+  });
+}

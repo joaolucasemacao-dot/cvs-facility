@@ -13,12 +13,13 @@ import { aiReady, friendlyError } from '../../lib/ai';
 import { putBlob, deleteBlob, blobUrl } from '../../lib/blobs';
 import { cls, downloadBlob, nowISO, uid } from '../../lib/util';
 import { fmtDate, toYMD } from '../../lib/dates';
+import { irParaConexao } from '../../services/integrations';
 
 const CATS: DocCategory[] = ['Contratos', 'Trabalhista', 'Contratação', 'Societário', 'Fiscal', 'Clientes', 'Outros'];
 
 function NeedsBrain() {
   return (
-    <div className="banner info"><Scale size={18} /><span className="grow">O Harvey precisa do cérebro dos agentes conectado para analisar casos com segurança. Enquanto isso, consulte a legislação oficial na aba <b>Legislação</b>.</span><a href="#/integracoes" className="btn agent sm">Conectar</a></div>
+    <div className="banner info"><Scale size={18} /><span className="grow">O Harvey precisa do cérebro dos agentes conectado para analisar casos com segurança. Enquanto isso, consulte a legislação oficial na aba <b>Legislação</b>.</span><a href="#/integracoes" className="btn agent sm" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Conectar</a></div>
   );
 }
 

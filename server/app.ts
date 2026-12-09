@@ -10,6 +10,7 @@ import { registerInstagram } from './instagram.ts';
 import { registerCalendar } from './calendar.ts';
 import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
+import { registerCredenciais } from './credenciais.ts';
 
 export type Fetch = typeof fetch;
 
@@ -86,6 +87,7 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
   });
 
   // --- partes ---
+  registerCredenciais(router, config, db, deps.log);
   registerNfse(router, deps);
   const whatsapp = registerWhatsApp(router, deps);
   const instagram = registerInstagram(router, deps);

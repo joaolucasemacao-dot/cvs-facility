@@ -10,6 +10,7 @@ import { greeting, timeAgo, toYMD, addDays, fmtTime, relativeDay } from '../lib/
 import { money } from '../lib/util';
 import { monthTotals, ym } from '../services/finn';
 import { ApprovalCard } from './Approvals';
+import { irParaConexao } from '../services/integrations';
 
 function useAgentMetrics(): Record<AgentId, string> {
   const s = useApp();
@@ -74,9 +75,9 @@ export function Home() {
       )}
 
       {!aiOn && (
-        <a href="#/integracoes" className="banner info mt8" style={{ textDecoration: 'none', marginBottom: 16 }}>
+        <a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }} className="banner info mt8" style={{ textDecoration: 'none', marginBottom: 16 }}>
           <Sparkles size={20} />
-          <span className="grow"><b>Modo demonstração.</b> Os agentes já funcionam com regras locais. Conecte o cérebro (Claude) para conversas e análises completas.</span>
+          <span className="grow"><b>Falta a chave API do cérebro.</b> Os agentes estão em modo demonstração (respostas simples). Toque aqui para colar a chave — tem o passo a passo de como conseguir.</span>
           <ArrowRight size={18} />
         </a>
       )}

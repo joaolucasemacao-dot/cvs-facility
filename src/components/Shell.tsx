@@ -49,7 +49,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           </a>
         ))}
         <div className="nav-label">Configurar</div>
-        {navItem('/integracoes', 'Integrações', <Plug size={18} />)}
+        {navItem('/integracoes', 'Conexões', <Plug size={18} />)}
         {navItem('/manual', 'Manual', <BookOpen size={18} />)}
         {navItem('/ajustes', 'Ajustes', <Settings size={18} />)}
         <div className="sidebar-foot">

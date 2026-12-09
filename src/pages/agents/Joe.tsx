@@ -14,6 +14,7 @@ import { friendlyError } from '../../lib/ai';
 import { cls } from '../../lib/util';
 import { timeAgo } from '../../lib/dates';
 import { formatPhoneBR } from '../../lib/validators';
+import { irParaConexao } from '../../services/integrations';
 
 const STAGES: { id: LeadStage; label: string }[] = [
   { id: 'novo', label: 'Novos' },
@@ -157,7 +158,7 @@ export function JoePage() {
         { label: 'pedem você', value: conversations.filter((c) => c.needsHuman).length },
       ]}>
         <button className="btn white" onClick={() => setNewModal(true)}><MessageCirclePlus size={18} /> Testar o Joe</button>
-        {!whatsappReady() && <a href="#/integracoes" className="btn glass">Conectar WhatsApp</a>}
+        {!whatsappReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('whatsapp'); }}>Conectar WhatsApp</a>}
       </AgentHero>
       <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'funil', label: 'Funil de vendas' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
       <div className="mt16">

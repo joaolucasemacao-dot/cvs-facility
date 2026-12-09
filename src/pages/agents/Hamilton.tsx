@@ -82,7 +82,7 @@ function ModePanel() {
           <button
             className={cls('tab', h.environment === 'producao' && 'active')}
             onClick={async () => {
-              if (h.provider === 'simulador') return toast.err('Conecte um emissor de NFS-e em Integrações antes de emitir com valor fiscal.');
+              if (h.provider === 'simulador') return toast.err('Conecte um emissor de NFS-e em Conexões antes de emitir com valor fiscal.');
               if (!company.cnpj) return toast.err('Cadastre o CNPJ da empresa em Ajustes.');
               if (await confirmDialog('Em produção as notas têm VALOR FISCAL e vão para a prefeitura. Confirmar a mudança?', { okLabel: 'Ir para produção' })) setHamilton({ environment: 'producao' });
             }}

@@ -14,7 +14,7 @@ import { hostSample, useHost } from './host';
 
 export class AIUnavailableError extends Error {
   constructor() {
-    super('Conecte o cérebro dos agentes (chave da Anthropic) em Integrações para usar a inteligência completa.');
+    super('Conecte o cérebro dos agentes (chave da Anthropic) em Conexões para usar a inteligência completa.');
   }
 }
 
@@ -317,7 +317,7 @@ export async function testKey(key: string): Promise<{ ok: boolean; message: stri
 
 export function friendlyError(e: unknown): string {
   if (e instanceof AIUnavailableError || e instanceof AIRefusalError) return e.message;
-  if (e instanceof Anthropic.AuthenticationError) return 'A chave da Anthropic é inválida. Atualize em Integrações.';
+  if (e instanceof Anthropic.AuthenticationError) return 'A chave da Anthropic é inválida. Atualize em Conexões.';
   if (e instanceof Anthropic.RateLimitError) return 'Muitos pedidos ao mesmo tempo ou créditos esgotados. Aguarde um pouco.';
   if (e instanceof Anthropic.APIConnectionError) return 'Sem conexão com a internet. Tente de novo.';
   if (e instanceof Anthropic.APIError) return `Erro ao falar com o cérebro dos agentes (${e.status}).`;

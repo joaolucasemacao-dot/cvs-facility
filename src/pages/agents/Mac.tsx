@@ -14,6 +14,7 @@ import { cls } from '../../lib/util';
 import { fmtDate, relativeDay, toLocalISO } from '../../lib/dates';
 import { cancelOnInstagram, instagramReady, scheduleOnInstagram } from '../../services/instagram';
 import { takePendingCommand } from '../../services/command';
+import { irParaConexao } from '../../services/integrations';
 
 function useBlobUrl(key?: string) {
   const [url, setUrl] = useState<string>();
@@ -170,7 +171,7 @@ export function MacPage() {
         { label: 'agendados', value: posts.filter((p) => p.status === 'agendado').length },
       ]}>
         <button className="btn white" onClick={() => { setTab('hoje'); setTimeout(() => input.current?.click(), 50); }}><ImagePlus size={18} /> Mandar fotos do dia</button>
-        {!instagramReady() && <a href="#/integracoes" className="btn glass">Conectar Instagram</a>}
+        {!instagramReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
       </AgentHero>
       <Tabs value={tab} onChange={setTab} items={[
         { id: 'hoje', label: 'Fotos do dia' }, { id: 'feed', label: 'Feed', count: feed.filter((p) => p.status === 'rascunho').length },

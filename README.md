@@ -39,7 +39,7 @@ O servidor também entrega o app: **um único endereço** serve para tudo.
 4. **Pegue a senha.** Abra o serviço › **Environment** › `CONNECTOR_TOKEN` › ícone do olho, e copie.
 5. **Instale o app.** Abra o endereço no celular › menu › **Instalar app** / **Adicionar à Tela de Início**.
 6. **Conecte o app ao servidor.** No app, vá em **Integrações › CVS Connector**, cole o endereço e a senha, e toque em **Testar e conectar**.
-7. **Ligue cada serviço.** Preencha as variáveis abaixo em **Environment**; o Render reinicia sozinho. Cada card de Integrações tem o passo a passo com ilustrações.
+7. **Ligue cada serviço pelo próprio app.** Abra **Conexões**: cada agente mostra o que falta (ex.: "Falta: chave API"). Cole a chave no campo e toque em **Enviar e ativar** — ela vai para o servidor, guardada com criptografia, e passa a valer na hora em todos os aparelhos. Cada conexão tem o manual "Como conseguir". Se preferir, as mesmas chaves ainda podem ir em **Environment** no Render (as variáveis abaixo); a chave enviada pelo app tem prioridade.
 
 Outros aparelhos: na primeira tela, toque em **Já uso em outro aparelho** e use o mesmo endereço e a mesma senha.
 

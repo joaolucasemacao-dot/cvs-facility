@@ -63,7 +63,7 @@ export function Manual() {
             { t: 'Depois ligue o WhatsApp (Joe), o Instagram (Jesse) e o emissor de notas (Hamilton) — tudo pelo servidor.' },
             { t: 'Cada integração tem um manual lateral com o passo a passo e ilustrações.' },
           ]} color="#E5383B" />
-          <a href="#/integracoes" className="btn ghost sm mt12">Abrir Integrações</a>
+          <a href="#/integracoes" className="btn ghost sm mt12">Abrir Conexões</a>
         </Section>
         <Section icon={<ShieldCheck size={18} />} title="Seus dados">
           <p className="small text2">Os dados da empresa, fotos, áudios e documentos ficam guardados neste aparelho. Faça cópias de segurança em Ajustes › Exportar dados. Chaves das APIs nunca saem do aparelho, exceto para falar com o próprio serviço.</p>

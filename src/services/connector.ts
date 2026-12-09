@@ -28,7 +28,7 @@ export class ConnectorError extends Error {
 
 /** Chamada autenticada ao servidor. Erros viram mensagens em português. */
 export async function cApi<T = unknown>(path: string, init: RequestInit = {}, conf = connectorConf()): Promise<T> {
-  if (!conf) throw new ConnectorError(0, 'O servidor CVS Connector não está conectado (Integrações).');
+  if (!conf) throw new ConnectorError(0, 'O servidor CVS Connector não está conectado (Conexões).');
   let r: Response;
   try {
     r = await fetch(conf.url + path, {
@@ -43,7 +43,7 @@ export async function cApi<T = unknown>(path: string, init: RequestInit = {}, co
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!r.ok && r.status !== 409) {
     const msg = (data as { mensagem?: string } | null)?.mensagem;
-    if (r.status === 401) throw new ConnectorError(401, 'Token do servidor inválido. Confira em Integrações › CVS Connector.');
+    if (r.status === 401) throw new ConnectorError(401, 'Token do servidor inválido. Confira em Conexões › Servidor da empresa.');
     throw new ConnectorError(r.status, msg || `O servidor respondeu com erro ${r.status}.`);
   }
   return data as T;

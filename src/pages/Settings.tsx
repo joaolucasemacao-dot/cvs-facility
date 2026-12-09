@@ -12,6 +12,7 @@ import { formatDocument, isValidCNPJ, isValidEmail, isValidIBGE, UFS } from '../
 import { loadExampleData } from '../services/seed';
 import { brainWhere, useAiOn } from '../lib/ai';
 import type { TaxRegime } from '../store/types';
+import { irParaConexao } from '../services/integrations';
 
 export function CompanyForm() {
   const c = useApp((s) => s.company);
@@ -171,7 +172,7 @@ export function SettingsPage() {
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Building2 size={18} /> Empresa</h3><span className="hint">Usado por todos os agentes e nas notas fiscais</span></div><CompanyForm /></div>
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Fotos do seu negócio</h3><span className="hint">A escolhida vira a capa do painel</span></div><BusinessPhotos /></div>
         <div className="card">
-          <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Brain size={18} /> Cérebro dos agentes</h3><a href="#/integracoes" className="small bold" style={{ textDecoration: 'none' }}>Conectar chave</a></div>
+          <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Brain size={18} /> Cérebro dos agentes</h3><a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }} className="small bold" style={{ textDecoration: 'none' }}>Conectar chave</a></div>
           <div className="grid g2">
             <Field label="Modelo" help="Recomendado: Claude Opus 5.5">
               <select className="select" value={settings.model} onChange={(e) => setSettings({ model: e.target.value })}>

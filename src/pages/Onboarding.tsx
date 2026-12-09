@@ -144,7 +144,7 @@ export function Onboarding() {
         )}
         <Modal open={joining} onClose={() => setJoining(false)} title="Entrar no servidor da empresa"
           footer={<><button className="btn ghost" onClick={() => setJoining(false)}>Voltar</button><button className="btn primary" disabled={testing || !srv.url || !srv.token} onClick={join}>{testing ? <Spinner /> : <Check size={16} />} Entrar</button></>}>
-          <p className="small text2">Use o mesmo endereço e token do servidor (CVS Connector) que você já usa no outro aparelho. Ele está em Integrações › CVS Connector.</p>
+          <p className="small text2">Use o mesmo endereço e token do servidor (CVS Connector) que você já usa no outro aparelho. Ele está em Conexões › CVS Connector.</p>
           <div className="col mt12" style={{ gap: 12 }}>
             <Field label="Endereço do servidor"><input className="input" inputMode="url" placeholder="https://cvs-sua-empresa.onrender.com" value={srv.url} onChange={(e) => setSrv({ ...srv, url: e.target.value })} /></Field>
             <Field label="Token do servidor"><input className="input" type="password" autoComplete="off" value={srv.token} onChange={(e) => setSrv({ ...srv, token: e.target.value })} /></Field>
