@@ -1,0 +1,379 @@
+import type { AgentId } from '../agents/registry';
+
+export type ID = string;
+
+export type TaxRegime = 'mei' | 'simples' | 'presumido' | 'real';
+
+export interface Company {
+  name: string;
+  tradeName: string;
+  segment: string;
+  cnpj: string;
+  inscricaoMunicipal: string;
+  city: string;
+  uf: string;
+  ibgeCode: string;
+  regime: TaxRegime;
+  phone: string;
+  email: string;
+  owner: string;
+  instagram: string;
+  address: string;
+  openHour: string; // "08:00"
+  closeHour: string; // "18:00"
+  workDays: number[]; // 0=domingo ... 6=sábado
+}
+
+export interface Settings {
+  anthropicKey: string;
+  model: string;
+  onboarded: boolean;
+  /** escala de esforço de raciocínio usada nas tarefas mais difíceis */
+  effort: 'low' | 'medium' | 'high';
+}
+
+export interface TrainingItem {
+  id: ID;
+  createdAt: string;
+  title: string;
+  transcript: string;
+  audioKey?: string;
+  durationSec: number;
+  active: boolean;
+}
+
+export interface Activity {
+  id: ID;
+  agent: AgentId | 'system';
+  text: string;
+  at: string;
+  link?: string;
+}
+
+export type ApprovalType = 'hamilton.emit' | 'sherlock.message' | 'mac.publish' | 'joe.reply' | 'finn.charge';
+
+export interface Approval {
+  id: ID;
+  agent: AgentId;
+  type: ApprovalType;
+  title: string;
+  detail: string;
+  payload: Record<string, unknown>;
+  status: 'pendente' | 'aprovado' | 'recusado';
+  createdAt: string;
+  decidedAt?: string;
+}
+
+// ---------- Joe ----------
+export interface ChatMessage {
+  id: ID;
+  from: 'cliente' | 'agente' | 'humano' | 'sistema';
+  text: string;
+  at: string;
+}
+
+export type LeadStage = 'novo' | 'qualificado' | 'reuniao' | 'fechado' | 'perdido';
+
+export interface Conversation {
+  id: ID;
+  contactName: string;
+  phone: string;
+  messages: ChatMessage[];
+  stage: LeadStage;
+  summary: string;
+  interest: string;
+  autopilot: boolean;
+  unread: number;
+  updatedAt: string;
+  needsHuman: boolean;
+  /** horário proposto aguardando o "sim" do cliente */
+  pendingSlot?: { date: string; time: string };
+  /** horários que o Joe ofereceu na última mensagem (YYYY-MM-DDTHH:MM) */
+  offeredSlots?: string[];
+  /** origem: simulação no app ou WhatsApp real */
+  channel: 'simulacao' | 'whatsapp';
+}
+
+// ---------- OP ----------
+export interface CalendarEvent {
+  id: ID;
+  title: string;
+  start: string; // ISO local "YYYY-MM-DDTHH:mm"
+  durationMin: number;
+  contactName?: string;
+  phone?: string;
+  notes?: string;
+  source: 'joe' | 'manual' | 'op';
+  conversationId?: ID;
+  status: 'confirmado' | 'cancelado' | 'concluido';
+  createdAt: string;
+}
+
+export interface Task {
+  id: ID;
+  title: string;
+  due?: string; // YYYY-MM-DD
+  status: 'todo' | 'doing' | 'done';
+  priority: 'baixa' | 'media' | 'alta';
+  owner?: string;
+  agent?: AgentId;
+  createdAt: string;
+}
+
+// ---------- Finn ----------
+export type TxCategory =
+  | 'Aluguel'
+  | 'Folha de pagamento'
+  | 'Impostos'
+  | 'Fornecedores'
+  | 'Marketing'
+  | 'Software e assinaturas'
+  | 'Água, luz e internet'
+  | 'Equipamentos'
+  | 'Transporte'
+  | 'Pró-labore'
+  | 'Serviços profissionais'
+  | 'Taxas bancárias'
+  | 'Outras despesas'
+  | 'Vendas de serviços'
+  | 'Vendas de produtos'
+  | 'Outras receitas';
+
+export interface Transaction {
+  id: ID;
+  type: 'receita' | 'despesa';
+  description: string;
+  category: TxCategory;
+  amount: number;
+  date: string; // YYYY-MM-DD (competência / vencimento)
+  recurrence: 'unica' | 'mensal' | 'semanal' | 'anual';
+  status: 'pago' | 'pendente';
+  source: 'audio' | 'manual' | 'hamilton' | 'exemplo' | 'extrato';
+  /** identificador do lançamento no extrato do banco (evita importar duas vezes) */
+  importId?: string;
+  createdAt: string;
+}
+
+export interface Charge {
+  id: ID;
+  customer: string;
+  phone: string;
+  description: string;
+  amount: number;
+  due: string;
+  status: 'aberta' | 'paga' | 'atrasada';
+  createdAt: string;
+}
+
+// ---------- Mac ----------
+export type PostLook = 'cinema' | 'editorial' | 'noir' | 'golden' | 'clean';
+
+export interface Post {
+  id: ID;
+  createdAt: string;
+  format: 'feed' | 'story';
+  sourceKey: string; // foto original (IndexedDB)
+  renderKey?: string; // arte final (IndexedDB)
+  look: PostLook;
+  headline: string;
+  subline: string;
+  caption: string;
+  hashtags: string[];
+  altText: string;
+  scheduledFor?: string;
+  status: 'rascunho' | 'aprovado' | 'agendado' | 'publicado';
+}
+
+export interface Brand {
+  handle: string;
+  tone: string;
+  audience: string;
+  avoid: string;
+  defaultLook: PostLook;
+}
+
+// ---------- Harvey ----------
+export type DocCategory = 'Contratos' | 'Trabalhista' | 'Contratação' | 'Societário' | 'Fiscal' | 'Clientes' | 'Outros';
+
+export interface LegalDoc {
+  id: ID;
+  name: string;
+  category: DocCategory;
+  fileKey: string;
+  mime: string;
+  size: number;
+  uploadedAt: string;
+  expiresAt?: string;
+  analysis?: string;
+  person?: string;
+}
+
+export interface AdvisorMessage {
+  id: ID;
+  role: 'user' | 'assistant';
+  text: string;
+  at: string;
+}
+
+// ---------- Sherlock ----------
+export interface Job {
+  id: ID;
+  title: string;
+  description: string;
+  requirements: string;
+  salary: string;
+  type: 'CLT' | 'PJ' | 'Estágio' | 'Temporário' | 'Freelancer';
+  platforms: string[];
+  status: 'rascunho' | 'aberta' | 'pausada' | 'encerrada';
+  createdAt: string;
+}
+
+export type CandidateStage = 'novo' | 'triagem' | 'entrevista' | 'proposta' | 'contratado' | 'reprovado';
+
+export interface Candidate {
+  id: ID;
+  jobId: ID;
+  name: string;
+  phone: string;
+  email: string;
+  source: string;
+  stage: CandidateStage;
+  score?: number;
+  summary?: string;
+  resume: string;
+  createdAt: string;
+}
+
+export interface Employee {
+  id: ID;
+  name: string;
+  role: string;
+  phone: string;
+  email: string;
+  admission: string;
+  contract: 'CLT' | 'PJ' | 'Estágio' | 'Temporário' | 'Freelancer';
+  active: boolean;
+  notes: string;
+}
+
+// ---------- Hamilton ----------
+export interface FiscalCustomer {
+  id: ID;
+  name: string;
+  document: string; // CPF ou CNPJ (somente dígitos)
+  email: string;
+  cep: string;
+  street: string;
+  number: string;
+  district: string;
+  city: string;
+  uf: string;
+  ibgeCode: string;
+  createdAt: string;
+}
+
+export interface FiscalService {
+  id: ID;
+  name: string;
+  /** Código de tributação nacional (cTribNac) — 6 dígitos, ex.: 040101 */
+  nationalCode: string;
+  /** Item da lista da LC 116/2003, ex.: 4.01 */
+  lc116Item: string;
+  cnae: string;
+  issRate: number; // %
+  description: string;
+  defaultValue: number;
+}
+
+export interface PendingSale {
+  id: ID;
+  customerId: ID;
+  serviceId: ID;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  description: string;
+  createdAt: string;
+  invoiceId?: ID;
+}
+
+export type InvoiceStatus = 'rascunho' | 'aguardando_aprovacao' | 'processando' | 'autorizada' | 'rejeitada' | 'cancelada';
+
+export interface ValidationIssue {
+  field: string;
+  message: string;
+  level: 'erro' | 'aviso';
+}
+
+export interface Invoice {
+  /** o dono confirmou que não é duplicada (ex.: dois atendimentos iguais no mesmo dia) */
+  allowDuplicate?: boolean;
+  id: ID;
+  /** chave de idempotência: impede emissão duplicada */
+  ref: string;
+  saleId?: ID;
+  customerId: ID;
+  serviceId: ID;
+  amount: number;
+  issRate: number;
+  issValue: number;
+  issWithheld: boolean;
+  deductions: number;
+  cbsValue: number;
+  ibsValue: number;
+  description: string;
+  competence: string; // YYYY-MM-DD
+  status: InvoiceStatus;
+  environment: 'homologacao' | 'producao';
+  number?: string;
+  verificationCode?: string;
+  accessKey?: string;
+  authorizedAt?: string;
+  rejectionReason?: string;
+  cancelReason?: string;
+  issues: ValidationIssue[];
+  approvedByOwner: boolean;
+  createdAt: string;
+  history: { at: string; text: string }[];
+}
+
+export type HamiltonMode = 'manual' | 'supervisionado' | 'automatico';
+
+export interface HamiltonConfig {
+  mode: HamiltonMode;
+  environment: 'homologacao' | 'producao';
+  provider: 'simulador' | 'focusnfe' | 'nfeio' | 'plugnotas' | 'nacional';
+  series: string;
+  nextNumber: number;
+  approvalsRequired: number;
+  approvedCount: number;
+  /** destacar CBS/IBS (Reforma Tributária — fase de teste 2026) */
+  showReformTaxes: boolean;
+  cbsRate: number;
+  ibsRate: number;
+}
+
+// ---------- Integrações ----------
+export type IntegrationId =
+  | 'connector'
+  | 'claude'
+  | 'whatsapp'
+  | 'instagram'
+  | 'calendar'
+  | 'nfse'
+  | 'jobs'
+  | 'bank';
+
+export interface IntegrationState {
+  status: 'desconectado' | 'conectado' | 'configurado' | 'erro';
+  fields: Record<string, string>;
+  connectedAt?: string;
+  lastError?: string;
+  /** o que o servidor informou da última vez (recursos ligados, link da agenda) */
+  info?: ConnectorInfo;
+}
+
+export interface ConnectorInfo {
+  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean };
+  calendarUrl: string | null;
+  checkedAt: string;
+}

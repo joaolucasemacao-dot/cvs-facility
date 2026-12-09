@@ -1,0 +1,52 @@
+// Infra de teste: sobe o Connector numa porta livre com APIs externas falsas.
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../../server/app.ts';
+import { loadConfig, type Config } from '../../server/config.ts';
+import { openDb } from '../../server/db.ts';
+
+export const TOKEN = 'teste-token-com-mais-de-24-caracteres';
+
+export interface Call { method: string; url: string; headers: Record<string, string>; body: string }
+export type FakeHandler = (call: Call) => Response | Promise<Response> | undefined;
+
+export function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+}
+
+export async function start(over: Partial<Config> = {}, handler: FakeHandler = () => undefined) {
+  const calls: Call[] = [];
+  const fakeFetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const headers: Record<string, string> = {};
+    new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined)).forEach((v, k) => { headers[k] = v; });
+    let body = '';
+    if (init.body) body = typeof init.body === 'string' ? init.body : Buffer.from(init.body as Uint8Array).toString('utf8');
+    else if (input instanceof Request) body = await input.text();
+    const call = { method: (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase(), url, headers, body };
+    calls.push(call);
+    const r = await handler(call);
+    if (!r) throw new Error(`fetch inesperado: ${call.method} ${url}`);
+    return r;
+  }) as typeof fetch;
+
+  const base = loadConfig();
+  const config: Config = { ...base, token: TOKEN, dataDir: ':memory:', staticDir: '/nonexistent', publicUrl: 'https://cvs.example.com', ...over };
+  const db = openDb(':memory:');
+  const app = createApp(config, db, { fetch: fakeFetch });
+  const server: Server = createServer((req, res) => { void app.handle(req, res); });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = (path: string, init: RequestInit = {}) =>
+    fetch(url + path, { ...init, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+  const close = () => new Promise<void>((r) => server.close(() => { db.close(); r(); }));
+  return { url, api, close, calls, app, db, config };
+}
+
+export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function until(fn: () => boolean | Promise<boolean>, ms = 3000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (await fn()) return; await wait(20); }
+  throw new Error('condição não atingida a tempo');
+}

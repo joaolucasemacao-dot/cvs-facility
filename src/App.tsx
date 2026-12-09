@@ -1,0 +1,62 @@
+import { Suspense, lazy, useState } from 'react';
+import { useApp } from './store/store';
+import { useHashRoute } from './components/router';
+import { Shell } from './components/Shell';
+import { ConfirmHost, Toasts } from './components/ui';
+import { VoiceCenter } from './pages/VoiceCenter';
+import { Home } from './pages/Home';
+import { Team } from './pages/Team';
+import { Approvals } from './pages/Approvals';
+import { Onboarding } from './pages/Onboarding';
+const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
+const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
+const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
+const JoePage = lazy(() => import('./pages/agents/Joe').then((m) => ({ default: m.JoePage })));
+const MacPage = lazy(() => import('./pages/agents/Mac').then((m) => ({ default: m.MacPage })));
+const FinnPage = lazy(() => import('./pages/agents/Finn').then((m) => ({ default: m.FinnPage })));
+const OpPage = lazy(() => import('./pages/agents/Op').then((m) => ({ default: m.OpPage })));
+const HarveyPage = lazy(() => import('./pages/agents/Harvey').then((m) => ({ default: m.HarveyPage })));
+const SherlockPage = lazy(() => import('./pages/agents/Sherlock').then((m) => ({ default: m.SherlockPage })));
+const HamiltonPage = lazy(() => import('./pages/agents/Hamilton').then((m) => ({ default: m.HamiltonPage })));
+
+function Page({ route }: { route: string }) {
+  if (route.startsWith('/agente/')) {
+    switch (route.split('/')[2]) {
+      case 'joe': return <JoePage />;
+      case 'mac': return <MacPage />;
+      case 'finn': return <FinnPage />;
+      case 'op': return <OpPage />;
+      case 'harvey': return <HarveyPage />;
+      case 'sherlock': return <SherlockPage />;
+      case 'hamilton': return <HamiltonPage />;
+    }
+  }
+  switch (route) {
+    case '/agentes': return <Team />;
+    case '/aprovacoes': return <Approvals />;
+    case '/integracoes': return <Integrations />;
+    case '/manual': return <Manual />;
+    case '/ajustes': return <SettingsPage />;
+    case '/privacidade': return <Privacy />;
+    default: return <Home />;
+  }
+}
+
+export default function App() {
+  const route = useHashRoute();
+  const onboarded = useApp((s) => s.settings.onboarded);
+  const [voice, setVoice] = useState(false);
+  if (!onboarded) return (<><Onboarding /><Toasts /><ConfirmHost /></>);
+  return (
+    <>
+      <Shell route={route} onVoice={() => setVoice(true)}>
+        <Suspense fallback={<div className="page row" style={{ justifyContent: 'center', paddingTop: 80 }}><span className="spinner" /></div>}>
+          <Page route={route} />
+        </Suspense>
+      </Shell>
+      <VoiceCenter open={voice} onClose={() => setVoice(false)} />
+      <Toasts /><ConfirmHost />
+    </>
+  );
+}

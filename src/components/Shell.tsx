@@ -1,0 +1,96 @@
+import type { ReactNode } from 'react';
+import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen } from 'lucide-react';
+import { AGENTS, agentList, type AgentId } from '../agents/registry';
+import { syncNow, useSync } from '../services/sync';
+import { useAiOn } from '../lib/ai';
+import { useApp } from '../store/store';
+import { cls } from '../lib/util';
+import { Logo, agentVars } from './ui';
+import { AgentAvatar } from './AgentAvatar';
+
+export function Shell({ route, children, onVoice }: { route: string; children: ReactNode; onVoice: () => void }) {
+  const pending = useApp((s) => s.approvals.filter((a) => a.status === 'pendente').length);
+  const company = useApp((s) => s.company);
+  const aiOn = useAiOn();
+  const agentRoute = route.startsWith('/agente/') ? (route.split('/')[2] as AgentId) : null;
+
+  const navItem = (href: string, label: string, icon: ReactNode, extra?: ReactNode) => (
+    <a href={`#${href}`} className={cls('nav-item', (route === href || (href !== '/' && route.startsWith(href))) && 'active')}>
+      {icon}
+      <span>{label}</span>
+      {extra}
+    </a>
+  );
+
+  return (
+    <div className="app" style={agentVars(agentRoute && AGENTS[agentRoute] ? agentRoute : null)}>
+      <aside className="sidebar">
+        <div className="brand">
+          <Logo />
+          <div>
+            <div className="brand-name">CVS Facility</div>
+            <div className="brand-sub">{company.tradeName || company.name || 'Sua empresa no automático'}</div>
+          </div>
+        </div>
+        {navItem('/', 'Início', <Home size={18} />)}
+        {navItem('/aprovacoes', 'Aprovações', <Inbox size={18} />, pending ? <span className="count">{pending}</span> : null)}
+        <div className="nav-label">Sua equipe</div>
+        {agentList().map((a) => (
+          <a
+            key={a.id}
+            href={`#/agente/${a.id}`}
+            className={cls('nav-item agent-nav', agentRoute === a.id && 'active')}
+            style={{ ['--nav-color' as string]: a.color }}
+          >
+            <span className="nav-dot" style={{ background: agentRoute === a.id ? '#fff' : a.color }} />
+            <span className="grow">{a.name}</span>
+            <span className="xsmall" style={{ opacity: 0.7 }}>{a.area.split(' ')[0]}</span>
+          </a>
+        ))}
+        <div className="nav-label">Configurar</div>
+        {navItem('/integracoes', 'Integrações', <Plug size={18} />)}
+        {navItem('/manual', 'Manual', <BookOpen size={18} />)}
+        {navItem('/ajustes', 'Ajustes', <Settings size={18} />)}
+        <div className="sidebar-foot">
+          <button className="btn block" onClick={onVoice}><Mic size={18} /> Falar com a equipe</button>
+          <div className="xsmall muted" style={{ textAlign: 'center', marginTop: 10 }}>
+            {aiOn ? '● Cérebro dos agentes conectado' : '○ Modo demonstração'}
+          </div>
+          <SyncBadge />
+        </div>
+      </aside>
+
+      <main className="main">
+        <div className="mobile-top">
+          <a href="#/" className="row" style={{ textDecoration: 'none', gap: 8 }}>
+            {agentRoute ? <AgentAvatar id={agentRoute} size={32} /> : <Logo size={32} />}
+            <b style={{ fontSize: 16 }}>{agentRoute ? AGENTS[agentRoute].name : 'CVS Facility'}</b>
+          </a>
+          <a href="#/ajustes" className="icon-btn plain" aria-label="Ajustes"><Settings size={20} /></a>
+        </div>
+        {children}
+      </main>
+
+      <nav className="bottom-nav">
+        <a href="#/" className={cls(route === '/' && 'active')}><Home size={21} />Início</a>
+        <a href="#/agentes" className={cls((route === '/agentes' || !!agentRoute) && 'active')}><Users size={21} />Equipe</a>
+        <button className="fab" onClick={onVoice} aria-label="Falar com a equipe"><Mic size={24} /></button>
+        <a href="#/aprovacoes" className={cls(route === '/aprovacoes' && 'active')}><Inbox size={21} />Aprovar{pending ? <span className="badge-dot" /> : null}</a>
+        <a href="#/integracoes" className={cls(route === '/integracoes' && 'active')}><Plug size={21} />Conectar</a>
+      </nav>
+    </div>
+  );
+}
+
+/** Situação da sincronização com o servidor (só aparece com o CVS Connector ligado). */
+function SyncBadge() {
+  const st = useSync();
+  if (st.state === 'desligado') return null;
+  const label = st.state === 'ok' ? 'Sincronizado' : st.state === 'sincronizando' ? 'Sincronizando…' : st.state === 'offline' ? 'Sem internet — sincroniza ao voltar' : 'Erro ao sincronizar';
+  const color = st.state === 'ok' ? 'var(--good)' : st.state === 'erro' ? 'var(--bad)' : 'var(--muted)';
+  return (
+    <button className="xsmall" title={st.message || label} onClick={() => void syncNow()} style={{ display: 'block', margin: '4px auto 0', background: 'none', border: 0, color, cursor: 'pointer' }}>
+      ⟳ {label}
+    </button>
+  );
+}

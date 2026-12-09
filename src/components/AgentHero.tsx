@@ -1,0 +1,39 @@
+import type { ReactNode } from 'react';
+import { AGENTS, type AgentId } from '../agents/registry';
+import { useAiOn } from '../lib/ai';
+import { useApp } from '../store/store';
+import { AgentAvatar } from './AgentAvatar';
+
+export function AgentHero({ id, children, stats }: { id: AgentId; children?: ReactNode; stats?: { label: string; value: ReactNode }[] }) {
+  const a = AGENTS[id];
+  const trained = useApp((s) => s.training[id].filter((t) => t.active).length);
+  const aiOn = useAiOn();
+  return (
+    <section className="hero">
+      <div className="row" style={{ gap: 16, alignItems: 'flex-start', position: 'relative', zIndex: 1 }}>
+        <AgentAvatar id={id} size={64} light />
+        <div className="grow">
+          <div className="role">{a.role} · {a.area}</div>
+          <h1>{a.name}</h1>
+          <p>{a.description}</p>
+          <div className="row wrap mt12" style={{ gap: 8 }}>
+            <span className="chip hero-chip">{aiOn ? '● Inteligência completa' : '○ Modo demonstração'}</span>
+            <span className="chip hero-chip">{trained} instrução(ões) gravada(s)</span>
+            {a.channels.map((c) => <span key={c} className="chip hero-chip">{c}</span>)}
+          </div>
+        </div>
+      </div>
+      {stats && (
+        <div className="row wrap mt16" style={{ gap: 26, position: 'relative', zIndex: 1 }}>
+          {stats.map((s) => (
+            <div key={s.label}>
+              <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.03em' }} className="num">{s.value}</div>
+              <div className="xsmall" style={{ opacity: 0.8 }}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {children && <div className="row wrap mt16" style={{ gap: 10, position: 'relative', zIndex: 1 }}>{children}</div>}
+    </section>
+  );
+}

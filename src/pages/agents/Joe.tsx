@@ -1,0 +1,210 @@
+import { useShallow } from 'zustand/react/shallow';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Bot, Hand, MessageCirclePlus, Send, Sparkles, Trash2, UserRound, CalendarCheck } from 'lucide-react';
+import { useApp } from '../../store/store';
+import type { Conversation, LeadStage } from '../../store/types';
+import { AgentHero } from '../../components/AgentHero';
+import { AudioTrainer } from '../../components/Voice';
+import { AgentScope, Empty, Field, Modal, Person, Switch, Tabs, toast, confirmDialog } from '../../components/ui';
+import { deliver, joeRespond, msg, newConversation } from '../../services/joe';
+import { whatsappReady } from '../../services/whatsapp';
+import { friendlyError } from '../../lib/ai';
+import { cls } from '../../lib/util';
+import { timeAgo } from '../../lib/dates';
+import { formatPhoneBR } from '../../lib/validators';
+
+const STAGES: { id: LeadStage; label: string }[] = [
+  { id: 'novo', label: 'Novos' },
+  { id: 'qualificado', label: 'Qualificados' },
+  { id: 'reuniao', label: 'Reunião marcada' },
+  { id: 'fechado', label: 'Fechados' },
+  { id: 'perdido', label: 'Perdidos' },
+];
+
+const stageChip = (s: LeadStage) => {
+  const map: Record<LeadStage, string> = { novo: '', qualificado: 'agent', reuniao: 'good', fechado: 'dark', perdido: 'bad' };
+  return <span className={cls('chip', map[s])}>{STAGES.find((x) => x.id === s)?.label}</span>;
+};
+
+function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) {
+  const upsert = useApp((s) => s.upsertConversation);
+  const remove = useApp((s) => s.removeConversation);
+  const events = useApp(useShallow((s) => s.events.filter((e) => e.conversationId === conv.id && e.status === 'confirmado')));
+  const [text, setText] = useState('');
+  const [as, setAs] = useState<'cliente' | 'humano'>(conv.channel === 'simulacao' ? 'cliente' : 'humano');
+  const [thinking, setThinking] = useState(false);
+  const [suggestion, setSuggestion] = useState('');
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [conv.messages.length, thinking]);
+
+  const askJoe = async () => {
+    setThinking(true);
+    try {
+      const r = await joeRespond(conv.id);
+      if (!r.sent && r.text) setSuggestion(r.text);
+    } catch (e) {
+      toast.err(friendlyError(e));
+    } finally {
+      setThinking(false);
+    }
+  };
+
+  const send = async () => {
+    const t = text.trim();
+    if (!t) return;
+    setText('');
+    const m = msg(as, t);
+    if (as === 'humano') {
+      await deliver(conv, m);
+      return;
+    }
+    const fresh = useApp.getState().conversations.find((c) => c.id === conv.id)!;
+    upsert({ ...fresh, messages: [...fresh.messages, m], updatedAt: m.at });
+    await askJoe();
+  };
+
+  return (
+    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div className="row" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)', gap: 12 }}>
+        <button className="icon-btn plain hide-desktop" onClick={onBack} aria-label="Voltar"><ArrowLeft size={18} /></button>
+        <Person name={conv.contactName} />
+        <div className="grow">
+          <b>{conv.contactName}</b>
+          <div className="xsmall muted">{conv.phone ? formatPhoneBR(conv.phone) : 'sem número'} · {conv.channel === 'simulacao' ? 'Simulação' : 'WhatsApp'}</div>
+        </div>
+        {stageChip(conv.stage)}
+        <div className="row hide-mobile" style={{ gap: 6 }} title="Quando ligado, o Joe responde sozinho">
+          <span className="xsmall muted">Joe responde sozinho</span>
+          <Switch on={conv.autopilot} onChange={(v) => upsert({ ...conv, autopilot: v, needsHuman: v ? false : conv.needsHuman })} />
+        </div>
+        <button className="icon-btn sm plain" onClick={async () => { if (await confirmDialog('Apagar esta conversa?')) { remove(conv.id); onBack(); } }} aria-label="Apagar"><Trash2 size={15} /></button>
+      </div>
+      {conv.needsHuman && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> O Joe pediu sua ajuda nesta conversa. Responda como você (humano) ou devolva para o Joe.</div>}
+      {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} /> Reunião na agenda do OP: {events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
+      <div className="chat" style={{ borderRadius: 0, minHeight: 380 }}>
+        {!conv.messages.length && <div className="bubble sys">{conv.channel === 'simulacao' ? 'Escreva como se fosse o cliente para ver o Joe atendendo.' : 'Aguardando mensagens.'}</div>}
+        {conv.messages.map((m) => (
+          <div key={m.id} className={cls('bubble', m.from === 'cliente' ? 'in' : m.from === 'agente' ? 'out' : m.from === 'humano' ? 'owner' : 'sys')}>
+            {m.from === 'humano' && <div className="xsmall bold" style={{ color: '#1e3a8a' }}>Você</div>}
+            {m.text}
+            <div className="meta">{m.at.slice(11, 16)}{m.from === 'agente' ? ' · Joe' : ''}</div>
+          </div>
+        ))}
+        {thinking && <div className="bubble out" style={{ opacity: 0.7 }}><span className="spinner" style={{ width: 12, height: 12 }} /> Joe está digitando…</div>}
+        <div ref={endRef} />
+      </div>
+      {suggestion && (
+        <div style={{ padding: 12, borderTop: '1px solid var(--line)', background: 'var(--agent-soft)' }}>
+          <div className="xsmall bold" style={{ color: 'var(--agent)' }}><Sparkles size={12} /> Sugestão do Joe (piloto automático desligado)</div>
+          <textarea className="textarea mt8" value={suggestion} onChange={(e) => setSuggestion(e.target.value)} style={{ minHeight: 70 }} />
+          <div className="row mt8"><button className="btn agent sm" onClick={async () => { await deliver(conv, msg('agente', suggestion)); setSuggestion(''); }}><Send size={14} /> Enviar</button><button className="btn ghost sm" onClick={() => setSuggestion('')}>Descartar</button></div>
+        </div>
+      )}
+      <div style={{ padding: 12, borderTop: '1px solid var(--line)' }}>
+        <div className="row" style={{ gap: 6, marginBottom: 8 }}>
+          {conv.channel === 'simulacao' && <button className={cls('chip', as === 'cliente' && 'agent')} onClick={() => setAs('cliente')}><UserRound size={12} /> Escrever como cliente</button>}
+          <button className={cls('chip', as === 'humano' && 'agent')} onClick={() => setAs('humano')}><Hand size={12} /> Responder como você</button>
+          <button className="chip" onClick={askJoe} disabled={thinking}><Bot size={12} /> Pedir resposta ao Joe</button>
+        </div>
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }} style={{ marginTop: 0 }}>
+          <textarea className="textarea grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={as === 'cliente' ? 'Mensagem do cliente…' : 'Sua mensagem…'} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+          <button className="icon-btn agent" style={{ width: 46, height: 46 }} type="submit" aria-label="Enviar"><Send size={18} /></button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function JoePage() {
+  const [tab, setTab] = useState<'conversas' | 'funil' | 'treinar'>('conversas');
+  const conversations = useApp((s) => s.conversations);
+  const upsert = useApp((s) => s.upsertConversation);
+  const events = useApp((s) => s.events);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [newModal, setNewModal] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const open = conversations.find((c) => c.id === openId) ?? null;
+  // abriu a conversa: zera as mensagens não lidas
+  useEffect(() => { if (open && open.unread > 0) upsert({ ...open, unread: 0 }); }, [open?.id, open?.unread]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fromJoe = events.filter((e) => e.source === 'joe' && e.status === 'confirmado').length;
+
+  useEffect(() => {
+    if (!openId && conversations[0] && window.innerWidth > 920) setOpenId(conversations[0].id);
+  }, [openId, conversations]);
+
+  const create = () => {
+    const c = newConversation(name || 'Cliente teste', phone);
+    upsert(c);
+    setOpenId(c.id);
+    setNewModal(false);
+    setName('');
+    setPhone('');
+  };
+
+  return (
+    <AgentScope agent="joe" className="page">
+      <AgentHero id="joe" stats={[
+        { label: 'conversas', value: conversations.length },
+        { label: 'qualificados', value: conversations.filter((c) => c.stage === 'qualificado').length },
+        { label: 'reuniões marcadas', value: fromJoe },
+        { label: 'pedem você', value: conversations.filter((c) => c.needsHuman).length },
+      ]}>
+        <button className="btn white" onClick={() => setNewModal(true)}><MessageCirclePlus size={18} /> Testar o Joe</button>
+        {!whatsappReady() && <a href="#/integracoes" className="btn glass">Conectar WhatsApp</a>}
+      </AgentHero>
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'funil', label: 'Funil de vendas' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
+      <div className="mt16">
+        {tab === 'conversas' && (
+          <div className="grid joe-grid">
+            <div className={cls('card', open && 'hide-mobile')} style={{ padding: 10, gridColumn: open ? undefined : '1 / -1' }}>
+              <div className="row between" style={{ padding: '6px 8px 10px' }}><b>Conversas</b><button className="btn soft sm" onClick={() => setNewModal(true)}><MessageCirclePlus size={15} /> Nova</button></div>
+              {!conversations.length ? <Empty icon={<MessageCirclePlus size={24} />} title="Nenhuma conversa" text="Crie uma simulação e escreva como cliente para ver o Joe vender." action={<button className="btn agent" onClick={() => setNewModal(true)}>Testar o Joe</button>} /> : (
+                <div className="list">
+                  {conversations.map((c) => (
+                    <div key={c.id} className={cls('list-item clickable')} style={{ background: c.id === openId ? 'var(--agent-soft)' : undefined }} onClick={() => setOpenId(c.id)}>
+                      <Person name={c.contactName} />
+                      <div className="grow">
+                        <div className="row between"><b className="small ellipsis">{c.contactName}</b><span className="xsmall muted">{timeAgo(c.updatedAt)}</span></div>
+                        <div className="xsmall muted ellipsis">{c.messages[c.messages.length - 1]?.text ?? 'Sem mensagens'}</div>
+                        <div className="row mt8" style={{ gap: 4, marginTop: 4 }}>{stageChip(c.stage)}{c.needsHuman && <span className="chip warn">Precisa de você</span>}{c.channel === 'simulacao' ? <span className="chip">teste</span> : <span className="chip good">WhatsApp</span>}{c.unread > 0 && c.id !== openId && <span className="chip bad">{c.unread} nova{c.unread > 1 ? 's' : ''}</span>}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {open && <div style={{ gridColumn: 'auto' }} className="joe-chat"><ChatView key={open.id} conv={open} onBack={() => setOpenId(null)} /></div>}
+          </div>
+        )}
+        {tab === 'funil' && (
+          <div className="kanban" style={{ ['--cols' as string]: 5 }}>
+            {STAGES.map((s) => {
+              const list = conversations.filter((c) => c.stage === s.id);
+              return (
+                <div key={s.id} className="kanban-col">
+                  <h4><span>{s.label}</span><span>{list.length}</span></h4>
+                  {list.map((c) => (
+                    <div key={c.id} className="kcard" onClick={() => { setTab('conversas'); setOpenId(c.id); }} style={{ cursor: 'pointer' }}>
+                      <b className="small">{c.contactName}</b>
+                      <div className="xsmall muted mt8" style={{ marginTop: 4 }}>{c.interest || c.summary || 'Sem resumo ainda'}</div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {tab === 'treinar' && <AudioTrainer agent="joe" />}
+      </div>
+      <Modal open={newModal} onClose={() => setNewModal(false)} agent="joe" title="Testar o Joe (simulação)"
+        footer={<><button className="btn ghost" onClick={() => setNewModal(false)}>Cancelar</button><button className="btn agent" onClick={create}>Começar conversa</button></>}>
+        <p className="small text2">Você vai escrever como se fosse um cliente no WhatsApp. O Joe responde usando seus treinamentos, e quando o cliente confirmar um horário, ele manda para o OP colocar na agenda.</p>
+        <div className="grid g2 mt16">
+          <Field label="Nome do cliente"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Ana Souza" /></Field>
+          <Field label="WhatsApp (opcional)"><input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(11) 99999-0000" /></Field>
+        </div>
+      </Modal>
+    </AgentScope>
+  );
+}

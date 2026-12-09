@@ -1,0 +1,192 @@
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { create } from 'zustand';
+import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { AGENTS, type AgentId } from '../agents/registry';
+import { cls, uid } from '../lib/util';
+
+// ---------- escopo de cor do agente ----------
+export function agentVars(id?: AgentId | null): CSSProperties {
+  if (!id) return {};
+  const a = AGENTS[id];
+  return { ['--agent' as string]: a.color, ['--agent-soft' as string]: a.soft } as CSSProperties;
+}
+
+export function AgentScope({ agent, children, className }: { agent?: AgentId | null; children: ReactNode; className?: string }) {
+  return <div style={agentVars(agent)} className={className}>{children}</div>;
+}
+
+// ---------- logo ----------
+export function Logo({ size = 36 }: { size?: number }) {
+  const colors = ['#E5383B', '#06B6D4', '#1E3A8A', '#F97316', '#D4A017', '#8B5CF6', '#16A34A'];
+  const c = 256, r = 168, gap = 0.11;
+  return (
+    <svg width={size} height={size} viewBox="0 0 512 512" className="brand-logo" aria-label="CVS Facility">
+      {colors.map((col, i) => {
+        const a0 = (i / 7) * Math.PI * 2 - Math.PI / 2 + gap / 2;
+        const a1 = ((i + 1) / 7) * Math.PI * 2 - Math.PI / 2 - gap / 2;
+        const p = (a: number) => `${c + r * Math.cos(a)} ${c + r * Math.sin(a)}`;
+        return <path key={col} d={`M ${p(a0)} A ${r} ${r} 0 0 1 ${p(a1)}`} stroke={col} strokeWidth={48} fill="none" />;
+      })}
+      <text x="256" y="292" textAnchor="middle" fontFamily="Inter, Arial, sans-serif" fontWeight={800} fontSize={104} letterSpacing={-4} fill="#0E1116">CVS</text>
+    </svg>
+  );
+}
+
+// ---------- toasts ----------
+type ToastKind = 'good' | 'bad' | 'info';
+interface ToastItem { id: string; text: string; kind: ToastKind }
+const useToasts = create<{ items: ToastItem[]; push: (t: string, k: ToastKind) => void; drop: (id: string) => void }>((set) => ({
+  items: [],
+  push: (text, kind) => {
+    const id = uid();
+    set((s) => ({ items: [...s.items, { id, text, kind }] }));
+    setTimeout(() => set((s) => ({ items: s.items.filter((x) => x.id !== id) })), kind === 'bad' ? 6000 : 3800);
+  },
+  drop: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
+}));
+
+export const toast = {
+  ok: (t: string) => useToasts.getState().push(t, 'good'),
+  err: (t: string) => useToasts.getState().push(t, 'bad'),
+  info: (t: string) => useToasts.getState().push(t, 'info'),
+};
+
+export function Toasts() {
+  const { items, drop } = useToasts();
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {items.map((t) => (
+        <div key={t.id} className={cls('toast', t.kind)} onClick={() => drop(t.id)}>
+          {t.kind === 'good' ? <CheckCircle2 size={18} /> : t.kind === 'bad' ? <AlertCircle size={18} /> : <Info size={18} />}
+          <span>{t.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------- modal / drawer ----------
+export function Modal({ open, onClose, title, children, footer, wide, agent }: {
+  open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; agent?: AgentId | null;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; };
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()} style={agentVars(agent)}>
+      <div className={cls('modal', wide && 'wide')} role="dialog" aria-modal="true">
+        <div className="modal-head">
+          <h3>{title}</h3>
+          <button className="icon-btn plain" onClick={onClose} aria-label="Fechar"><X size={20} /></button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Drawer({ open, onClose, children, agent }: { open: boolean; onClose: () => void; children: ReactNode; agent?: AgentId | null }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <>
+      <div className="drawer-overlay" onClick={onClose} />
+      <aside className="drawer" style={agentVars(agent)}>{children}</aside>
+    </>
+  );
+}
+
+// ---------- form bits ----------
+export function Field({ label, help, error, children, className }: { label: ReactNode; help?: ReactNode; error?: string | false | null; children: ReactNode; className?: string }) {
+  return (
+    <label className={cls('field', className)}>
+      <span>{label}</span>
+      {children}
+      {error ? <em className="error">{error}</em> : help ? <em className="help">{help}</em> : null}
+    </label>
+  );
+}
+
+export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return <button type="button" className={cls('switch', on && 'on')} onClick={() => onChange(!on)} role="switch" aria-checked={on} aria-label={label} />;
+}
+
+export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { id: T; label: ReactNode; count?: number }[] }) {
+  return (
+    <div className="tabs" role="tablist">
+      {items.map((t) => (
+        <button key={t.id} role="tab" aria-selected={value === t.id} className={cls('tab', value === t.id && 'active')} onClick={() => onChange(t.id)}>
+          {t.label}
+          {t.count ? <span className="count">{t.count}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Empty({ icon, title, text, action }: { icon: ReactNode; title: string; text?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="empty">
+      <div className="ico">{icon}</div>
+      <h4>{title}</h4>
+      {text && <p className="small">{text}</p>}
+      {action && <div className="mt12">{action}</div>}
+    </div>
+  );
+}
+
+export const Spinner = () => <span className="spinner" aria-hidden />;
+
+export function Stat({ label, value, icon, delta, tone }: { label: ReactNode; value: ReactNode; icon?: ReactNode; delta?: ReactNode; tone?: 'good' | 'bad' }) {
+  return (
+    <div className="card tight stat">
+      <div className="label">{icon}{label}</div>
+      <div className="value">{value}</div>
+      {delta && <div className="delta" style={{ color: tone === 'bad' ? 'var(--bad)' : tone === 'good' ? 'var(--good)' : 'var(--muted)' }}>{delta}</div>}
+    </div>
+  );
+}
+
+export function Person({ name, size = 38 }: { name: string; size?: number }) {
+  const ini = name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
+  return <span className="person" style={{ width: size, height: size, fontSize: size * 0.34 }}>{ini}</span>;
+}
+
+/** Confirmação simples (substitui window.confirm, que é feio no celular). */
+// ---------- confirmação (substitui window.confirm: bonita no celular e funciona em qualquer navegador) ----------
+interface AskState { text: string; danger: boolean; okLabel: string; resolve: ((v: boolean) => void) | null }
+const useAsk = create<AskState>(() => ({ text: '', danger: false, okLabel: 'Confirmar', resolve: null }));
+
+/** Pergunta de sim/não. Ex.: `if (await confirmDialog('Excluir?')) ...` */
+export function confirmDialog(text: string, opts: { danger?: boolean; okLabel?: string } = {}): Promise<boolean> {
+  useAsk.getState().resolve?.(false);
+  const verb = text.match(/^(Excluir|Apagar|Remover|Cancelar|Desconectar|Limpar)\b/i)?.[1];
+  const danger = opts.danger ?? !!verb;
+  return new Promise((resolve) => useAsk.setState({ text, danger, okLabel: opts.okLabel ?? (verb ? `Sim, ${verb.toLowerCase()}` : 'Confirmar'), resolve }));
+}
+
+export function ConfirmHost() {
+  const { text, danger, okLabel, resolve } = useAsk();
+  const done = (v: boolean) => { resolve?.(v); useAsk.setState({ resolve: null }); };
+  return (
+    <Modal open={!!resolve} onClose={() => done(false)} title="Confirmar"
+      footer={<><button className="btn ghost" onClick={() => done(false)}>Voltar</button><button className={cls('btn', danger ? 'danger solid' : 'primary')} autoFocus onClick={() => done(true)}>{okLabel}</button></>}>
+      <p className="text2">{text}</p>
+    </Modal>
+  );
+}
+
+export function useConfirm() {
+  return confirmDialog;
+}

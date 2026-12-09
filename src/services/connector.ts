@@ -1,0 +1,83 @@
+// Conversa do app com o CVS Connector (o servidor da empresa).
+import { getApp } from '../store/store';
+import type { ConnectorInfo } from '../store/types';
+import { nowISO } from '../lib/util';
+
+export interface ConnectorConf { url: string; token: string }
+
+export const cleanUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\/api$/, '');
+
+/** Endereço e token, se o servidor estiver conectado. */
+export function connectorConf(): ConnectorConf | null {
+  const c = getApp().integrations.connector;
+  if (!c || c.status !== 'conectado' || !c.fields.url || !c.fields.token) return null;
+  return { url: cleanUrl(c.fields.url), token: c.fields.token };
+}
+
+export function connectorFeatures(): ConnectorInfo['features'] | null {
+  return connectorConf() ? getApp().integrations.connector.info?.features ?? null : null;
+}
+
+export class ConnectorError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Chamada autenticada ao servidor. Erros viram mensagens em português. */
+export async function cApi<T = unknown>(path: string, init: RequestInit = {}, conf = connectorConf()): Promise<T> {
+  if (!conf) throw new ConnectorError(0, 'O servidor CVS Connector não está conectado (Integrações).');
+  let r: Response;
+  try {
+    r = await fetch(conf.url + path, {
+      ...init,
+      headers: { Authorization: `Bearer ${conf.token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) },
+    });
+  } catch {
+    throw new ConnectorError(0, 'Sem conexão com o servidor CVS Connector. Verifique a internet.');
+  }
+  const text = await r.text();
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!r.ok && r.status !== 409) {
+    const msg = (data as { mensagem?: string } | null)?.mensagem;
+    if (r.status === 401) throw new ConnectorError(401, 'Token do servidor inválido. Confira em Integrações › CVS Connector.');
+    throw new ConnectorError(r.status, msg || `O servidor respondeu com erro ${r.status}.`);
+  }
+  return data as T;
+}
+
+/** Testa o endereço e o token e devolve o que o servidor tem ligado. */
+export async function checkConnector(url: string, token: string): Promise<{ ok: boolean; message: string; info?: ConnectorInfo }> {
+  const conf = { url: cleanUrl(url), token: token.trim() };
+  if (!/^https?:\/\//.test(conf.url)) return { ok: false, message: 'O endereço precisa começar com https://' };
+  try {
+    const st = await cApi<{ ok: boolean; features: ConnectorInfo['features']; calendarUrl: string | null }>('/api/status', {}, conf);
+    if (!st?.ok) return { ok: false, message: 'Esse endereço não é um CVS Connector.' };
+    const on = Object.entries({ IA: st.features.ia, WhatsApp: st.features.whatsapp, Instagram: st.features.instagram, 'Notas fiscais': st.features.nfse, Agenda: st.features.agenda })
+      .filter(([, v]) => v).map(([k]) => k);
+    return {
+      ok: true,
+      message: `Servidor conectado.${on.length ? ` Ligado: ${on.join(', ')}.` : ' Nenhum serviço ligado ainda — configure as variáveis no servidor.'}`,
+      info: { features: st.features, calendarUrl: st.calendarUrl, checkedAt: nowISO() },
+    };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Atualiza o que o servidor tem ligado (ao abrir o app). */
+export async function refreshConnector() {
+  const conf = connectorConf();
+  if (!conf) return;
+  const r = await checkConnector(conf.url, conf.token);
+  if (r.ok && r.info) {
+    getApp().setIntegration('connector', { info: r.info, lastError: undefined });
+    // o Hamilton passa a usar o emissor real quando o servidor tem um configurado
+    const h = getApp().hamilton;
+    if (r.info.features.nfse && h.provider === 'simulador') getApp().setHamilton({ provider: 'focusnfe' });
+    if (!r.info.features.nfse && h.provider !== 'simulador') getApp().setHamilton({ provider: 'simulador', environment: 'homologacao' });
+  }
+}

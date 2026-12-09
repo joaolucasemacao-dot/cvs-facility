@@ -1,0 +1,131 @@
+import { useShallow } from 'zustand/react/shallow';
+import { ArrowRight, Sparkles, Inbox, CalendarDays, Activity as ActivityIcon, Plug } from 'lucide-react';
+import { useAiOn } from '../lib/ai';
+import { useApp } from '../store/store';
+import { AGENTS, agentList, type AgentId } from '../agents/registry';
+import { AgentAvatar } from '../components/AgentAvatar';
+import { agentVars, Empty, Stat } from '../components/ui';
+import { greeting, timeAgo, toYMD, addDays, fmtTime, relativeDay } from '../lib/dates';
+import { money } from '../lib/util';
+import { monthTotals, ym } from '../services/finn';
+import { ApprovalCard } from './Approvals';
+
+function useAgentMetrics(): Record<AgentId, string> {
+  const s = useApp();
+  const today = toYMD(new Date());
+  const week = toYMD(addDays(new Date(), 7));
+  const pendingSales = s.sales.filter((x) => !s.invoices.some((i) => i.id === x.invoiceId && (i.status === 'autorizada' || i.status === 'aguardando_aprovacao'))).length;
+  return {
+    hamilton: `${pendingSales} venda(s) para faturar`,
+    joe: `${s.conversations.length} conversa(s) · ${s.conversations.filter((c) => c.needsHuman).length} pedem você`,
+    mac: `${s.posts.filter((p) => p.status === 'agendado' || p.status === 'aprovado').length} post(s) programado(s)`,
+    finn: `${s.charges.filter((c) => c.status !== 'paga' && c.due < today).length} cobrança(s) atrasada(s)`,
+    op: `${s.events.filter((e) => e.status === 'confirmado' && e.start.slice(0, 10) >= today && e.start.slice(0, 10) <= week).length} compromisso(s) em 7 dias`,
+    harvey: `${s.documents.length} documento(s) no cofre`,
+    sherlock: `${s.jobs.filter((j) => j.status === 'aberta').length} vaga(s) aberta(s) · ${s.employees.filter((e) => e.active).length} na equipe`,
+  };
+}
+
+export function Home() {
+  const company = useApp((s) => s.company);
+  const activity = useApp((s) => s.activity);
+  const approvals = useApp(useShallow((s) => s.approvals.filter((a) => a.status === 'pendente')));
+  const events = useApp((s) => s.events);
+  const invoices = useApp((s) => s.invoices);
+  const posts = useApp((s) => s.posts);
+  useApp((s) => s.transactions);
+  const aiOn = useAiOn();
+  const metrics = useAgentMetrics();
+  const now = new Date();
+  const month = monthTotals(ym(now));
+  const today = toYMD(now);
+  const upcoming = events.filter((e) => e.status === 'confirmado' && e.start.slice(0, 10) >= today).slice(0, 5);
+  const firstName = (company.owner || '').replace(/^(dr|dra|sr|sra)\.?\s+/i, '').split(' ')[0];
+
+  return (
+    <div className="page">
+      <div className="topbar">
+        <div>
+          <h1>{greeting()}{firstName ? `, ${firstName}` : ''} 👋</h1>
+          <div className="sub">Sua equipe da {company.tradeName || company.name || 'CVS Facility'} está trabalhando.</div>
+        </div>
+        <a href="#/aprovacoes" className="btn ghost hide-mobile"><Inbox size={18} /> {approvals.length} para aprovar</a>
+      </div>
+
+      {!aiOn && (
+        <a href="#/integracoes" className="banner info mt8" style={{ textDecoration: 'none', marginBottom: 16 }}>
+          <Sparkles size={20} />
+          <span className="grow"><b>Modo demonstração.</b> Os agentes já funcionam com regras locais. Conecte o cérebro (Claude) para conversas e análises completas.</span>
+          <ArrowRight size={18} />
+        </a>
+      )}
+
+      <div className="grid g4">
+        <Stat label="Receitas do mês" value={money(month.income)} delta={`Lucro ${money(month.profit)}`} tone={month.profit >= 0 ? 'good' : 'bad'} />
+        <Stat label="Notas autorizadas no mês" value={invoices.filter((i) => i.status === 'autorizada' && i.competence.startsWith(today.slice(0, 7))).length} delta={`${invoices.filter((i) => i.status === 'aguardando_aprovacao').length} aguardando aprovação`} />
+        <Stat label="Próximos compromissos" value={upcoming.length} delta={upcoming[0] ? `Próximo: ${relativeDay(upcoming[0].start)} ${fmtTime(upcoming[0].start)}` : 'Agenda livre'} />
+        <Stat label="Posts da Mac" value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />
+      </div>
+
+      {approvals.length > 0 && (
+        <div className="mt24">
+          <div className="row between"><h3 style={{ fontSize: 17 }}>Precisa de você</h3><a href="#/aprovacoes" className="small bold" style={{ textDecoration: 'none' }}>Ver todas</a></div>
+          <div className="grid g2 mt12">{approvals.slice(0, 2).map((a) => <ApprovalCard key={a.id} a={a} />)}</div>
+        </div>
+      )}
+
+      <h3 className="mt24" style={{ fontSize: 17 }}>Sua equipe</h3>
+      <div className="grid g4 mt12">
+        {agentList().map((a) => (
+          <a key={a.id} href={`#/agente/${a.id}`} className="card agent-card" style={agentVars(a.id)}>
+            <span className="bar" />
+            <div className="row between">
+              <AgentAvatar id={a.id} size={48} />
+              <span className="chip agent">{a.role}</span>
+            </div>
+            <div>
+              <b style={{ fontSize: 17 }}>{a.name}</b>
+              <p className="small text2" style={{ marginTop: 2 }}>{a.tagline}</p>
+            </div>
+            <div className="metric"><span className="nav-dot" style={{ background: a.color, width: 8, height: 8 }} />{metrics[a.id]}</div>
+          </a>
+        ))}
+        <a href="#/integracoes" className="card agent-card" style={{ justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderStyle: 'dashed' }}>
+          <span className="icon-btn" style={{ width: 48, height: 48 }}><Plug size={22} /></span>
+          <b>Conectar suas contas</b>
+          <span className="small muted">WhatsApp, Instagram, emissor de notas…</span>
+        </a>
+      </div>
+
+      <div className="grid g2 mt24">
+        <div className="card">
+          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Agenda do OP</h3><a href="#/agente/op" className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
+          {!upcoming.length ? <Empty icon={<CalendarDays size={22} />} title="Agenda livre" text="Reuniões fechadas pelo Joe aparecem aqui automaticamente." /> : (
+            <div className="list">
+              {upcoming.map((e) => (
+                <div key={e.id} className="list-item">
+                  <div style={{ width: 64 }} className="col"><b className="small">{relativeDay(e.start)}</b><span className="xsmall muted">{fmtTime(e.start)}</span></div>
+                  <div className="grow"><div className="small bold ellipsis">{e.title}</div><div className="xsmall muted">{e.contactName || 'Interno'} · {e.durationMin} min</div></div>
+                  {e.source === 'joe' && <span className="chip" style={{ background: AGENTS.joe.soft, color: AGENTS.joe.color, border: 0 }}>via Joe</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="card">
+          <div className="card-title"><h3><ActivityIcon size={18} style={{ verticalAlign: -3, marginRight: 6 }} />O que a equipe fez</h3></div>
+          {!activity.length ? <Empty icon={<ActivityIcon size={22} />} title="Nada ainda" text="As ações dos agentes aparecem aqui em tempo real." /> : (
+            <div className="timeline">
+              {activity.slice(0, 8).map((a) => (
+                <a key={a.id} href={a.link || '#/'} className="t-item" style={{ textDecoration: 'none' }}>
+                  <span className="t-dot" style={{ background: a.agent === 'system' ? '#9aa3af' : AGENTS[a.agent].color }} />
+                  <div className="grow"><div className="small">{a.text}</div><div className="xsmall muted">{a.agent === 'system' ? 'Sistema' : AGENTS[a.agent].name} · {timeAgo(a.at)}</div></div>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

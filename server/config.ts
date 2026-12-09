@@ -1,0 +1,80 @@
+// Configuração do CVS Connector — tudo por variáveis de ambiente (nada de segredo no código).
+import { createHmac } from 'node:crypto';
+
+const env = (k: string, d = '') => (process.env[k] ?? d).trim();
+
+export interface Config {
+  port: number;
+  dataDir: string;
+  /** endereço público do servidor (https://...), usado para links de mídia e de agenda */
+  publicUrl: string;
+  /** senha do app para falar com o servidor */
+  token: string;
+  staticDir: string;
+  anthropic: { key: string; base: string };
+  whatsapp: { token: string; phoneId: string; verifyToken: string; appSecret: string };
+  instagram: { token: string; userId: string };
+  graphBase: string;
+  focus: { token: string; env: 'homologacao' | 'producao'; base: string; extra: Record<string, unknown> };
+  timezone: string;
+}
+
+function parseExtra(raw: string): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    throw new Error('FOCUS_CAMPOS_EXTRAS precisa ser um JSON válido, ex.: {"regime_especial_tributacao": 0}');
+  }
+}
+
+export function loadConfig(): Config {
+  const focusEnv = env('FOCUS_AMBIENTE', 'homologacao') === 'producao' ? 'producao' : 'homologacao';
+  return {
+    port: Number(env('PORT', '8787')) || 8787,
+    dataDir: env('DATA_DIR', './data'),
+    // no Render, RENDER_EXTERNAL_URL já vem preenchido com o endereço do servidor
+    publicUrl: (env('PUBLIC_URL') || env('RENDER_EXTERNAL_URL')).replace(/\/$/, ''),
+    token: env('CONNECTOR_TOKEN'),
+    staticDir: env('STATIC_DIR', './dist'),
+    anthropic: { key: env('ANTHROPIC_API_KEY'), base: env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com').replace(/\/$/, '') },
+    whatsapp: {
+      token: env('WHATSAPP_TOKEN'),
+      phoneId: env('WHATSAPP_PHONE_NUMBER_ID'),
+      verifyToken: env('WHATSAPP_VERIFY_TOKEN'),
+      appSecret: env('WHATSAPP_APP_SECRET'),
+    },
+    instagram: { token: env('INSTAGRAM_TOKEN'), userId: env('INSTAGRAM_USER_ID') },
+    graphBase: env('GRAPH_BASE_URL', 'https://graph.facebook.com/v23.0').replace(/\/$/, ''),
+    focus: {
+      token: env('FOCUS_TOKEN'),
+      env: focusEnv,
+      base: env('FOCUS_BASE_URL', focusEnv === 'producao' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br').replace(/\/$/, ''),
+      extra: parseExtra(env('FOCUS_CAMPOS_EXTRAS')),
+    },
+    timezone: env('TZ', 'America/Sao_Paulo'),
+  };
+}
+
+export function validateConfig(c: Config): string[] {
+  const problems: string[] = [];
+  if (c.token.length < 24) problems.push('CONNECTOR_TOKEN ausente ou curto (mínimo 24 caracteres). Gere um com: openssl rand -hex 24');
+  return problems;
+}
+
+/** Segredo estável do link da agenda (derivado do token: trocar o token troca o link). */
+export const calendarSecret = (c: Config) => createHmac('sha256', c.token).update('cvs-calendar').digest('hex').slice(0, 32);
+
+/** O que está ligado — mostrado ao app em /api/status (nunca os segredos). */
+export function features(c: Config) {
+  return {
+    ia: Boolean(c.anthropic.key),
+    whatsapp: Boolean(c.whatsapp.token && c.whatsapp.phoneId),
+    whatsappWebhook: Boolean(c.whatsapp.verifyToken && c.whatsapp.appSecret),
+    instagram: Boolean(c.instagram.token && c.instagram.userId && c.publicUrl),
+    nfse: Boolean(c.focus.token),
+    nfseAmbiente: c.focus.env,
+    agenda: Boolean(c.publicUrl),
+  };
+}

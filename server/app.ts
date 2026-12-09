@@ -1,0 +1,120 @@
+// Monta o servidor: rotas de cada parte + arquivos do app.
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { type Config, calendarSecret, features } from './config.ts';
+import { type DB, writeLog } from './db.ts';
+import { HttpError, Router, authOk, cors, readJson, readRaw, send, serveStatic, type Ctx } from './http.ts';
+import { putState, readState, type Doc } from './state.ts';
+import { registerNfse } from './nfse.ts';
+import { registerWhatsApp } from './whatsapp.ts';
+import { registerInstagram } from './instagram.ts';
+import { registerCalendar } from './calendar.ts';
+import { registerAiProxy } from './aiproxy.ts';
+
+export type Fetch = typeof fetch;
+
+export interface Deps {
+  config: Config;
+  db: DB;
+  fetch: Fetch;
+  log: (kind: string, text: string) => void;
+}
+
+export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
+  const deps: Deps = {
+    config,
+    db,
+    fetch: opts.fetch ?? fetch,
+    log: (kind, text) => {
+      writeLog(db, kind, text);
+      if (process.env.NODE_ENV !== 'test') console.log(`[${kind}] ${text}`);
+    },
+  };
+  const router = new Router();
+
+  // --- núcleo ---
+  router.add('GET', '/api/health', ({ res }) => send(res, 200, { ok: true }), { auth: false });
+
+  router.add('GET', '/api/status', ({ res }) => {
+    const st = readState(db);
+    send(res, 200, {
+      ok: true,
+      app: 'CVS Connector',
+      version: st.version,
+      updatedAt: st.updatedAt,
+      features: features(config),
+      calendarUrl: config.publicUrl ? `${config.publicUrl}/cal/${calendarSecret(config)}.ics` : null,
+    });
+  });
+
+  router.add('GET', '/api/sync', ({ res, url }) => {
+    const st = readState(db);
+    const since = Number(url.searchParams.get('since') ?? '-1');
+    if (since === st.version) return send(res, 200, { version: st.version, unchanged: true });
+    send(res, 200, st);
+  });
+
+  router.add('PUT', '/api/sync', async ({ req, res }) => {
+    const body = await readJson<{ baseVersion?: number; data?: Doc }>(req, 25 * 1024 * 1024);
+    if (typeof body.baseVersion !== 'number' || !body.data || typeof body.data !== 'object') throw new HttpError(400, 'Envie baseVersion e data.');
+    const r = putState(db, body.baseVersion, body.data);
+    if (!r.ok) return send(res, 409, { conflict: true, ...r.current });
+    send(res, 200, { version: r.version, updatedAt: r.updatedAt });
+  });
+
+  // fotos, áudios e documentos: um aparelho envia, o outro baixa quando precisar
+  router.add('PUT', '/api/blobs/:key', async ({ req, res, params }) => {
+    if (!/^[\w-]{3,80}$/.test(params.key)) throw new HttpError(400, 'Chave inválida.');
+    const bytes = await readRaw(req, 30 * 1024 * 1024);
+    const mime = String(req.headers['content-type'] ?? 'application/octet-stream').slice(0, 100);
+    db.prepare('INSERT INTO blobs (key, mime, bytes, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO NOTHING').run(params.key, mime, bytes, new Date().toISOString());
+    send(res, 200, { ok: true });
+  });
+  router.add('GET', '/api/blobs/:key', ({ res, params }) => {
+    const row = db.prepare('SELECT mime, bytes FROM blobs WHERE key = ?').get(params.key) as { mime: string; bytes: Uint8Array } | undefined;
+    if (!row) throw new HttpError(404, 'Arquivo não encontrado no servidor.');
+    res.writeHead(200, { 'Content-Type': row.mime, 'Cache-Control': 'private, max-age=31536000, immutable' });
+    res.end(Buffer.from(row.bytes));
+  });
+  router.add('DELETE', '/api/blobs/:key', ({ res, params }) => {
+    db.prepare('DELETE FROM blobs WHERE key = ?').run(params.key);
+    send(res, 200, { ok: true });
+  });
+
+  router.add('GET', '/api/log', ({ res }) => {
+    send(res, 200, db.prepare('SELECT at, kind, text FROM log ORDER BY id DESC LIMIT 100').all());
+  });
+
+  // --- partes ---
+  registerNfse(router, deps);
+  const whatsapp = registerWhatsApp(router, deps);
+  const instagram = registerInstagram(router, deps);
+  registerCalendar(router, deps);
+  registerAiProxy(router, deps);
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const isApi = url.pathname.startsWith('/api/') || url.pathname.startsWith('/webhooks/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/cal/');
+    if (isApi) cors(req, res);
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    try {
+      const m = router.match(req.method ?? 'GET', url.pathname);
+      if (m === 'method') throw new HttpError(405, 'Método não permitido.');
+      if (m) {
+        if (m.route.auth && !authOk(req, config.token)) throw new HttpError(401, 'Token do CVS Connector inválido.');
+        const ctx: Ctx = { req, res, url, params: m.params };
+        await m.route.handler(ctx);
+        if (!res.headersSent) send(res, 204, '');
+        return;
+      }
+      if (isApi) throw new HttpError(404, 'Não encontrado.');
+      if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.staticDir, url.pathname, res)) return;
+      throw new HttpError(404, 'Não encontrado.');
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      if (status === 500) deps.log('erro', e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e));
+      send(res, status, { erro: true, mensagem: status === 500 ? 'Erro interno no CVS Connector.' : (e as Error).message });
+    }
+  }
+
+  return { handle, deps, router, whatsapp, instagram };
+}

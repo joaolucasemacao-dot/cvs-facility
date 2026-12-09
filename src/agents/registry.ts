@@ -1,0 +1,167 @@
+export type AgentId = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
+
+export interface AgentDef {
+  id: AgentId;
+  name: string;
+  role: string;
+  area: string;
+  color: string;
+  /** cor suave (fundo de chips, cartões) */
+  soft: string;
+  /** cor do texto sobre a cor principal */
+  onColor: string;
+  tagline: string;
+  description: string;
+  channels: string[];
+  /** Caminho da arte do personagem (ex.: '/agents/joe.png'). Enquanto for null, usamos o avatar com a inicial. */
+  image: string | null;
+  /** Ideias do que gravar em áudio para treinar o agente */
+  trainingHints: string[];
+}
+
+export const AGENTS: Record<AgentId, AgentDef> = {
+  hamilton: {
+    id: 'hamilton',
+    name: 'Hamilton',
+    role: 'Agente Fiscal',
+    area: 'Fiscal',
+    color: '#E5383B',
+    soft: '#FDECEC',
+    onColor: '#FFFFFF',
+    tagline: 'Emite e controla todas as suas notas fiscais.',
+    description:
+      'O carro-chefe da equipe. Valida cada dado antes de emitir, emite notas em lote com um único comando e aprende com as suas aprovações até poder trabalhar sozinho.',
+    channels: ['Emissor de NFS-e / NF-e', 'Prefeitura / Sefaz'],
+    image: null,
+    trainingHints: [
+      'Quais serviços você vende e o código de cada um',
+      'Quais clientes recebem nota e quando (na hora, no fim do dia, no fim do mês)',
+      'Regras de retenção (ISS retido, IR, PIS/COFINS) que o contador te passou',
+      'O que escrever na descrição da nota',
+    ],
+  },
+  joe: {
+    id: 'joe',
+    name: 'Joe',
+    role: 'Comercial',
+    area: 'Vendas & Atendimento',
+    color: '#16A34A',
+    soft: '#E8F7EE',
+    onColor: '#FFFFFF',
+    tagline: 'Atende seu WhatsApp, vende e marca reuniões.',
+    description:
+      'Responde clientes no WhatsApp com o seu jeito de vender, qualifica cada contato e, quando fecha uma reunião, entrega direto para o OP colocar na agenda.',
+    channels: ['WhatsApp Business'],
+    image: null,
+    trainingHints: [
+      'Como você cumprimenta um cliente novo',
+      'Seus serviços, preços e condições de pagamento',
+      'Respostas para as objeções mais comuns ("tá caro", "vou pensar")',
+      'Seus horários de atendimento e quando marcar reuniões',
+    ],
+  },
+  mac: {
+    id: 'mac',
+    name: 'Mac',
+    role: 'Marketing',
+    area: 'Social Media',
+    color: '#8B5CF6',
+    soft: '#F1ECFE',
+    onColor: '#FFFFFF',
+    tagline: 'Transforma as fotos do dia em posts de cinema.',
+    description:
+      'Você manda as fotos do dia; a Mac faz o tratamento cinematográfico, escreve as legendas, monta os stories e organiza o calendário do Instagram.',
+    channels: ['Instagram', 'Galeria de fotos'],
+    image: null,
+    trainingHints: [
+      'Como é o tom da sua marca (sério, acolhedor, divertido)',
+      'Quem é o seu cliente ideal',
+      'O que você NUNCA quer que apareça nos posts',
+      'Datas, campanhas e serviços que quer destacar',
+    ],
+  },
+  finn: {
+    id: 'finn',
+    name: 'Finn',
+    role: 'Financeiro',
+    area: 'Finanças',
+    color: '#D4A017',
+    soft: '#FBF4DE',
+    onColor: '#FFFFFF',
+    tagline: 'Receitas, despesas, caixa, lucro e projeções.',
+    description:
+      'Você explica suas despesas por áudio; o Finn organiza tudo em categorias, controla o fluxo de caixa, as cobranças e projeta os próximos meses.',
+    channels: ['Banco / Open Finance', 'Planilhas'],
+    image: null,
+    trainingHints: [
+      'Cada despesa fixa: o que é, quanto custa e o dia que vence',
+      'Suas fontes de receita',
+      'Quanto você quer guardar de reserva',
+      'Clientes que costumam atrasar pagamento',
+    ],
+  },
+  op: {
+    id: 'op',
+    name: 'OP',
+    role: 'Operações',
+    area: 'Agenda & Processos',
+    color: '#F97316',
+    soft: '#FEF0E6',
+    onColor: '#FFFFFF',
+    tagline: 'Agenda, tarefas, prazos e processos.',
+    description:
+      'Recebe as reuniões fechadas pelo Joe e coloca na agenda sem conflito de horário, organiza tarefas e prazos e mantém a empresa rodando.',
+    channels: ['Agenda (Google / celular)', 'Joe → OP'],
+    image: null,
+    trainingHints: [
+      'Seu horário de funcionamento e intervalos',
+      'Quanto tempo dura cada tipo de reunião ou atendimento',
+      'Rotinas que se repetem toda semana',
+      'Quem é responsável por cada tarefa',
+    ],
+  },
+  harvey: {
+    id: 'harvey',
+    name: 'Harvey',
+    role: 'Jurídico',
+    area: 'Contratos & Documentos',
+    color: '#1E3A8A',
+    soft: '#E7ECF7',
+    onColor: '#FFFFFF',
+    tagline: 'Contratos, documentos e dúvidas jurídicas.',
+    description:
+      'Analisa riscos, revisa e redige contratos, guarda seus documentos organizados e responde dúvidas com base na legislação brasileira.',
+    channels: ['Cofre de documentos', 'Legislação (Planalto)'],
+    image: null,
+    trainingHints: [
+      'Tipo de empresa e área de atuação',
+      'Contratos que você mais usa',
+      'Problemas jurídicos que já teve',
+      'Seu advogado/contador de confiança (para encaminhar casos)',
+    ],
+  },
+  sherlock: {
+    id: 'sherlock',
+    name: 'Sherlock',
+    role: 'Recursos Humanos',
+    area: 'Pessoas',
+    color: '#06B6D4',
+    soft: '#E3F7FB',
+    onColor: '#FFFFFF',
+    tagline: 'Recruta, seleciona, treina e organiza a equipe.',
+    description:
+      'Publica vagas nas plataformas de emprego, faz a triagem dos candidatos, organiza a equipe e envia comunicados — sempre com a sua aprovação.',
+    channels: ['Plataformas de vagas', 'WhatsApp'],
+    image: null,
+    trainingHints: [
+      'O perfil de funcionário que dá certo na sua empresa',
+      'Benefícios e salários de cada cargo',
+      'Regras internas (horário, uniforme, atrasos)',
+      'Como você gosta que a equipe seja cobrada',
+    ],
+  },
+};
+
+export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'];
+
+export const agentList = () => AGENT_ORDER.map((id) => AGENTS[id]);

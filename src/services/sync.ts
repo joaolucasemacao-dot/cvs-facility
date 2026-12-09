@@ -1,0 +1,129 @@
+// Sincronização entre aparelhos pelo CVS Connector.
+// Puxa ao abrir, ao voltar para o app e a cada 20 s; envia 1,5 s depois de cada mudança.
+// Se dois aparelhos mudarem ao mesmo tempo, mescla pelos três lados (src/lib/merge.ts): nada se perde.
+import { create } from 'zustand';
+import { useApp } from '../store/store';
+import { mergeDocs } from '../lib/merge';
+import { cApi, connectorConf } from './connector';
+import { flushBlobQueue, localBlobKeys, queueBlobs } from '../lib/blobs';
+
+type Rec = Record<string, unknown>;
+const META_KEY = 'cvs-sync-meta';
+/** Ficam só neste aparelho: chaves/tokens e preferências do aparelho. */
+const LOCAL_ONLY = new Set(['integrations', 'settings']);
+
+export interface SyncStatus { state: 'desligado' | 'sincronizando' | 'ok' | 'offline' | 'erro'; lastAt: string | null; message: string }
+export const useSync = create<SyncStatus>(() => ({ state: 'desligado', lastAt: null, message: '' }));
+
+interface Meta { version: number; base: Rec | null; url: string }
+const readMeta = (): Meta => { try { return JSON.parse(localStorage.getItem(META_KEY) || '') as Meta; } catch { return { version: 0, base: null, url: '' }; } };
+const writeMeta = (m: Meta) => { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* sem espaço */ } };
+
+/** Os dados da empresa que vão para o servidor. */
+export function extractDoc(): Rec {
+  const s = useApp.getState() as unknown as Rec;
+  const out: Rec = {};
+  for (const [k, v] of Object.entries(s)) if (typeof v !== 'function' && !LOCAL_ONLY.has(k)) out[k] = v;
+  const settings = s.settings as { model?: string; effort?: string };
+  out.settings = { model: settings.model, effort: settings.effort }; // o Joe do servidor usa o mesmo modelo
+  return JSON.parse(JSON.stringify(out)) as Rec;
+}
+
+let applying = false;
+function applyDoc(doc: Rec) {
+  const patch: Rec = {};
+  for (const [k, v] of Object.entries(doc)) if (!LOCAL_ONLY.has(k)) patch[k] = v;
+  const remoteSettings = (doc.settings ?? {}) as { model?: string; effort?: 'low' | 'medium' | 'high' };
+  const cur = useApp.getState().settings;
+  patch.settings = { ...cur, ...(remoteSettings.model ? { model: remoteSettings.model } : {}), ...(remoteSettings.effort ? { effort: remoteSettings.effort } : {}) };
+  applying = true;
+  try { useApp.setState(patch as never); } finally { applying = false; }
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+let running: Promise<void> | null = null;
+let dirty = false;
+
+async function cycle(): Promise<void> {
+  const conf = connectorConf();
+  if (!conf) { useSync.setState({ state: 'desligado', message: '' }); return; }
+  let meta = readMeta();
+  if (meta.url !== conf.url) meta = { version: 0, base: null, url: conf.url }; // outro servidor: começa do zero
+  useSync.setState({ state: 'sincronizando' });
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const remote = await cApi<{ version: number; data?: Rec | null; unchanged?: boolean }>(`/api/sync?since=${meta.version}`);
+      const local = extractDoc();
+      let target = local;
+      if (!remote.unchanged && remote.version !== meta.version) {
+        // servidor tem novidade: mescla com o que mudou aqui
+        // sem base em comum (aparelho novo/reconectado): o servidor vale nos campos simples e as listas se somam
+        target = !remote.data ? local : meta.base ? mergeDocs(local, remote.data, meta.base) : mergeDocs(remote.data, local, null);
+        if (!same(target, local)) applyDoc(target);
+        meta = { version: remote.version, base: remote.data ?? null, url: conf.url };
+        writeMeta(meta);
+      }
+      if (meta.base && same(target, meta.base)) { dirty = false; break; } // nada a enviar
+      const put = await cApi<{ version: number; conflict?: boolean; data?: Rec }>('/api/sync', {
+        method: 'PUT', body: JSON.stringify({ baseVersion: meta.version, data: target }),
+      });
+      if (put.conflict) continue; // outro aparelho gravou no meio: puxa e mescla de novo
+      meta = { version: put.version, base: target, url: conf.url };
+      writeMeta(meta);
+      dirty = false;
+      break;
+    }
+    await flushBlobQueue();
+    useSync.setState({ state: 'ok', lastAt: new Date().toISOString(), message: '' });
+  } catch (e) {
+    const offline = !navigator.onLine || (e as { status?: number }).status === 0;
+    useSync.setState({ state: offline ? 'offline' : 'erro', message: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+/** Sincroniza agora (se já estiver sincronizando, espera e roda de novo). */
+export function syncNow(): Promise<void> {
+  if (running) { dirty = true; return running; }
+  running = cycle().finally(() => {
+    running = null;
+    if (dirty) { dirty = false; void syncNow(); }
+  });
+  return running;
+}
+
+let pushTimer: ReturnType<typeof setTimeout> | undefined;
+let started = false;
+
+/** Liga a sincronização (uma vez, ao abrir o app). */
+export function startSync() {
+  if (started) return;
+  started = true;
+  useApp.subscribe((s, prev) => {
+    if (applying || !connectorConf()) return;
+    const changed = Object.keys(s).some((k) => !LOCAL_ONLY.has(k) && typeof (s as unknown as Rec)[k] !== 'function' && (s as unknown as Rec)[k] !== (prev as unknown as Rec)[k]);
+    const modelChanged = s.settings.model !== prev.settings.model;
+    if (!changed && !modelChanged) return;
+    dirty = true;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => { void syncNow(); }, 1500);
+  });
+  const pull = () => { if (connectorConf() && document.visibilityState === 'visible') void syncNow(); };
+  setInterval(pull, 20_000);
+  document.addEventListener('visibilitychange', pull);
+  window.addEventListener('online', pull);
+  window.addEventListener('focus', pull);
+  void syncNow();
+}
+
+/** Primeira conexão deste aparelho a um servidor: envia todos os arquivos daqui. */
+export async function onConnectorConnected() {
+  writeMeta({ version: 0, base: null, url: connectorConf()?.url ?? '' });
+  queueBlobs(await localBlobKeys());
+  await syncNow();
+}
+
+/** Desconectar: esquece a versão (os dados ficam neste aparelho). */
+export function onConnectorDisconnected() {
+  try { localStorage.removeItem(META_KEY); } catch { /* ok */ }
+  useSync.setState({ state: 'desligado', lastAt: null, message: '' });
+}
