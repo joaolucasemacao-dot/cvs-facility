@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarPlus, Copy, Download, Link2, Plus, Trash2, Sparkles, CheckCircle2, Clock, MessageCircle, ListTodo, Mic } from 'lucide-react';
+import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Task } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
@@ -104,7 +105,7 @@ export function OpPage() {
         <button className="btn white" onClick={() => setEventModal(true)}><CalendarPlus size={18} /> Novo compromisso</button>
         <button className="btn glass" onClick={runPlan} disabled={busy}><Sparkles size={18} /> Plano do dia</button>
       </AgentHero>
-      {plan && <div className="card mt8" style={{ marginBottom: 16 }}><div className="card-title"><h3>Plano do dia</h3><button className="icon-btn sm plain" onClick={() => setPlan(null)}>×</button></div><p className="md small">{plan}</p></div>}
+      {plan && <div className="card mt8" style={{ marginBottom: 16 }}><div className="card-title"><h3 className="row" style={{ gap: 6 }}>Plano do dia<SpeakButton agent="op" text={plan} id="op-plan" /></h3><button className="icon-btn sm plain" onClick={() => setPlan(null)}>×</button></div><p className="md small">{plan}</p></div>}
       <Tabs value={tab} onChange={setTab} items={[{ id: 'agenda', label: 'Agenda' }, { id: 'tarefas', label: 'Tarefas', count: tasks.filter((t) => t.status !== 'done' && t.due && t.due < today).length }, { id: 'horarios', label: 'Horários' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
       <div className="mt16 stack">
         {tab === 'agenda' && (

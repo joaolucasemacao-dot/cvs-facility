@@ -1,5 +1,9 @@
 import { useRef } from 'react';
-import { Download, Upload, Trash2, Building2, Brain, Database } from 'lucide-react';
+import { Download, Upload, Trash2, Building2, Brain, Database, Volume2 } from 'lucide-react';
+import { AGENTS, agentList, type AgentId } from '../agents/registry';
+import { AgentAvatar } from '../components/AgentAvatar';
+import { useHost } from '../lib/host';
+import { VOICES, speakAs, voiceOf, type Voice } from '../lib/voices';
 import { useApp, DEFAULT_MODEL } from '../store/store';
 import { Field, toast, confirmDialog } from '../components/ui';
 import { downloadBlob, nowISO, onlyDigits } from '../lib/util';
@@ -52,6 +56,33 @@ export function CompanyForm() {
   );
 }
 
+/** Vozes: ouça cada uma e escolha a de cada agente (voz do Claude). */
+function VoicesCard() {
+  const voices = useApp((s) => s.settings.voices);
+  const tts = useHost((h) => h.tts);
+  const { setSettings } = useApp.getState();
+  const hello = (id: AgentId) => `Oi! Eu sou ${AGENTS[id].name}, ${AGENTS[id].role.toLowerCase()} da equipe CVS Facility. Pode contar comigo.`;
+  return (
+    <div className="card">
+      <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Volume2 size={18} /> Vozes dos agentes</h3><span className="hint">Toque em ouvir e escolha</span></div>
+      {!tts && <p className="small text2" style={{ marginBottom: 12 }}>As vozes funcionam com o app aberto <b>dentro do Claude</b>, no Chrome do computador ou no app do Claude para computador.</p>}
+      <div className="col" style={{ gap: 10 }}>
+        {agentList().map((a) => (
+          <div key={a.id} className="row" style={{ gap: 10 }}>
+            <AgentAvatar id={a.id} size={34} />
+            <b className="small" style={{ width: 80 }}>{a.name}</b>
+            <select className="select grow" value={voiceOf(a.id)} onChange={(e) => setSettings({ voices: { ...(voices ?? {}), [a.id]: e.target.value as Voice } })}>
+              {VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+            </select>
+            <button className="btn ghost sm" disabled={!tts} onClick={async () => { const err = await speakAs(a.id, hello(a.id), `test-${a.id}`); if (err) toast.err(err); }}><Volume2 size={14} /> Ouvir</button>
+          </div>
+        ))}
+      </div>
+      <p className="xsmall muted mt12">O Claude tem 4 vozes. Em português, algumas podem soar parecidas — ouça e escolha a que mais combina com cada agente.</p>
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const settings = useApp((s) => s.settings);
   useAiOn();
@@ -96,6 +127,7 @@ export function SettingsPage() {
             <Field label="Status"><div className="input row" style={{ background: 'var(--surface-2)' }}>{aiWhere === 'aparelho' ? '● Conectado (chave neste aparelho)' : aiWhere === 'servidor' ? '● Conectado (chave no servidor)' : aiWhere === 'plano' ? '● Usando o seu plano do Claude' : '○ Modo demonstração'}</div></Field>
           </div>
         </div>
+        <VoicesCard />
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Database size={18} /> Seus dados</h3></div>
           <div className="row wrap" style={{ gap: 10 }}>

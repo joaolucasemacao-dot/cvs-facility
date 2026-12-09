@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Send, Upload, FileText, Trash2, ScanSearch, ExternalLink, Download, Copy, Scale, FolderLock, Eraser } from 'lucide-react';
+import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { DocCategory, LegalDoc } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
@@ -58,7 +59,7 @@ function Consult() {
             ))}
           </div>
         )}
-        {chat.map((m) => <div key={m.id} className={cls('bubble', m.role === 'user' ? 'out' : 'in')} style={{ maxWidth: '88%' }}>{m.text}</div>)}
+        {chat.map((m) => <div key={m.id} className={cls('bubble', m.role === 'user' ? 'out' : 'in')} style={{ maxWidth: '88%' }}>{m.text}{m.role !== 'user' && <div className="row end" style={{ marginTop: 4 }}><SpeakButton agent="harvey" text={m.text} id={m.id} /></div>}</div>)}
         {busy && <div className="bubble in"><span className="spinner" style={{ width: 12, height: 12 }} /> Harvey está analisando a legislação…</div>}
         <div ref={end} />
       </div>

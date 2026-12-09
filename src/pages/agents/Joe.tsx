@@ -1,6 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Hand, MessageCirclePlus, Send, Sparkles, Trash2, UserRound, CalendarCheck } from 'lucide-react';
+import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Conversation, LeadStage } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
@@ -87,7 +88,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
           <div key={m.id} className={cls('bubble', m.from === 'cliente' ? 'in' : m.from === 'agente' ? 'out' : m.from === 'humano' ? 'owner' : 'sys')}>
             {m.from === 'humano' && <div className="xsmall bold" style={{ color: '#1e3a8a' }}>Você</div>}
             {m.text}
-            <div className="meta">{m.at.slice(11, 16)}{m.from === 'agente' ? ' · Joe' : ''}</div>
+            <div className="meta row" style={{ gap: 4, justifyContent: 'flex-end' }}>{m.from === 'agente' && <SpeakButton agent="joe" text={m.text} id={m.id} />}{m.at.slice(11, 16)}{m.from === 'agente' ? ' · Joe' : ''}</div>
           </div>
         ))}
         {thinking && <div className="bubble out" style={{ opacity: 0.7 }}><span className="spinner" style={{ width: 12, height: 12 }} /> Joe está digitando…</div>}

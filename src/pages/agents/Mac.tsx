@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Images, Share2, Copy, Trash2, CalendarClock, RefreshCw, CheckCircle2, Wand2, Palette } from 'lucide-react';
+import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Post, PostLook } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
@@ -103,7 +104,7 @@ function PostEditor({ post, onClose }: { post: Post | null; onClose: () => void 
           {dirtyArt && <button className="btn soft" onClick={refresh} disabled={busy}><RefreshCw size={16} /> Atualizar arte</button>}
           {live.format === 'feed' && (
             <>
-              <Field label="Legenda"><textarea className="textarea" style={{ minHeight: 160 }} value={draft.caption} onChange={(e) => setDraft({ ...draft, caption: e.target.value })} /></Field>
+              <Field label={<span className="row" style={{ gap: 6 }}>Legenda<SpeakButton agent="mac" text={draft.caption} id={`cap-${live.id}`} /></span>}><textarea className="textarea" style={{ minHeight: 160 }} value={draft.caption} onChange={(e) => setDraft({ ...draft, caption: e.target.value })} /></Field>
               <Field label="Hashtags"><input className="input" value={draft.hashtags.join(' ')} onChange={(e) => setDraft({ ...draft, hashtags: e.target.value.split(/\s+/).filter(Boolean) })} /></Field>
               <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(fullCaption(draft)); toast.ok('Legenda copiada.'); }}><Copy size={14} /> Copiar legenda</button>
             </>

@@ -30,6 +30,8 @@ export interface Settings {
   onboarded: boolean;
   /** escala de esforço de raciocínio usada nas tarefas mais difíceis */
   effort: 'low' | 'medium' | 'high';
+  /** voz de cada agente quando ele fala (dentro do Claude) */
+  voices?: Partial<Record<AgentId, 'buttery' | 'airy' | 'glassy' | 'rounded'>>;
 }
 
 export interface TrainingItem {

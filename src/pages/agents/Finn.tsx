@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileUp, Plus, Trash2, Sparkles, Wallet, TrendingUp, TrendingDown, PiggyBank, MessageCircle, CheckCircle2, AlertTriangle, Mic } from 'lucide-react';
+import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Transaction, TxCategory } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
@@ -289,7 +290,7 @@ export function FinnPage() {
               </div>
             </div>
             <div className="card">
-              <div className="card-title"><h3>O que o Finn recomenda</h3><button className="btn agent sm" onClick={runAdvice} disabled={adviceBusy}>{adviceBusy ? <span className="spinner" /> : <Sparkles size={16} />} Analisar agora</button></div>
+              <div className="card-title"><h3 className="row" style={{ gap: 6 }}>O que o Finn recomenda{advice && <SpeakButton agent="finn" text={advice} id="finn-advice" />}</h3><button className="btn agent sm" onClick={runAdvice} disabled={adviceBusy}>{adviceBusy ? <span className="spinner" /> : <Sparkles size={16} />} Analisar agora</button></div>
               {advice ? <p className="md small">{advice}</p> : <p className="small muted">Toque em "Analisar agora" para o Finn olhar seus números e dizer o que fazer esta semana.</p>}
             </div>
             <div className="card tight row between wrap">

@@ -8,12 +8,13 @@ import { create } from 'zustand';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
 
-export interface HostState { checked: boolean; sample: boolean; dictation: boolean; downloads: boolean }
-export const useHost = create<HostState>(() => ({ checked: false, sample: false, dictation: false, downloads: false }));
+export interface HostState { checked: boolean; sample: boolean; dictation: boolean; downloads: boolean; tts: boolean }
+export const useHost = create<HostState>(() => ({ checked: false, sample: false, dictation: false, downloads: false, tts: false }));
 
 let sampleFn: Any = null;
 let dictationNs: Any = null;
 let downloadsNs: Any = null;
+let ttsNs: Any = null;
 
 /** Liga as pontes (uma vez, ao abrir). */
 export async function initHost() {
@@ -24,6 +25,7 @@ export async function initHost() {
   await Promise.all([
     one('sample').then((s) => { sampleFn = s; useHost.setState({ sample: !!s }); }),
     one('dictation').then((d) => { dictationNs = d; useHost.setState({ dictation: !!d }); }),
+    one('tts').then((t) => { ttsNs = t; useHost.setState({ tts: !!t }); }),
     one('downloads').then((dl) => { downloadsNs = dl; if (dl) (globalThis as Any).__cvsDownloads = dl; useHost.setState({ downloads: !!dl }); }),
   ]);
   useHost.setState({ checked: true });
@@ -32,3 +34,4 @@ export async function initHost() {
 export const hostSample = () => sampleFn;
 export const hostDictation = () => dictationNs;
 export const hostDownloads = () => downloadsNs;
+export const hostTts = () => ttsNs;
