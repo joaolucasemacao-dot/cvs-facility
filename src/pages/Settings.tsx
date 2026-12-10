@@ -243,6 +243,13 @@ export function SettingsPage() {
                 <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (mais rápido)</option>
               </select>
             </Field>
+            <Field label="Joe no WhatsApp" help="É o que mais consome. O Sonnet custa metade e responde bem conversas de venda.">
+              <select className="select" value={settings.modeloJoe ?? ''} onChange={(e) => setSettings({ modeloJoe: e.target.value })}>
+                <option value="">O mesmo modelo dos agentes</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (metade do custo)</option>
+                <option value={DEFAULT_MODEL}>Claude Opus 5.5</option>
+              </select>
+            </Field>
             <Field label="Status"><div className="input row" style={{ background: 'var(--surface-2)' }}>{aiWhere === 'aparelho' ? '● Conectado (chave neste aparelho)' : aiWhere === 'servidor' ? '● Conectado (chave no servidor)' : aiWhere === 'plano' ? '● Usando o seu plano do Claude' : '○ Modo demonstração'}</div></Field>
           </div>
         </div>

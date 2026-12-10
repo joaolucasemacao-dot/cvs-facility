@@ -34,6 +34,8 @@ export interface Settings {
   onboarded: boolean;
   /** escala de esforço de raciocínio usada nas tarefas mais difíceis */
   effort: 'low' | 'medium' | 'high';
+  /** modelo do Joe no WhatsApp (vazio = o mesmo dos agentes). Sonnet custa metade. */
+  modeloJoe?: string;
   /** vozes e áudio das respostas dos agentes */
   voz?: Partial<VozConfig>;
 }

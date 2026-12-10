@@ -24,8 +24,8 @@ export function extractDoc(): Rec {
   const s = useApp.getState() as unknown as Rec;
   const out: Rec = {};
   for (const [k, v] of Object.entries(s)) if (typeof v !== 'function' && !LOCAL_ONLY.has(k)) out[k] = v;
-  const settings = s.settings as { model?: string; effort?: string };
-  out.settings = { model: settings.model, effort: settings.effort }; // o Joe do servidor usa o mesmo modelo
+  const settings = s.settings as { model?: string; effort?: string; modeloJoe?: string };
+  out.settings = { model: settings.model, effort: settings.effort, modeloJoe: settings.modeloJoe ?? '' }; // o Joe do servidor usa estas escolhas
   return JSON.parse(JSON.stringify(out)) as Rec;
 }
 
@@ -33,9 +33,9 @@ let applying = false;
 function applyDoc(doc: Rec) {
   const patch: Rec = {};
   for (const [k, v] of Object.entries(doc)) if (!LOCAL_ONLY.has(k)) patch[k] = v;
-  const remoteSettings = (doc.settings ?? {}) as { model?: string; effort?: 'low' | 'medium' | 'high' };
+  const remoteSettings = (doc.settings ?? {}) as { model?: string; effort?: 'low' | 'medium' | 'high'; modeloJoe?: string };
   const cur = useApp.getState().settings;
-  patch.settings = { ...cur, ...(remoteSettings.model ? { model: remoteSettings.model } : {}), ...(remoteSettings.effort ? { effort: remoteSettings.effort } : {}) };
+  patch.settings = { ...cur, ...(remoteSettings.model ? { model: remoteSettings.model } : {}), ...(remoteSettings.effort ? { effort: remoteSettings.effort } : {}), ...(remoteSettings.modeloJoe !== undefined ? { modeloJoe: remoteSettings.modeloJoe } : {}) };
   applying = true;
   try { useApp.setState(patch as never); } finally { applying = false; }
 }

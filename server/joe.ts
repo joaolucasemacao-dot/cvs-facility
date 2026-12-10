@@ -164,7 +164,7 @@ export async function joeReply(deps: Deps, convId: string): Promise<string> {
   const history: BetaMessageParam[] = [...messages];
   for (let step = 0; step < 8; step++) {
     const res = await client.beta.messages.create({
-      model: v.settings.model || DEFAULT_MODEL,
+      model: v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL,
       max_tokens: 4000,
       system,
       messages: history,
