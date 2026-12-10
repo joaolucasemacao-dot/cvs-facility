@@ -164,6 +164,8 @@ const CAMPOS_PLANO = {
   story_texto: str('Até 6 palavras'),
   melhor_horario: str('HH:MM'),
   prompt_imagem: str('Descrição da imagem para um gerador, SEM TEXTO NA IMAGEM: assunto, cenário, estilo, luz, composição, técnica, e onde deixar espaço livre para o texto'),
+  usar_foto_do_negocio: bool('Só quando a primeira imagem for uma FOTO DO NEGÓCIO: true se ela combina com o pedido e com a marca; false se mostra outra coisa, outra marca, personagens/ilustração que não têm a ver'),
+  imagem_que_falta: str('Se o pedido pede uma imagem específica que não temos (ex.: "foto do Joe na recepção da clínica"), descreva em poucas palavras; senão vazio'),
 };
 const SCHEMA_PLANO_FOTO = obj({ analise: SCHEMA_ANALISE, ...CAMPOS_PLANO });
 const SCHEMA_PLANO = obj(CAMPOS_PLANO);
@@ -173,6 +175,7 @@ interface PlanoIA {
   resumo_cliente: string; conceito: string; layout: string; fontes: string; paleta: PlanoArte['paleta']; look: string; posicao_texto: string;
   titulo: string; apoio: string; chamada: string; selo: string; iluminacao: string; enquadramento: string;
   legenda: string; hashtags: string[]; alt_text: string; story_texto: string; melhor_horario: string; prompt_imagem: string;
+  usar_foto_do_negocio?: boolean; imagem_que_falta?: string;
 }
 
 export interface Textos { legenda: string; hashtags: string[]; alt: string; story: string; horario: string; resumo: string; promptImagem: string }
@@ -260,13 +263,14 @@ const SCHEMA_REVISAO = obj({
   notas: obj(Object.fromEntries(CRITERIOS.map((c) => [c, num('0 a 10')]))),
   graves: arr(str('erro grave: texto errado/cortado/ilegível, mão/rosto/dente deformado, objeto fundido, logo distorcido, informação inventada, marca errada')),
   defeitos: arr(str('problemas menores')),
+  foto_nao_combina: bool('true se a FOTO usada não tem a ver com o pedido, mostra outra marca ou engana o cliente'),
   correcao_layout: enm(['', ...LAYOUT_IDS]),
   correcao_posicao: enm(['', 'base', 'topo', 'centro']),
   reforcar_legibilidade: bool(),
   titulo_novo: str('Título mais curto/correto se o atual tiver problema; vazio = manter'),
 });
 
-interface RevisaoIA { notas: Record<string, number>; graves: string[]; defeitos: string[]; correcao_layout: string; correcao_posicao: string; reforcar_legibilidade: boolean; titulo_novo: string }
+interface RevisaoIA { notas: Record<string, number>; graves: string[]; defeitos: string[]; foto_nao_combina?: boolean; correcao_layout: string; correcao_posicao: string; reforcar_legibilidade: boolean; titulo_novo: string }
 
 function revisaoTecnica(m: Medidas, plano: PlanoArte, fontes: string, legenda: string): { graves: string[]; avisos: string[]; notas: Record<string, number> } {
   const graves: string[] = [];
@@ -297,12 +301,12 @@ const MAX_TENTATIVAS = 3;
 export async function produzirVersao(plano0: PlanoArte, ctx: { pedido: string; legenda: string; visual: boolean; onStep?: (s: string) => void }): Promise<{ blob: Blob; plano: PlanoArte; revisao: RevisaoArte }> {
   const { brand, company } = getApp();
   const fontes = [ctx.pedido, company.phone, company.address, company.city, brand.handle, company.tradeName, company.name, brand.avoid].join(' ');
-  const foto = plano0.fotoKey ? await getBlob(plano0.fotoKey) : null;
   const logo = brand.logoKey ? await getBlob(brand.logoKey) : null;
   let plano = { ...plano0 };
   let ultimo: { blob: Blob; revisao: RevisaoArte } | null = null;
   for (let t = 1; t <= MAX_TENTATIVAS; t++) {
     ctx.onStep?.(t === 1 ? 'Compondo a arte…' : `Corrigindo e refazendo (tentativa ${t} de ${MAX_TENTATIVAS})…`);
+    const foto = plano.fotoKey ? await getBlob(plano.fotoKey) : null;
     const { blob, medidas } = await comporArte({
       formato: plano.formato as FormatoId, layout: plano.layout as LayoutId, fontes: plano.fontes as ParId, paleta: plano.paleta,
       titulo: plano.titulo, apoio: plano.apoio, chamada: plano.chamada, selo: plano.selo, handle: brand.handle || company.instagram || '',
@@ -333,6 +337,8 @@ export async function produzirVersao(plano0: PlanoArte, ctx: { pedido: string; l
     if (medidas.tituloCortado) novo.titulo = encurtar(novo.titulo);
     if (ia?.titulo_novo?.trim()) novo.titulo = ia.titulo_novo.trim().slice(0, 70);
     if (medidas.ampliacao > 2.6) novo.layout = 'minimal';
+    // foto que não é do cliente e não combina com o pedido: sai a foto, a peça vira tipográfica
+    if (ia?.foto_nao_combina && novo.fotoKey && novo.fotoOrigem !== 'cliente') { novo.fotoKey = undefined; novo.fotoOrigem = 'nenhuma'; novo.layout = 'tipografico'; }
     if (ia?.correcao_layout && LAYOUT_IDS.includes(ia.correcao_layout as LayoutId) && (foto || !LAYOUTS.find((l) => l.id === ia!.correcao_layout)?.precisaFoto)) novo.layout = ia.correcao_layout;
     if (ia?.correcao_posicao && ['base', 'topo', 'centro'].includes(ia.correcao_posicao)) novo.posicaoTexto = ia.correcao_posicao as PlanoArte['posicaoTexto'];
     const inventados = numerosInventados([novo.titulo, novo.apoio, novo.chamada, novo.selo].join(' '), fontes);
@@ -395,7 +401,7 @@ export async function criarPecas(p: PedidoJesse, onStep?: (s: string) => void): 
 
   for (let i = 0; i < qtd; i++) {
     const foto = p.fotos[i];
-    const temFoto = !!foto || usarGerador || negocio.length > 0;
+    const temFoto = !!foto || usarGerador;
     onStep?.(qtd > 1 ? `Analisando e planejando a peça ${i + 1} de ${qtd}…` : foto ? 'Analisando a foto…' : 'Planejando a direção de arte…');
     let base = planoDemo(rot, formato, p.pedido, i, temFoto);
     if (!ia && refs.length && i === 0) {
@@ -408,19 +414,27 @@ export async function criarPecas(p: PedidoJesse, onStep?: (s: string) => void): 
     let fotoKey: string | undefined;
     let fotoOrigem: PlanoArte['fotoOrigem'] = 'nenhuma';
     if (foto) { fotoKey = await putBlob(foto, 'ph_'); fotoOrigem = 'cliente'; }
+    // foto do negócio (Ajustes) só entra se a IA olhar e disser que combina com o pedido
+    const keyNeg = !foto && !usarGerador && negocio.length ? negocio[i % negocio.length] : undefined;
+    const fotoNeg = keyNeg && ia ? await getBlob(keyNeg) : undefined;
+    let negocioAprovada = false;
     if (ia) {
       try {
         const content: BetaContentBlockParam[] = [];
         if (foto) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await downscaleForAI(foto, 1024) } });
+        else if (fotoNeg) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await downscaleForAI(fotoNeg, 1024) } });
         content.push(...refsAnalise);
         content.push({ type: 'text', text: [
           `Pedido do cliente: ${p.pedido || '(sem recado: crie a partir da foto e da marca)'}`,
-          foto ? `A PRIMEIRA imagem é o material do cliente (analise de verdade e preserve o que for real).` : usarGerador ? 'Não há foto: a imagem será criada pelo gerador a partir do seu prompt_imagem (sem texto).' : negocio.length ? 'Não há foto nova: a arte usará uma foto do próprio negócio.' : 'Não há foto: a peça será tipográfica nas cores da marca (escolha layout tipografico, minimal ou luxo).',
+          foto ? `A PRIMEIRA imagem é o material do cliente (analise de verdade e preserve o que for real).` : usarGerador ? 'Não há foto: a imagem será criada pelo gerador a partir do seu prompt_imagem (sem texto).' : fotoNeg ? 'A PRIMEIRA imagem é uma FOTO DO NEGÓCIO que o dono salvou em Ajustes. Analise e decida em usar_foto_do_negocio se ela combina com ESTE pedido. Se não combinar (outra marca, ilustração, personagens, nada a ver), responda false e planeje uma peça tipográfica (layout tipografico, minimal ou luxo).' : 'Não há foto: a peça será tipográfica nas cores da marca (escolha layout tipografico, minimal ou luxo).',
           refs.length ? `As ${refs.length} imagem(ns) seguinte(s) são REFERÊNCIAS de inspiração: entenda a linguagem visual (luz, cor, composição) sem copiar.` : '',
           qtd > 1 ? `Peça ${i + 1} de ${qtd}: varie o ângulo e a composição entre as peças.` : '',
         ].filter(Boolean).join('\n') });
-        const r = await structured<PlanoIA>({ agent: 'mac', master: MAC_PROMPT, extra: extraDirecao(rot, formato), content, schema: foto ? SCHEMA_PLANO_FOTO : SCHEMA_PLANO, effort: 'medium' });
-        const rev = revisarPlanoIA(r, base, temFoto);
+        const r = await structured<PlanoIA>({ agent: 'mac', master: MAC_PROMPT, extra: extraDirecao(rot, formato), content, schema: foto || fotoNeg ? SCHEMA_PLANO_FOTO : SCHEMA_PLANO, effort: 'medium' });
+        negocioAprovada = !!fotoNeg && r.usar_foto_do_negocio === true;
+        const rev = revisarPlanoIA(r, base, !!foto || usarGerador || negocioAprovada);
+        if (fotoNeg && !negocioAprovada) avisos.push('A foto do negócio salva em Ajustes não combinava com este pedido, então fiz uma peça só com texto e as cores da marca.');
+        if (r.imagem_que_falta?.trim() && !foto) avisos.push(`Para mostrar ${r.imagem_que_falta.trim().replace(/[.]$/, '')}, preciso de uma foto: anexe em "Fotos para usar na arte"${geradorPronto() ? '' : ' (ou ligue o gerador de imagens em Conexões, no app instalado)'}.`);
         plano = rev.plano;
         textos = rev.textos;
         if (r.analise && r.analise.adequada === false) avisos.push(`Foto ${i + 1}: ${r.analise.problema || 'não ficou boa para publicar'} — usei mesmo assim; se puder, mande outra.`);
@@ -441,7 +455,7 @@ export async function criarPecas(p: PedidoJesse, onStep?: (s: string) => void): 
         avisos.push(`O gerador de imagens falhou (${e instanceof Error ? e.message : String(e)}); usei outra base.`);
       }
     }
-    if (!fotoKey && negocio.length) { fotoKey = negocio[i % negocio.length]; fotoOrigem = 'negocio'; }
+    if (!fotoKey && keyNeg && negocioAprovada) { fotoKey = keyNeg; fotoOrigem = 'negocio'; }
     if (!fotoKey && LAYOUTS.find((l) => l.id === plano.layout)?.precisaFoto) plano = { ...plano, layout: 'tipografico' };
     const planoCompleto: PlanoArte = { ...plano, fotoKey, fotoOrigem };
     const v = await produzirVersao(planoCompleto, { pedido: p.pedido, legenda: textos.legenda, visual: ia, onStep });
