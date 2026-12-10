@@ -12,6 +12,7 @@ import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
+import { registerImagem } from './imagem.ts';
 
 export type Fetch = typeof fetch;
 
@@ -91,6 +92,7 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
   registerCredenciais(router, config, db, deps.log);
   prepararConsumo(db);
   registerConsumo(router, db);
+  registerImagem(router, deps);
   registerNfse(router, deps);
   const whatsapp = registerWhatsApp(router, deps);
   const instagram = registerInstagram(router, deps);

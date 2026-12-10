@@ -18,6 +18,8 @@ export interface Config {
   focus: { token: string; env: 'homologacao' | 'producao'; base: string; extra: Record<string, unknown> };
   /** serviço de voz Kokoro (Python) — o Connector faz a ponte, o app nunca chama localhost em produção */
   voz: { url: string; token: string };
+  /** gerador de imagens opcional da Jesse (Google Gemini) */
+  gemini: { key: string; base: string; modelo: string };
   timezone: string;
 }
 
@@ -56,6 +58,11 @@ export function loadConfig(): Config {
       extra: parseExtra(env('FOCUS_CAMPOS_EXTRAS')),
     },
     voz: { url: env('VOZ_URL').replace(/\/$/, ''), token: env('VOZ_TOKEN') },
+    gemini: {
+      key: env('GEMINI_API_KEY'),
+      base: env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com').replace(/\/$/, ''),
+      modelo: env('GEMINI_MODELO_IMAGEM', 'gemini-3.1-flash-image-preview'),
+    },
     timezone: env('TZ', 'America/Sao_Paulo'),
   };
 }
@@ -80,5 +87,6 @@ export function features(c: Config) {
     nfseAmbiente: c.focus.env,
     agenda: Boolean(c.publicUrl),
     voz: Boolean(c.voz.url),
+    imagem: Boolean(c.gemini.key),
   };
 }

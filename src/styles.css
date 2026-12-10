@@ -488,3 +488,18 @@ h2.onboard-title { font-size: 28px; }
 .composer .textarea::-webkit-scrollbar { display: none; }
 .consumo-box { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); }
 .consumo-box b { font-size: 20px; }
+
+/* ---- estúdio da Jesse ---- */
+.jesse-fala { border-radius: 16px; padding: 10px 14px; background: var(--agent-soft); display: grid; gap: 4px; }
+.jesse-fala p { margin: 0; }
+.revisao { border-radius: 16px; padding: 10px 14px; border: 1px solid var(--line); }
+.revisao.boa { background: color-mix(in srgb, var(--good-soft) 70%, #fff); }
+.revisao.ruim { background: #fff4ec; border-color: #f3c7a5; }
+.revisao ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.revisao summary { cursor: pointer; font-weight: 600; }
+.versao-mini { width: 56px; padding: 0; border: 2px solid transparent; border-radius: 10px; background: var(--surface-2); display: grid; gap: 2px; justify-items: center; cursor: pointer; overflow: hidden; }
+.versao-mini img { width: 100%; height: 64px; object-fit: cover; display: block; }
+.versao-mini.on { border-color: var(--agent); }
+.chat-peca { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.chat-peca img { width: 64px; height: 80px; object-fit: cover; border-radius: 8px; display: block; }
+.catalogo-skill { padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 4px; }

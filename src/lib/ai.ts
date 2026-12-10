@@ -91,6 +91,7 @@ function model() {
 }
 
 async function create(params: {
+  agent?: AgentId;
   system: BetaTextBlockParam[];
   messages: BetaMessageParam[];
   tools?: BetaTool[];
@@ -111,9 +112,9 @@ async function create(params: {
       effort: params.effort ?? 'medium',
       ...(params.format ? { format: { type: 'json_schema' as const, schema: params.format } } : {}),
     },
-  });
+  }, params.agent && brainSource()?.baseURL ? { headers: { 'x-cvs-agente': params.agent } } : undefined);
   // chamada direta deste aparelho: anota o consumo (as que passam pelo servidor ele mesmo anota)
-  if (!brainSource()?.baseURL) registrarConsumoLocal('app', res.model, res.usage as Uso);
+  if (!brainSource()?.baseURL) registrarConsumoLocal(params.agent ? `app:${params.agent}` : 'app', res.model, res.usage as Uso);
   if (res.stop_reason === 'refusal') {
     throw new AIRefusalError('O agente não pode ajudar com esse pedido. Reformule ou fale com um profissional.');
   }
@@ -223,7 +224,7 @@ export async function runAgent(opts: {
   const calls: AgentRunResult['calls'] = [];
   const tools = opts.tools.map((t) => ({ ...t.def, strict: true }));
   for (let step = 0; step < (opts.maxSteps ?? 8); step++) {
-    const res = await create({ system, messages, tools, effort: opts.effort });
+    const res = await create({ agent: opts.agent, system, messages, tools, effort: opts.effort });
     messages.push({ role: 'assistant', content: res.content as BetaContentBlockParam[] });
     const uses = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'tool_use' }> => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) {
@@ -261,7 +262,7 @@ export async function ask(opts: {
     const r = await planCall(buildSystem(opts.agent, opts.master, opts.extra), opts.messages, opts.effort, { cache: false });
     return String(r.text ?? '').trim();
   }
-  const res = await create({ system: buildSystem(opts.agent, opts.master, opts.extra), messages: opts.messages, effort: opts.effort });
+  const res = await create({ agent: opts.agent, system: buildSystem(opts.agent, opts.master, opts.extra), messages: opts.messages, effort: opts.effort });
   return textOf(res.content);
 }
 
@@ -283,6 +284,7 @@ export async function structured<T>(opts: {
     return (await planCall(buildSystem(opts.agent, opts.master, opts.extra), [{ role: 'user', content }], opts.effort, {}, true)) as T;
   }
   const res = await create({
+    agent: opts.agent,
     system: buildSystem(opts.agent, opts.master, opts.extra),
     messages: [{ role: 'user', content: opts.content }],
     format: opts.schema,

@@ -20,6 +20,7 @@ export const CHAVES = [
   'VOZ_URL',
   'VOZ_TOKEN',
   'PUBLIC_URL',
+  'GEMINI_API_KEY',
 ] as const;
 export type Chave = (typeof CHAVES)[number];
 
@@ -40,6 +41,7 @@ function ler(c: Config, k: Chave): string {
     case 'VOZ_URL': return c.voz.url;
     case 'VOZ_TOKEN': return c.voz.token;
     case 'PUBLIC_URL': return c.publicUrl;
+    case 'GEMINI_API_KEY': return c.gemini.key;
   }
 }
 
@@ -57,6 +59,7 @@ function gravar(c: Config, k: Chave, v: string) {
     case 'VOZ_URL': c.voz.url = v.replace(/\/+$/, ''); break;
     case 'VOZ_TOKEN': c.voz.token = v; break;
     case 'PUBLIC_URL': c.publicUrl = v.replace(/\/+$/, ''); break;
+    case 'GEMINI_API_KEY': c.gemini.key = v; break;
   }
 }
 
@@ -68,6 +71,7 @@ function validar(k: Chave, v: string): string | null {
   if ((k === 'VOZ_URL' || k === 'PUBLIC_URL') && !/^https?:\/\/[^\s/]+/.test(v)) return 'precisa começar com https://';
   if ((k === 'WHATSAPP_PHONE_NUMBER_ID' || k === 'INSTAGRAM_USER_ID') && !/^\d{1,30}$/.test(v)) return 'é um número (só dígitos)';
   if (k === 'ANTHROPIC_API_KEY' && !/^sk-ant-/.test(v)) return 'a chave da Anthropic começa com sk-ant-';
+  if (k === 'GEMINI_API_KEY' && !/^[A-Za-z0-9_-]{20,200}$/.test(v)) return 'a chave do Google tem só letras, números, - e _ (copie de novo)';
   return null;
 }
 

@@ -71,9 +71,11 @@ export function agentBrief(agent: AgentId): string[] {
     }
     case 'mac': {
       const ag = s.posts.filter((p) => p.status === 'agendado');
+      const ultimo = s.posts.find((p) => p.format === 'feed') ?? s.posts[0];
       return [
-        `Tenho ${plural(s.posts.filter((p) => p.status === 'rascunho').length, 'post em rascunho', 'posts em rascunho')} e ${plural(ag.length, 'agendado', 'agendados')}.`,
+        `Tenho ${plural(s.posts.filter((p) => p.status === 'rascunho').length, 'peça esperando aprovação', 'peças esperando aprovação')}, ${plural(s.posts.filter((p) => p.status === 'aprovado').length, 'aprovada', 'aprovadas')} e ${plural(ag.length, 'com publicação autorizada', 'com publicação autorizada')}.`,
         `${plural(s.posts.filter((p) => p.status === 'publicado').length, 'post já foi publicado', 'posts já foram publicados')}.`,
+        ultimo ? `Peça mais recente: "${ultimo.headline}" (id ${ultimo.id}, ${ultimo.status}).` : 'Ainda não criei nenhuma peça.',
       ];
     }
     case 'harvey': {
@@ -98,7 +100,7 @@ export function agentBrief(agent: AgentId): string[] {
 export const PODE_FAZER: Partial<Record<AgentId, string>> = {
   op: 'anotar tarefas, ver horários livres e marcar compromissos na agenda',
   finn: 'registrar despesas e receitas e criar cobranças',
-  mac: 'criar posts e stories sobre um assunto',
+  mac: 'criar artes (posts, stories e outros formatos), ajustar uma peça, fazer outra versão, aprovar a arte e — só com autorização explícita — publicar no Instagram',
   sherlock: 'abrir vagas (como rascunho)',
 };
 
@@ -125,7 +127,8 @@ export async function conversar(agent: AgentId, mensagem: string, historico: Adv
     PODE_FAZER[agent]
       ? `Você pode ${PODE_FAZER[agent]} usando as ferramentas. Quando ele pedir, FAÇA (não peça permissão para o que é simples e reversível) e depois conte em uma frase o que fez. Se faltar um dado essencial (valor, data), pergunte antes.`
       : 'Se ele pedir algo que você não faz por aqui, explique em uma frase onde fazer no app (na sua página).',
-  ].join('\n');
+    agent === 'mac' ? 'Regras da Jesse: depois de criar ou ajustar, diga em uma frase o que criou e pergunte: "Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?". Aprovar a arte e autorizar a publicação são coisas diferentes: só chame autorizar_publicacao quando o cliente disser claramente que pode publicar. Nunca diga que publicou: a confirmação vem do Instagram. Se faltar algo essencial (ex.: preço de uma promoção), pergunte só isso; senão, comece a trabalhar.' : '',
+  ].filter(Boolean).join('\n');
   const messages = [...historico.slice(-10).map((m) => ({ role: m.role, content: m.text })), { role: 'user' as const, content: mensagem }];
   while (messages.length && messages[0].role !== 'user') messages.shift();
   // a conversa não pode ter duas falas seguidas do mesmo lado

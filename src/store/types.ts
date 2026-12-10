@@ -210,7 +210,73 @@ export interface Post {
   hashtags: string[];
   altText: string;
   scheduledFor?: string;
+  /** rascunho → aprovado (arte aprovada) → agendado (publicação autorizada e enviada) → publicado (confirmado pelo Instagram) */
   status: 'rascunho' | 'aprovado' | 'agendado' | 'publicado';
+  // ---- estúdio da Jesse (posts antigos não têm estes campos) ----
+  /** o que o cliente pediu */
+  pedido?: string;
+  /** histórico de versões (a atual é a última, a aprovada fica marcada) */
+  versoes?: VersaoPost[];
+  versaoAprovada?: number;
+  /** quando o cliente autorizou publicar (separado da aprovação da arte) */
+  autorizadoEm?: string;
+  erroPublicacao?: string;
+  /** especialidades usadas (catálogo técnico) */
+  skills?: string[];
+  segmento?: string;
+}
+
+/** Plano de direção de arte de uma versão (o suficiente para redesenhar em qualquer formato). */
+export interface PlanoArte {
+  formato: string;
+  layout: string;
+  fontes: string;
+  paleta: { fundo: string; texto: string; acento: string };
+  titulo: string;
+  apoio: string;
+  chamada: string;
+  selo: string;
+  look: PostLook;
+  foco: { x: number; y: number };
+  posicaoTexto: 'base' | 'topo' | 'centro';
+  /** foto usada (do cliente, do negócio ou gerada); vazio = peça tipográfica */
+  fotoKey?: string;
+  fotoOrigem?: 'cliente' | 'negocio' | 'gerada' | 'nenhuma';
+  conceito: string;
+  direcao: string;
+  iluminacao?: string;
+  enquadramento?: string;
+  reforco?: number;
+}
+
+export interface RevisaoArte {
+  /** notas de 0 a 10 */
+  notas: Record<string, number>;
+  media: number;
+  graves: string[];
+  avisos: string[];
+  /** true só quando a IA olhou a imagem de verdade */
+  inspecaoVisual: boolean;
+  tentativas: number;
+  aprovadaNaRevisao: boolean;
+}
+
+export interface VersaoPost {
+  n: number;
+  criadaEm: string;
+  renderKey: string;
+  plano: PlanoArte;
+  revisao?: RevisaoArte;
+  /** pedido de alteração que gerou esta versão */
+  alteracao?: string;
+}
+
+export interface ReferenciaMarca {
+  key: string;
+  papel: 'logo' | 'referencia' | 'produto' | 'ambiente' | 'pessoa';
+  analise: string;
+  cores: string[];
+  em: string;
 }
 
 export interface Brand {
@@ -219,6 +285,16 @@ export interface Brand {
   audience: string;
   avoid: string;
   defaultLook: PostLook;
+  // ---- memória visual da empresa (Jesse) ----
+  cores?: { fundo: string; texto: string; acento: string };
+  fontes?: string;
+  /** direção artística preferida (id da especialidade) */
+  direcao?: string;
+  logoKey?: string;
+  referencias?: ReferenciaMarca[];
+  estiloFoto?: string;
+  /** o que a Jesse aprendeu com as alterações pedidas */
+  preferencias?: string[];
 }
 
 // ---------- Harvey ----------
@@ -405,7 +481,7 @@ export interface IntegrationState {
 }
 
 export interface ConnectorInfo {
-  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; voz?: boolean };
+  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; voz?: boolean; imagem?: boolean };
   calendarUrl: string | null;
   checkedAt: string;
 }

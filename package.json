@@ -16,6 +16,12 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/dm-serif-display": "^5.3.1",
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/montserrat": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.89.0",
     "onnxruntime-web": "^1.31.1",

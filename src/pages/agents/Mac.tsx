@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Images, Share2, Copy, Trash2, CalendarClock, RefreshCw, CheckCircle2, Wand2, Palette } from 'lucide-react';
+import { ImagePlus, Images, Share2, Copy, Trash2, CalendarClock, CheckCircle2, Wand2, Download, RefreshCw, MessageSquareText, ShieldCheck, ShieldAlert, Send, History, Sparkles, Palette, Upload, X } from 'lucide-react';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
-import type { Post, PostLook } from '../../store/types';
+import type { Post, PostLook, ReferenciaMarca } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer, MicButton } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
-import { createFromBrief, createFromPhotos, fullCaption, rerender, sharePost, type ResultadoCriacao } from '../../services/mac';
+import { fullCaption, sharePost } from '../../services/mac';
 import { LOOKS } from '../../lib/postStudio';
-import { blobUrl, deleteBlob } from '../../lib/blobs';
-import { friendlyError } from '../../lib/ai';
-import { cls } from '../../lib/util';
+import { blobUrl, deleteBlob, putBlob } from '../../lib/blobs';
+import { aiReady, arr, enm, friendlyError, obj, str, structured } from '../../lib/ai';
+import { cls, downloadBlob, nowISO } from '../../lib/util';
 import { fmtDate, relativeDay, toLocalISO } from '../../lib/dates';
 import { cancelOnInstagram, instagramReady, scheduleOnInstagram } from '../../services/instagram';
 import { takePendingCommand } from '../../services/command';
 import { irParaConexao } from '../../services/integrations';
+import { FORMATOS, type FormatoId } from '../../jesse/roteador';
+import { PARES } from '../../jesse/compositor';
+import { BIBLIOTECA } from '../../jesse/biblioteca';
+import { NOMES_CRITERIOS, alterarPost, aprovarArte, coresDominantes, criarPecas, exportarFormato, geradorPronto, outraVersao, usarVersao, versaoAtual, type ResultadoJesse } from '../../jesse/estudio';
+import { downscaleForAI } from '../../lib/postStudio';
+import { MAC_PROMPT } from '../../agents/prompts';
 
 function useBlobUrl(key?: string) {
   const [url, setUrl] = useState<string>();
@@ -22,155 +28,383 @@ function useBlobUrl(key?: string) {
   return url;
 }
 
+const proporcao = (p: Post) => {
+  const f = FORMATOS[(versaoAtual(p)?.plano.formato as FormatoId) ?? (p.format === 'story' ? 'story' : 'feed45')] ?? FORMATOS.feed45;
+  return `${f.w} / ${f.h}`;
+};
+const nomeStatus: Record<Post['status'], string> = { rascunho: 'Aguardando aprovação', aprovado: 'Arte aprovada', agendado: 'Publicação autorizada', publicado: 'Publicado' };
+
 function PostThumb({ post, onClick }: { post: Post; onClick: () => void }) {
   const url = useBlobUrl(post.renderKey);
-  const ratio = post.format === 'feed' ? '4 / 5' : '9 / 16';
   return (
-    <button className="thumb" style={{ aspectRatio: ratio, padding: 0, cursor: 'pointer', width: '100%' }} onClick={onClick}>
+    <button className="thumb" style={{ aspectRatio: proporcao(post), padding: 0, cursor: 'pointer', width: '100%' }} onClick={onClick}>
       {url ? <img src={url} alt={post.altText} /> : <div className="row" style={{ justifyContent: 'center', height: '100%' }}><span className="spinner" /></div>}
       <div className="col" style={{ position: 'absolute', left: 8, top: 8, gap: 6, alignItems: 'flex-start' }}>
-      <span className={cls('chip', post.status === 'agendado' ? 'good' : post.status === 'publicado' ? 'dark' : '')}>
-        {post.status === 'rascunho' ? 'Rascunho' : post.status === 'agendado' ? 'Agendado' : post.status === 'publicado' ? 'Publicado' : 'Aprovado'}
-      </span>
-      {post.scheduledFor && <span className="chip"><CalendarClock size={12} />{relativeDay(post.scheduledFor)} {post.scheduledFor.slice(11, 16)}</span>}
+        <span className={cls('chip', post.status === 'agendado' ? 'good' : post.status === 'publicado' ? 'dark' : post.status === 'aprovado' ? 'agent' : '')}>{nomeStatus[post.status]}</span>
+        {post.scheduledFor && post.status !== 'publicado' && <span className="chip"><CalendarClock size={12} />{relativeDay(post.scheduledFor)} {post.scheduledFor.slice(11, 16)}</span>}
+        {(post.versoes?.length ?? 0) > 1 && <span className="chip"><History size={12} /> v{post.versoes![post.versoes!.length - 1].n}</span>}
       </div>
     </button>
   );
 }
 
-function PostEditor({ post, onClose }: { post: Post | null; onClose: () => void }) {
+function VersaoMini({ k, ativa, aprovada, n, onClick }: { k: string; ativa: boolean; aprovada: boolean; n: number; onClick: () => void }) {
+  const url = useBlobUrl(k);
+  return (
+    <button className={cls('versao-mini', ativa && 'on')} onClick={onClick} title={`Versão ${n}`}>
+      {url ? <img src={url} alt={`Versão ${n}`} /> : <span className="spinner" />}
+      <span className="xsmall">v{n}{aprovada ? ' ✓' : ''}</span>
+    </button>
+  );
+}
+
+const FORMATOS_EXPORT: FormatoId[] = ['feed45', 'feed11', 'story', 'tiktok', 'youtube', 'linkedin', 'pinterest', 'outdoor', 'flyer', 'revista'];
+
+/** A peça na conversa da Jesse: revisão, versões, ajustes, aprovação e publicação. */
+export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onClose: () => void; mensagem?: string }) {
   const updatePost = useApp((s) => s.updatePost);
   const removePost = useApp((s) => s.removePost);
   const live = useApp((s) => s.posts.find((p) => p.id === post?.id)) ?? post;
-  const [draft, setDraft] = useState<Post | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { setDraft(live ? { ...live } : null); }, [post?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const url = useBlobUrl(live?.renderKey);
-  if (!live || !draft) return null;
-  const dirtyArt = draft.look !== live.look || draft.headline !== live.headline || draft.subline !== live.subline;
+  const [legenda, setLegenda] = useState('');
+  const [tags, setTags] = useState('');
+  const [quando, setQuando] = useState('');
+  const [ajuste, setAjuste] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [fala, setFala] = useState<string | undefined>(mensagem);
+  const [ver, setVer] = useState<number | null>(null);
+  const [exp, setExp] = useState<{ formato: FormatoId; tipo: 'image/jpeg' | 'image/png' }>({ formato: 'feed45', tipo: 'image/jpeg' });
+  useEffect(() => {
+    if (!live) return;
+    setLegenda(live.caption); setTags(live.hashtags.join(' ')); setQuando(live.scheduledFor ?? ''); setFala(mensagem); setVer(null); setAjuste('');
+    setExp({ formato: (versaoAtual(live)?.plano.formato as FormatoId) ?? (live.format === 'story' ? 'story' : 'feed45'), tipo: 'image/jpeg' });
+  }, [post?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const atual = live ? versaoAtual(live) : undefined;
+  const mostrada = live?.versoes?.find((v) => v.n === ver) ?? atual;
+  const url = useBlobUrl(mostrada?.renderKey ?? live?.renderKey);
+  if (!live) return null;
+  const rev = mostrada?.revisao;
+  const salvarTextos = () => updatePost(live.id, { caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean), scheduledFor: quando || undefined });
+  const rodar = async (rotulo: string, f: () => Promise<void>) => { setBusy(rotulo); try { await f(); } catch (e) { toast.err(friendlyError(e)); } finally { setBusy(null); } };
 
-  const refresh = async () => {
-    setBusy(true);
-    try {
-      const key = await rerender(draft);
-      if (key) { await deleteBlob(live.renderKey); updatePost(live.id, { look: draft.look, headline: draft.headline, subline: draft.subline, renderKey: key }); }
-    } catch (e) { toast.err(friendlyError(e)); }
-    setBusy(false);
+  const pedirAjuste = () => rodar('Ajustando…', async () => {
+    if (!ajuste.trim()) { toast.err('Escreva ou fale o que quer mudar.'); return; }
+    salvarTextos();
+    const r = await alterarPost(useApp.getState().posts.find((p) => p.id === live.id) ?? live, ajuste.trim(), setBusy);
+    setFala(`${r.resposta} Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?`);
+    setAjuste(''); setVer(null);
+  });
+  const novaVersao = () => rodar('Criando outra versão…', async () => {
+    salvarTextos();
+    await outraVersao(useApp.getState().posts.find((p) => p.id === live.id) ?? live, setBusy);
+    setFala('Fiz outra composição com a mesma mensagem. Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?');
+    setVer(null);
+  });
+  const aprovar = () => {
+    salvarTextos();
+    if (ver && atual && ver !== atual.n) { toast.info('Você está vendo uma versão antiga. Toque em "Usar esta versão" antes de aprovar.'); return; }
+    if (rev && rev.graves.length && !rev.aprovadaNaRevisao) toast.info('Aprovado, mas a revisão encontrou pontos de atenção — confira antes de publicar.');
+    aprovarArte(useApp.getState().posts.find((p) => p.id === live.id) ?? live);
+    setFala(instagramReady() ? 'Arte aprovada. Quando quiser, toque em "Publicar no Instagram" para autorizar a publicação.' : 'Arte aprovada. O Instagram não está conectado: baixe o arquivo final abaixo e publique, ou conecte o Instagram para eu publicar.');
   };
-  const saveText = () => updatePost(live.id, { caption: draft.caption, hashtags: draft.hashtags, scheduledFor: draft.scheduledFor });
+  const autorizar = () => rodar('Enviando para publicação…', async () => {
+    salvarTextos();
+    const p = useApp.getState().posts.find((x) => x.id === live.id) ?? live;
+    if (p.status !== 'aprovado') { toast.err('Aprove a arte antes de autorizar a publicação.'); return; }
+    if (!instagramReady()) { toast.info('O Instagram não está conectado. Baixe o arquivo final e publique, ou conecte em Conexões.'); return; }
+    if (p.scheduledFor && p.scheduledFor < toLocalISO(new Date())) { toast.err('O horário de publicação já passou. Escolha outro.'); return; }
+    const ok = await confirmDialog(p.scheduledFor ? `Autoriza publicar este ${p.format === 'story' ? 'story' : 'post'} no Instagram em ${fmtDate(p.scheduledFor.slice(0, 10))} às ${p.scheduledFor.slice(11, 16)}?` : `Autoriza publicar este ${p.format === 'story' ? 'story' : 'post'} no Instagram agora?`);
+    if (!ok) return;
+    const r = await scheduleOnInstagram(p);
+    if (!r.ok) { updatePost(p.id, { erroPublicacao: r.message }); toast.err(r.message); return; }
+    updatePost(p.id, { status: 'agendado', autorizadoEm: nowISO(), erroPublicacao: undefined });
+    setFala(`${r.message} Eu aviso aqui quando o Instagram confirmar a publicação.`);
+  });
+  const baixar = () => rodar('Preparando o arquivo…', async () => {
+    const b = await exportarFormato(useApp.getState().posts.find((x) => x.id === live.id) ?? live, exp.formato, exp.tipo);
+    downloadBlob(b, `cvs-${exp.formato}-${live.id}.${exp.tipo === 'image/png' ? 'png' : 'jpg'}`);
+    if (live.caption) await navigator.clipboard?.writeText(fullCaption({ ...live, caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean) })).catch(() => undefined);
+    toast.ok(`Arquivo ${FORMATOS[exp.formato].nome} (${exp.tipo === 'image/png' ? 'PNG' : 'JPEG'}) salvo${live.caption ? ' e legenda copiada' : ''}.`);
+  });
 
   return (
-    <Modal open={!!post} onClose={() => { saveText(); onClose(); }} wide agent="mac" title={live.format === 'feed' ? 'Post do feed' : 'Story'}
+    <Modal open={!!post} onClose={() => { salvarTextos(); onClose(); }} wide agent="mac" title={`${live.format === 'feed' ? 'Post' : 'Story'} · ${nomeStatus[live.status]}`}
       footer={
         <>
-          <button className="btn danger" onClick={async () => { if (await confirmDialog('Excluir este post?')) { void cancelOnInstagram(live.id); removePost(live.id); onClose(); } }}><Trash2 size={16} /></button>
-          <button className="btn ghost" onClick={async () => { saveText(); const r = await sharePost({ ...live, caption: draft.caption, hashtags: draft.hashtags }); if (r === 'shared') toast.ok('Pronto! Legenda copiada — cole no Instagram.'); else if (r === 'downloaded') toast.ok('Arte baixada e legenda copiada.'); }}><Share2 size={16} /> Compartilhar</button>
-          <button className="btn agent" disabled={busy} onClick={async () => {
-            saveText();
-            const fresh = { ...live, caption: draft.caption, hashtags: draft.hashtags, scheduledFor: draft.scheduledFor };
-            if (fresh.scheduledFor && fresh.scheduledFor < toLocalISO(new Date())) return toast.err('O horário de publicação já passou. Escolha outro.');
-            if (instagramReady()) {
-              setBusy(true);
-              const r = await scheduleOnInstagram(fresh);
-              setBusy(false);
-              if (!r.ok) return toast.err(r.message);
-              updatePost(live.id, { status: 'agendado' });
-              toast.ok(r.message);
-            } else {
-              updatePost(live.id, { status: 'aprovado' });
-              toast.ok('Aprovado. Ligue o Instagram no servidor para a Jesse publicar sozinha — ou use Compartilhar.');
-            }
-            onClose();
-          }}><CheckCircle2 size={16} /> {instagramReady() ? 'Aprovar e agendar' : 'Aprovar'}</button>
+          <button className="btn danger" disabled={!!busy} onClick={async () => { if (await confirmDialog('Excluir esta peça e todas as versões?')) { void cancelOnInstagram(live.id); removePost(live.id); onClose(); } }} aria-label="Excluir"><Trash2 size={16} /></button>
+          <button className="btn ghost" disabled={!!busy} onClick={async () => { salvarTextos(); const r = await sharePost({ ...live, caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean) }); if (r === 'shared') toast.ok('Pronto! Legenda copiada — cole no Instagram.'); else if (r === 'downloaded') toast.ok('Arte baixada e legenda copiada.'); }}><Share2 size={16} /> Compartilhar</button>
+          {live.status === 'rascunho' && <button className="btn agent" disabled={!!busy} onClick={aprovar}><CheckCircle2 size={16} /> Aprovar arte</button>}
+          {live.status === 'aprovado' && <button className="btn agent" disabled={!!busy} onClick={autorizar}><Send size={16} /> {instagramReady() ? 'Publicar no Instagram' : 'Publicar (Instagram desligado)'}</button>}
         </>
       }>
       <div className="grid g2">
-        <div>
-          <div className="thumb" style={{ aspectRatio: live.format === 'feed' ? '4 / 5' : '9 / 16', maxHeight: '62vh', margin: '0 auto' }}>
+        <div className="col" style={{ gap: 10 }}>
+          <div className="thumb" style={{ aspectRatio: proporcao(live), maxHeight: '60vh', margin: '0 auto', width: '100%' }}>
             {url ? <img src={url} alt={live.altText} /> : <span className="spinner" />}
-            {busy && <div className="row" style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.6)', justifyContent: 'center' }}><span className="spinner" /></div>}
+            {busy && <div className="col" style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.72)', justifyContent: 'center', alignItems: 'center', gap: 8 }}><span className="spinner" /><span className="small bold">{busy}</span></div>}
           </div>
+          {(live.versoes?.length ?? 0) > 1 && (
+            <div>
+              <div className="xsmall muted row" style={{ gap: 6 }}><History size={13} /> Versões {ver && atual && ver !== atual.n && <button className="btn soft sm" disabled={!!busy} onClick={() => rodar('Voltando…', async () => { await usarVersao(live, ver); setVer(null); toast.ok(`Versão ${ver} voltou a ser a atual.`); })}>Usar esta versão</button>}</div>
+              <div className="row wrap mt8" style={{ gap: 6 }}>
+                {live.versoes!.map((v) => <VersaoMini key={v.n} k={v.renderKey} n={v.n} ativa={(ver ?? atual?.n) === v.n} aprovada={live.versaoAprovada === v.n} onClick={() => setVer(v.n)} />)}
+              </div>
+            </div>
+          )}
         </div>
         <div className="col" style={{ gap: 14 }}>
-          <div>
-            <div className="small bold row" style={{ gap: 6 }}><Palette size={15} /> Tratamento de cinema</div>
-            <div className="row wrap mt8" style={{ gap: 6 }}>
-              {LOOKS.map((l) => (
-                <button key={l.id} className={cls('chip', draft.look === l.id && 'agent')} title={l.hint} onClick={() => setDraft({ ...draft, look: l.id as PostLook })}>{l.name}</button>
-              ))}
-            </div>
+          <div className="jesse-fala">
+            <b className="small">Jesse</b>
+            <p className="small">{fala || (live.status === 'rascunho' ? 'Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?' : live.status === 'aprovado' ? 'Arte aprovada. A publicação só acontece quando você autorizar.' : live.status === 'agendado' ? 'Publicação autorizada e enviada ao Instagram. Eu mostro aqui quando ele confirmar.' : 'Publicado no Instagram (confirmado pelo próprio Instagram).')}</p>
+            {live.erroPublicacao && <p className="xsmall" style={{ color: 'var(--bad)' }}>Última tentativa de publicar: {live.erroPublicacao}</p>}
           </div>
-          <Field label="Título na arte"><input className="input" value={draft.headline} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} /></Field>
-          <Field label="Linha de apoio"><input className="input" value={draft.subline} onChange={(e) => setDraft({ ...draft, subline: e.target.value })} /></Field>
-          {dirtyArt && <button className="btn soft" onClick={refresh} disabled={busy}><RefreshCw size={16} /> Atualizar arte</button>}
+          {mostrada && (
+            <div className={cls('revisao', rev?.graves.length ? 'ruim' : 'boa')}>
+              <div className="row" style={{ gap: 8 }}>
+                {rev?.graves.length ? <ShieldAlert size={18} /> : <ShieldCheck size={18} />}
+                <b className="small grow">{FORMATOS[mostrada.plano.formato as FormatoId]?.nome ?? 'Arte'} · {rev ? (rev.graves.length ? 'Revisão encontrou problema' : 'Passou na revisão') : 'Sem revisão registrada'}</b>
+                {rev && rev.media > 0 && <span className="chip">{String(rev.media).replace('.', ',')}/10</span>}
+              </div>
+              {rev && <p className="xsmall muted mt8">{rev.inspecaoVisual ? `A IA olhou a imagem final e deu notas (${rev.tentativas} desenho${rev.tentativas > 1 ? 's' : ''}).` : 'Revisão técnica automática (contraste, corte de texto, resolução e números). Sem IA ligada, ninguém olhou a imagem por você.'}</p>}
+              {!!rev?.graves.length && <ul className="xsmall">{rev.graves.map((g) => <li key={g}><b>Grave:</b> {g}</li>)}</ul>}
+              {!!rev?.avisos.length && <ul className="xsmall muted">{rev.avisos.slice(0, 4).map((g) => <li key={g}>{g}</li>)}</ul>}
+              {rev?.inspecaoVisual && (
+                <details className="xsmall mt8"><summary>Ver as 10 notas</summary>
+                  <div className="grid mt8" style={{ gridTemplateColumns: '1fr auto', gap: '2px 12px' }}>
+                    {Object.entries(rev.notas).flatMap(([k, v]) => [<span key={`${k}n`}>{NOMES_CRITERIOS[k] ?? k}</span>, <b key={`${k}v`}>{String(v).replace('.', ',')}</b>])}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
+          {live.status !== 'publicado' && (
+            <div className="col" style={{ gap: 8 }}>
+              <div className="small bold row" style={{ gap: 6 }}><MessageSquareText size={15} /> Pedir ajuste</div>
+              <div className="composer" style={{ marginTop: 0 }}>
+                <MicButton size="sm" onResult={(r) => r.transcript && setAjuste((a) => (a ? `${a} ${r.transcript}` : r.transcript))} />
+                <textarea className="textarea grow" value={ajuste} onChange={(e) => setAjuste(e.target.value)} placeholder='Ex.: fundo azul, título "Sorria sem medo", logo maior, mais claro' />
+              </div>
+              <div className="row wrap" style={{ gap: 8 }}>
+                <button className="btn soft" disabled={!!busy || !ajuste.trim()} onClick={pedirAjuste}><Wand2 size={16} /> Fazer o ajuste</button>
+                <button className="btn ghost" disabled={!!busy} onClick={novaVersao}><RefreshCw size={16} /> Gerar outra versão</button>
+              </div>
+            </div>
+          )}
+          <div className="col" style={{ gap: 8 }}>
+            <div className="small bold row" style={{ gap: 6 }}><Download size={15} /> Salvar imagem</div>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <select className="select" style={{ flex: '1 1 160px' }} value={exp.formato} onChange={(e) => setExp({ ...exp, formato: e.target.value as FormatoId })}>
+                {FORMATOS_EXPORT.map((f) => <option key={f} value={f}>{FORMATOS[f].nome} — {FORMATOS[f].w}×{FORMATOS[f].h}</option>)}
+              </select>
+              <select className="select" style={{ width: 96 }} value={exp.tipo} onChange={(e) => setExp({ ...exp, tipo: e.target.value as 'image/jpeg' })}><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option></select>
+              <button className="btn ghost" disabled={!!busy} onClick={baixar}><Download size={16} /> Baixar</button>
+            </div>
+            <p className="xsmall muted">Em outro formato a Jesse redesenha a peça e reenquadra a foto pelo ponto de interesse — nada é esticado.</p>
+          </div>
           {live.format === 'feed' && (
             <>
-              <Field label={<span className="row" style={{ gap: 6 }}>Legenda<SpeakButton agent="mac" text={draft.caption} id={`cap-${live.id}`} /></span>}><textarea className="textarea" style={{ minHeight: 160 }} value={draft.caption} onChange={(e) => setDraft({ ...draft, caption: e.target.value })} /></Field>
-              <Field label="Hashtags"><input className="input" value={draft.hashtags.join(' ')} onChange={(e) => setDraft({ ...draft, hashtags: e.target.value.split(/\s+/).filter(Boolean) })} /></Field>
-              <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(fullCaption(draft)); toast.ok('Legenda copiada.'); }}><Copy size={14} /> Copiar legenda</button>
+              <Field label={<span className="row" style={{ gap: 6 }}>Legenda<SpeakButton agent="mac" text={legenda} id={`cap-${live.id}`} /></span>}><textarea className="textarea" style={{ minHeight: 140 }} value={legenda} onChange={(e) => setLegenda(e.target.value)} /></Field>
+              <Field label="Hashtags"><input className="input" value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
+              <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(fullCaption({ ...live, caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean) })); toast.ok('Legenda copiada.'); }}><Copy size={14} /> Copiar legenda</button>
             </>
           )}
-          <Field label="Publicar em"><input className="input" type="datetime-local" value={draft.scheduledFor ?? ''} onChange={(e) => setDraft({ ...draft, scheduledFor: e.target.value })} /></Field>
+          <Field label="Publicar em"><input className="input" type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} disabled={live.status === 'agendado' || live.status === 'publicado'} /></Field>
         </div>
       </div>
     </Modal>
   );
 }
 
+function Soltar({ titulo, dica, arquivos, setArquivos, max, icone }: { titulo: string; dica: string; arquivos: File[]; setArquivos: (f: File[]) => void; max: number; icone: React.ReactNode }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const [urls, setUrls] = useState<string[]>([]);
+  useEffect(() => { const u = arquivos.map((f) => URL.createObjectURL(f)); setUrls(u); return () => u.forEach((x) => URL.revokeObjectURL(x)); }, [arquivos]);
+  const add = (list: FileList | null) => {
+    if (!list) return;
+    const imgs = Array.from(list).filter((f) => f.type.startsWith('image/'));
+    if (imgs.length !== list.length) toast.info('Só imagens são aceitas.');
+    setArquivos([...arquivos, ...imgs].slice(0, max));
+  };
+  return (
+    <div>
+      <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+      <div className={cls('drop', over && 'over')} style={{ padding: 16 }} onClick={() => input.current?.click()} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
+        {icone}
+        <div className="bold small mt8">{titulo}</div>
+        <div className="xsmall muted">{dica}</div>
+      </div>
+      {urls.length > 0 && (
+        <div className="grid mt8" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(70px, 1fr))', gap: 6 }}>
+          {urls.map((u, i) => (
+            <div key={u} className="thumb" style={{ aspectRatio: '1' }}>
+              <img src={u} alt="" />
+              <button className="icon-btn sm" style={{ position: 'absolute', right: 3, top: 3, width: 24, height: 24 }} onClick={() => setArquivos(arquivos.filter((_, k) => k !== i))} aria-label="Remover"><X size={12} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SCHEMA_REF = obj({ papel: enm(['logo', 'referencia', 'produto', 'ambiente', 'pessoa']), analise: str('Cores, luz, enquadramento, estilo e como usar, em 1 a 2 frases'), cores: arr(str('#RRGGBB')) });
+
+function MarcaVisual() {
+  const brand = useApp((s) => s.brand);
+  const patch = useApp((s) => s.patch);
+  const logoUrl = useBlobUrl(brand.logoKey);
+  const [busy, setBusy] = useState(false);
+  const logoIn = useRef<HTMLInputElement>(null);
+  const refIn = useRef<HTMLInputElement>(null);
+  const set = (p: Partial<typeof brand>) => patch({ brand: { ...useApp.getState().brand, ...p } });
+  const cores = brand.cores ?? { fundo: '#F5F2EC', texto: '#1A1A1A', acento: '#7B5CFF' };
+  const addRefs = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setBusy(true);
+    try {
+      const novas: ReferenciaMarca[] = [];
+      for (const f of Array.from(list).filter((x) => x.type.startsWith('image/')).slice(0, 6)) {
+        const key = await putBlob(f, 'rf_');
+        const medidas = await coresDominantes(f);
+        let ref: ReferenciaMarca = { key, papel: 'referencia', analise: `Cores medidas: ${medidas.join(', ')}.`, cores: medidas, em: nowISO() };
+        if (aiReady()) {
+          try {
+            const r = await structured<{ papel: ReferenciaMarca['papel']; analise: string; cores: string[] }>({ agent: 'mac', master: MAC_PROMPT, schema: SCHEMA_REF, effort: 'low', content: [
+              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await downscaleForAI(f, 768) } },
+              { type: 'text', text: 'Analise esta imagem que o cliente salvou na memória visual da marca. Diga o papel dela e descreva a linguagem visual (para inspirar, sem copiar).' },
+            ] });
+            ref = { ...ref, papel: ['logo', 'referencia', 'produto', 'ambiente', 'pessoa'].includes(r.papel) ? r.papel : 'referencia', analise: String(r.analise || ref.analise).slice(0, 300) };
+          } catch { /* fica com as cores medidas */ }
+        }
+        novas.push(ref);
+      }
+      set({ referencias: [...(useApp.getState().brand.referencias ?? []), ...novas].slice(-12) });
+      toast.ok(aiReady() ? 'Referências analisadas e guardadas na memória da marca.' : 'Referências guardadas (sem IA, só as cores foram medidas).');
+    } catch (e) { toast.err(friendlyError(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="card mt16">
+      <div className="card-title"><h3>Memória visual</h3><span className="hint">só desta empresa — a Jesse consulta antes de cada peça</span></div>
+      <div className="grid g2">
+        <div className="col" style={{ gap: 10 }}>
+          <span className="small bold">Logotipo oficial</span>
+          <div className="row" style={{ gap: 12 }}>
+            <div className="thumb" style={{ width: 96, height: 96, background: '#f3f3f3' }}>{logoUrl ? <img src={logoUrl} alt="Logotipo" style={{ objectFit: 'contain' }} /> : <span className="xsmall muted">sem logo</span>}</div>
+            <div className="col" style={{ gap: 6 }}>
+              <input ref={logoIn} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const k = await putBlob(f, 'lg_'); if (brand.logoKey) void deleteBlob(brand.logoKey); set({ logoKey: k }); toast.ok('Logo guardado. A Jesse coloca ele nas artes sem redesenhar.'); }} />
+              <button className="btn soft sm" onClick={() => logoIn.current?.click()}><Upload size={14} /> {brand.logoKey ? 'Trocar logo' : 'Enviar logo (PNG transparente)'}</button>
+              {brand.logoKey && <button className="btn ghost sm" onClick={() => set({ logoKey: undefined })}>Tirar logo das artes</button>}
+            </div>
+          </div>
+          <span className="small bold mt8">Cores da marca</span>
+          <div className="row wrap" style={{ gap: 12 }}>
+            {(['fundo', 'texto', 'acento'] as const).map((k) => (
+              <label key={k} className="col xsmall" style={{ gap: 4, alignItems: 'center' }}>
+                <input type="color" value={cores[k]} onChange={(e) => set({ cores: { ...cores, [k]: e.target.value } })} style={{ width: 46, height: 36, border: 'none', background: 'none' }} />
+                {k === 'fundo' ? 'Fundo' : k === 'texto' ? 'Texto' : 'Destaque'}
+              </label>
+            ))}
+            {brand.cores ? <button className="btn ghost sm" onClick={() => set({ cores: undefined })}>Deixar a Jesse escolher</button> : <span className="xsmall muted">Sem cores definidas: a Jesse usa uma paleta do seu segmento.</span>}
+          </div>
+        </div>
+        <div className="col" style={{ gap: 10 }}>
+          <Field label="Tipografia preferida">
+            <select className="select" value={brand.fontes ?? ''} onChange={(e) => set({ fontes: e.target.value || undefined })}>
+              <option value="">A Jesse escolhe por peça</option>
+              {Object.entries(PARES).map(([id, p]) => <option key={id} value={id}>{p.nome}</option>)}
+            </select>
+          </Field>
+          <Field label="Estilo preferido">
+            <select className="select" value={brand.direcao ?? ''} onChange={(e) => set({ direcao: e.target.value || undefined })}>
+              <option value="">Combinar com o segmento</option>
+              {BIBLIOTECA.filter((s) => s.categoria === 'direcao').map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+            </select>
+          </Field>
+          <Field label="Estilo das fotos"><input className="input" value={brand.estiloFoto ?? ''} onChange={(e) => set({ estiloFoto: e.target.value })} placeholder="Ex.: luz natural, tons quentes, sem pose" /></Field>
+        </div>
+      </div>
+      <div className="divider" />
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <span className="small bold">Referências e campanhas que você gosta</span>
+        <input ref={refIn} type="file" accept="image/*" multiple hidden onChange={(e) => { void addRefs(e.target.files); e.target.value = ''; }} />
+        <button className="btn soft sm" disabled={busy} onClick={() => refIn.current?.click()}>{busy ? <span className="spinner" /> : <Images size={14} />} Adicionar referências</button>
+      </div>
+      {!brand.referencias?.length ? <p className="xsmall muted mt8">Mande prints de posts, fotos de produto ou do ambiente. A Jesse entende a linguagem visual sem copiar.</p> : (
+        <div className="list mt8">
+          {brand.referencias.map((r) => <RefItem key={r.key} r={r} onRemove={() => { void deleteBlob(r.key); set({ referencias: (useApp.getState().brand.referencias ?? []).filter((x) => x.key !== r.key) }); }} />)}
+        </div>
+      )}
+      {!!brand.preferencias?.length && (
+        <>
+          <div className="divider" />
+          <span className="small bold">O que a Jesse aprendeu com seus ajustes</span>
+          <div className="row wrap mt8" style={{ gap: 6 }}>
+            {brand.preferencias.map((p) => <span key={p} className="chip">{p} <button className="plain" aria-label="Esquecer" onClick={() => set({ preferencias: (useApp.getState().brand.preferencias ?? []).filter((x) => x !== p) })}><X size={11} /></button></span>)}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function RefItem({ r, onRemove }: { r: ReferenciaMarca; onRemove: () => void }) {
+  const url = useBlobUrl(r.key);
+  return (
+    <div className="list-item" style={{ alignItems: 'flex-start' }}>
+      <div className="thumb" style={{ width: 56, height: 56, flex: 'none' }}>{url && <img src={url} alt="" />}</div>
+      <div className="grow"><span className="chip">{r.papel}</span><p className="xsmall text2 mt8">{r.analise}</p>
+        <div className="row" style={{ gap: 4 }}>{r.cores.slice(0, 5).map((c) => <span key={c} title={c} style={{ width: 14, height: 14, borderRadius: 4, background: c, border: '1px solid var(--line)' }} />)}</div>
+      </div>
+      <button className="icon-btn sm plain" onClick={onRemove} aria-label="Apagar referência"><Trash2 size={14} /></button>
+    </div>
+  );
+}
+
+const ESCOLHA_FORMATO: { id: '' | FormatoId; nome: string }[] = [
+  { id: '', nome: 'Automático (pelo pedido)' }, { id: 'feed45', nome: 'Feed 4:5' }, { id: 'feed11', nome: 'Feed quadrado' }, { id: 'story', nome: 'Story' },
+  { id: 'tiktok', nome: 'TikTok' }, { id: 'youtube', nome: 'Miniatura do YouTube' }, { id: 'linkedin', nome: 'LinkedIn' }, { id: 'pinterest', nome: 'Pinterest' },
+  { id: 'outdoor', nome: 'Outdoor (prévia)' }, { id: 'flyer', nome: 'Flyer (prévia)' }, { id: 'revista', nome: 'Capa de revista' },
+];
+
 export function MacPage() {
-  const [tab, setTab] = useState<'hoje' | 'feed' | 'stories' | 'calendario' | 'marca' | 'treinar'>('hoje');
+  const [tab, setTab] = useState<'criar' | 'feed' | 'stories' | 'calendario' | 'marca' | 'treinar'>('criar');
   const posts = useApp((s) => s.posts);
   const brand = useApp((s) => s.brand);
   const patch = useApp((s) => s.patch);
-  const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
-  const [brief, setBrief] = useState('');
+  const [fotos, setFotos] = useState<File[]>([]);
+  const [refs, setRefs] = useState<File[]>([]);
+  const [pedido, setPedido] = useState('');
+  const [formato, setFormato] = useState<'' | FormatoId>('');
   const [step, setStep] = useState<string | null>(null);
-  const [edit, setEdit] = useState<Post | null>(null);
-  const [over, setOver] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const [edit, setEdit] = useState<{ post: Post; msg?: string } | null>(null);
 
-  useEffect(() => { const c = takePendingCommand('mac'); if (c) setBrief(c); }, []);
+  useEffect(() => { const c = takePendingCommand('mac'); if (c) setPedido(c); }, []);
   useEffect(() => {
-    const urls = files.map((f) => URL.createObjectURL(f));
-    setPreviews(urls);
-    return () => urls.forEach((u) => URL.revokeObjectURL(u));
-  }, [files]);
+    // link #/agente/mac?post=ID (vindo da conversa) abre a peça para aprovar
+    const abrir = () => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('post'); const p = id && useApp.getState().posts.find((x) => x.id === id); if (p) setEdit({ post: p }); };
+    abrir();
+    window.addEventListener('hashchange', abrir);
+    return () => window.removeEventListener('hashchange', abrir);
+  }, []);
 
-  const addFiles = (list: FileList | null) => {
-    if (!list) return;
-    const imgs = Array.from(list).filter((f) => f.type.startsWith('image/'));
-    if (imgs.length !== list.length) toast.info('Só fotos são aceitas.');
-    setFiles((prev) => [...prev, ...imgs].slice(0, 10));
-  };
-
-  const concluir = (r: ResultadoCriacao) => {
-    const n = r.posts.filter((p) => p.format === 'feed').length;
-    if (r.falhas) toast.info(`A Jesse criou ${n} post(s), mas ${r.falhas === n ? 'a inteligência não respondeu' : `${r.falhas} ficaram com o texto padrão`}${r.erro ? ` (${r.erro})` : ''}. Revise os textos antes de aprovar.`);
-    else toast.ok(`A Jesse terminou ${n} post(s) e ${n} story(s)! Revise e aprove.`);
-    setFiles([]);
-    setBrief('');
-    setTab('feed');
-  };
-  const generate = async () => {
-    if (!files.length) return;
+  const criar = async (qtd = 1) => {
+    if (!fotos.length && !pedido.trim()) return toast.err('Diga o que você quer (ex.: "post de clareamento dental para a clínica") ou mande fotos.');
+    let r: ResultadoJesse;
     try {
-      concluir(await createFromPhotos(files, brief, setStep));
-    } catch (e) {
-      toast.err(friendlyError(e));
-    } finally {
-      setStep(null);
-    }
-  };
-  const semFotos = async (qtd: number) => {
-    if (!brief.trim()) return toast.err('Escreva ou fale o assunto do post (ex.: "promoção de clareamento até sexta").');
-    try {
-      concluir(await createFromBrief(brief, qtd, setStep));
-    } catch (e) {
-      toast.err(friendlyError(e));
-    } finally {
-      setStep(null);
-    }
+      r = await criarPecas({ pedido: pedido.trim(), fotos, referencias: refs, formato: formato || undefined, qtd }, setStep);
+    } catch (e) { toast.err(friendlyError(e)); setStep(null); return; }
+    setStep(null);
+    for (const a of r.avisos) toast.info(a);
+    const principal = r.posts.find((p) => p.format === 'feed') ?? r.posts[0];
+    const v = principal ? versaoAtual(principal) : undefined;
+    const f = v ? FORMATOS[v.plano.formato as FormatoId]?.nome : '';
+    const pecas = r.posts.length;
+    const revisada = v?.revisao ? (v.revisao.graves.length ? `A revisão apontou: ${v.revisao.graves[0]}` : v.revisao.inspecaoVisual ? `Passou na revisão visual (nota ${String(v.revisao.media).replace('.', ',')}).` : 'Passou na revisão técnica (sem IA, ninguém olhou a imagem por você).') : '';
+    const msg = `${r.resumo || 'Pronto.'} Criei ${pecas} arquivo${pecas > 1 ? 's' : ''}${f ? ` (${f}${r.posts.some((p) => p.format === 'story') && principal?.format === 'feed' ? ' + story 9:16' : ''})` : ''}${r.usouGerador ? ', com imagem gerada sem texto' : ''}. ${revisada} Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?`;
+    setFotos([]); setRefs([]); setPedido(''); setFormato('');
+    if (principal) setEdit({ post: principal, msg });
+    setTab(principal?.format === 'story' ? 'stories' : 'feed');
   };
 
   const feed = posts.filter((p) => p.format === 'feed');
@@ -180,77 +414,56 @@ export function MacPage() {
   return (
     <AgentScope agent="mac" className="page">
       <AgentHero id="mac" stats={[
-        { label: 'posts no feed', value: feed.length },
-        { label: 'stories', value: stories.length },
-        { label: 'agendados', value: posts.filter((p) => p.status === 'agendado').length },
+        { label: 'aguardando aprovação', value: posts.filter((p) => p.status === 'rascunho').length },
+        { label: 'aprovados', value: posts.filter((p) => p.status === 'aprovado').length },
+        { label: 'publicação autorizada', value: posts.filter((p) => p.status === 'agendado').length },
       ]}>
-        <button className="btn white" onClick={() => { setTab('hoje'); setTimeout(() => input.current?.click(), 50); }}><ImagePlus size={18} /> Mandar fotos do dia</button>
+        <button className="btn white" onClick={() => setTab('criar')}><Sparkles size={18} /> Pedir uma arte</button>
         {!instagramReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
       </AgentHero>
       <Tabs value={tab} onChange={setTab} items={[
-        { id: 'hoje', label: 'Fotos do dia' }, { id: 'feed', label: 'Feed', count: feed.filter((p) => p.status === 'rascunho').length },
+        { id: 'criar', label: 'Criar' }, { id: 'feed', label: 'Feed', count: feed.filter((p) => p.status === 'rascunho').length },
         { id: 'stories', label: 'Stories', count: stories.filter((p) => p.status === 'rascunho').length }, { id: 'calendario', label: 'Calendário' },
         { id: 'marca', label: 'Marca' }, { id: 'treinar', label: 'Treinar por áudio' },
       ]} />
       <div className="mt16">
-        {tab === 'hoje' && (
+        {tab === 'criar' && (
           <div className="grid g2">
-            <div className="card">
-              <div className="card-title"><h3>1. Mande as fotos do dia</h3><span className="hint">até 10 fotos</span></div>
-              <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-              <div className={cls('drop', over && 'over')} onClick={() => input.current?.click()} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}>
-                <Images size={34} color="var(--agent)" />
-                <div className="bold mt8">Toque para abrir sua galeria</div>
-                <div className="small muted">ou arraste as fotos aqui</div>
+            <div className="card col" style={{ gap: 12 }}>
+              <div className="card-title" style={{ marginBottom: 0 }}><h3>O que você precisa?</h3></div>
+              <div className="composer" style={{ marginTop: 0 }}>
+                <MicButton size="sm" onResult={(r) => r.transcript && setPedido((b) => (b ? `${b} ${r.transcript}` : r.transcript))} />
+                <textarea className="textarea grow" style={{ minHeight: 96 }} value={pedido} onChange={(e) => setPedido(e.target.value)} placeholder="Ex.: Jesse, preciso de um post para a clínica divulgando clareamento dental." />
               </div>
-              {previews.length > 0 && (
-                <div className="grid mt12" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 8 }}>
-                  {previews.map((u, i) => (
-                    <div key={u} className="thumb" style={{ aspectRatio: '1' }}>
-                      <img src={u} alt="" />
-                      <button className="icon-btn sm" style={{ position: 'absolute', right: 4, top: 4, width: 26, height: 26 }} onClick={() => setFiles(files.filter((_, k) => k !== i))} aria-label="Remover"><Trash2 size={12} /></button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <p className="xsmall muted mt12">As fotos ficam no seu aparelho. O tratamento de cinema é feito aqui mesmo; só a análise criativa vai para a IA.</p>
-            </div>
-            <div className="card col" style={{ gap: 14 }}>
-              <div className="card-title" style={{ marginBottom: 0 }}><h3>2. Algum recado para a Jesse? (opcional)</h3></div>
-              <textarea className="textarea" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="Ex.: hoje foi o dia do clareamento da Ana; quero destacar nossa nova sala." />
-              <div className="row" style={{ justifyContent: 'center' }}><MicButton size="sm" onResult={(r) => r.transcript && setBrief((b) => (b ? `${b} ${r.transcript}` : r.transcript))} /><span className="small muted">Fale o recado</span></div>
-              <div className="divider" style={{ margin: 0 }} />
-              <h3 style={{ fontSize: 16.5 }}>3. A Jesse cria tudo</h3>
-              <ul className="small text2" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
-                <li>Tratamento de cinema em cada foto (color grading, grão, vinheta)</li>
-                <li>Arte para o feed (4:5) e para o story (9:16)</li>
-                <li>Legenda original com gancho, história e chamada</li>
-                <li>Hashtags e horário ideal de publicação</li>
-              </ul>
-              <button className="btn agent lg" disabled={!files.length || !!step} onClick={generate}>
-                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {files.length ? `Criar posts com ${files.length} foto${files.length === 1 ? '' : 's'}` : 'Escolha as fotos (passo 1)'}</>}
+              <Field label="Formato">
+                <select className="select" value={formato} onChange={(e) => setFormato(e.target.value as FormatoId | '')}>
+                  {ESCOLHA_FORMATO.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+                </select>
+              </Field>
+              <button className="btn agent lg" disabled={!!step || (!fotos.length && !pedido.trim())} onClick={() => void criar(1)}>
+                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : 'Criar a arte'}</>}
               </button>
-              {!files.length && (
-                <div className="sem-fotos">
-                  <b className="small">Sem fotos hoje?</b>
-                  <p className="xsmall text2">A Jesse cria a partir do recado acima, usando as fotos do seu negócio (Ajustes) ou uma arte com as cores da marca.</p>
-                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                    <button className="btn soft" disabled={!!step || !brief.trim()} onClick={() => semFotos(1)}><Wand2 size={16} /> Criar 1 post com o recado</button>
-                    <button className="btn ghost" disabled={!!step || !brief.trim()} onClick={() => semFotos(3)}>Criar 3 posts</button>
-                  </div>
-                  {!brief.trim() && <p className="xsmall muted">Escreva ou fale o recado no passo 2 para liberar.</p>}
-                </div>
-              )}
+              {!fotos.length && <button className="btn ghost" disabled={!!step || !pedido.trim()} onClick={() => void criar(3)}>Criar 3 opções diferentes</button>}
+              <p className="xsmall muted">
+                A Jesse entende o pedido, escolhe o estilo, cria, revisa e te mostra para aprovar. Nada é publicado sem você autorizar.
+                {!aiReady() && ' Sem a inteligência ligada ela trabalha em modo básico (sem analisar fotos nem dar notas).'}
+                {geradorPronto() ? ' O gerador de imagens está ligado: sem foto, ela cria a imagem (sem texto) e escreve por cima.' : ' Sem foto, ela usa as fotos do negócio ou faz uma peça tipográfica nas cores da marca.'}
+              </p>
+            </div>
+            <div className="card col" style={{ gap: 12 }}>
+              <Soltar titulo="Fotos para usar na arte (opcional)" dica="produto, ambiente, equipe — até 10" arquivos={fotos} setArquivos={setFotos} max={10} icone={<ImagePlus size={28} color="var(--agent)" />} />
+              <Soltar titulo="Referências de inspiração (opcional)" dica="um post que você gostou, uma campanha — a Jesse se inspira sem copiar" arquivos={refs} setArquivos={setRefs} max={3} icone={<Palette size={28} color="var(--agent)" />} />
+              <p className="xsmall muted">As fotos ficam no seu aparelho; só a análise vai para a IA.</p>
             </div>
           </div>
         )}
         {(tab === 'feed' || tab === 'stories') && (() => {
           const list = tab === 'feed' ? feed : stories;
           return !list.length ? (
-            <div className="card"><Empty icon={<ImagePlus size={24} />} title="Nada por aqui ainda" text="Mande as fotos do dia e a Jesse cria os posts." action={<button className="btn agent" onClick={() => setTab('hoje')}>Mandar fotos</button>} /></div>
+            <div className="card"><Empty icon={<ImagePlus size={24} />} title="Nada por aqui ainda" text="Peça uma arte para a Jesse." action={<button className="btn agent" onClick={() => setTab('criar')}>Pedir uma arte</button>} /></div>
           ) : (
             <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${tab === 'feed' ? 200 : 150}px, 1fr))` }}>
-              {list.map((p) => <PostThumb key={p.id} post={p} onClick={() => setEdit(p)} />)}
+              {list.map((p) => <PostThumb key={p.id} post={p} onClick={() => setEdit({ post: p })} />)}
             </div>
           );
         })()}
@@ -260,11 +473,11 @@ export function MacPage() {
             {!scheduled.length ? <Empty icon={<CalendarClock size={24} />} title="Nada programado" /> : (
               <div className="list">
                 {scheduled.map((p) => (
-                  <div key={p.id} className="list-item clickable" onClick={() => setEdit(p)}>
+                  <div key={p.id} className="list-item clickable" onClick={() => setEdit({ post: p })}>
                     <div style={{ width: 92 }}><b className="small">{relativeDay(p.scheduledFor!)}</b><div className="xsmall muted">{fmtDate(p.scheduledFor!.slice(0, 10))} · {p.scheduledFor!.slice(11, 16)}</div></div>
                     <span className="chip agent">{p.format === 'feed' ? 'Feed' : 'Story'}</span>
                     <div className="grow small ellipsis">{p.headline || p.caption.split('\n')[0]}</div>
-                    <span className={cls('chip', p.status === 'agendado' ? 'good' : '')}>{p.status}</span>
+                    <span className={cls('chip', p.status === 'agendado' ? 'good' : '')}>{nomeStatus[p.status]}</span>
                   </div>
                 ))}
               </div>
@@ -272,24 +485,27 @@ export function MacPage() {
           </div>
         )}
         {tab === 'marca' && (
-          <div className="card">
-            <div className="card-title"><h3>Identidade da marca</h3><span className="hint">A Jesse usa isso em todo conteúdo</span></div>
-            <div className="grid g2">
-              <Field label="@ do Instagram"><input className="input" value={brand.handle} onChange={(e) => patch({ brand: { ...brand, handle: e.target.value } })} placeholder="@suaempresa" /></Field>
-              <Field label="Look padrão">
-                <select className="select" value={brand.defaultLook} onChange={(e) => patch({ brand: { ...brand, defaultLook: e.target.value as PostLook } })}>
-                  {LOOKS.map((l) => <option key={l.id} value={l.id}>{l.name} — {l.hint}</option>)}
-                </select>
-              </Field>
-              <Field label="Tom de voz" className="span2"><input className="input" value={brand.tone} onChange={(e) => patch({ brand: { ...brand, tone: e.target.value } })} /></Field>
-              <Field label="Público ideal" className="span2"><input className="input" value={brand.audience} onChange={(e) => patch({ brand: { ...brand, audience: e.target.value } })} placeholder="Ex.: mulheres 25–45, bairro Jardins" /></Field>
-              <Field label="Nunca mostrar ou dizer" className="span2"><textarea className="textarea" value={brand.avoid} onChange={(e) => patch({ brand: { ...brand, avoid: e.target.value } })} placeholder="Ex.: rostos de pacientes sem autorização, preços" /></Field>
+          <>
+            <div className="card">
+              <div className="card-title"><h3>Identidade da marca</h3><span className="hint">A Jesse usa isso em todo conteúdo</span></div>
+              <div className="grid g2">
+                <Field label="@ do Instagram"><input className="input" value={brand.handle} onChange={(e) => patch({ brand: { ...brand, handle: e.target.value } })} placeholder="@suaempresa" /></Field>
+                <Field label="Tratamento de foto padrão">
+                  <select className="select" value={brand.defaultLook} onChange={(e) => patch({ brand: { ...brand, defaultLook: e.target.value as PostLook } })}>
+                    {LOOKS.map((l) => <option key={l.id} value={l.id}>{l.name} — {l.hint}</option>)}
+                  </select>
+                </Field>
+                <Field label="Tom de voz" className="span2"><input className="input" value={brand.tone} onChange={(e) => patch({ brand: { ...brand, tone: e.target.value } })} /></Field>
+                <Field label="Público ideal" className="span2"><input className="input" value={brand.audience} onChange={(e) => patch({ brand: { ...brand, audience: e.target.value } })} placeholder="Ex.: mulheres 25–45, bairro Jardins" /></Field>
+                <Field label="Nunca mostrar ou dizer" className="span2"><textarea className="textarea" value={brand.avoid} onChange={(e) => patch({ brand: { ...brand, avoid: e.target.value } })} placeholder="Ex.: rostos de pacientes sem autorização, preços" /></Field>
+              </div>
             </div>
-          </div>
+            <MarcaVisual />
+          </>
         )}
         {tab === 'treinar' && <AudioTrainer agent="mac" />}
       </div>
-      <PostEditor post={edit} onClose={() => setEdit(null)} />
+      <PostEditor post={edit?.post ?? null} mensagem={edit?.msg} onClose={() => setEdit(null)} />
     </AgentScope>
   );
 }

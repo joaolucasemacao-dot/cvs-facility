@@ -94,18 +94,72 @@ export function ferramentasDo(agent: AgentId, feitas: AcaoChat[]): ToolHandler[]
         },
       },
     ];
-    case 'mac': return [
-      {
-        def: { name: 'criar_posts', description: 'Cria posts e stories para o Instagram sobre um assunto (sem precisar de fotos novas: usa as fotos do negócio ou a arte da marca).', input_schema: obj({ assunto: str(), quantidade: int('1 a 3') }) as never },
-        run: async (i) => {
-          const { createFromBrief } = await import('./mac');
-          const qtd = Math.min(3, Math.max(1, Number(i.quantidade) || 1));
-          const r = await createFromBrief(String(i.assunto ?? ''), qtd);
-          for (const p of r.posts.filter((x) => x.format === 'feed')) feitas.push({ tipo: 'post', id: p.id, rotulo: `Post: ${p.headline}` });
-          return { ok: true, criados: qtd, aviso: 'Os posts ficam como rascunho na aba Feed para o dono revisar e aprovar.' };
+    case 'mac': {
+      const achar = (id: unknown) => { const l = s().posts; return (typeof id === 'string' && l.find((p) => p.id === id)) || l.find((p) => p.format === 'feed') || l[0]; };
+      const formatos = ['feed45', 'feed11', 'story', 'carrossel', 'tiktok', 'youtube', 'linkedin', 'pinterest', 'outdoor', 'flyer', 'revista'];
+      return [
+        {
+          def: { name: 'criar_pecas', description: 'Cria artes (com análise, direção de arte e revisão). Usa as fotos do negócio, o gerador de imagens ou uma peça tipográfica. Ficam esperando a aprovação do cliente.', input_schema: obj({ pedido: str('o pedido do cliente, com todos os detalhes que ele deu'), quantidade: int('1 a 3'), formato: enm(['auto', ...formatos]) }) as never },
+          run: async (i) => {
+            const { criarPecas, versaoAtual } = await import('../jesse/estudio');
+            const qtd = Math.min(3, Math.max(1, Number(i.quantidade) || 1));
+            const r = await criarPecas({ pedido: String(i.pedido ?? ''), fotos: [], qtd, formato: formatos.includes(String(i.formato)) ? (i.formato as never) : undefined });
+            for (const p of r.posts.filter((x) => x.format === 'feed' || r.posts.every((y) => y.format === 'story'))) feitas.push({ tipo: 'post', id: p.id, rotulo: `Arte: ${p.headline}` });
+            const v = r.posts[0] ? versaoAtual(r.posts[0]) : undefined;
+            return { ok: true, ids: r.posts.map((p) => p.id), resumo: r.resumo, revisao: v?.revisao ? { passou: !v.revisao.graves.length, graves: v.revisao.graves, inspecao_visual: v.revisao.inspecaoVisual } : null, avisos: r.avisos, situacao: 'esperando aprovação do cliente (nada foi publicado)' };
+          },
         },
-      },
-    ];
+        {
+          def: { name: 'ajustar_peca', description: 'Aplica um ajuste pedido pelo cliente numa peça (muda só o necessário e cria uma nova versão).', input_schema: obj({ post_id: str('id da peça; vazio = a mais recente'), ajuste: str() }) as never },
+          run: async (i) => {
+            const p = achar(i.post_id);
+            if (!p) throw new Error('Ainda não há nenhuma peça para ajustar.');
+            const { alterarPost } = await import('../jesse/estudio');
+            const r = await alterarPost(p, String(i.ajuste ?? ''));
+            feitas.push({ tipo: 'post', id: p.id, rotulo: `Nova versão: ${r.post.headline}` });
+            return { ok: true, resposta: r.resposta, versao: r.post.versoes?.length ?? 1 };
+          },
+        },
+        {
+          def: { name: 'outra_versao', description: 'Gera outra composição para a mesma peça, mantendo a mensagem.', input_schema: obj({ post_id: str('id da peça; vazio = a mais recente') }) as never },
+          run: async (i) => {
+            const p = achar(i.post_id);
+            if (!p) throw new Error('Ainda não há nenhuma peça.');
+            const { outraVersao } = await import('../jesse/estudio');
+            const n = await outraVersao(p);
+            feitas.push({ tipo: 'post', id: p.id, rotulo: `Outra versão: ${n.headline}` });
+            return { ok: true, versao: n.versoes?.length ?? 1 };
+          },
+        },
+        {
+          def: { name: 'aprovar_arte', description: 'Marca a arte como aprovada (só quando o cliente disser que aprovou). NÃO publica.', input_schema: obj({ post_id: str('id da peça; vazio = a mais recente') }) as never },
+          run: async (i) => {
+            const p = achar(i.post_id);
+            if (!p) throw new Error('Não achei a peça.');
+            const { aprovarArte } = await import('../jesse/estudio');
+            aprovarArte(p);
+            return { ok: true, situacao: 'arte aprovada; publicação ainda NÃO autorizada' };
+          },
+        },
+        {
+          def: { name: 'autorizar_publicacao', description: 'Publica no Instagram uma peça JÁ APROVADA, somente depois de o cliente autorizar explicitamente a publicação. O app ainda mostra uma confirmação na tela.', input_schema: obj({ post_id: str('id da peça; vazio = a mais recente'), frase_do_cliente: str('a frase em que o cliente autorizou') }) as never },
+          run: async (i) => {
+            const p = achar(i.post_id);
+            if (!p) throw new Error('Não achei a peça.');
+            if (p.status !== 'aprovado') return { ok: false, motivo: 'A arte ainda não foi aprovada. Peça a aprovação antes.' };
+            const { instagramReady, scheduleOnInstagram } = await import('./instagram');
+            if (!instagramReady()) return { ok: false, motivo: 'O Instagram não está conectado. O cliente pode baixar o arquivo final na página da Jesse (Salvar imagem) e publicar, ou conectar o Instagram em Conexões.' };
+            const { confirmDialog } = await import('../components/ui');
+            const ok = await confirmDialog(`Autoriza a Jesse a publicar "${p.headline}" no Instagram${p.scheduledFor ? ` em ${p.scheduledFor.slice(8, 10)}/${p.scheduledFor.slice(5, 7)} às ${p.scheduledFor.slice(11, 16)}` : ' agora'}?`);
+            if (!ok) return { ok: false, motivo: 'O cliente não confirmou na tela. Nada foi publicado.' };
+            const r = await scheduleOnInstagram(p);
+            if (!r.ok) { s().updatePost(p.id, { erroPublicacao: r.message }); return { ok: false, motivo: r.message }; }
+            s().updatePost(p.id, { status: 'agendado', autorizadoEm: new Date().toISOString(), erroPublicacao: undefined });
+            return { ok: true, situacao: `${r.message} A confirmação final vem do Instagram.` };
+          },
+        },
+      ];
+    }
     case 'sherlock': return [
       {
         def: { name: 'abrir_vaga', description: 'Cria uma vaga (como rascunho) para o dono revisar e publicar.', input_schema: obj({ titulo: str(), descricao: str(), requisitos: str(), salario: str('ou "a combinar"'), tipo: enm(['CLT', 'PJ', 'Estágio', 'Temporário', 'Freelancer']) }) as never },
@@ -141,9 +195,17 @@ export async function acaoDemo(agent: AgentId, texto: string, feitas: AcaoChat[]
     return tarefas.length === 1 ? 'Anotei na sua lista de tarefas.' : `Anotei ${tarefas.length} tarefas na sua lista.`;
   }
   if (agent === 'mac') {
-    if (!/\b(post|posta|story|stories|instagram|publica|divulg|arte)/i.test(t)) return null;
-    await ferramentasDo('mac', feitas)[0].run({ assunto: t, quantidade: 1 });
-    return 'Criei um post com esse assunto. Ele está como rascunho na aba Feed para você revisar.';
+    const tools = ferramentasDo('mac', feitas);
+    const tem = getApp().posts.length > 0;
+    if (tem && /\b(outra vers[aã]o|outra op[cç][aã]o|outro jeito)/i.test(t)) { await tools[2].run({ post_id: '' }); return 'Fiz outra versão com a mesma mensagem. Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?'; }
+    if (tem && /\b(aprov|gostei|ficou [oó]tim|pode ser essa)/i.test(t) && !/\b(publi|posta)/i.test(t)) { await tools[3].run({ post_id: '' }); return 'Arte aprovada. Quando quiser publicar, é só me autorizar.'; }
+    if (tem && /\b(muda|troca|tira|coloca|deixa|aumenta|diminui|ajusta|mais claro|mais escuro|fundo|t[ií]tulo)/i.test(t) && !/\b(cria|crie|faz|faça|novo post|nova arte)/i.test(t)) {
+      const r = await tools[1].run({ post_id: '', ajuste: t }) as { resposta: string };
+      return `${r.resposta} Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?`;
+    }
+    if (!/\b(post|posta|story|stories|instagram|divulg|arte|anuncio|anúncio|banner|flyer|capa|thumbnail|miniatura|campanha)/i.test(t)) return null;
+    await tools[0].run({ pedido: t, quantidade: 1, formato: 'auto' });
+    return 'Criei a arte e ela está esperando a sua aprovação. Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?';
   }
   return null;
 }

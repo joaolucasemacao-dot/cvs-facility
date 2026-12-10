@@ -45,7 +45,7 @@ export async function loadBitmap(blob: Blob): Promise<ImageBitmap> {
   }
 }
 
-function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, x: number, y: number, w: number, h: number, zoom = 1.0) {
+export function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, x: number, y: number, w: number, h: number, zoom = 1.0) {
   const r = Math.max(w / img.width, h / img.height) * zoom;
   const sw = w / r;
   const sh = h / r;
@@ -69,7 +69,7 @@ function curveLUT(contrast: number, lift: number, gamma = 1) {
   return lut;
 }
 
-function grade(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, look: PostLook) {
+export function grade(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, look: PostLook) {
   const img = ctx.getImageData(x, y, w, h);
   const d = img.data;
   const cfg = {
@@ -103,7 +103,7 @@ function grade(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.putImageData(img, x, y);
 }
 
-function vignette(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, strength: number) {
+export function vignette(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, strength: number) {
   const g = ctx.createRadialGradient(x + w / 2, y + h * 0.45, Math.min(w, h) * 0.35, x + w / 2, y + h / 2, Math.max(w, h) * 0.75);
   g.addColorStop(0, 'rgba(0,0,0,0)');
   g.addColorStop(1, `rgba(0,0,0,${strength})`);
@@ -112,7 +112,7 @@ function vignette(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
 }
 
 let grainCanvas: HTMLCanvasElement | null = null;
-function grain(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alpha: number) {
+export function grain(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alpha: number) {
   if (!grainCanvas) {
     grainCanvas = document.createElement('canvas');
     grainCanvas.width = grainCanvas.height = 256;
@@ -133,7 +133,7 @@ function grain(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = '';
@@ -148,7 +148,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines;
 }
 
-function setSpacing(ctx: CanvasRenderingContext2D, px: number) {
+export function setSpacing(ctx: CanvasRenderingContext2D, px: number) {
   (ctx as unknown as { letterSpacing?: string }).letterSpacing = `${px}px`;
 }
 

@@ -11,6 +11,27 @@ import { cls } from '../lib/util';
 import { MicButton } from './Voice';
 import { SpeakButton } from './SpeakButton';
 import { Modal, toast } from './ui';
+import { blobUrl } from '../lib/blobs';
+import { go } from './router';
+
+/** Miniatura da peça da Jesse dentro da conversa, com atalho para aprovar. */
+function PecaNoChat({ id }: { id: string }) {
+  const post = useApp((s) => s.posts.find((p) => p.id === id));
+  const [url, setUrl] = useState<string>();
+  useEffect(() => { let on = true; blobUrl(post?.renderKey).then((u) => on && setUrl(u)); return () => { on = false; }; }, [post?.renderKey]);
+  if (!post) return null;
+  const st = { rascunho: 'Esperando sua aprovação', aprovado: 'Arte aprovada', agendado: 'Publicação autorizada', publicado: 'Publicado' }[post.status];
+  return (
+    <div className="chat-peca">
+      {url ? <img src={url} alt={post.altText} /> : <span className="spinner" />}
+      <div className="col" style={{ gap: 4 }}>
+        <b className="small">{post.headline}</b>
+        <span className="xsmall muted">{st}{(post.versoes?.length ?? 0) > 1 ? ` · versão ${post.versoes![post.versoes!.length - 1].n}` : ''}</span>
+        <button className="btn soft sm" onClick={() => go(`/agente/mac?post=${encodeURIComponent(post.id)}`)}>Abrir para aprovar</button>
+      </div>
+    </div>
+  );
+}
 
 /** "a Jesse", "o Joe" — artigo certo para cada agente. */
 export const artigo = (agent: AgentId) => (VOZES_AGENTES[agent].genero === 'feminina' ? 'a' : 'o');
@@ -75,10 +96,15 @@ export function AgentChat({ agent, inicial }: { agent: AgentId; inicial?: string
             {!!m.acoes?.length && (
               <div className="col" style={{ gap: 6, marginTop: 8 }}>
                 {m.acoes.map((ac) => (
-                  <div key={ac.id} className={cls('acao-chat', ac.desfeito && 'off')}>
-                    <CheckCircle2 size={14} /> <span className="grow">{ac.rotulo}</span>
-                    {ac.desfeito ? <span className="xsmall muted">desfeito</span> : (
-                      <button className="btn ghost sm" onClick={() => { desfazer(ac); marcarDesfeita(agent, m.id, ac.id); toast.ok('Desfeito.'); }}><Undo2 size={13} /> Desfazer</button>
+                  <div key={`${ac.id}-${ac.rotulo}`} className="col" style={{ gap: 6 }}>
+                    {ac.tipo === 'post' && !ac.desfeito && <PecaNoChat id={ac.id} />}
+                    {(ac.tipo !== 'post' || ac.rotulo.startsWith('Arte:') || ac.desfeito) && (
+                      <div className={cls('acao-chat', ac.desfeito && 'off')}>
+                        <CheckCircle2 size={14} /> <span className="grow">{ac.rotulo}</span>
+                        {ac.desfeito ? <span className="xsmall muted">desfeito</span> : (
+                          <button className="btn ghost sm" onClick={() => { desfazer(ac); marcarDesfeita(agent, m.id, ac.id); toast.ok('Desfeito.'); }}><Undo2 size={13} /> Desfazer</button>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}

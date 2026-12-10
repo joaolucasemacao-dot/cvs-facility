@@ -12,6 +12,8 @@ export function registerAiProxy(router: Router, { config, fetch, log, db }: Deps
     const path = url.pathname.replace(/^\/api\/ai/, '');
     if (!/^\/v1\/(messages|messages\/count_tokens)$/.test(path)) throw new HttpError(404, 'Rota da IA não permitida.');
     const body = await readRaw(req, 32 * 1024 * 1024);
+    // qual agente pediu (só para o relatório de consumo; não vai para a Anthropic)
+    const agente = String(req.headers['x-cvs-agente'] ?? '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 20);
     const headers: Record<string, string> = { 'x-api-key': config.anthropic.key };
     for (const h of FORWARD) {
       const v = req.headers[h];
@@ -32,7 +34,7 @@ export function registerAiProxy(router: Router, { config, fetch, log, db }: Deps
     // o app não usa streaming aqui: lê a resposta inteira, anota o consumo de tokens e repassa igual
     const texto = await upstream.text();
     if (upstream.ok && path === '/v1/messages') {
-      try { const j = JSON.parse(texto) as { model?: string; usage?: Uso }; registrarConsumo(db, 'app', j.model ?? '?', j.usage); } catch { /* resposta sem JSON */ }
+      try { const j = JSON.parse(texto) as { model?: string; usage?: Uso }; registrarConsumo(db, agente ? `app:${agente}` : 'app', j.model ?? '?', j.usage); } catch { /* resposta sem JSON */ }
     }
     res.writeHead(upstream.status, out);
     res.end(texto);
