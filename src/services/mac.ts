@@ -206,6 +206,19 @@ export async function createFromPhotos(files: File[], brief: string, onStep?: (s
   return { posts, falhas: r.falhas, erro: r.erro };
 }
 
+/** "Promoção de clareamento até sexta com 20% de desconto" → título "Promoção de clareamento", apoio "ATÉ SEXTA COM 20% DE DESCONTO". */
+export function dividirRecado(recado: string): { titulo: string; apoio: string; frase: string } {
+  const t = recado.trim().replace(/^(ei,?\s*)?jesse[,:\s]+/i, '').replace(/^(cria|crie|faz|faça|faca|monta|posta)\s+(um|uns|o|os)?\s*(post|posts|story|stories)\s+(da|do|de|sobre|com)?\s*/i, '').trim();
+  const frase = t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/[.!]*$/, '.') : '';
+  const corte = t.search(/\s(até|com|para|pra|no|na|nesta|neste|a partir|de \d|por apenas|por r\$|-|—|:)\s/i);
+  let titulo = corte > 8 ? t.slice(0, corte) : t;
+  if (titulo.length > 38) { titulo = titulo.slice(0, 38); titulo = titulo.slice(0, titulo.lastIndexOf(' ') > 10 ? titulo.lastIndexOf(' ') : 38); }
+  const resto = t.slice(titulo.length).trim();
+  let apoio = resto.length > 60 ? resto.slice(0, 60).slice(0, resto.slice(0, 60).lastIndexOf(' ')) : resto;
+  if (!apoio) apoio = 'Fale com a gente';
+  return { titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1), apoio, frase };
+}
+
 /** Sem fotos novas: usa as fotos do negócio (Ajustes) ou um fundo da marca, e escreve a partir do recado. */
 export async function createFromBrief(brief: string, qtd: number, onStep?: (s: string) => void): Promise<ResultadoCriacao> {
   const { company, addPosts, log } = getApp();
@@ -228,9 +241,14 @@ export async function createFromBrief(brief: string, qtd: number, onStep?: (s: s
     onStep?.('A Jesse está escrevendo os posts…');
     try { criativos = await aiCreativesTexto(qtd, brief); } catch (e) { falhas = qtd; erro = e instanceof Error ? e.message : String(e); }
   } else if (brief.trim()) {
-    // modo demonstração: o recado vira o título
-    const t = brief.trim().replace(/^jesse[,:\s]+/i, '');
-    criativos = criativos.map((c, i) => ({ ...c, headline: i === 0 ? (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 40) : c.headline, caption: `${t.charAt(0).toUpperCase() + t.slice(1)}.\n\n${c.caption}` }));
+    // modo demonstração: o recado vira título + linha de apoio + legenda (sem cortar palavra no meio)
+    const d = dividirRecado(brief);
+    criativos = criativos.map((c, i) => ({
+      ...c,
+      headline: i === 0 ? d.titulo : c.headline,
+      subline: i === 0 ? d.apoio : c.subline,
+      caption: `${d.frase}\n\nQuer aproveitar? Chama a gente no direct ou pelo WhatsApp do link da bio. 💬`,
+    }));
   }
   const posts = await montarPosts(fontes, chaves, criativos, onStep);
   addPosts(posts);

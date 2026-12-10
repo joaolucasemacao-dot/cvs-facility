@@ -480,3 +480,9 @@ h2.onboard-title { font-size: 28px; }
 .mapa-card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
 .mapa-card > summary::-webkit-details-marker { display: none; }
 .mapa-card[open] > summary .chev { transform: rotate(180deg); }
+/* abas que rolam: sombra na borda indica que há mais */
+.tabs.mais-dir { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.tabs.mais-esq { -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%); mask-image: linear-gradient(90deg, transparent, #000 15%); }
+.tabs.mais-esq.mais-dir { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.composer .textarea { resize: none; min-height: 46px; max-height: 130px; scrollbar-width: none; }
+.composer .textarea::-webkit-scrollbar { display: none; }

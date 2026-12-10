@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
@@ -116,8 +116,21 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
 }
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { id: T; label: ReactNode; count?: number }[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fim, setFim] = useState({ esq: false, dir: false });
+  // no celular as abas rolam para o lado: mostra que há mais (sombra na borda) e leva a aba escolhida para a vista
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const medir = () => setFim({ esq: el.scrollLeft > 4, dir: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    medir();
+    el.addEventListener('scroll', medir, { passive: true });
+    window.addEventListener('resize', medir);
+    return () => { el.removeEventListener('scroll', medir); window.removeEventListener('resize', medir); };
+  }, [items.length]);
+  useEffect(() => { ref.current?.querySelector<HTMLElement>('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [value]);
   return (
-    <div className="tabs" role="tablist">
+    <div ref={ref} className={cls('tabs', fim.dir && 'mais-dir', fim.esq && 'mais-esq')} role="tablist">
       {items.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} className={cls('tab', value === t.id && 'active')} onClick={() => onChange(t.id)}>
           {t.label}
