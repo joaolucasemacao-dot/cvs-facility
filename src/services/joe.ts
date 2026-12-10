@@ -130,14 +130,15 @@ function joeTools(convId: string): ToolHandler[] {
     },
     {
       def: {
-        name: 'transferir_para_humano',
-        description: 'Avisa o dono que esta conversa precisa de atendimento humano.',
+        name: 'chamar_responsavel',
+        description: 'Avisa um responsável da equipe para ajudar nesta conversa (desconto, reclamação, pedido para falar com alguém, assunto que você não sabe). O piloto automático CONTINUA ligado: depois de chamar, responda ao cliente que vai ver com um responsável e continue atendendo.',
         input_schema: obj({ motivo: str() }) as never,
       },
       run: (i) => {
-        updateConv(convId, { needsHuman: true, autopilot: false });
-        getApp().log('joe', `Joe pediu sua ajuda na conversa com ${conv().contactName}: ${String(i.motivo)}`, '#/agente/joe');
-        return { ok: true, aviso: 'O dono foi avisado. Diga ao cliente que uma pessoa da equipe vai continuar o atendimento em instantes.' };
+        // só um alerta para a equipe: o piloto automático continua ligado
+        updateConv(convId, { needsHuman: true });
+        getApp().log('joe', `Joe pediu um responsável na conversa com ${conv().contactName}: ${String(i.motivo)}`, '#/agente/joe');
+        return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder (horários, dúvidas, agendamento).' };
       },
     },
   ];
@@ -202,10 +203,12 @@ function demoReply(conv: Conversation): string {
   const first = conv.contactName.split(' ')[0];
   const offered = conv.offeredSlots ?? [];
 
-  if (/humano|atendente|pessoa|gerente|reclama/.test(last)) {
-    updateConv(conv.id, { needsHuman: true, autopilot: false });
-    getApp().log('joe', `Joe pediu sua ajuda na conversa com ${conv.contactName}.`, '#/agente/joe');
-    return `Claro, ${first}! Vou chamar uma pessoa da equipe para continuar com você em instantes.`;
+  if (/desconto|desconto|abatimento|mais barato|faz por menos|negociar|humano|atendente|pessoa|gerente|reclama/.test(last)) {
+    updateConv(conv.id, { needsHuman: true });
+    getApp().log('joe', `Joe pediu um responsável na conversa com ${conv.contactName}.`, '#/agente/joe');
+    return /desconto|abatimento|mais barato|por menos|negociar/.test(last)
+      ? `Entendi, ${first}! Vou ver aqui com um responsável sobre o desconto e já te retorno. Enquanto isso, quer que eu já veja um horário para você?`
+      : `Claro, ${first}! Já avisei um responsável da equipe, e enquanto isso sigo aqui com você. Em que mais posso ajudar?`;
   }
 
   // 1) cliente responde a uma pergunta de confirmação

@@ -31,11 +31,13 @@ As vozes **não custam nada**: rodam no próprio aparelho.
 
 O **Joe no WhatsApp é ~70% do custo**. Em Ajustes › Cérebro dos agentes dá para colocar só o Joe no Sonnet 5.5 (metade do preço) ou no **Haiku 5.5** (cerca de 40 vezes mais barato que o Opus) e manter o resto no Opus.
 
-| Porte | Tudo Opus | Agentes Opus + Joe Sonnet | Agentes Opus + Joe Haiku |
-|---|---|---|---|
-| Pequena | ~US$ 46 | ~US$ 30 | ~US$ 15 |
-| Média | ~US$ 161 | ~US$ 105 | ~US$ 51 |
-| Grande | ~US$ 512 | ~US$ 333 | ~US$ 163 |
+| Porte | Tudo Opus | Agentes Opus + Joe Sonnet | Agentes Opus + Joe Haiku | **Tudo Haiku (padrão atual)** |
+|---|---|---|---|---|
+| Pequena | ~US$ 46 | ~US$ 30 | ~US$ 15 | **~US$ 1,20** |
+| Média | ~US$ 161 | ~US$ 105 | ~US$ 51 | **~US$ 4** |
+| Grande | ~US$ 512 | ~US$ 333 | ~US$ 163 | **~US$ 13** |
+
+Desde esta versão, **todos os agentes vêm no Haiku 5.5** (Ajustes › Cérebro dos agentes para trocar). Estimativa feita pelos preços por token; o Haiku conta o mesmo texto com cerca de 30% mais tokens, então considere uns 30% a mais.
 
 O Haiku é bom para atendimento simples (preço, horário, marcar). Para negociação difícil, prefira Sonnet ou Opus.
 

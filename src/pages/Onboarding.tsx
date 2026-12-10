@@ -10,13 +10,14 @@ import { CompanyForm } from './Settings';
 import { BusinessPhotos } from '../components/BusinessPhotos';
 import { testKey, friendlyError, aiReady } from '../lib/ai';
 import { ExplicarEmpresa } from '../components/ExplicarEmpresa';
+import { PersonalizarAgentes } from '../components/PersonalizarAgentes';
 import { RevisaoConfig } from '../components/RevisaoConfig';
 import { proporConfiguracao, type PropostaConfig } from '../services/configAudio';
 import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
 import { useHost } from '../lib/host';
 
-const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Cérebro', 'Começar'];
+const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Seus agentes', 'Cérebro', 'Começar'];
 
 export function Onboarding() {
   const [step, setStep] = useState(0);
@@ -41,7 +42,7 @@ export function Onboarding() {
     finally { setMontando(false); }
   };
   // chegou ao fim com a explicação gravada e ainda sem configuração: monta sozinho
-  useEffect(() => { if (step === 4 && exp && !configurado && !proposta && !montando) void montar(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step === 5 && exp && !configurado && !proposta && !montando) void montar(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   const salvo = (feito: string[]) => { setConfigurado(true); setProposta(null); setExample(false); toast.ok(feito.slice(0, 3).join(' ')); };
 
   /** Aparelho novo: entra no servidor da empresa e baixa tudo de lá. */
@@ -66,7 +67,7 @@ export function Onboarding() {
       setSettings({ anthropicKey: key.trim() });
       useApp.getState().setIntegration('claude', { status: 'conectado', fields: { apiKey: key.trim() }, connectedAt: nowISO(), lastError: undefined });
       toast.ok('Cérebro conectado! Os agentes estão com inteligência completa.');
-      setStep(4);
+      setStep(5);
     } catch (e) { toast.err(friendlyError(e)); }
     finally { setTesting(false); }
   };
@@ -130,7 +131,7 @@ export function Onboarding() {
             ) : (
               <ExplicarEmpresa
                 onConcluir={(texto, seg) => { const e = { texto, seg }; setExp(e); setExample(false); if (aiReady()) void montar(e); else { toast.ok('Explicação guardada! Depois de escolher o cérebro, a equipe monta a configuração.'); setStep(3); } }}
-                onDepois={() => setStep(3)}
+                onDepois={() => setStep(4)}
               />
             )}
             {!proposta && !montando && <div className="row mt16"><button className="btn ghost sm" onClick={() => setStep(1)}><ArrowLeft size={14} /> Voltar</button></div>}
@@ -139,10 +140,16 @@ export function Onboarding() {
 
         {step === 3 && (
           <div className="mt24">
+            <PersonalizarAgentes onFim={() => setStep(4)} onDepois={() => setStep(4)} />
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="mt24">
             <h2 className="onboard-title row" style={{ gap: 10 }}><Brain size={26} /> Cérebro dos agentes</h2>
             <p className="text2 mt8 small">Com a chave do Claude, os agentes entendem tudo, escrevem, analisam fotos e documentos. Sem ela, funcionam em <b>modo demonstração</b>, com respostas prontas — ótimo para conhecer o app.</p>
             {plan && (
-              <div className="banner good mt16"><Check size={18} /><span className="small grow">Você abriu a CVS Facility <b>dentro do Claude</b>: os agentes já usam o <b>seu plano do Claude</b> — sem chave e sem pagar à parte. Na primeira vez, o Claude pergunta se pode; toque em Permitir.</span><button className="btn primary sm" onClick={() => setStep(4)}>Continuar</button></div>
+              <div className="banner good mt16"><Check size={18} /><span className="small grow">Você abriu a CVS Facility <b>dentro do Claude</b>: os agentes já usam o <b>seu plano do Claude</b> — sem chave e sem pagar à parte. Na primeira vez, o Claude pergunta se pode; toque em Permitir.</span><button className="btn primary sm" onClick={() => setStep(5)}>Continuar</button></div>
             )}
             {!plan && <>
             <ol className="small text2 mt16" style={{ paddingLeft: 18, lineHeight: 1.8 }}>
@@ -153,16 +160,16 @@ export function Onboarding() {
             <input className="input mt12" type="password" autoComplete="off" placeholder="sk-ant-..." value={key} onChange={(e) => setKey(e.target.value)} />
             </>}
             <div className="row between mt24 wrap" style={{ gap: 10 }}>
-              <button className="btn ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /> Voltar</button>
+              <button className="btn ghost" onClick={() => setStep(3)}><ArrowLeft size={16} /> Voltar</button>
               {!plan && <div className="row" style={{ gap: 10 }}>
-                <button className="btn ghost" onClick={() => setStep(4)}>Usar modo demonstração</button>
+                <button className="btn ghost" onClick={() => setStep(5)}>Usar modo demonstração</button>
                 <button className="btn primary" disabled={!key.trim().startsWith('sk-') || testing} onClick={connect}>{testing ? <Spinner /> : <Check size={16} />} Conectar</button>
               </div>}
             </div>
           </div>
         )}
 
-        {step === 4 && (
+        {step === 5 && (
           <div className="mt24">
             <h2 className="onboard-title row" style={{ gap: 10 }}><Sparkles size={26} /> Tudo pronto</h2>
             {exp && !configurado && (
@@ -177,7 +184,7 @@ export function Onboarding() {
               <div><b className="small">Carregar a "Clínica Vitta" de exemplo</b><div className="xsmall text2">Clientes, vendas, agenda, finanças, conversas e vagas fictícias.</div></div>
             </label>
             <div className="row between mt24">
-              <button className="btn ghost" onClick={() => setStep(3)}><ArrowLeft size={16} /> Voltar</button>
+              <button className="btn ghost" onClick={() => setStep(4)}><ArrowLeft size={16} /> Voltar</button>
               <button className="btn primary" disabled={!!proposta || montando} onClick={finish}>Entrar no app <ArrowRight size={16} /></button>
             </div>
           </div>

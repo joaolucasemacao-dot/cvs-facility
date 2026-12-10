@@ -9,6 +9,7 @@ import { samePhone } from '../../server/docops.ts';
 process.env.TZ = 'America/Sao_Paulo';
 process.env.NODE_ENV = 'test';
 process.env.JOE_DEBOUNCE_MS = '0';
+process.env.JOE_RETRY_MS = '5';
 
 const SECRET = 'app-secret-meta';
 const GRAPH = 'https://graph.test/v23.0';
@@ -165,5 +166,59 @@ test('Joe no Haiku: modelo escolhido vai na chamada, sem o "fallback" que o Haik
     assert.equal(corpos[0].model, 'claude-haiku-5-5');
     assert.equal(corpos[0].fallbacks, undefined);
     assert.ok(!String(s.calls.find((c) => c.url.includes('anthropic'))!.headers['anthropic-beta'] ?? '').includes('server-side-fallback'));
+  } finally { await s.close(); }
+});
+
+test('desconto: Joe chama um responsável e CONTINUA no piloto automático (e responde a próxima mensagem)', async () => {
+  let n = 0;
+  const sent: string[] = [];
+  const s = await start(cfg, (c) => {
+    if (c.url.startsWith('https://api.anthropic.test/v1/messages')) {
+      const body = JSON.parse(c.body);
+      n++;
+      if (n === 1) {
+        assert.ok(body.tools.some((t: { name: string }) => t.name === 'chamar_responsavel'));
+        assert.match(body.system[0].text, /nunca encerra/);
+        return message([{ type: 'tool_use', id: 'tu1', name: 'chamar_responsavel', input: { motivo: 'Cliente pediu desconto no clareamento' } }], 'tool_use');
+      }
+      if (n === 2) {
+        const res = JSON.parse(body.messages.at(-1).content[0].content);
+        assert.match(res.aviso, /continua ligado/);
+        return message([{ type: 'text', text: 'Entendi! Vou ver aqui com um responsável e já te retorno.' }], 'end_turn');
+      }
+      return message([{ type: 'text', text: 'Temos quinta às 10h ou sexta às 15h.' }], 'end_turn');
+    }
+    if (c.url === `${GRAPH}/1111/messages`) { sent.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'wamid.X' + sent.length }] }); }
+  });
+  try {
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: baseDoc }) });
+    const enviar = async (id: string, txt: string) => { const raw = JSON.stringify(webhook(id, '5511933334444', txt)); await fetch(`${s.url}/webhooks/whatsapp`, { method: 'POST', body: raw, headers: { 'x-hub-signature-256': sign(raw), 'content-type': 'application/json' } }); };
+    await enviar('wamid.D1', 'Faz um desconto no clareamento?');
+    await until(() => sent.length === 1);
+    assert.equal(sent[0], 'Entendi! Vou ver aqui com um responsável e já te retorno.');
+    let d = readState(s.db).data as unknown as { conversations: { autopilot: boolean; needsHuman: boolean }[] };
+    assert.deepEqual([d.conversations[0].autopilot, d.conversations[0].needsHuman], [true, true], 'avisou a equipe sem desligar o piloto');
+    await enviar('wamid.D2', 'E tem horário essa semana?');
+    await until(() => sent.length === 2);
+    assert.equal(sent[1], 'Temos quinta às 10h ou sexta às 15h.');
+  } finally { await s.close(); }
+});
+
+test('se a inteligência falhar, o Joe tenta de novo e nunca deixa o cliente sem resposta', async () => {
+  let n = 0;
+  const sent: string[] = [];
+  const s = await start(cfg, (c) => {
+    if (c.url.startsWith('https://api.anthropic.test/v1/messages')) { n++; return json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529); }
+    if (c.url === `${GRAPH}/1111/messages`) { sent.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'wamid.F' }] }); }
+  });
+  try {
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: baseDoc }) });
+    const raw = JSON.stringify(webhook('wamid.F1', '5511955556666', 'Oi, quanto custa?'));
+    await fetch(`${s.url}/webhooks/whatsapp`, { method: 'POST', body: raw, headers: { 'x-hub-signature-256': sign(raw), 'content-type': 'application/json' } });
+    await until(() => sent.length === 1, 20000);
+    assert.match(sent[0], /Recebi sua mensagem/);
+    assert.ok(n >= 3, `tentou de novo (${n} chamadas)`);
+    const d = readState(s.db).data as unknown as { conversations: { autopilot: boolean }[] };
+    assert.equal(d.conversations[0].autopilot, true);
   } finally { await s.close(); }
 });

@@ -86,7 +86,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
         </div>
         <button className="icon-btn sm plain" onClick={async () => { if (await confirmDialog('Apagar esta conversa?')) { remove(conv.id); onBack(); } }} aria-label="Apagar"><Trash2 size={15} /></button>
       </div>
-      {conv.needsHuman && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> O Joe pediu sua ajuda nesta conversa. Responda como você (humano) ou devolva para o Joe.</div>}
+      {conv.needsHuman && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> <span className="grow">O Joe pediu um responsável nesta conversa (ex.: desconto). Ele continua atendendo; responda como você se quiser.</span><button className="btn ghost sm" onClick={() => upsert({ ...conv, needsHuman: false })}>Resolvido</button></div>}
       {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} /> Reunião na agenda da Lex: {events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
       <div className="chat" style={{ borderRadius: 0, minHeight: 380 }}>
         {!conv.messages.length && <div className="bubble sys">{conv.channel === 'simulacao' ? 'Escreva como se fosse o cliente para ver o Joe atendendo.' : 'Aguardando mensagens.'}</div>}

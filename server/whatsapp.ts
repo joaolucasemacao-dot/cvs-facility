@@ -60,6 +60,7 @@ export function friendlyWaError(data: { error?: { code?: number; message?: strin
 export function registerWhatsApp(router: Router, deps: Deps) {
   const { config, db, fetch, log } = deps;
   const debounceMs = Number(process.env.JOE_DEBOUNCE_MS ?? 3000);
+  const retryMs = Number(process.env.JOE_RETRY_MS ?? 2000);
   const running = new Map<string, { again: boolean }>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -88,10 +89,29 @@ export function registerWhatsApp(router: Router, deps: Deps) {
     try {
       do {
         state.again = false;
-        const text = await joeReply(deps, convId);
+        // o Joe nunca fica mudo: tenta de novo e, se a IA continuar fora, manda uma resposta educada
+        let text = '';
+        let falhou = false;
+        for (let tentativa = 0; tentativa < 3; tentativa++) {
+          try { text = await joeReply(deps, convId); falhou = false; break; }
+          catch (e) {
+            falhou = true;
+            log('joe', `Joe: tentativa ${tentativa + 1} falhou (${(e as Error).message}).`);
+            if (tentativa < 2) await new Promise((r) => setTimeout(r, retryMs * (tentativa + 1)));
+          }
+        }
+        if (falhou) {
+          text = 'Oi! Recebi sua mensagem e já vou te responder direitinho. Só um instante, por favor. 😊';
+          mutateState(db, (d) => {
+            const c = findConversation(d, convId);
+            if (!c) return false;
+            upsertConversation(d, { ...c, needsHuman: true, updatedAt: nowISO() });
+            addActivity(d, 'joe', `O Joe teve um problema para responder ${c.contactName} (a inteligência não respondeu). Ele avisou o cliente e segue no piloto automático; confira a conversa.`, '#/agente/joe');
+          });
+        }
         if (!text) break;
         const conv = view(readState(db).data ?? {}).conversations.find((c) => c.id === convId);
-        if (!conv || !conv.autopilot || conv.needsHuman) break; // o dono assumiu enquanto o Joe pensava
+        if (!conv || !conv.autopilot) break; // o dono desligou o piloto automático enquanto o Joe pensava
         if (state.again) continue; // chegou mensagem nova: responde tudo de uma vez
         const sent = await sendText(conv.phone, text);
         mutateState(db, (d) => {
@@ -134,7 +154,8 @@ export function registerWhatsApp(router: Router, deps: Deps) {
       conv = { ...conv, messages: [...conv.messages, { id: `wa_${m.wamid}`, from: 'cliente', text: m.text, at: m.at }], unread: (conv.unread || 0) + 1, updatedAt: nowISO() };
       upsertConversation(d, conv);
       convId = conv.id;
-      reply = conv.autopilot && !conv.needsHuman;
+      // o pedido de ajuda (needsHuman) é só um alerta: quem para o Joe é o dono, desligando o piloto automático
+      reply = conv.autopilot;
     });
     if (!st) {
       log('whatsapp', `Mensagem de ${m.from} recebida, mas o app ainda não sincronizou os dados da empresa com o servidor.`);

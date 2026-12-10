@@ -8,6 +8,7 @@ import { VOZES_AGENTES } from '../lib/vozesAgentes';
 import { prepararVozesNavegador, useVozNavegador, vozesNoNavegadorInstaladas } from '../lib/vozNavegador';
 import { useApp, DEFAULT_MODEL } from '../store/store';
 import { ExplicarEmpresa } from '../components/ExplicarEmpresa';
+import { PersonalizarAgentes } from '../components/PersonalizarAgentes';
 import { RevisaoConfig } from '../components/RevisaoConfig';
 import { proporConfiguracao, propostaBasica, type PropostaConfig } from '../services/configAudio';
 import { Field, Modal, Switch, toast, confirmDialog } from '../components/ui';
@@ -195,6 +196,21 @@ function ExplicarDeNovo() {
   );
 }
 
+function PersonalizarDeNovo() {
+  const [aberto, setAberto] = useState(false);
+  const aceite = useApp((s) => s.settings.aceiteInstrucoes);
+  return (
+    <div className="card row wrap" style={{ gap: 12 }}>
+      <Mic size={20} />
+      <div className="grow" style={{ minWidth: 200 }}><b className="small">Personalizar os agentes por áudio</b><div className="xsmall text2">{aceite ? `Feito em ${new Date(aceite).toLocaleDateString('pt-BR')}. Refaça quando algo mudar (preços, regras de desconto…).` : 'Cada agente faz as perguntas dele e você responde falando. É o cérebro deles.'}</div></div>
+      <button className="btn soft" onClick={() => setAberto(true)}>{aceite ? 'Personalizar de novo' : 'Começar'}</button>
+      <Modal open={aberto} onClose={() => setAberto(false)} title="Personalizar os agentes" wide>
+        {aberto && <PersonalizarAgentes onFim={() => { setAberto(false); toast.ok('Agentes personalizados.'); }} />}
+      </Modal>
+    </div>
+  );
+}
+
 function ConsumoIA() {
   const aiWhere = brainWhere();
   const [dados, setDados] = useState<{ linhas: LinhaConsumo[]; servidor: boolean } | null>(null);
@@ -221,7 +237,7 @@ function ConsumoIA() {
             <div className="consumo-box"><span className="xsmall muted">Projeção do mês</span><b>{brl(diasNoMes ? (mes!.custo / diasNoMes) * 30 : 0)}</b><span className="xsmall muted">no ritmo atual{mes!.joe ? ` · Joe no WhatsApp: ${brl(mes!.joe)}` : ''}</span></div>
           </div>
           <div className="row mt12 wrap" style={{ gap: 10 }}>
-            <span className="xsmall muted grow">{dados.servidor ? 'Inclui o que o servidor usou (Joe no WhatsApp e pedidos pela chave do servidor).' : 'Só o que este aparelho usou. Conecte o servidor para ver o consumo do Joe no WhatsApp.'} Preços oficiais por milhão de tokens: Opus 5.5 US$ 4 / 20, Sonnet 5.5 US$ 2 / 10.</span>
+            <span className="xsmall muted grow">{dados.servidor ? 'Inclui o que o servidor usou (Joe no WhatsApp e pedidos pela chave do servidor).' : 'Só o que este aparelho usou. Conecte o servidor para ver o consumo do Joe no WhatsApp.'} Preços oficiais por milhão de tokens: Haiku 5.5 US$ 0,10 / 0,50, Sonnet 5.5 US$ 2 / 10, Opus 5.5 US$ 4 / 20.</span>
             <label className="row xsmall" style={{ gap: 6 }}>US$ 1 = R$ <input className="input num" style={{ width: 80, height: 34 }} inputMode="decimal" defaultValue={String(cotacao).replace('.', ',')} onBlur={(e) => { const v = Number(e.target.value.replace(',', '.')); if (v > 0) { setCotacao(v); localStorage.setItem('cvs-cotacao-dolar', String(v)); } }} /></label>
           </div>
         </>
@@ -266,10 +282,11 @@ export function SettingsPage() {
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Brain size={18} /> Cérebro dos agentes</h3><a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }} className="small bold" style={{ textDecoration: 'none' }}>Conectar chave</a></div>
           <div className="grid g2">
-            <Field label="Modelo" help="Recomendado: Claude Opus 5.5">
+            <Field label="Modelo dos agentes" help="Padrão: Haiku 5.5, o mais econômico (cerca de 40 vezes mais barato que o Opus). Se alguma tarefa pedir mais capricho, troque aqui.">
               <select className="select" value={settings.model} onChange={(e) => setSettings({ model: e.target.value })}>
-                <option value={DEFAULT_MODEL}>Claude Opus 5.5 (recomendado)</option>
-                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (mais rápido)</option>
+                <option value={DEFAULT_MODEL}>Claude Haiku 5.5 (econômico — padrão)</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (equilíbrio)</option>
+                <option value="claude-opus-5-5">Claude Opus 5.5 (máxima qualidade, mais caro)</option>
               </select>
             </Field>
             <Field label="Joe no WhatsApp" help="É o que mais consome. O Sonnet custa metade; o Haiku custa cerca de 40 vezes menos que o Opus e dá conta de atendimento simples (preço, horário, agendar). Para negociação difícil, prefira Sonnet ou Opus.">
@@ -277,13 +294,14 @@ export function SettingsPage() {
                 <option value="">O mesmo modelo dos agentes</option>
                 <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (metade do custo)</option>
                 <option value="claude-haiku-5-5">Claude Haiku 5.5 (o mais barato: ~40x menos que o Opus)</option>
-                <option value={DEFAULT_MODEL}>Claude Opus 5.5</option>
+                <option value="claude-opus-5-5">Claude Opus 5.5</option>
               </select>
             </Field>
             <Field label="Status"><div className="input row" style={{ background: 'var(--surface-2)' }}>{aiWhere === 'aparelho' ? '● Conectado (chave neste aparelho)' : aiWhere === 'servidor' ? '● Conectado (chave no servidor)' : aiWhere === 'plano' ? '● Usando o seu plano do Claude' : '○ Modo demonstração'}</div></Field>
           </div>
         </div>
         <ExplicarDeNovo />
+        <PersonalizarDeNovo />
         <VozesAudio />
         <ConsumoIA />
         <div className="card">

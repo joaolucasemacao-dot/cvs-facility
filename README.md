@@ -157,6 +157,12 @@ Em **Ajustes › Consumo de IA** o app mostra os tokens usados hoje e no mês, o
 
 **Painel do dono** (`#/dono`, protegido por PIN, só neste aparelho): para cada empresa cliente mostra quanto ela paga, o gasto de IA, os outros custos, o lucro e a margem. O gasto de IA é medido no servidor da empresa (`/api/consumo`) ou estimado pelo porte. Também mostra o gasto por agente (o servidor anota quem pediu, por exemplo `app:mac` ou `joe-whatsapp`), um simulador de "quanto cobrar" e o catálogo técnico das skills da Jesse. Detalhes em `docs/CUSTOS.md`.
 
+**Todos os agentes no Haiku 5.5 por padrão** (o mais econômico; quem já usava o app foi passado para o Haiku automaticamente). Dá para trocar em Ajustes › Cérebro dos agentes. Dentro do Claude, o app usa o modelo rápido do plano.
+
+**Joe nunca sai do piloto automático sozinho**: desconto, reclamação ou pedido para falar com alguém viram só um alerta ("Joe pediu um responsável"), e ele continua atendendo ("Vou ver aqui com um responsável e já te retorno"). Se a IA falhar, o servidor tenta de novo e, em último caso, manda ao cliente uma resposta educada e avisa o dono. Só o dono desliga o piloto automático.
+
+**Personalizar os agentes por áudio**: depois do áudio da empresa, cada agente faz as perguntas dele, criadas pela IA para o tipo de negócio. Joe: preços, desconto, pagamento, tom, dúvidas frequentes, o que nunca dizer, quando chamar alguém. Harvey faz perguntas simples. As respostas faladas viram as instruções de cada um. O Joe só fecha com todas as perguntas respondidas ou marcadas como "não se aplica". No fim, o dono confirma que revisou e responde pelas regras que passou. Fica em Ajustes para refazer.
+
 **Joe no Haiku 5.5**: em Ajustes › Cérebro dos agentes. É cerca de 40 vezes mais barato que o Opus e bom para atendimento simples. O servidor não manda o parâmetro de *fallback* para esse modelo, porque o Haiku não o aceita.
 
 ## Áudio de boas-vindas

@@ -59,7 +59,7 @@ interface Calculo { custoUS: number; porAgente: Record<string, number>; imagens:
 async function calcular(e: EmpresaDono, custoImagemUS: number): Promise<Calculo> {
   const mes = mesAtual();
   if (e.fonte === 'estimativa') {
-    return { custoUS: estimativaMensalUS(e.perfil ?? 'pequena', e.modeloAgentes ?? 'opus', e.modeloJoe ?? 'opus'), porAgente: {}, imagens: 0, fonte: 'Estimativa pelo porte' };
+    return { custoUS: estimativaMensalUS(e.perfil ?? 'pequena', e.modeloAgentes ?? 'haiku', e.modeloJoe ?? 'haiku'), porAgente: {}, imagens: 0, fonte: 'Estimativa pelo porte' };
   }
   let linhas: LinhaConsumo[];
   try {
@@ -109,8 +109,8 @@ function EditarEmpresa({ e, onSalvar, onFechar }: { e: EmpresaDono; onSalvar: (e
         {d.fonte === 'estimativa' && (
           <div className="grid g3">
             <Field label="Porte"><select className="select" value={d.perfil ?? 'pequena'} onChange={(x) => setD({ ...d, perfil: x.target.value as Perfil })}>{(Object.keys(NOME_PERFIL) as Perfil[]).map((p) => <option key={p} value={p}>{NOME_PERFIL[p]}</option>)}</select></Field>
-            <Field label="Modelo dos agentes"><select className="select" value={d.modeloAgentes ?? 'opus'} onChange={(x) => setD({ ...d, modeloAgentes: x.target.value as Familia })}><option value="opus">Opus</option><option value="sonnet">Sonnet</option></select></Field>
-            <Field label="Modelo do Joe"><select className="select" value={d.modeloJoe ?? 'opus'} onChange={(x) => setD({ ...d, modeloJoe: x.target.value as Familia })}><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></Field>
+            <Field label="Modelo dos agentes"><select className="select" value={d.modeloAgentes ?? 'haiku'} onChange={(x) => setD({ ...d, modeloAgentes: x.target.value as Familia })}><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select></Field>
+            <Field label="Modelo do Joe"><select className="select" value={d.modeloJoe ?? 'haiku'} onChange={(x) => setD({ ...d, modeloJoe: x.target.value as Familia })}><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></Field>
           </div>
         )}
       </div>
@@ -120,8 +120,8 @@ function EditarEmpresa({ e, onSalvar, onFechar }: { e: EmpresaDono; onSalvar: (e
 
 function Simulador({ cotacao }: { cotacao: number }) {
   const [perfil, setPerfil] = useState<Perfil>('media');
-  const [ag, setAg] = useState<Familia>('opus');
-  const [joe, setJoe] = useState<Familia>('sonnet');
+  const [ag, setAg] = useState<Familia>('haiku');
+  const [joe, setJoe] = useState<Familia>('haiku');
   const [outros, setOutros] = useState(60);
   const [margem, setMargem] = useState(70);
   const custo = estimativaMensalUS(perfil, ag, joe) * cotacao + outros;
@@ -130,7 +130,7 @@ function Simulador({ cotacao }: { cotacao: number }) {
       <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Calculator size={18} /> Quanto cobrar</h3><span className="hint">estimativa — confira depois com o gasto medido</span></div>
       <div className="grid g3">
         <Field label="Porte"><select className="select" value={perfil} onChange={(e) => setPerfil(e.target.value as Perfil)}>{(Object.keys(NOME_PERFIL) as Perfil[]).map((p) => <option key={p} value={p}>{NOME_PERFIL[p]}</option>)}</select></Field>
-        <Field label="Modelo dos agentes"><select className="select" value={ag} onChange={(e) => setAg(e.target.value as Familia)}><option value="opus">Opus 5.5</option><option value="sonnet">Sonnet 5.5</option></select></Field>
+        <Field label="Modelo dos agentes"><select className="select" value={ag} onChange={(e) => setAg(e.target.value as Familia)}><option value="haiku">Haiku 5.5</option><option value="sonnet">Sonnet 5.5</option><option value="opus">Opus 5.5</option></select></Field>
         <Field label="Modelo do Joe"><select className="select" value={joe} onChange={(e) => setJoe(e.target.value as Familia)}><option value="opus">Opus 5.5</option><option value="sonnet">Sonnet 5.5</option><option value="haiku">Haiku 5.5</option></select></Field>
         <Field label="Outros custos (R$/mês)"><input className="input num" inputMode="decimal" value={outros} onChange={(e) => setOutros(Number(e.target.value) || 0)} /></Field>
         <Field label="Margem que você quer (%)"><input className="input num" inputMode="numeric" value={margem} onChange={(e) => setMargem(Math.min(95, Math.max(0, Number(e.target.value) || 0)))} /></Field>

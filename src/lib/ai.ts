@@ -106,8 +106,8 @@ async function create(params: {
     system: params.system,
     messages: params.messages,
     tools: params.tools,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
+    // o Haiku 5.5 não tem fallback do lado do servidor: mandar esse parâmetro daria erro
+    ...(/haiku/.test(model()) ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
     output_config: {
       effort: params.effort ?? 'medium',
       ...(params.format ? { format: { type: 'json_schema' as const, schema: params.format } } : {}),
@@ -156,7 +156,8 @@ function toTurns(system: BetaTextBlockParam[], messages: BetaMessageParam[]): { 
   return { turns, images };
 }
 
-const tierFor = (e?: Effort) => (e === 'high' ? 'complex' : e === 'low' ? 'quick' : 'default');
+// dentro do Claude: com os agentes no Haiku, usa o modelo rápido do plano (gasta menos do limite)
+const tierFor = (e?: Effort) => (/haiku/.test(model()) ? 'quick' : e === 'high' ? 'complex' : e === 'low' ? 'quick' : 'default');
 
 function planError(e: any): Error {
   const code = e?.code as string | undefined;

@@ -9,7 +9,8 @@ import type {
 import { nowISO, uid } from '../lib/util';
 import { checkBooking, freeSlots as freeSlotsOf } from '../lib/schedule';
 
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+/** Todos os agentes no Haiku 5.5 por padrão (o mais econômico). Dá para trocar em Ajustes. */
+export const DEFAULT_MODEL = 'claude-haiku-5-5';
 
 export const emptyCompany: Company = {
   name: '', tradeName: '', segment: '', cnpj: '', inscricaoMunicipal: '', city: '', uf: '', ibgeCode: '',
@@ -316,7 +317,13 @@ export const useApp = create<AppState>()(
     }),
     {
       name: 'cvs-facility-v1',
-      version: 1,
+      version: 2,
+      // v2: todos os agentes passam para o Haiku 5.5 (pedido do dono para gastar menos)
+      migrate: (persisted, version) => {
+        const p = (persisted || {}) as Partial<AppState>;
+        if (version < 2 && p.settings) p.settings = { ...p.settings, model: DEFAULT_MODEL, modeloJoe: '' };
+        return p as AppState;
+      },
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => {
         // funções não são persistidas

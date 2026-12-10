@@ -14,7 +14,7 @@ import { addActivity, findConversation, upsertConversation, view } from './docop
 import { mutateState, readState } from './state.ts';
 
 const MEETING_MIN = 60;
-const DEFAULT_MODEL = 'claude-opus-5-5';
+const DEFAULT_MODEL = 'claude-haiku-5-5';
 const hm = (t: string) => t.replace(/^0(\d)/, '$1').replace(':00', 'h').replace(':', 'h');
 const fmtWhen = (date: string, time: string) => `${fmtDate(date, { weekday: true })}, às ${hm(time)}`;
 
@@ -48,8 +48,8 @@ const TOOLS: BetaTool[] = [
     strict: true,
   },
   {
-    name: 'transferir_para_humano',
-    description: 'Avisa o dono que esta conversa precisa de atendimento humano.',
+    name: 'chamar_responsavel',
+    description: 'Avisa um responsável da equipe para ajudar nesta conversa (desconto, reclamação, pedido para falar com alguém, assunto que você não sabe). O piloto automático CONTINUA ligado: depois de chamar, responda ao cliente que vai ver com um responsável e continue atendendo.',
     input_schema: obj({ motivo: str() }),
     strict: true,
   },
@@ -123,14 +123,15 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
     });
     return { ok: true };
   }
-  if (name === 'transferir_para_humano') {
+  if (name === 'chamar_responsavel') {
     mutateState(db, (d) => {
       const conv = findConversation(d, convId);
       if (!conv) return false;
-      upsertConversation(d, { ...conv, needsHuman: true, autopilot: false, updatedAt: nowISO() });
-      addActivity(d, 'joe', `Joe pediu sua ajuda na conversa com ${conv.contactName}: ${String(i.motivo)}`, '#/agente/joe');
+      // só um alerta para a equipe: o Joe continua atendendo (o piloto automático nunca desliga sozinho)
+      upsertConversation(d, { ...conv, needsHuman: true, updatedAt: nowISO() });
+      addActivity(d, 'joe', `Joe pediu um responsável na conversa com ${conv.contactName}: ${String(i.motivo)}`, '#/agente/joe');
     });
-    return { ok: true, aviso: 'O dono foi avisado. Diga ao cliente que uma pessoa da equipe vai continuar o atendimento em instantes.' };
+    return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder (horários, dúvidas, agendamento).' };
   }
   throw new Error(`Ferramenta desconhecida: ${name}`);
 }

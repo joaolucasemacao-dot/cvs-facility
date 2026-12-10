@@ -38,6 +38,8 @@ export interface Settings {
   effort: 'low' | 'medium' | 'high';
   /** modelo do Joe no WhatsApp (vazio = o mesmo dos agentes). Sonnet custa metade. */
   modeloJoe?: string;
+  /** quando o dono confirmou que revisou as instruções dos agentes (personalização por áudio) */
+  aceiteInstrucoes?: string;
   /** vozes e áudio das respostas dos agentes */
   voz?: Partial<VozConfig>;
 }
