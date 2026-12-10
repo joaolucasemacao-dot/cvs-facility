@@ -11,6 +11,7 @@ import { nowContext } from './dates';
 import { companyContextOf, trainingContextOf } from './context';
 import { connectorConf } from '../services/connector';
 import { hostSample, useHost } from './host';
+import { registrarConsumoLocal, type Uso } from './consumo';
 
 export class AIUnavailableError extends Error {
   constructor() {
@@ -111,6 +112,8 @@ async function create(params: {
       ...(params.format ? { format: { type: 'json_schema' as const, schema: params.format } } : {}),
     },
   });
+  // chamada direta deste aparelho: anota o consumo (as que passam pelo servidor ele mesmo anota)
+  if (!brainSource()?.baseURL) registrarConsumoLocal('app', res.model, res.usage as Uso);
   if (res.stop_reason === 'refusal') {
     throw new AIRefusalError('O agente não pode ajudar com esse pedido. Reformule ou fale com um profissional.');
   }

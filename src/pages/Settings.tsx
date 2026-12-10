@@ -15,6 +15,8 @@ import { loadExampleData } from '../services/seed';
 import { brainWhere, useAiOn } from '../lib/ai';
 import type { TaxRegime } from '../store/types';
 import { irParaConexao } from '../services/integrations';
+import { lerConsumo, resumir, type LinhaConsumo } from '../lib/consumo';
+import { BarChart3 } from 'lucide-react';
 
 export function CompanyForm() {
   const c = useApp((s) => s.company);
@@ -163,6 +165,42 @@ function VozesAudio() {
   );
 }
 
+/** Consumo de IA: quanto a equipe usou (tokens) e o custo estimado — para o dono ter controle e saber quanto cobrar. */
+function ConsumoIA() {
+  const aiWhere = brainWhere();
+  const [dados, setDados] = useState<{ linhas: LinhaConsumo[]; servidor: boolean } | null>(null);
+  const [cotacao, setCotacao] = useState(() => Number(localStorage.getItem('cvs-cotacao-dolar') || '5.5'));
+  useEffect(() => { void lerConsumo().then(setDados); }, []);
+  const d = new Date();
+  const hojeS = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const mesS = hojeS.slice(0, 7);
+  const hoje = dados ? resumir(dados.linhas, (x) => x === hojeS) : null;
+  const mes = dados ? resumir(dados.linhas, (x) => x.startsWith(mesS)) : null;
+  const diasNoMes = Number(hojeS.slice(8, 10));
+  const brl = (us: number) => (us * cotacao).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const usd = (us: number) => `US$ ${us.toFixed(us < 1 ? 3 : 2).replace('.', ',')}`;
+  const mil = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')} mil` : String(n));
+  return (
+    <div className="card">
+      <div className="card-title"><h3 className="row" style={{ gap: 8 }}><BarChart3 size={18} /> Consumo de IA</h3><span className="hint">{aiWhere === 'plano' ? 'Dentro do Claude: usa o seu plano' : 'Chave API'}</span></div>
+      {aiWhere === 'plano' && <p className="small text2">Aqui dentro do Claude, os agentes usam o seu plano do Claude (sem cobrança por token; conta nos limites do plano). Com a chave API (app instalado e WhatsApp), o consumo aparece abaixo.</p>}
+      {!dados ? <span className="spinner" /> : (
+        <>
+          <div className="grid g3 mt12">
+            <div className="consumo-box"><span className="xsmall muted">Hoje</span><b>{brl(hoje!.custo)}</b><span className="xsmall muted">{usd(hoje!.custo)} · {hoje!.chamadas} chamadas</span></div>
+            <div className="consumo-box"><span className="xsmall muted">Este mês</span><b>{brl(mes!.custo)}</b><span className="xsmall muted">{usd(mes!.custo)} · {mil(mes!.entrada)} tokens lidos, {mil(mes!.saida)} escritos</span></div>
+            <div className="consumo-box"><span className="xsmall muted">Projeção do mês</span><b>{brl(diasNoMes ? (mes!.custo / diasNoMes) * 30 : 0)}</b><span className="xsmall muted">no ritmo atual{mes!.joe ? ` · Joe no WhatsApp: ${brl(mes!.joe)}` : ''}</span></div>
+          </div>
+          <div className="row mt12 wrap" style={{ gap: 10 }}>
+            <span className="xsmall muted grow">{dados.servidor ? 'Inclui o que o servidor usou (Joe no WhatsApp e pedidos pela chave do servidor).' : 'Só o que este aparelho usou. Conecte o servidor para ver o consumo do Joe no WhatsApp.'} Preços oficiais por milhão de tokens: Opus 5.5 US$ 4 / 20, Sonnet 5.5 US$ 2 / 10.</span>
+            <label className="row xsmall" style={{ gap: 6 }}>US$ 1 = R$ <input className="input num" style={{ width: 80, height: 34 }} inputMode="decimal" defaultValue={String(cotacao).replace('.', ',')} onBlur={(e) => { const v = Number(e.target.value.replace(',', '.')); if (v > 0) { setCotacao(v); localStorage.setItem('cvs-cotacao-dolar', String(v)); } }} /></label>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const settings = useApp((s) => s.settings);
   useAiOn();
@@ -209,6 +247,7 @@ export function SettingsPage() {
           </div>
         </div>
         <VozesAudio />
+        <ConsumoIA />
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Database size={18} /> Seus dados</h3></div>
           <div className="row wrap" style={{ gap: 10 }}>

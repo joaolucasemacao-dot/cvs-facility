@@ -1,12 +1,12 @@
 // Ponte para a API do Claude: a chave da Anthropic fica só no servidor.
 // O app usa o SDK oficial apontando para {servidor}/api/ai, com o token do Connector no lugar da chave.
-import { Readable } from 'node:stream';
 import type { Deps } from './app.ts';
 import { HttpError, readRaw, type Ctx, type Router } from './http.ts';
+import { registrarConsumo, type Uso } from './consumo.ts';
 
 const FORWARD = ['content-type', 'anthropic-version', 'anthropic-beta', 'accept'];
 
-export function registerAiProxy(router: Router, { config, fetch, log }: Deps) {
+export function registerAiProxy(router: Router, { config, fetch, log, db }: Deps) {
   const handler = async ({ req, res, url }: Ctx) => {
     if (!config.anthropic.key) throw new HttpError(503, 'O servidor não tem a chave da Anthropic (ANTHROPIC_API_KEY).');
     const path = url.pathname.replace(/^\/api\/ai/, '');
@@ -29,10 +29,13 @@ export function registerAiProxy(router: Router, { config, fetch, log }: Deps) {
       const v = upstream.headers.get(h);
       if (v) out[h] = v;
     }
+    // o app não usa streaming aqui: lê a resposta inteira, anota o consumo de tokens e repassa igual
+    const texto = await upstream.text();
+    if (upstream.ok && path === '/v1/messages') {
+      try { const j = JSON.parse(texto) as { model?: string; usage?: Uso }; registrarConsumo(db, 'app', j.model ?? '?', j.usage); } catch { /* resposta sem JSON */ }
+    }
     res.writeHead(upstream.status, out);
-    if (!upstream.body) { res.end(); return; }
-    Readable.fromWeb(upstream.body as never).pipe(res);
-    await new Promise<void>((resolve) => res.on('close', () => resolve()));
+    res.end(texto);
   };
   router.add('POST', '/api/ai/v1/messages', handler);
   router.add('POST', '/api/ai/v1/messages/count_tokens', handler);

@@ -11,6 +11,7 @@ import { registerCalendar } from './calendar.ts';
 import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
+import { prepararConsumo, registerConsumo } from './consumo.ts';
 
 export type Fetch = typeof fetch;
 
@@ -88,6 +89,8 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
 
   // --- partes ---
   registerCredenciais(router, config, db, deps.log);
+  prepararConsumo(db);
+  registerConsumo(router, db);
   registerNfse(router, deps);
   const whatsapp = registerWhatsApp(router, deps);
   const instagram = registerInstagram(router, deps);

@@ -3,4 +3,6 @@ dist
 data
 *.zip
 .git
-voz
+voz/*
+!voz/navegador
+public/voz-navegador

@@ -6,7 +6,7 @@ services:
     runtime: node
     plan: starter            # sempre ligado + disco: necessário para o Joe responder a qualquer hora
     region: virginia
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci && npm run voz:navegador && npm run build
     startCommand: npm run server
     healthCheckPath: /api/health
     disk:

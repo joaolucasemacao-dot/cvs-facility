@@ -486,3 +486,5 @@ h2.onboard-title { font-size: 28px; }
 .tabs.mais-esq.mais-dir { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
 .composer .textarea { resize: none; min-height: 46px; max-height: 130px; scrollbar-width: none; }
 .composer .textarea::-webkit-scrollbar { display: none; }
+.consumo-box { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); }
+.consumo-box b { font-size: 20px; }

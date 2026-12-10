@@ -1,6 +1,7 @@
 // Joe no servidor: responde o WhatsApp mesmo com o app fechado, usando o mesmo prompt,
 // os mesmos treinamentos e a mesma agenda da Lex (documento sincronizado).
 import Anthropic from '@anthropic-ai/sdk';
+import { registrarConsumo, type Uso } from './consumo.ts';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { CalendarEvent, Conversation, LeadStage } from '../src/store/types';
 import { JOE_PROMPT } from '../src/agents/prompts.ts';
@@ -172,6 +173,7 @@ export async function joeReply(deps: Deps, convId: string): Promise<string> {
       fallbacks: 'default',
       output_config: { effort: 'medium' },
     });
+    registrarConsumo(deps.db, 'joe-whatsapp', res.model, res.usage as Uso);
     if (res.stop_reason === 'refusal') return '';
     history.push({ role: 'assistant', content: res.content as BetaContentBlockParam[] });
     const uses = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'tool_use' }> => b.type === 'tool_use');

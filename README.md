@@ -127,28 +127,33 @@ Os agentes respondem em texto e, ao mesmo tempo, **falam a resposta**.
 - **Player:** pausar, continuar, parar e volume. Nunca tocam duas respostas ao mesmo tempo.
 - **Perguntar ao agente:** botão no topo de cada agente, ou no "Falar com a equipe". Ex.: *"Joe, você conseguiu algum cliente hoje?"*
 
-**Motor:** Kokoro-82M (hexgrad, Apache 2.0) em CPU, pela pasta `voz/` (Python + FastAPI). Não tem chave de API nem custo por áudio.
+- **Conversar com o agente:** botão "Conversar com…" no topo de cada agente, ou "Falar com a equipe". O agente responde e, quando sabe, **faz o pedido** (Lex anota e marca, Milton lança e cobra, Jesse cria posts, Sherlock abre vagas), mostrando o que fez com um botão **Desfazer**.
 
-**Vozes:** o modelo tem 55 vozes, das quais **3 são do português do Brasil**: `pf_dora` (feminina), `pm_alex` e `pm_santa` (masculinas). Cada agente tem uma identidade, feita misturando timbres dessas vozes reais:
+**Motor:** Kokoro-82M (hexgrad, Apache 2.0). Sem chave de API e sem custo por áudio.
 
-| Agente | Voz padrão | Ritmo |
+**Vozes de cada agente** (misturas das vozes reais do modelo; `tom` abaixo de 1 deixa a voz mais grave). A tabela fica em `src/lib/vozesAgentes.ts`:
+
+| Agente | Voz | Tom medido |
 |---|---|---|
-| Joe | `pm_alex` | 1,05 |
-| Jesse | `pf_dora*0.8+af_heart*0.2` (feminina) | 1,08 |
-| Milton | `pm_santa*0.7+bm_george*0.3` | 0,95 |
-| Lex | `pm_alex*0.5+pm_santa*0.5` | 0,98 |
-| Sherlock | `pm_alex*0.7+am_michael*0.3` | 1,02 |
-| Harvey | `pm_santa*0.85+am_michael*0.15` | 0,92 |
-| Hamilton | `pm_alex*0.85+am_michael*0.15` | 0,96 |
+| Hamilton | `pm_santa*0.5+am_onyx*0.5`, tom 0,94 | ~100 Hz (grave) |
+| Harvey | `pm_alex*0.6+am_onyx*0.4`, tom 0,95 | ~103 Hz (grave) |
+| Joe | `pm_alex*0.8+am_puck*0.2` | ~128 Hz (masculina, comercial) |
+| Milton | `pm_santa*0.75+bm_george*0.25` | ~134 Hz (masculina, madura) |
+| Sherlock | `pm_alex` | ~136 Hz (masculina, leve) |
+| Lex | `pf_dora*0.75+af_nicole*0.25` | ~163 Hz (feminina) |
+| Jesse | `pf_dora*0.8+af_heart*0.2` | ~179 Hz (feminina) |
 
-**Onde a voz funciona:**
+**Onde a voz roda (o app escolhe sozinho, nesta ordem):**
 
-- **No computador:** rode `voz/iniciar-voz.bat` (Windows) ou `voz/iniciar-voz.sh`. O app, rodando no mesmo computador, usa `http://127.0.0.1:8880`.
-- **No app publicado:**
-  - O Connector repassa os pedidos (`/api/voz`) ao serviço de voz definido em `VOZ_URL` e `VOZ_TOKEN`.
-  - Para hospedar de graça, use um Space do Hugging Face com a pasta `voz/`; o passo a passo está em `voz/README.md`.
-  - O app publicado nunca tenta acessar o `localhost` de ninguém.
-- **Dentro do Claude (claude.ai):** lá o navegador não alcança outros endereços, então os agentes usam a voz do próprio Claude.
+1. **Serviço de voz** (mais rápido): no computador, `voz/iniciar-voz.bat` (Windows) ou `voz/iniciar-voz.sh` — o app no mesmo computador usa `http://127.0.0.1:8880`; no app publicado, o Connector repassa (`/api/voz`) ao serviço em `VOZ_URL`/`VOZ_TOKEN` (ex.: um Space grátis do Hugging Face, veja `voz/README.md`).
+2. **No próprio aparelho (padrão):** o modelo roda no navegador em WebAssembly, até dentro do Claude. Na primeira vez baixa ~110 MB (fica guardado); depois fala sem servidor. Os arquivos são gerados por `npm run voz:navegador` (o build do Render e o Dockerfile já fazem isso). A pronúncia usa o dicionário `voz/navegador/dic-ptbr.json` (45 mil palavras) e regras para o resto (`src/lib/fonetica.ts`).
+3. **Voz do Claude:** só se as duas acima não estiverem disponíveis.
+
+O app publicado nunca tenta acessar o `localhost` de ninguém.
+
+## Consumo de IA e custo
+
+Em **Ajustes › Consumo de IA** o app mostra os tokens usados hoje e no mês, o custo estimado (US$ e R$, com a cotação que você informar) e a projeção do mês — incluindo o Joe no WhatsApp quando o servidor está ligado (`GET /api/consumo`). Dentro do Claude, os agentes usam o plano do Claude de quem está usando (sem cobrança por token).
 
 ## Como funciona por dentro
 
