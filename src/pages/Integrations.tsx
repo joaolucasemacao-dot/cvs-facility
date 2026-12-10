@@ -44,6 +44,35 @@ export function StepIllustration({ step, n, color }: { step: ManualStep; n: numb
 /** conexões de toda a equipe usam preto (neutro); as de um agente, a cor dele */
 const corDe = (def: IntegrationDef) => (def.agents.length >= 7 ? '#111827' : AGENTS[def.agents[0]].color);
 
+/** Mapa das chaves: qual chave, para quê, onde conseguir, onde colar e quanto custa. */
+const MAPA: { id: IntegrationId; chave: string; para: string; onde: string; url?: string; custo: string }[] = [
+  { id: 'claude', chave: 'Chave API do cérebro (Claude)', para: 'Os 7 agentes pensarem e conversarem', onde: 'platform.claude.com › API Keys › Create Key', url: 'https://platform.claude.com/settings/keys', custo: 'Pago por uso (créditos). Dentro do Claude não precisa: usa o seu plano.' },
+  { id: 'connector', chave: 'Endereço e senha do servidor', para: 'Sincronizar aparelhos e ligar WhatsApp, Instagram, notas e agenda 24 h', onde: 'Render › seu serviço › Environment › CONNECTOR_TOKEN', url: 'https://dashboard.render.com/', custo: 'Plano do Render (mensal).' },
+  { id: 'whatsapp', chave: 'Token, ID do número e chave secreta do WhatsApp', para: 'Joe atender no WhatsApp oficial', onde: 'developers.facebook.com (app da empresa) + Gerenciador de Negócios', url: 'https://developers.facebook.com/apps', custo: 'Responder o cliente é grátis por 24 h; a Meta cobra mensagens que a empresa inicia.' },
+  { id: 'instagram', chave: 'Token e ID da conta do Instagram', para: 'Jesse publicar sozinha no horário', onde: 'Graph API Explorer da Meta', url: 'https://developers.facebook.com/tools/explorer/', custo: 'Grátis.' },
+  { id: 'nfse', chave: 'Token da Focus NFe', para: 'Hamilton emitir notas com valor fiscal', onde: 'Painel da Focus NFe › sua empresa › Tokens', url: 'https://focusnfe.com.br/', custo: 'Plano da Focus NFe.' },
+];
+
+export function MapaDasChaves({ abrir }: { abrir?: (id: IntegrationId) => void }) {
+  return (
+    <div className="mapa-chaves">
+      {MAPA.map((m, i) => (
+        <div key={m.id} className="mapa-linha">
+          <span className="step-num" style={{ background: '#111827' }}>{i + 1}</span>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <b className="small">{m.chave}</b>
+            <div className="xsmall text2"><b>Para:</b> {m.para}</div>
+            <div className="xsmall text2"><b>Onde conseguir:</b> {m.url ? <a href={m.url} target="_blank" rel="noreferrer">{m.onde} <ExternalLink size={11} /></a> : m.onde}</div>
+            <div className="xsmall muted"><b>Custo:</b> {m.custo}</div>
+          </div>
+          {abrir ? <button type="button" className="btn soft sm" onClick={() => abrir(m.id)}><KeyRound size={14} /> Colar aqui</button>
+            : <a className="btn soft sm" href="#/integracoes" onClick={(e) => { e.preventDefault(); void import('../services/integrations').then((x) => x.irParaConexao(m.id)); }}><KeyRound size={14} /> Colar no app</a>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 type Chaves = NonNullable<Situacao['chaves']>;
 interface Credenciais { chaves: Chaves; webhookWhatsapp: string | null }
 
@@ -245,7 +274,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
             const guardada = srv?.definida ? (srv.valor ? `Guardado no servidor: ${srv.valor}` : `✓ Guardada no servidor${srv.fim ? ` (termina em …${srv.fim})` : ''}. Para trocar, cole a nova.`) : null;
             const travado = foraDoAlcance || precisaServidor;
             return (
-              <Field key={f.key} label={<>{f.label}{f.required && !srv?.definida ? ' *' : ''}</>} help={guardada ?? f.help}>
+              <Field key={f.key} label={<>{f.label}{f.required && !srv?.definida ? ' *' : ''}</>} help={guardada ?? <>{f.ondeAchar && <span className="onde-achar">📍 Onde achar: {f.ondeAchar}</span>}{f.help}</>}>
                 {f.options ? (
                   <select className="select" value={fields[f.key] ?? srv?.valor ?? ''} disabled={travado} onChange={(e) => setFields({ ...fields, [f.key]: e.target.value })}>
                     <option value="">Selecione…</option>
@@ -373,6 +402,12 @@ export function Integrations() {
           })}
         </div>
       </section>
+
+      <details className="card mapa-card mt16" open={prontos === 0 && !s.servidor}>
+        <summary><KeyRound size={18} /> <b className="grow">Mapa das chaves: qual é cada uma, onde conseguir e onde colar</b><ChevronDown size={18} className="chev" /></summary>
+        <p className="small text2 mt8">Você só precisa das chaves das coisas que vai usar. Toque em <b>Colar aqui</b> para ir direto ao campo certo — cada um tem o passo a passo de como conseguir.</p>
+        <div className="mt12"><MapaDasChaves abrir={abrir} /></div>
+      </details>
 
       <h2 className="secao-titulo">Passo 1 · A chave API do cérebro <span className="chip agent">vale para os 7 agentes</span></h2>
       <section className="card" id="chave-api">

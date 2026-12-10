@@ -15,6 +15,8 @@ export interface IntegrationField {
   options?: { value: string; label: string }[];
   /** nome da chave no servidor: o valor é enviado para o servidor e não fica guardado no aparelho */
   servidor?: string;
+  /** caminho exato de onde copiar, ex.: "Console da Anthropic › API Keys › Create Key" */
+  ondeAchar?: string;
 }
 
 export interface ManualStep {
@@ -95,7 +97,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     grupo: 'essencial',
     worksWithout: 'Sem a chave, os agentes funcionam em modo demonstração (respostas simples por regras). Dentro do Claude, eles já usam o seu plano do Claude — não precisa de chave.',
     manual: 'Como conseguir sua chave API',
-    fields: [{ key: 'apiKey', label: 'Cole aqui a sua chave API', placeholder: 'sk-ant-api03-…', secret: true, required: true, help: 'Começa com sk-ant-. Com o servidor conectado, ela vai para o servidor e vale em todos os aparelhos e no WhatsApp.' }],
+    fields: [{ key: 'apiKey', ondeAchar: 'platform.claude.com › API Keys › Create Key › Copy', label: 'Cole aqui a sua chave API', placeholder: 'sk-ant-api03-…', secret: true, required: true, help: 'Começa com sk-ant-. Com o servidor conectado, ela vai para o servidor e vale em todos os aparelhos e no WhatsApp.' }],
     steps: [
       { title: 'Entre no Console da Anthropic', text: 'É o site oficial do Claude para empresas. Entre com o seu e-mail ou conta Google (pode ser a mesma do Claude). Atenção: o plano Pro do Claude é separado — a chave API é cobrada à parte, por uso.', ui: 'Entrar', url: 'https://platform.claude.com/' },
       { title: 'Coloque créditos', text: 'Abra Billing (Faturamento) e toque em Add credits. Comece com pouco (ex.: US$ 5): você só gasta quando os agentes trabalham, e pode ver o gasto ali mesmo.', ui: 'Add credits', url: 'https://platform.claude.com/settings/billing' },
@@ -122,8 +124,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     worksWithout: 'Sem o servidor, o app funciona só neste aparelho: simulador de notas, links do WhatsApp e arquivos de agenda.',
     manual: 'Como criar o seu servidor',
     fields: [
-      { key: 'url', label: 'Endereço do servidor', placeholder: 'https://cvs-sua-empresa.onrender.com', required: true },
-      { key: 'token', label: 'Senha do servidor (CONNECTOR_TOKEN)', secret: true, required: true, help: 'É a senha longa que o Render criou para você.' },
+      { key: 'url', ondeAchar: 'Render › seu serviço › endereço no topo (termina em .onrender.com)', label: 'Endereço do servidor', placeholder: 'https://cvs-sua-empresa.onrender.com', required: true },
+      { key: 'token', ondeAchar: 'Render › seu serviço › Environment › CONNECTOR_TOKEN › ícone do olho', label: 'Senha do servidor (CONNECTOR_TOKEN)', secret: true, required: true, help: 'É a senha longa que o Render criou para você.' },
     ],
     steps: [
       { title: 'Crie a conta no Render', text: 'O Render é quem deixa o servidor ligado na internet. Entre com o GitHub ou e-mail. O servidor sempre ligado usa o plano Starter, que é pago (cobrança mensal do Render); sem ele, o Joe não responde no WhatsApp com o app fechado.', ui: 'Get Started', url: 'https://render.com/' },
@@ -145,9 +147,9 @@ export const INTEGRATIONS: IntegrationDef[] = [
     worksWithout: 'Sem conectar: simule conversas com o Joe e mande mensagens pelo seu WhatsApp com um toque.',
     manual: 'Como conseguir as chaves do WhatsApp',
     fields: [
-      { key: 'token', label: 'Token permanente', placeholder: 'EAAG…', secret: true, required: true, servidor: 'WHATSAPP_TOKEN', help: 'Passo 3 do manual.' },
-      { key: 'phoneId', label: 'ID do número de telefone', placeholder: 'ex.: 109876543210987', required: true, servidor: 'WHATSAPP_PHONE_NUMBER_ID', help: 'Só números. Passo 2 do manual (não é o número de telefone).' },
-      { key: 'appSecret', label: 'Chave secreta do app', placeholder: 'ex.: 3f2a…', secret: true, required: true, servidor: 'WHATSAPP_APP_SECRET', help: 'Passo 4 do manual. Garante que as mensagens vieram mesmo da Meta.' },
+      { key: 'token', ondeAchar: 'business.facebook.com › Usuários do sistema › Gerar token', label: 'Token permanente', placeholder: 'EAAG…', secret: true, required: true, servidor: 'WHATSAPP_TOKEN', help: 'Passo 3 do manual.' },
+      { key: 'phoneId', ondeAchar: 'developers.facebook.com › seu app › WhatsApp › Configuração da API › Identificador do número', label: 'ID do número de telefone', placeholder: 'ex.: 109876543210987', required: true, servidor: 'WHATSAPP_PHONE_NUMBER_ID', help: 'Só números. Passo 2 do manual (não é o número de telefone).' },
+      { key: 'appSecret', ondeAchar: 'developers.facebook.com › seu app › Configurações › Básico › Chave secreta › Mostrar', label: 'Chave secreta do app', placeholder: 'ex.: 3f2a…', secret: true, required: true, servidor: 'WHATSAPP_APP_SECRET', help: 'Passo 4 do manual. Garante que as mensagens vieram mesmo da Meta.' },
     ],
     steps: [
       { title: 'Crie um app na Meta', text: 'Entre em developers.facebook.com com o Facebook da empresa, toque em Criar app e escolha o tipo Empresa.', ui: 'Criar app', url: 'https://developers.facebook.com/apps' },
@@ -177,8 +179,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     worksWithout: 'Sem conectar: a Jesse cria as artes e as legendas e você publica com o botão Compartilhar.',
     manual: 'Como conseguir as chaves do Instagram',
     fields: [
-      { key: 'token', label: 'Token de acesso do Instagram', placeholder: 'EAAG…', secret: true, required: true, servidor: 'INSTAGRAM_TOKEN', help: 'Passo 3 do manual.' },
-      { key: 'userId', label: 'ID da conta do Instagram', placeholder: 'ex.: 17841400000000000', required: true, servidor: 'INSTAGRAM_USER_ID', help: 'Só números. Passo 4 do manual.' },
+      { key: 'token', ondeAchar: 'developers.facebook.com/tools/explorer › Generate Access Token', label: 'Token de acesso do Instagram', placeholder: 'EAAG…', secret: true, required: true, servidor: 'INSTAGRAM_TOKEN', help: 'Passo 3 do manual.' },
+      { key: 'userId', ondeAchar: 'Graph API Explorer › {id-da-página}?fields=instagram_business_account', label: 'ID da conta do Instagram', placeholder: 'ex.: 17841400000000000', required: true, servidor: 'INSTAGRAM_USER_ID', help: 'Só números. Passo 4 do manual.' },
     ],
     steps: [
       { title: 'Deixe a conta profissional', text: 'No Instagram: Configurações › Tipo de conta › Mudar para conta profissional, e ligue à Página do Facebook da empresa.', ui: 'Conta profissional' },
@@ -204,7 +206,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     worksWithout: 'Sem conectar: o Hamilton emite no simulador (sem valor fiscal) para você treinar.',
     manual: 'Como conseguir a chave do emissor',
     fields: [
-      { key: 'token', label: 'Token da Focus NFe', placeholder: 'cole o token', secret: true, required: true, servidor: 'FOCUS_TOKEN', help: 'Comece pelo token de HOMOLOGAÇÃO (teste).' },
+      { key: 'token', ondeAchar: 'Painel da Focus NFe › sua empresa › Tokens', label: 'Token da Focus NFe', placeholder: 'cole o token', secret: true, required: true, servidor: 'FOCUS_TOKEN', help: 'Comece pelo token de HOMOLOGAÇÃO (teste).' },
       { key: 'ambiente', label: 'Ambiente', required: true, servidor: 'FOCUS_AMBIENTE', options: [{ value: 'homologacao', label: 'Homologação (teste, sem valor fiscal)' }, { value: 'producao', label: 'Produção (nota de verdade)' }] },
     ],
     steps: [
@@ -252,20 +254,20 @@ export const INTEGRATIONS: IntegrationDef[] = [
     short: 'Os agentes falam as respostas com vozes naturais em português.',
     agents: ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton'],
     grupo: 'extra',
-    worksWithout: 'Dentro do Claude, os agentes já falam com a voz do Claude. No app instalado, ligue o serviço de voz Kokoro (grátis).',
-    manual: 'Como ligar a voz no app instalado',
+    worksWithout: 'Já funciona: as vozes rodam no próprio aparelho (baixa cerca de 110 MB uma vez). O serviço de voz no servidor é opcional, para aparelhos mais fracos.',
+    manual: 'Vozes: como funcionam e o serviço opcional',
     fields: [
-      { key: 'url', label: 'Endereço do serviço de voz', placeholder: 'https://seu-nome-cvs-voz.hf.space', servidor: 'VOZ_URL', required: true, help: 'Só para o app publicado. No computador, basta o iniciar-voz.bat.' },
+      { key: 'url', ondeAchar: 'huggingface.co › seu Space › … › Embed this Space › Direct URL', label: 'Endereço do serviço de voz', placeholder: 'https://seu-nome-cvs-voz.hf.space', servidor: 'VOZ_URL', required: true, help: 'Só para o app publicado. No computador, basta o iniciar-voz.bat.' },
       { key: 'token', label: 'Senha do serviço de voz (VOZ_TOKEN)', secret: true, servidor: 'VOZ_TOKEN' },
     ],
     steps: [
-      { title: 'No computador: instale o Python', text: 'Baixe o Python 3.10 ou mais novo em python.org e, na instalação, marque "Add python.exe to PATH".', ui: 'Add to PATH', url: 'https://www.python.org/downloads/' },
-      { title: 'Dê dois cliques em iniciar-voz.bat', text: 'Fica na pasta "voz" do projeto. Na primeira vez ele baixa o modelo (cerca de 120 MB). Deixe a janela aberta enquanto usa o app no computador.', ui: 'iniciar-voz.bat' },
+      { title: 'Normalmente você não precisa fazer nada', text: 'As vozes dos agentes rodam no próprio celular ou computador. Na primeira vez o app baixa cerca de 110 MB (em segundo plano) e depois fala sem internet de voz e sem custo. Acompanhe em Ajustes › Vozes e áudio.', ui: 'Vozes e áudio' },
+      { title: 'Opcional, no computador: serviço local', text: 'Para gerar a voz mais rápido no computador, instale o Python 3.10+ (marque "Add python.exe to PATH") e dê dois cliques em iniciar-voz.bat, na pasta "voz" do projeto.', ui: 'iniciar-voz.bat', url: 'https://www.python.org/downloads/' },
       { title: 'No app publicado: crie o serviço de voz grátis', text: 'Crie um Space no Hugging Face (SDK Docker, CPU basic) com a pasta "voz" e uma senha em VOZ_TOKEN. Passo a passo em voz/README.md.', ui: 'New Space', url: 'https://huggingface.co/new-space' },
       { title: 'Cole o endereço e a senha acima', text: 'Toque em Enviar e ativar: o servidor passa a buscar a voz no seu Space.', ui: 'Enviar e ativar' },
       { title: 'Escolha as vozes', text: 'Em Ajustes › Vozes e áudio: ouça cada agente e troque voz, velocidade e volume.', ui: 'Vozes e áudio' },
     ],
-    requisitos: (s) => [{ label: s.emClaude ? 'Voz do Claude (já ligada)' : 'Serviço de voz', ok: s.emClaude || s.voz || !!s.features?.voz }],
+    requisitos: (s) => [{ label: 'Vozes dos agentes', ok: s.emClaude || s.voz || !!s.features?.voz }],
     test: async () => {
       const { motorDisponivel, nomeMotor } = await import('../lib/voz');
       const m = await motorDisponivel(true);

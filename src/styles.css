@@ -473,3 +473,10 @@ h2.onboard-title { font-size: 28px; }
 .acao-chat { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-radius: 12px; background: var(--good-soft); color: #14532d; font-size: 13px; }
 .acao-chat.off { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
 .acao-chat .btn { color: inherit; }
+.onde-achar { display: block; font-style: normal; color: var(--text-2); font-weight: 600; margin-bottom: 2px; }
+.mapa-chaves { display: grid; gap: 10px; }
+.mapa-linha { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); flex-wrap: wrap; }
+.mapa-linha a { color: inherit; }
+.mapa-card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.mapa-card > summary::-webkit-details-marker { display: none; }
+.mapa-card[open] > summary .chev { transform: rotate(180deg); }

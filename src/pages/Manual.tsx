@@ -1,7 +1,7 @@
-import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle } from 'lucide-react';
+import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2 } from 'lucide-react';
 import { agentList } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
-import { StepIllustration } from './Integrations';
+import { MapaDasChaves, StepIllustration } from './Integrations';
 
 const Section = ({ icon, title, children }: { icon: JSX.Element; title: string; children: React.ReactNode }) => (
   <div className="card">
@@ -56,17 +56,25 @@ export function Manual() {
           <p className="small text2">Tudo que sai em seu nome passa pela tela de Aprovações: notas fiscais (nos modos Manual e Supervisionado), mensagens para funcionários e envios importantes. Toque em Aprovar ou Recusar.</p>
           <p className="small text2 mt8">O Hamilton começa no modo <b>Manual</b>. Depois de aprovar as notas de teste, libera o <b>Automático</b>, e passa a emitir sozinho com um comando.</p>
         </Section>
-        <Section icon={<Plug size={18} />} title="Conectar as APIs">
+        <Section icon={<MessagesSquare size={18} />} title="Conversar com a equipe">
           <Steps items={[
-            { t: 'Comece pelo "CVS Connector" — o servidor da empresa. Ele sincroniza celular e notebook e deixa o Joe atender 24 h.' },
-            { t: 'No servidor, coloque a chave do Claude (cérebro dos agentes). Todos os aparelhos passam a usar.' },
-            { t: 'Depois ligue o WhatsApp (Joe), o Instagram (Jesse) e o emissor de notas (Hamilton) — tudo pelo servidor.' },
-            { t: 'Cada integração tem um manual lateral com o passo a passo e ilustrações.' },
-          ]} color="#E5383B" />
-          <a href="#/integracoes" className="btn ghost sm mt12">Abrir Conexões</a>
+            { t: 'Toque em "Falar com a equipe" (ou no microfone do celular) e fale como falaria com um funcionário: "Lex, marca reunião com o contador amanhã às 10h".' },
+            { t: 'O app entende para quem é e abre a conversa com aquele agente. Ele responde falando e, quando sabe, já faz o pedido.' },
+            { t: 'O que foi feito aparece num quadradinho verde com o botão "Desfazer" — nada fica sem você ver.' },
+            { t: 'Na página de cada agente, o botão "Conversar com…" abre a mesma conversa.' },
+          ]} color="#16A34A" />
         </Section>
+        <Section icon={<Volume2 size={18} />} title="Vozes dos agentes">
+          <p className="small text2">Cada agente tem a sua voz: Hamilton e Harvey graves, Joe comercial, Milton maduro, Sherlock leve, Jesse e Lex femininas. As vozes rodam no próprio aparelho: na primeira vez o app baixa cerca de 110 MB, depois fala sem custo.</p>
+          <p className="small text2 mt8">No player que aparece embaixo: ⏸ pausa, ■ para, ⌄ minimiza e ✕ fecha. Para silenciar tudo, use o alto-falante no topo ou Ajustes › Vozes e áudio.</p>
+        </Section>
+        <div className="card span2">
+          <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Plug size={18} />Chaves das APIs — onde conseguir e onde colar</h3></div>
+          <p className="small text2" style={{ marginBottom: 12 }}>Comece pela <b>chave API do cérebro</b> (os 7 agentes passam a pensar). Depois, se quiser o WhatsApp, o Instagram e as notas funcionando sozinhos 24 h, crie o <b>servidor</b> e cole as outras chaves. Em Conexões, cada agente mostra o que falta ("Falta: chave API") e cada campo diz exatamente onde achar a chave.</p>
+          <MapaDasChaves />
+        </div>
         <Section icon={<ShieldCheck size={18} />} title="Seus dados">
-          <p className="small text2">Os dados da empresa, fotos, áudios e documentos ficam guardados neste aparelho. Faça cópias de segurança em Ajustes › Exportar dados. Chaves das APIs nunca saem do aparelho, exceto para falar com o próprio serviço.</p>
+          <p className="small text2">Os dados da empresa, fotos, áudios e documentos ficam guardados neste aparelho (e no seu servidor, se você ligar a sincronização). Faça cópias de segurança em Ajustes › Exportar cópia. As chaves de WhatsApp, Instagram e notas vão só para o seu servidor, guardadas com criptografia — nunca ficam no celular.</p>
           <a href="#/privacidade" className="btn ghost sm mt12">Privacidade e LGPD</a>
         </Section>
       </div>
