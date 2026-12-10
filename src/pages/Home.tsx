@@ -121,7 +121,7 @@ export function Home() {
 
       <div className="grid g2 mt24">
         <div className="card">
-          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Agenda do Lex</h3><a href="#/agente/op" className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
+          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Agenda da Lex</h3><a href="#/agente/op" className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
           {!upcoming.length ? <Empty icon={<CalendarDays size={22} />} title="Agenda livre" text="Reuniões fechadas pelo Joe aparecem aqui automaticamente." /> : (
             <div className="list">
               {upcoming.map((e) => (

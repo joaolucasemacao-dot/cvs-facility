@@ -6,7 +6,7 @@ import { AgentAvatar } from '../components/AgentAvatar';
 import { AGENTS, agentList, type AgentId } from '../agents/registry';
 import { routeCommand, setPendingCommand } from '../services/command';
 import { go } from '../components/router';
-import { AgentChat } from '../components/AgentChat';
+import { AgentChat, comAgente } from '../components/AgentChat';
 import { ehPergunta } from '../services/agentchat';
 
 /** "Falar com a equipe": um único botão de voz que entrega o pedido ao agente certo. */
@@ -22,7 +22,8 @@ export function VoiceCenter({ open, onClose }: { open: boolean; onClose: () => v
   };
   const send = () => {
     if (!target || !text.trim()) return;
-    if (pergunta) { setConversa({ agent: target, texto: text.trim() }); setText(''); return; } // pergunta: responde aqui, falando
+    // conversa com o agente (ele responde e, quando sabe, já faz o pedido). Ordens ao Hamilton vão para a página dele.
+    if (target !== 'hamilton' || pergunta) { setConversa({ agent: target, texto: text.trim() }); setText(''); return; }
     setPendingCommand(target, text.trim());
     go(`/agente/${target}`);
     setText('');
@@ -31,15 +32,15 @@ export function VoiceCenter({ open, onClose }: { open: boolean; onClose: () => v
   };
 
   return (
-    <Modal open={open} onClose={() => { setConversa(null); onClose(); }} title={conversa ? `Conversa com ${AGENTS[conversa.agent].name}` : 'Falar com a equipe'} agent={conversa?.agent ?? target}>
+    <Modal open={open} onClose={() => { setConversa(null); onClose(); }} title={conversa ? `Conversa com ${comAgente(conversa.agent)}` : 'Falar com a equipe'} agent={conversa?.agent ?? target}>
       {conversa ? (
         <div className="col" style={{ gap: 10 }}>
           <AgentChat key={conversa.agent + conversa.texto} agent={conversa.agent} inicial={conversa.texto} />
-          <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setConversa(null)}>← Falar com outro agente</button>
+          <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setConversa(null)}>← Falar com outra pessoa da equipe</button>
         </div>
       ) : (
       <div className="col" style={{ alignItems: 'center', gap: 16, textAlign: 'center' }}>
-        <p className="muted small">Pergunte ou peça. Ex.: <i>"Joe, você conseguiu algum cliente hoje?"</i>, <i>"Hamilton, emite as notas de hoje"</i>, <i>"Lex, amanhã tenho que ligar pro contador"</i>, <i>"Milton, paguei 450 de internet"</i>.</p>
+        <p className="muted small">Fale com a sua equipe como falaria com um funcionário. Ex.: <i>"Joe, conseguiu algum cliente hoje?"</i>, <i>"Lex, marca reunião com o contador amanhã às 10h"</i>, <i>"Milton, paguei 450 de internet"</i>, <i>"Jesse, cria um post da promoção"</i>.</p>
         <MicButton onResult={(r) => r.transcript ? handle(r.transcript) : undefined} />
         <textarea className="textarea" value={text} onChange={(e) => handle(e.target.value)} placeholder="…ou escreva aqui" />
         <div style={{ width: '100%', textAlign: 'left' }}>
@@ -53,7 +54,7 @@ export function VoiceCenter({ open, onClose }: { open: boolean; onClose: () => v
           </div>
         </div>
         <button className="btn agent lg block" disabled={!target || !text.trim()} onClick={send}>
-          {target ? <><AgentAvatar id={target} size={28} light /> {pergunta ? `Perguntar ao ${AGENTS[target].name}` : `Enviar para ${AGENTS[target].name}`}</> : 'Escolha o agente'} <ArrowRight size={18} />
+          {target ? <><AgentAvatar id={target} size={28} light /> {target === 'hamilton' && !pergunta ? `Enviar para o ${AGENTS[target].name}` : `Conversar com ${comAgente(target)}`}</> : 'Escolha o agente'} <ArrowRight size={18} />
         </button>
       </div>
       )}

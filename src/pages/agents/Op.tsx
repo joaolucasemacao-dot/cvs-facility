@@ -35,7 +35,7 @@ function EventModal({ open, onClose, date }: { open: boolean; onClose: () => voi
         <Field label="Data"><input className="input" type="date" value={f.date} min={toYMD(new Date())} onChange={(e) => setF({ ...f, date: e.target.value, time: '' })} /></Field>
         <Field label="Duração"><select className="select" value={f.duration} onChange={(e) => setF({ ...f, duration: Number(e.target.value), time: '' })}>{[30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} min</option>)}</select></Field>
         <div className="span2">
-          <div className="small bold">Horários livres (o Lex evita conflitos)</div>
+          <div className="small bold">Horários livres (a Lex evita conflitos)</div>
           <div className="row wrap mt8" style={{ gap: 6 }}>
             {!slots.length && <span className="small muted">Nenhum horário livre nesse dia.</span>}
             {slots.map((s) => <button key={s} className={cls('chip', f.time === s && 'agent')} onClick={() => setF({ ...f, time: s })}>{s}</button>)}
@@ -131,7 +131,7 @@ export function OpPage() {
                 <h3>{relativeDay(day)} · {fmtDate(day, { weekday: true })}</h3>
                 <div className="row" style={{ gap: 8 }}>
                   {calUrl
-                    ? <button className="btn ghost sm" onClick={() => setSubscribe(true)} title="Liga a agenda do Lex ao calendário do celular (atualiza sozinha)"><Link2 size={15} /> Assinar no celular</button>
+                    ? <button className="btn ghost sm" onClick={() => setSubscribe(true)} title="Liga a agenda da Lex ao calendário do celular (atualiza sozinha)"><Link2 size={15} /> Assinar no celular</button>
                     : <button className="btn ghost sm" onClick={() => exportICS(upcoming)} title="Baixa um arquivo para adicionar ao calendário do celular"><Download size={15} /> Levar para o celular</button>}
                   <button className="btn agent sm" onClick={() => setEventModal(true)}><Plus size={15} /> Compromisso</button>
                 </div>
@@ -159,7 +159,7 @@ export function OpPage() {
         {tab === 'tarefas' && (
           <>
             <div className="card">
-              <div className="card-title"><h3><Mic size={17} style={{ verticalAlign: -3 }} /> Fale suas tarefas para o Lex</h3></div>
+              <div className="card-title"><h3><Mic size={17} style={{ verticalAlign: -3 }} /> Fale suas tarefas para a Lex</h3></div>
               <CommandBar placeholder='Ex.: "Amanhã preciso ligar pro fornecedor e sexta pagar o contador"' onSubmit={onVoice} busy={busy} />
               {extracted && (
                 <div className="mt12">
@@ -226,9 +226,9 @@ export function OpPage() {
         {tab === 'treinar' && <AudioTrainer agent="op" />}
       </div>
       <EventModal open={eventModal} onClose={() => setEventModal(false)} date={day < today ? today : day} />
-      <Modal open={subscribe} onClose={() => setSubscribe(false)} agent="op" title="Agenda do Lex no seu celular"
+      <Modal open={subscribe} onClose={() => setSubscribe(false)} agent="op" title="Agenda da Lex no seu celular"
         footer={<button className="btn agent" onClick={() => setSubscribe(false)}>Pronto</button>}>
-        <p className="small text2">Este link deixa a agenda do Lex (com as reuniões que o Joe marca) dentro do calendário do seu celular, atualizando sozinha. É um link secreto: não compartilhe.</p>
+        <p className="small text2">Este link deixa a agenda da Lex (com as reuniões que o Joe marca) dentro do calendário do seu celular, atualizando sozinha. É um link secreto: não compartilhe.</p>
         <div className="row mt12" style={{ gap: 8 }}>
           <input className="input grow" readOnly value={calUrl ?? ''} onFocus={(e) => e.currentTarget.select()} />
           <button className="btn agent" onClick={async () => { try { await navigator.clipboard.writeText(calUrl ?? ''); toast.ok('Link copiado.'); } catch { toast.err('Selecione o link e copie.'); } }}><Copy size={16} /> Copiar</button>

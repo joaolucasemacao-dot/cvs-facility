@@ -53,7 +53,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     onColor: '#FFFFFF',
     tagline: 'Atende seu WhatsApp, vende e marca reuniões.',
     description:
-      'Responde clientes no WhatsApp com o seu jeito de vender, qualifica cada contato e, quando fecha uma reunião, entrega direto para o Lex colocar na agenda.',
+      'Responde clientes no WhatsApp com o seu jeito de vender, qualifica cada contato e, quando fecha uma reunião, entrega direto para a Lex colocar na agenda.',
     channels: ['WhatsApp Business'],
     image: './agents/joe.webp',
     body: './agents/joe-corpo.webp',

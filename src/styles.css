@@ -469,3 +469,7 @@ h2.onboard-title { font-size: 28px; }
 .vp-prog > i { display: block; height: 100%; background: var(--agent); transition: width .3s; }
 @media (max-width: 420px) { .voice-player .vp-vol { display: none; } }
 .voz-nav { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--line); flex-wrap: wrap; }
+.sem-fotos { border: 1.5px dashed color-mix(in srgb, var(--agent) 45%, transparent); border-radius: 18px; padding: 12px 14px; display: grid; gap: 6px; background: color-mix(in srgb, var(--agent) 4%, #fff); }
+.acao-chat { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-radius: 12px; background: var(--good-soft); color: #14532d; font-size: 13px; }
+.acao-chat.off { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.acao-chat .btn { color: inherit; }

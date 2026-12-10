@@ -1,4 +1,4 @@
-// Link de assinatura da agenda do Lex (.ics). O Google Agenda e o iPhone assinam e atualizam sozinhos.
+// Link de assinatura da agenda da Lex (.ics). O Google Agenda e o iPhone assinam e atualizam sozinhos.
 import type { CalendarEvent, Task } from '../src/store/types';
 import type { Deps } from './app.ts';
 import { calendarSecret } from './config.ts';

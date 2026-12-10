@@ -1,5 +1,5 @@
 // Joe no servidor: responde o WhatsApp mesmo com o app fechado, usando o mesmo prompt,
-// os mesmos treinamentos e a mesma agenda do Lex (documento sincronizado).
+// os mesmos treinamentos e a mesma agenda da Lex (documento sincronizado).
 import Anthropic from '@anthropic-ai/sdk';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { CalendarEvent, Conversation, LeadStage } from '../src/store/types';
@@ -24,13 +24,13 @@ const int = (description?: string) => ({ type: 'integer', ...(description ? { de
 const TOOLS: BetaTool[] = [
   {
     name: 'verificar_disponibilidade',
-    description: 'Consulta a agenda do Lex e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
+    description: 'Consulta a agenda da Lex e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
     input_schema: obj({ data: str('Data no formato AAAA-MM-DD'), duracao_min: int('Duração em minutos (padrão 60)') }),
     strict: true,
   },
   {
     name: 'agendar_reuniao',
-    description: 'Pede ao Lex para colocar a reunião na agenda. Só use depois que o cliente CONFIRMOU data e horário.',
+    description: 'Pede à Lex para colocar a reunião na agenda. Só use depois que o cliente CONFIRMOU data e horário.',
     input_schema: obj({
       nome_cliente: str(), data: str('AAAA-MM-DD'), hora: str('HH:MM (24h)'), duracao_min: int(),
       assunto: str('Ex.: Avaliação inicial — implante'), observacoes: str('Detalhes úteis para o atendimento, ou vazio'),

@@ -6,7 +6,7 @@ import type { Post, PostLook } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer, MicButton } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
-import { createFromPhotos, fullCaption, rerender, sharePost } from '../../services/mac';
+import { createFromBrief, createFromPhotos, fullCaption, rerender, sharePost, type ResultadoCriacao } from '../../services/mac';
 import { LOOKS } from '../../lib/postStudio';
 import { blobUrl, deleteBlob } from '../../lib/blobs';
 import { friendlyError } from '../../lib/ai';
@@ -144,14 +144,28 @@ export function MacPage() {
     setFiles((prev) => [...prev, ...imgs].slice(0, 10));
   };
 
+  const concluir = (r: ResultadoCriacao) => {
+    const n = r.posts.filter((p) => p.format === 'feed').length;
+    if (r.falhas) toast.info(`A Jesse criou ${n} post(s), mas ${r.falhas === n ? 'a inteligência não respondeu' : `${r.falhas} ficaram com o texto padrão`}${r.erro ? ` (${r.erro})` : ''}. Revise os textos antes de aprovar.`);
+    else toast.ok(`A Jesse terminou ${n} post(s) e ${n} story(s)! Revise e aprove.`);
+    setFiles([]);
+    setBrief('');
+    setTab('feed');
+  };
   const generate = async () => {
     if (!files.length) return;
     try {
-      await createFromPhotos(files, brief, setStep);
-      toast.ok('A Jesse terminou! Revise e aprove os posts.');
-      setFiles([]);
-      setBrief('');
-      setTab('feed');
+      concluir(await createFromPhotos(files, brief, setStep));
+    } catch (e) {
+      toast.err(friendlyError(e));
+    } finally {
+      setStep(null);
+    }
+  };
+  const semFotos = async (qtd: number) => {
+    if (!brief.trim()) return toast.err('Escreva ou fale o assunto do post (ex.: "promoção de clareamento até sexta").');
+    try {
+      concluir(await createFromBrief(brief, qtd, setStep));
     } catch (e) {
       toast.err(friendlyError(e));
     } finally {
@@ -214,8 +228,19 @@ export function MacPage() {
                 <li>Hashtags e horário ideal de publicação</li>
               </ul>
               <button className="btn agent lg" disabled={!files.length || !!step} onClick={generate}>
-                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> Criar posts com {files.length || ''} foto{files.length === 1 ? '' : 's'}</>}
+                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {files.length ? `Criar posts com ${files.length} foto${files.length === 1 ? '' : 's'}` : 'Escolha as fotos (passo 1)'}</>}
               </button>
+              {!files.length && (
+                <div className="sem-fotos">
+                  <b className="small">Sem fotos hoje?</b>
+                  <p className="xsmall text2">A Jesse cria a partir do recado acima, usando as fotos do seu negócio (Ajustes) ou uma arte com as cores da marca.</p>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <button className="btn soft" disabled={!!step || !brief.trim()} onClick={() => semFotos(1)}><Wand2 size={16} /> Criar 1 post com o recado</button>
+                    <button className="btn ghost" disabled={!!step || !brief.trim()} onClick={() => semFotos(3)}>Criar 3 posts</button>
+                  </div>
+                  {!brief.trim() && <p className="xsmall muted">Escreva ou fale o recado no passo 2 para liberar.</p>}
+                </div>
+              )}
             </div>
           </div>
         )}

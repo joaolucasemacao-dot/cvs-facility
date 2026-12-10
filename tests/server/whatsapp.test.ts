@@ -68,7 +68,7 @@ test('verificação do webhook pela Meta', async () => {
   } finally { await s.close(); }
 });
 
-test('cliente manda mensagem → Joe consulta o Lex, marca e responde com o app fechado', async () => {
+test('cliente manda mensagem → Joe consulta a Lex, marca e responde com o app fechado', async () => {
   const day = nextWeekday();
   let step = 0;
   const sent: string[] = [];

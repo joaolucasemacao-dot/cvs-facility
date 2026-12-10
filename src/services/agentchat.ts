@@ -5,7 +5,8 @@ import { AGENTS } from '../agents/registry';
 import * as P from '../agents/prompts';
 import { getApp } from '../store/store';
 import type { AdvisorMessage } from '../store/types';
-import { aiReady, ask } from '../lib/ai';
+import { aiReady, ask, runAgent } from '../lib/ai';
+import { acaoDemo, ferramentasDo, type AcaoChat } from './acoesChat';
 import { addDays, fmtDate, toYMD } from '../lib/dates';
 import { money, nowISO, uid } from '../lib/util';
 import { cashBalance, chargesSummary, monthTotals, ym } from './finn';
@@ -93,33 +94,68 @@ export function agentBrief(agent: AgentId): string[] {
   }
 }
 
-/** Resposta do agente à pergunta do dono (texto final — é exatamente o que será falado). */
-export async function perguntarAoAgente(agent: AgentId, pergunta: string, historico: AdvisorMessage[]): Promise<string> {
+/** O que cada agente consegue fazer na conversa (para o próprio agente saber e para a tela explicar). */
+export const PODE_FAZER: Partial<Record<AgentId, string>> = {
+  op: 'anotar tarefas, ver horários livres e marcar compromissos na agenda',
+  finn: 'registrar despesas e receitas e criar cobranças',
+  mac: 'criar posts e stories sobre um assunto',
+  sherlock: 'abrir vagas (como rascunho)',
+};
+
+/**
+ * Conversa com o agente: ele responde olhando os dados reais e, quando o dono pede algo que ele sabe fazer, já faz
+ * (e conta o que fez). A resposta é exatamente o que será falado.
+ */
+export async function conversar(agent: AgentId, mensagem: string, historico: AdvisorMessage[]): Promise<{ texto: string; acoes: AcaoChat[] }> {
   const fatos = agentBrief(agent);
+  const acoes: AcaoChat[] = [];
   if (!aiReady()) {
-    return `${fatos.join(' ')}${/\?/.test(pergunta) ? '' : ' Se quiser, me dê a instrução completa na minha página.'}`;
+    const feito = await acaoDemo(agent, mensagem, acoes);
+    if (feito) return { texto: feito, acoes };
+    return { texto: `${fatos.join(' ')}${/\?/.test(mensagem) ? '' : ' Para conversar de verdade comigo, ligue o cérebro dos agentes em Conexões.'}`, acoes };
   }
+  const tools = ferramentasDo(agent, acoes);
   const extra = [
-    `## Dados reais de agora (${fmtDate(new Date(), { weekday: true })})`,
+    `## Dados reais de agora (${fmtDate(new Date(), { weekday: true })}, hoje é ${hoje()})`,
     ...fatos.map((f) => `- ${f}`),
-    '## Como responder',
-    'O dono está conversando com você por voz. Responda em português do Brasil, em 1 a 4 frases curtas e naturais para serem ouvidas,',
-    'sem listas, sem markdown e sem emojis. Use só os dados acima; se algo não estiver neles, diga que não tem essa informação ainda.',
+    '## Como conversar',
+    'Você está numa conversa com o dono da empresa (por voz ou texto). Converse como um funcionário de confiança: natural, próximo e objetivo.',
+    'Responda em português do Brasil, em 1 a 4 frases curtas que soem bem ditas em voz alta: sem listas, sem markdown, sem emojis.',
+    'Use só os dados acima e o que ele disser; se não tiver uma informação, diga que ainda não tem.',
+    PODE_FAZER[agent]
+      ? `Você pode ${PODE_FAZER[agent]} usando as ferramentas. Quando ele pedir, FAÇA (não peça permissão para o que é simples e reversível) e depois conte em uma frase o que fez. Se faltar um dado essencial (valor, data), pergunte antes.`
+      : 'Se ele pedir algo que você não faz por aqui, explique em uma frase onde fazer no app (na sua página).',
   ].join('\n');
-  const messages = [...historico.slice(-8).map((m) => ({ role: m.role, content: m.text })), { role: 'user' as const, content: pergunta }];
+  const messages = [...historico.slice(-10).map((m) => ({ role: m.role, content: m.text })), { role: 'user' as const, content: mensagem }];
   while (messages.length && messages[0].role !== 'user') messages.shift();
-  const r = await ask({ agent, master: MASTER[agent], extra, messages, effort: 'low' });
-  return r.replace(/[*_#`]+/g, '').trim() || fatos.join(' ');
+  // a conversa não pode ter duas falas seguidas do mesmo lado
+  const limpas = messages.filter((m, i) => i === 0 || m.role !== messages[i - 1].role || m.role === 'user');
+  const texto = tools.length
+    ? (await runAgent({ agent, master: MASTER[agent], extra, messages: limpas, tools, effort: 'low', maxSteps: 6 })).text
+    : await ask({ agent, master: MASTER[agent], extra, messages: limpas, effort: 'low' });
+  const limpo = texto.replace(/[*_#`]+/g, '').trim();
+  return { texto: limpo || (acoes.length ? 'Pronto, feito.' : fatos.join(' ')), acoes };
 }
 
-export function adicionarAoChat(agent: AgentId, role: AdvisorMessage['role'], text: string): AdvisorMessage {
-  const m: AdvisorMessage = { id: uid('tc_'), role, text, at: nowISO() };
+/** Compatibilidade: pergunta simples (sem ações). */
+export async function perguntarAoAgente(agent: AgentId, pergunta: string, historico: AdvisorMessage[]): Promise<string> {
+  return (await conversar(agent, pergunta, historico)).texto;
+}
+
+export function adicionarAoChat(agent: AgentId, role: AdvisorMessage['role'], text: string, acoes?: AcaoChat[]): AdvisorMessage {
+  const m: AdvisorMessage = { id: uid('tc_'), role, text, at: nowISO(), ...(acoes?.length ? { acoes } : {}) };
   const atual = getApp().teamChat[agent] ?? [];
   getApp().patch({ teamChat: { ...getApp().teamChat, [agent]: [...atual, m].slice(-40) } });
   return m;
 }
 
 export const nomeDoAgente = (a: AgentId) => AGENTS[a].name;
+
+/** Marca uma ação do chat como desfeita. */
+export function marcarDesfeita(agent: AgentId, msgId: string, acaoId: string) {
+  const chat = getApp().teamChat[agent] ?? [];
+  getApp().patch({ teamChat: { ...getApp().teamChat, [agent]: chat.map((m) => (m.id !== msgId ? m : { ...m, acoes: m.acoes?.map((a) => (a.id === acaoId ? { ...a, desfeito: true } : a)) })) } });
+}
 
 /** Pergunta (para conversar) ou ordem (para a página do agente executar)? */
 export function ehPergunta(texto: string): boolean {

@@ -17,7 +17,17 @@ export async function tasksFromSpeech(text: string): Promise<ExtractedTask[]> {
       .map((s) => {
         const prazo = parseDatePt(s);
         const urgent = /urgente|hoje|amanh/i.test(s);
-        const titulo = s.replace(/^(op,?\s*)?(eu\s+)?(preciso|tenho que|temos que|lembrar de|lembra de|não esquecer de)\s+/i, '');
+        // tira o nome, as palavras de data (viram o prazo) e o "preciso/tenho que" do começo
+        let titulo = s.trim();
+        for (let k = 0; k < 4; k++) {
+          titulo = titulo
+            .replace(/^(ei,?\s*)?(op|lex)[,:]?\s+/i, '')
+            .replace(/^(hoje|amanhã|amanha|depois de amanhã|(na |nesta |essa |esta |próxima |proxima )?(segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)(-feira)?|(no )?dia \d{1,2}(\/\d{1,2})?|semana que vem|mês que vem)[,]?\s+/i, '')
+            .replace(/^(anota (que|aí que)?|lembra(r)? (de|que)|não esquecer de|nao esquecer de)\s*/i, '')
+            .replace(/^(eu\s+)?(preciso|tenho que|temos que|devo|vou)\s+/i, '')
+            .trim();
+        }
+        titulo = titulo.replace(/\s+(hoje|amanhã|amanha|(na )?(segunda|terça|quarta|quinta|sexta)(-feira)?|dia \d{1,2})$/i, '').trim() || s.trim();
         return { titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1), prazo, prioridade: urgent ? 'alta' : 'media', responsavel: '' } as ExtractedTask;
       });
   }

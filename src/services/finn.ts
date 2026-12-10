@@ -5,6 +5,8 @@ import { FINN_PROMPT } from '../agents/prompts';
 import { aiReady, arr, ask, bool, enm, int, num, nullable, obj, str, structured } from '../lib/ai';
 import { fromYMD, toYMD, MONTHS_SHORT } from '../lib/dates';
 import { money, round2 } from '../lib/util';
+import { ocorridoAteHoje } from '../lib/caixa';
+export { ocorridoAteHoje };
 
 export { EXPENSE_CATEGORIES, INCOME_CATEGORIES, demoExtract } from '../lib/extract';
 export type { ExtractedTx } from '../lib/extract';
@@ -21,6 +23,7 @@ export async function extractTransactions(text: string): Promise<ExtractedTx[]> 
       recorrencia: enm(['unica', 'mensal', 'semanal', 'anual']),
       dia_vencimento: nullable(int() as Record<string, unknown>),
       precisa_confirmar: bool('true se algum dado ficou ambíguo'),
+      ja_pago: bool('Lançamento único: true se já foi pago/recebido ("paguei", "gastei", "recebi"); false se ainda vai pagar/receber ("vou pagar", "vence dia 20"). Recorrentes: true.'),
     })),
   });
   const r = await structured<{ itens: ExtractedTx[] }>({
@@ -38,7 +41,8 @@ export function toTransaction(x: ExtractedTx): Omit<Transaction, 'id' | 'created
   }
   return {
     type: x.tipo, description: x.descricao, category: x.categoria, amount: x.valor, date,
-    recurrence: x.recorrencia, status: x.recorrencia === 'unica' ? 'pendente' : 'pago', source: 'audio',
+    // lançamento único: "paguei/gastei/recebi" já conta no caixa; "vou pagar/vence dia X" fica pendente
+    recurrence: x.recorrencia, status: x.recorrencia === 'unica' && x.ja_pago === false ? 'pendente' : 'pago', source: 'audio',
   };
 }
 
@@ -113,22 +117,11 @@ export function cashSeries(past = 6, future = 3): SeriesPoint[] {
 /** Saldo de caixa: saldo inicial + tudo que já aconteceu até hoje. */
 export function cashBalance() {
   const { transactions, openingBalance } = getApp();
-  const today = toYMD(new Date());
+  const hoje = toYMD(new Date());
   let bal = openingBalance;
   for (const t of transactions) {
-    if (t.recurrence === 'unica') {
-      if (t.status === 'pago' && t.date <= today) bal += t.type === 'receita' ? t.amount : -t.amount;
-      continue;
-    }
-    // recorrentes: soma cada ocorrência desde o início até o mês atual (considera o mês atual só se o dia já passou)
-    const start = fromYMD(t.date);
-    const cur = new Date();
-    for (let d = new Date(start.getFullYear(), start.getMonth(), 1); d <= cur; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
-      const m = ym(d);
-      let v = amountInMonth(t, m);
-      if (m === ym(cur) && t.recurrence === 'mensal' && Number(t.date.slice(8, 10)) > cur.getDate()) v = 0;
-      bal += t.type === 'receita' ? v : -v;
-    }
+    const v = ocorridoAteHoje(t, hoje);
+    bal += t.type === 'receita' ? v : -v;
   }
   return round2(bal);
 }
@@ -168,5 +161,6 @@ export async function financialAdvice(): Promise<string> {
     else tips.push('A projeção dos próximos 3 meses está positiva. Considere guardar parte do lucro como reserva.');
     return tips.join('\n\n');
   }
-  return ask({ agent: 'finn', master: FINN_PROMPT, messages: [{ role: 'user', content: `Analise a saúde financeira com estes números e me diga o que fazer esta semana. Seja breve (até 6 frases).\n${facts}` }], effort: 'medium' });
+  const r = await ask({ agent: 'finn', master: FINN_PROMPT, messages: [{ role: 'user', content: `Analise a saúde financeira com estes números e me diga o que fazer esta semana. Seja breve (até 6 frases), em texto corrido, sem markdown, sem listas e sem emojis — sua resposta também será lida em voz alta.\n${facts}` }], effort: 'medium' });
+  return r.replace(/[*_#`]+/g, '').replace(/^\s*[-•]\s+/gm, '').trim();
 }

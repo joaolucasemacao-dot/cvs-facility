@@ -134,7 +134,7 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
           <div className="banner info"><CheckCircle2 size={18} /> Confira o que o Milton entendeu. Corrija o que precisar e salve — nada é lançado sem sua confirmação.</div>
           <div className="table-wrap mt12">
             <table className="table stack-mobile">
-              <thead><tr><th /><th>Descrição</th><th>Tipo</th><th>Categoria</th><th>Recorrência</th><th>Dia</th><th className="right">Valor</th></tr></thead>
+              <thead><tr><th /><th>Descrição</th><th>Tipo</th><th>Categoria</th><th>Recorrência</th><th>Dia</th><th>Situação</th><th className="right">Valor</th></tr></thead>
               <tbody>
                 {items.map((x, i) => (
                   <tr key={i} style={{ opacity: x.keep ? 1 : 0.45 }}>
@@ -144,7 +144,10 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
                     <td data-label="Categoria"><select className="select" style={{ height: 38 }} value={x.categoria} onChange={(e) => upd(i, { categoria: e.target.value as TxCategory })}>{(x.tipo === 'receita' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => <option key={c}>{c}</option>)}</select></td>
                     <td data-label="Recorrência"><select className="select" style={{ height: 38 }} value={x.recorrencia} onChange={(e) => upd(i, { recorrencia: e.target.value as Transaction['recurrence'] })}>{Object.entries(REC_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
                     <td data-label="Dia"><input className="input" style={{ height: 38, width: 64 }} inputMode="numeric" value={x.dia_vencimento ?? ''} onChange={(e) => upd(i, { dia_vencimento: e.target.value ? Math.min(31, Math.max(1, Number(e.target.value) || 1)) : null })} /></td>
-                    <td data-label="Valor" className="right"><input className="input num" style={{ height: 38, width: 120, textAlign: 'right' }} inputMode="decimal" value={String(x.valor).replace('.', ',')} onChange={(e) => upd(i, { valor: parseMoneyInput(e.target.value) })} /></td>
+                    <td data-label="Situação">{x.recorrencia === 'unica'
+                      ? <button className={cls('chip', x.ja_pago === false ? 'warn' : 'good')} onClick={() => upd(i, { ja_pago: x.ja_pago === false })}>{x.ja_pago === false ? (x.tipo === 'receita' ? 'A receber' : 'A pagar') : (x.tipo === 'receita' ? 'Recebido' : 'Pago')}</button>
+                      : <span className="xsmall muted">todo período</span>}</td>
+                    <td data-label="Valor" className="right"><input className="input num" style={{ height: 38, width: 120, textAlign: 'right' }} inputMode="decimal" defaultValue={String(x.valor).replace('.', ',')} onBlur={(e) => upd(i, { valor: parseMoneyInput(e.target.value) })} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -292,11 +295,11 @@ export function FinnPage() {
             </div>
             <div className="card">
               <div className="card-title"><h3 className="row" style={{ gap: 6 }}>O que o Milton recomenda{advice && <SpeakButton agent="finn" text={advice} id="finn-advice" />}</h3><button className="btn agent sm" onClick={runAdvice} disabled={adviceBusy}>{adviceBusy ? <span className="spinner" /> : <Sparkles size={16} />} Analisar agora</button></div>
-              {advice ? <p className="md small">{advice}</p> : <p className="small muted">Toque em "Analisar agora" para o Milton olhar seus números e dizer o que fazer esta semana.</p>}
+              {advice ? <p className="small" style={{ whiteSpace: 'pre-line' }}>{advice}</p> : <p className="small muted">Toque em "Analisar agora" para o Milton olhar seus números e dizer o que fazer esta semana.</p>}
             </div>
             <div className="card tight row between wrap">
               <span className="small text2">Saldo inicial do caixa (quanto havia na conta quando começou a usar o app)</span>
-              <input className="input num" style={{ width: 180 }} inputMode="decimal" defaultValue={String(openingBalance).replace('.', ',')} onBlur={(e) => patch({ openingBalance: parseMoneyInput(e.target.value) })} />
+              <input key={openingBalance} className="input num" style={{ width: 180 }} inputMode="decimal" defaultValue={String(openingBalance).replace('.', ',')} onBlur={(e) => { const v = parseMoneyInput(e.target.value); if (v !== openingBalance) { patch({ openingBalance: v }); toast.ok('Saldo inicial atualizado.'); } }} />
             </div>
           </>
         )}
@@ -317,7 +320,11 @@ export function FinnPage() {
                       <span className={cls('chip', c.status === 'paga' ? 'good' : c.status === 'atrasada' ? 'bad' : 'warn')}>{c.status === 'paga' ? 'Paga' : c.status === 'atrasada' ? 'Atrasada' : 'Em aberto'}</span>
                       <b className="num small">{money(c.amount)}</b>
                       {c.status !== 'paga' && c.phone && <a className="icon-btn sm" href={waLink(c.phone, text)} target="_blank" rel="noreferrer" title="Cobrar no WhatsApp"><MessageCircle size={14} /></a>}
-                      {c.status !== 'paga' && <button className="btn soft sm" onClick={() => updateCharge(c.id, { status: 'paga' })}>Recebi</button>}
+                      {c.status !== 'paga' && <button className="btn soft sm" onClick={() => {
+                        updateCharge(c.id, { status: 'paga' });
+                        useApp.getState().addTransactions([{ type: 'receita', description: `${c.customer}${c.description ? ` — ${c.description}` : ''}`, category: 'Vendas de serviços', amount: c.amount, date: toYMD(new Date()), recurrence: 'unica', status: 'pago', source: 'manual' }]);
+                        toast.ok(`Recebimento de ${money(c.amount)} lançado nas receitas.`);
+                      }}>Recebi</button>}
                       <button className="icon-btn sm plain" onClick={async () => (await confirmDialog('Excluir cobrança?')) && removeCharge(c.id)} aria-label="Excluir"><Trash2 size={14} /></button>
                     </div>
                   );

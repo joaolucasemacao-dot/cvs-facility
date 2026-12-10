@@ -5,7 +5,7 @@ Plataforma de gestão com uma equipe de agentes de IA. Cada agente é um "funcio
 | Agente | Área | Cor |
 |---|---|---|
 | **Hamilton** | Fiscal: emite as NFS-e com um comando | vermelho |
-| **Joe** | Vendas no WhatsApp; marca reuniões direto na agenda do Lex | verde |
+| **Joe** | Vendas no WhatsApp; marca reuniões direto na agenda da Lex | verde |
 | **Jesse** | Social media: transforma as fotos do dia em posts e stories | roxo |
 | **Milton** | Financeiro: despesas por áudio, extrato do banco, caixa e projeções | dourado |
 | **Lex** | Operações: agenda sem conflito, tarefas e prazos | laranja |

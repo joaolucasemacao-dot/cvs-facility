@@ -87,7 +87,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
         <button className="icon-btn sm plain" onClick={async () => { if (await confirmDialog('Apagar esta conversa?')) { remove(conv.id); onBack(); } }} aria-label="Apagar"><Trash2 size={15} /></button>
       </div>
       {conv.needsHuman && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> O Joe pediu sua ajuda nesta conversa. Responda como você (humano) ou devolva para o Joe.</div>}
-      {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} /> Reunião na agenda do Lex: {events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
+      {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} /> Reunião na agenda da Lex: {events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
       <div className="chat" style={{ borderRadius: 0, minHeight: 380 }}>
         {!conv.messages.length && <div className="bubble sys">{conv.channel === 'simulacao' ? 'Escreva como se fosse o cliente para ver o Joe atendendo.' : 'Aguardando mensagens.'}</div>}
         {conv.messages.map((m) => (
@@ -206,7 +206,7 @@ export function JoePage() {
       </div>
       <Modal open={newModal} onClose={() => setNewModal(false)} agent="joe" title="Testar o Joe (simulação)"
         footer={<><button className="btn ghost" onClick={() => setNewModal(false)}>Cancelar</button><button className="btn agent" onClick={create}>Começar conversa</button></>}>
-        <p className="small text2">Você vai escrever como se fosse um cliente no WhatsApp. O Joe responde usando seus treinamentos, e quando o cliente confirmar um horário, ele manda para o Lex colocar na agenda.</p>
+        <p className="small text2">Você vai escrever como se fosse um cliente no WhatsApp. O Joe responde usando seus treinamentos, e quando o cliente confirmar um horário, ele manda para a Lex colocar na agenda.</p>
         <div className="grid g2 mt16">
           <Field label="Nome do cliente"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Ana Souza" /></Field>
           <Field label="WhatsApp (opcional)"><input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(11) 99999-0000" /></Field>

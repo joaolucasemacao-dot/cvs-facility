@@ -240,6 +240,8 @@ export interface AdvisorMessage {
   role: 'user' | 'assistant';
   text: string;
   at: string;
+  /** o que o agente fez durante a conversa (tarefa criada, despesa lançada…), com desfazer */
+  acoes?: { tipo: 'tarefa' | 'evento' | 'lancamento' | 'cobranca' | 'post' | 'vaga'; id: string; rotulo: string; desfeito?: boolean }[];
 }
 
 // ---------- Sherlock ----------
