@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowLeft, Brain, Sparkles, Check, Server } from 'lucide-react';
 import { useApp } from '../store/store';
 import { agentList } from '../agents/registry';
@@ -8,12 +8,15 @@ import { checkConnector, cleanUrl } from '../services/connector';
 import { onConnectorConnected, useSync } from '../services/sync';
 import { CompanyForm } from './Settings';
 import { BusinessPhotos } from '../components/BusinessPhotos';
-import { testKey, friendlyError } from '../lib/ai';
+import { testKey, friendlyError, aiReady } from '../lib/ai';
+import { ExplicarEmpresa } from '../components/ExplicarEmpresa';
+import { RevisaoConfig } from '../components/RevisaoConfig';
+import { proporConfiguracao, type PropostaConfig } from '../services/configAudio';
 import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
 import { useHost } from '../lib/host';
 
-const STEPS = ['Boas-vindas', 'Sua empresa', 'Cérebro', 'Começar'];
+const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Cérebro', 'Começar'];
 
 export function Onboarding() {
   const [step, setStep] = useState(0);
@@ -25,6 +28,21 @@ export function Onboarding() {
   const [joining, setJoining] = useState(false);
   const plan = useHost((h) => h.sample);
   const [srv, setSrv] = useState({ url: '', token: '' });
+  // áudio de boas-vindas → configuração da equipe
+  const [exp, setExp] = useState<{ texto: string; seg: number } | null>(null);
+  const [proposta, setProposta] = useState<PropostaConfig | null>(null);
+  const [montando, setMontando] = useState(false);
+  const [configurado, setConfigurado] = useState(false);
+  const montar = async (e = exp) => {
+    if (!e) return;
+    setMontando(true);
+    try { setProposta(await proporConfiguracao(e.texto)); }
+    catch (err) { toast.err(`${friendlyError(err)} Vou separar a sua fala por assunto mesmo assim.`); const { propostaBasica } = await import('../services/configAudio'); setProposta(propostaBasica(e.texto)); }
+    finally { setMontando(false); }
+  };
+  // chegou ao fim com a explicação gravada e ainda sem configuração: monta sozinho
+  useEffect(() => { if (step === 4 && exp && !configurado && !proposta && !montando) void montar(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const salvo = (feito: string[]) => { setConfigurado(true); setProposta(null); setExample(false); toast.ok(feito.slice(0, 3).join(' ')); };
 
   /** Aparelho novo: entra no servidor da empresa e baixa tudo de lá. */
   const join = async () => {
@@ -48,7 +66,7 @@ export function Onboarding() {
       setSettings({ anthropicKey: key.trim() });
       useApp.getState().setIntegration('claude', { status: 'conectado', fields: { apiKey: key.trim() }, connectedAt: nowISO(), lastError: undefined });
       toast.ok('Cérebro conectado! Os agentes estão com inteligência completa.');
-      setStep(3);
+      setStep(4);
     } catch (e) { toast.err(friendlyError(e)); }
     finally { setTesting(false); }
   };
@@ -105,10 +123,26 @@ export function Onboarding() {
 
         {step === 2 && (
           <div className="mt24">
+            {montando ? (
+              <div className="col" style={{ alignItems: 'center', gap: 12, padding: '40px 0' }}><Spinner /><span className="small">Montando a configuração da sua equipe…</span></div>
+            ) : proposta && !configurado ? (
+              <RevisaoConfig proposta={proposta} segundos={exp?.seg ?? 0} onSalvo={(f) => { salvo(f); setStep(3); }} />
+            ) : (
+              <ExplicarEmpresa
+                onConcluir={(texto, seg) => { const e = { texto, seg }; setExp(e); setExample(false); if (aiReady()) void montar(e); else { toast.ok('Explicação guardada! Depois de escolher o cérebro, a equipe monta a configuração.'); setStep(3); } }}
+                onDepois={() => setStep(3)}
+              />
+            )}
+            {!proposta && !montando && <div className="row mt16"><button className="btn ghost sm" onClick={() => setStep(1)}><ArrowLeft size={14} /> Voltar</button></div>}
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="mt24">
             <h2 className="onboard-title row" style={{ gap: 10 }}><Brain size={26} /> Cérebro dos agentes</h2>
             <p className="text2 mt8 small">Com a chave do Claude, os agentes entendem tudo, escrevem, analisam fotos e documentos. Sem ela, funcionam em <b>modo demonstração</b>, com respostas prontas — ótimo para conhecer o app.</p>
             {plan && (
-              <div className="banner good mt16"><Check size={18} /><span className="small grow">Você abriu a CVS Facility <b>dentro do Claude</b>: os agentes já usam o <b>seu plano do Claude</b> — sem chave e sem pagar à parte. Na primeira vez, o Claude pergunta se pode; toque em Permitir.</span><button className="btn primary sm" onClick={() => setStep(3)}>Continuar</button></div>
+              <div className="banner good mt16"><Check size={18} /><span className="small grow">Você abriu a CVS Facility <b>dentro do Claude</b>: os agentes já usam o <b>seu plano do Claude</b> — sem chave e sem pagar à parte. Na primeira vez, o Claude pergunta se pode; toque em Permitir.</span><button className="btn primary sm" onClick={() => setStep(4)}>Continuar</button></div>
             )}
             {!plan && <>
             <ol className="small text2 mt16" style={{ paddingLeft: 18, lineHeight: 1.8 }}>
@@ -119,26 +153,32 @@ export function Onboarding() {
             <input className="input mt12" type="password" autoComplete="off" placeholder="sk-ant-..." value={key} onChange={(e) => setKey(e.target.value)} />
             </>}
             <div className="row between mt24 wrap" style={{ gap: 10 }}>
-              <button className="btn ghost" onClick={() => setStep(1)}><ArrowLeft size={16} /> Voltar</button>
+              <button className="btn ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /> Voltar</button>
               {!plan && <div className="row" style={{ gap: 10 }}>
-                <button className="btn ghost" onClick={() => setStep(3)}>Usar modo demonstração</button>
+                <button className="btn ghost" onClick={() => setStep(4)}>Usar modo demonstração</button>
                 <button className="btn primary" disabled={!key.trim().startsWith('sk-') || testing} onClick={connect}>{testing ? <Spinner /> : <Check size={16} />} Conectar</button>
               </div>}
             </div>
           </div>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <div className="mt24">
             <h2 className="onboard-title row" style={{ gap: 10 }}><Sparkles size={26} /> Tudo pronto</h2>
-            <p className="text2 mt8 small">Quer explorar com dados de exemplo antes de usar os seus? Dá para apagar tudo depois em Ajustes.</p>
+            {exp && !configurado && (
+              montando ? <div className="row mt16" style={{ gap: 10 }}><Spinner /> <span className="small">Montando a configuração da sua equipe…</span></div>
+              : proposta ? <div className="mt16"><RevisaoConfig proposta={proposta} segundos={exp.seg} onSalvo={salvo} /></div>
+              : <div className="banner mt16"><Sparkles size={18} /><span className="small grow">Sua explicação foi gravada. Agora a equipe monta a configuração para você conferir.</span><button className="btn primary sm" onClick={() => void montar()}>Montar agora</button></div>
+            )}
+            {configurado && <div className="banner good mt16"><Check size={18} /><span className="small">Equipe configurada com a sua explicação.</span></div>}
+            <p className="text2 mt16 small">Quer explorar com dados de exemplo antes de usar os seus? Dá para apagar tudo depois em Ajustes.</p>
             <label className="card tight row mt16" style={{ gap: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} style={{ width: 20, height: 20 }} />
               <div><b className="small">Carregar a "Clínica Vitta" de exemplo</b><div className="xsmall text2">Clientes, vendas, agenda, finanças, conversas e vagas fictícias.</div></div>
             </label>
             <div className="row between mt24">
-              <button className="btn ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /> Voltar</button>
-              <button className="btn primary" onClick={finish}>Entrar no app <ArrowRight size={16} /></button>
+              <button className="btn ghost" onClick={() => setStep(3)}><ArrowLeft size={16} /> Voltar</button>
+              <button className="btn primary" disabled={!!proposta || montando} onClick={finish}>Entrar no app <ArrowRight size={16} /></button>
             </div>
           </div>
         )}

@@ -46,3 +46,5 @@ services:
         sync: false
       - key: VOZ_TOKEN
         sync: false
+      - key: GEMINI_API_KEY       # opcional: gerador de imagens da Jesse (Google AI Studio)
+        sync: false

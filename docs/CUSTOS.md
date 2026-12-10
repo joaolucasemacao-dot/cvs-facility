@@ -10,11 +10,13 @@ As vozes **não custam nada**: rodam no próprio aparelho.
 
 | Operação | Opus 5.5 | Sonnet 5.5 |
 |---|---|---|
-| Joe responde 1 mensagem no WhatsApp | US$ 0,031 | US$ 0,016 |
+| Joe responde 1 mensagem no WhatsApp | US$ 0,031 | US$ 0,016 (Haiku 5.5: ~US$ 0,001) |
 | Hamilton emite 1 nota | US$ 0,021 | US$ 0,010 |
 | Milton organiza 1 áudio de despesas | US$ 0,021 | US$ 0,010 |
 | Lex: 1 pedido (tarefa/agenda) | US$ 0,020 | US$ 0,010 |
-| Jesse cria 1 post (foto analisada) | US$ 0,030 | US$ 0,015 |
+| Jesse cria 1 peça (análise + direção de arte + revisão visual; até 2 correções) | US$ 0,06–0,10 | US$ 0,03–0,05 |
+| Jesse faz 1 ajuste pedido pelo cliente | US$ 0,03–0,05 | US$ 0,015–0,025 |
+| Áudio de boas-vindas (3 min) vira a configuração da equipe | ~US$ 0,05 (uma vez) | ~US$ 0,025 |
 | Harvey: 1 consulta / contrato | US$ 0,056 | US$ 0,028 |
 | Sherlock: 1 vaga ou triagem | US$ 0,032 | US$ 0,016 |
 | Dono conversa com 1 agente (1 fala) | US$ 0,022 | US$ 0,011 |
@@ -27,7 +29,17 @@ As vozes **não custam nada**: rodam no próprio aparelho.
 | Média (5–15 pessoas) | 150 mensagens do Joe, 20 notas, 4 posts, 25 falas | ~US$ 161 | ~US$ 80 |
 | Grande (20+ pessoas) | 500 mensagens do Joe, 80 notas, 8 posts, 50 falas | ~US$ 512 | ~US$ 256 |
 
-O **Joe no WhatsApp é ~70% do custo**. Em Ajustes › Cérebro dos agentes dá para colocar só o Joe no Sonnet 5.5 (metade do preço) e manter o resto no Opus.
+O **Joe no WhatsApp é ~70% do custo**. Em Ajustes › Cérebro dos agentes dá para colocar só o Joe no Sonnet 5.5 (metade do preço) ou no **Haiku 5.5** (cerca de 40 vezes mais barato que o Opus) e manter o resto no Opus.
+
+| Porte | Tudo Opus | Agentes Opus + Joe Sonnet | Agentes Opus + Joe Haiku |
+|---|---|---|---|
+| Pequena | ~US$ 46 | ~US$ 30 | ~US$ 15 |
+| Média | ~US$ 161 | ~US$ 105 | ~US$ 51 |
+| Grande | ~US$ 512 | ~US$ 333 | ~US$ 163 |
+
+O Haiku é bom para atendimento simples (preço, horário, marcar). Para negociação difícil, prefira Sonnet ou Opus.
+
+O estúdio novo da Jesse custa cerca do dobro por peça que o post antigo (são 2 chamadas com imagem em vez de 1). Mesmo assim, com 2 a 8 peças por dia, isso soma só US$ 3 a 20 por mês.
 
 ## Outros custos fixos
 
@@ -39,4 +51,7 @@ O **Joe no WhatsApp é ~70% do custo**. Em Ajustes › Cérebro dos agentes dá 
 ## Acompanhar de verdade
 
 Ajustes › **Consumo de IA** mostra o gasto real de hoje, do mês e a projeção (inclui o Joe no WhatsApp quando o servidor está ligado).
+Ajustes › **Painel do dono** (protegido por PIN) mostra, para cada empresa cliente: quanto paga, o gasto de IA (medido no servidor dela ou estimado pelo porte), os outros custos, o lucro e a margem. Mostra também o gasto por agente e um simulador de "quanto cobrar".
+
+Imagens geradas pelo Google (opcional) são cobradas por imagem. O preço está na página de preços do Gemini; informe o valor no Painel do dono.
 Use os números reais das primeiras semanas de cada cliente para ajustar o preço.

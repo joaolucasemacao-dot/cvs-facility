@@ -14,6 +14,7 @@ export function companyContextOf(company: Company): string {
     company.instagram && `Instagram: ${company.instagram}`,
     `Horário de atendimento: ${company.openHour}–${company.closeHour}, dias: ${company.workDays.map((d) => DAYS[d]).join(', ')}`,
     `Regime tributário: ${company.regime}`,
+    company.sobre && `Como a empresa funciona (explicado pelo dono): ${company.sobre}`,
   ].filter(Boolean).join('\n');
 }
 

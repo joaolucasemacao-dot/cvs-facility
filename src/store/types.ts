@@ -26,6 +26,8 @@ export interface Company {
   fotos?: string[];
   /** a foto escolhida como capa do painel */
   capa?: string;
+  /** como a empresa funciona, explicado pelo dono no áudio de boas-vindas (todos os agentes leem) */
+  sobre?: string;
 }
 
 export interface Settings {
@@ -466,6 +468,7 @@ export type IntegrationId =
   | 'claude'
   | 'whatsapp'
   | 'instagram'
+  | 'imagens'
   | 'calendar'
   | 'nfse'
   | 'jobs'

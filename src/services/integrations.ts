@@ -84,6 +84,7 @@ const tem = (s: Situacao, k: string) => {
   if (k.startsWith('WHATSAPP_')) return k === 'WHATSAPP_APP_SECRET' ? f.whatsappWebhook : f.whatsapp;
   if (k.startsWith('INSTAGRAM_')) return f.instagram;
   if (k === 'FOCUS_TOKEN') return f.nfse;
+  if (k === 'GEMINI_API_KEY') return !!f.imagem;
   return false;
 };
 const servidorReq = (s: Situacao): Requisito => ({ label: 'Servidor da empresa (Passo 2)', ok: s.servidor });
@@ -195,6 +196,30 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { label: 'ID da conta', ok: tem(s, 'INSTAGRAM_USER_ID') },
     ],
     test: () => serverTest('/api/instagram/test', (d) => `Instagram funcionando: @${String(d.usuario ?? '')}`),
+  },
+  {
+    id: 'imagens',
+    name: 'Gerador de imagens da Jesse (opcional)',
+    short: 'Sem foto, a Jesse cria a imagem (sem texto) e escreve por cima com a tipografia certa.',
+    agents: ['mac'],
+    grupo: 'extra',
+    needsConnector: true,
+    worksWithout: 'Sem conectar: a Jesse usa as suas fotos, as fotos do negócio ou faz uma arte tipográfica nas cores da marca.',
+    manual: 'Como ligar o gerador de imagens',
+    fields: [
+      { key: 'key', ondeAchar: 'aistudio.google.com › Get API key › Create API key', label: 'Chave da API do Google (Gemini)', placeholder: 'AIza…', secret: true, required: true, servidor: 'GEMINI_API_KEY', help: 'Fica guardada só no servidor, criptografada.' },
+    ],
+    steps: [
+      { title: 'Crie a chave no Google AI Studio', text: 'Entre com uma conta Google em aistudio.google.com, toque em "Get API key" e depois em "Create API key". Copie a chave (começa com AIza).', ui: 'Get API key', url: 'https://aistudio.google.com/apikey' },
+      { title: 'Ative a cobrança', text: 'A geração de imagens é paga por imagem. No Google Cloud, ligue a cobrança do projeto da chave. Confira o preço por imagem na página de preços do Gemini e coloque esse valor no Painel do dono (Gasto por agente).', ui: 'Billing', url: 'https://ai.google.dev/gemini-api/docs/pricing' },
+      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: 'A chave vai para o servidor (nunca fica no celular). Pronto: quando você pedir uma arte sem foto, a Jesse cria a imagem e escreve por cima.', ui: 'Enviar e ativar' },
+    ],
+    requisitos: (s) => [servidorReq(s), { label: 'Chave do Google (Gemini)', ok: tem(s, 'GEMINI_API_KEY') }],
+    test: async () => {
+      const r = await serverTest('/api/status', (d) => ((d.features as ConnectorInfo['features'])?.imagem ? 'Gerador de imagens ligado no servidor.' : ''));
+      if (r.ok && !r.message) return { ok: false, message: 'Falta a chave do Google no servidor.' };
+      return r;
+    },
   },
   {
     id: 'nfse',

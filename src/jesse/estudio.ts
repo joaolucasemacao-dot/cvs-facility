@@ -14,7 +14,7 @@ import { nowISO, uid } from '../lib/util';
 import { addDays, toLocalISO } from '../lib/dates';
 import { cApi, connectorFeatures } from '../services/connector';
 import { cartao, porId } from './biblioteca';
-import { alteracaoDemo, copiaBasica, encurtar, numerosInventados } from './regras';
+import { alteracaoDemo, copiaBasica, encurtar, fundoVisivel, numerosInventados, tirarNumero } from './regras';
 export { alteracaoDemo, encurtar, numerosInventados };
 import { FORMATOS, SEGMENTOS, rotear, type FormatoId, type Roteamento } from './roteador';
 import { LAYOUTS, PARES, comporArte, lumHex, type LayoutId, type Medidas, type ParId } from './compositor';
@@ -336,7 +336,8 @@ export async function produzirVersao(plano0: PlanoArte, ctx: { pedido: string; l
     if (ia?.correcao_layout && LAYOUT_IDS.includes(ia.correcao_layout as LayoutId) && (foto || !LAYOUTS.find((l) => l.id === ia!.correcao_layout)?.precisaFoto)) novo.layout = ia.correcao_layout;
     if (ia?.correcao_posicao && ['base', 'topo', 'centro'].includes(ia.correcao_posicao)) novo.posicaoTexto = ia.correcao_posicao as PlanoArte['posicaoTexto'];
     const inventados = numerosInventados([novo.titulo, novo.apoio, novo.chamada, novo.selo].join(' '), fontes);
-    for (const n of inventados) for (const k of ['titulo', 'apoio', 'chamada', 'selo'] as const) novo[k] = novo[k].replace(n, '').replace(/\s{2,}/g, ' ').trim();
+    for (const n of inventados) for (const k of ['titulo', 'apoio', 'chamada', 'selo'] as const) novo[k] = tirarNumero(novo[k], n);
+    if (!novo.titulo.trim()) novo.titulo = plano0.conceito.split(':').pop()?.trim().slice(0, 40) || 'Feito com cuidado';
     if (JSON.stringify(novo) === JSON.stringify(plano)) break; // nada a corrigir automaticamente
     plano = novo;
   }
@@ -548,7 +549,7 @@ export async function alterarPost(p: Post, pedido: string, onStep?: (s: string) 
       if (PAR_IDS.includes(r.fontes)) n.fontes = r.fontes;
       if (LOOKS.includes(r.look as PostLook)) n.look = r.look as PostLook;
       if (['base', 'topo', 'centro'].includes(r.posicao_texto)) n.posicaoTexto = r.posicao_texto as PlanoArte['posicaoTexto'];
-      if (HEX.test(r.cor_fundo)) n.paleta.fundo = r.cor_fundo;
+      if (HEX.test(r.cor_fundo) && r.cor_fundo.toLowerCase() !== atual.paleta.fundo.toLowerCase()) { n.paleta.fundo = r.cor_fundo; Object.assign(n, fundoVisivel(n, true)); }
       if (HEX.test(r.cor_texto)) n.paleta.texto = r.cor_texto;
       if (HEX.test(r.cor_acento)) n.paleta.acento = r.cor_acento;
       if (r.mais_legivel) n.reforco = (n.reforco ?? 0) + 2;

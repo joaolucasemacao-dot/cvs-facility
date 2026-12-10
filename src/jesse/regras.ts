@@ -32,7 +32,7 @@ export function alteracaoDemo(texto: string, plano: PlanoArte): { plano: PlanoAr
   if (/t[ií]tulo/.test(t) && aspas) { n.titulo = aspas[1].trim(); feitas.push('troquei o título'); }
   else if (/t[ií]tulo\s*(para|:)\s*(.+)$/i.test(texto)) { n.titulo = texto.replace(/^.*t[ií]tulo\s*(para|:)\s*/i, '').trim().replace(/[."]+$/, ''); feitas.push('troquei o título'); }
   if (/(apoio|subt[ií]tulo|linha de baixo)/.test(t) && /(tir|remov|sem )/.test(t)) { n.apoio = ''; feitas.push('tirei a linha de apoio'); }
-  if (/fundo/.test(t) && corNoTexto()) { n.paleta.fundo = corNoTexto()!; if (contraste(lumHex(n.paleta.fundo), lumHex(n.paleta.texto)) < 4.5) n.paleta.texto = lumHex(n.paleta.fundo) > 0.4 ? '#141414' : '#FFFFFF'; feitas.push('mudei a cor do fundo'); }
+  if (/fundo/.test(t) && corNoTexto()) { n.paleta.fundo = corNoTexto()!; if (contraste(lumHex(n.paleta.fundo), lumHex(n.paleta.texto)) < 4.5) n.paleta.texto = lumHex(n.paleta.fundo) > 0.4 ? '#141414' : '#FFFFFF'; Object.assign(n, fundoVisivel(n, true)); feitas.push(n.layout !== plano.layout ? 'mudei a cor do fundo (e abri espaço para ele aparecer ao lado da foto)' : 'mudei a cor do fundo'); }
   else if (/(cor|destaque|acento)/.test(t) && corNoTexto()) { n.paleta.acento = corNoTexto()!; feitas.push('mudei a cor de destaque'); }
   if (/(mais claro|clarear|iluminar|mais luz)/.test(t)) { n.look = 'clean'; feitas.push('deixei a foto mais clara'); }
   if (/(mais escuro|dram[aá]tic|noir|preto e branco)/.test(t)) { n.look = /preto e branco|noir/.test(t) ? 'noir' : 'cinema'; feitas.push('deixei mais dramático'); }
@@ -121,4 +121,20 @@ export function copiaBasica(pedido: string, segmento: string | null, objetivo: s
   if (palavras.length && palavras.length <= 5) return { titulo: capitaliza(assunto), apoio: variacao % 2 ? modelo : empresa, selo };
   if (palavras.length) return { titulo: modelo, apoio: palavras.slice(0, 6).join(' '), selo };
   return { titulo: modelo, apoio: empresa, selo };
+}
+
+/** Tira um número inventado do texto sem deixar "por", "de", "a partir de" sobrando. */
+export function tirarNumero(texto: string, numero: string): string {
+  const n = numero.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return texto
+    .replace(new RegExp(`(?:^|\\s+)(?:(?:a partir|apenas|s[oó]|por|de|com|at[eé]|desde|a)\\s+)*${n}(?:\\s*(?:off|de desconto|desconto))?`, 'gi'), '')
+    .replace(/\s+(por|de|com|at[eé]|a partir de|apenas|s[oó]|e|ou)\s*$/i, '')
+    .replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/^[,.\s]+|[,\s]+$/g, '').trim();
+}
+
+const LAYOUTS_FOTO_INTEIRA = ['foto-cheia', 'impacto', 'revista', 'luxo'];
+/** Pediu outra cor de fundo numa arte em que a foto cobre tudo: muda para um layout em que o fundo aparece. */
+export function fundoVisivel(p: PlanoArte, mudouFundo: boolean): PlanoArte {
+  if (!mudouFundo || !p.fotoKey || !LAYOUTS_FOTO_INTEIRA.includes(p.layout)) return p;
+  return { ...p, layout: p.layout === 'luxo' ? 'minimal' : 'dividido', posicaoTexto: 'centro' };
 }

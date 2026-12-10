@@ -12,6 +12,7 @@ import { Onboarding } from './pages/Onboarding';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
+const DonoPage = lazy(() => import('./pages/Dono').then((m) => ({ default: m.DonoPage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 const JoePage = lazy(() => import('./pages/agents/Joe').then((m) => ({ default: m.JoePage })));
 const MacPage = lazy(() => import('./pages/agents/Mac').then((m) => ({ default: m.MacPage })));
@@ -39,6 +40,7 @@ function Page({ route }: { route: string }) {
     case '/integracoes': return <Integrations />;
     case '/manual': return <Manual />;
     case '/ajustes': return <SettingsPage />;
+    case '/dono': return <DonoPage />;
     case '/privacidade': return <Privacy />;
     default: return <Home />;
   }

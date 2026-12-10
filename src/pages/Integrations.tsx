@@ -50,6 +50,7 @@ const MAPA: { id: IntegrationId; chave: string; para: string; onde: string; url?
   { id: 'connector', chave: 'Endereço e senha do servidor', para: 'Sincronizar aparelhos e ligar WhatsApp, Instagram, notas e agenda 24 h', onde: 'Render › seu serviço › Environment › CONNECTOR_TOKEN', url: 'https://dashboard.render.com/', custo: 'Plano do Render (mensal).' },
   { id: 'whatsapp', chave: 'Token, ID do número e chave secreta do WhatsApp', para: 'Joe atender no WhatsApp oficial', onde: 'developers.facebook.com (app da empresa) + Gerenciador de Negócios', url: 'https://developers.facebook.com/apps', custo: 'Responder o cliente é grátis por 24 h; a Meta cobra mensagens que a empresa inicia.' },
   { id: 'instagram', chave: 'Token e ID da conta do Instagram', para: 'Jesse publicar sozinha no horário', onde: 'Graph API Explorer da Meta', url: 'https://developers.facebook.com/tools/explorer/', custo: 'Grátis.' },
+  { id: 'imagens', chave: 'Chave do Google (Gemini) — opcional', para: 'Jesse criar imagens quando não houver foto', onde: 'aistudio.google.com › Get API key', url: 'https://aistudio.google.com/apikey', custo: 'Pago por imagem gerada (preço na página do Google).' },
   { id: 'nfse', chave: 'Token da Focus NFe', para: 'Hamilton emitir notas com valor fiscal', onde: 'Painel da Focus NFe › sua empresa › Tokens', url: 'https://focusnfe.com.br/', custo: 'Plano da Focus NFe.' },
 ];
 

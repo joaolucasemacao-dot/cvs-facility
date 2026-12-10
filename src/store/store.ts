@@ -23,6 +23,7 @@ const emptyIntegrations = (): Record<IntegrationId, IntegrationState> => ({
   claude: { status: 'desconectado', fields: {} },
   whatsapp: { status: 'desconectado', fields: {} },
   instagram: { status: 'desconectado', fields: {} },
+  imagens: { status: 'desconectado', fields: {} },
   calendar: { status: 'desconectado', fields: {} },
   nfse: { status: 'desconectado', fields: {} },
   jobs: { status: 'desconectado', fields: {} },

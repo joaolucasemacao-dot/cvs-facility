@@ -146,3 +146,24 @@ test('conversa assumida pelo dono: Joe não responde; falha de envio fica regist
     assert.equal(s.calls.filter((c) => c.url.startsWith('https://api.anthropic.test')).length, 1);
   } finally { await s.close(); }
 });
+
+test('Joe no Haiku: modelo escolhido vai na chamada, sem o "fallback" que o Haiku não aceita', async () => {
+  const corpos: Record<string, unknown>[] = [];
+  const sent: string[] = [];
+  const s = await start(cfg, (c) => {
+    if (c.url.startsWith('https://api.anthropic.test/v1/messages')) {
+      corpos.push(JSON.parse(c.body));
+      return message([{ type: 'text', text: 'Oi! Atendemos das 8h às 18h.' }], 'end_turn');
+    }
+    if (c.url === `${GRAPH}/1111/messages`) { sent.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'wamid.H' }] }); }
+  });
+  try {
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { ...baseDoc, settings: { model: 'claude-opus-5-5', modeloJoe: 'claude-haiku-5-5' } } }) });
+    const raw = JSON.stringify(webhook('wamid.H1', '5511911112222', 'Qual o horário de vocês?'));
+    await fetch(`${s.url}/webhooks/whatsapp`, { method: 'POST', body: raw, headers: { 'x-hub-signature-256': sign(raw), 'content-type': 'application/json' } });
+    await until(() => sent.length === 1);
+    assert.equal(corpos[0].model, 'claude-haiku-5-5');
+    assert.equal(corpos[0].fallbacks, undefined);
+    assert.ok(!String(s.calls.find((c) => c.url.includes('anthropic'))!.headers['anthropic-beta'] ?? '').includes('server-side-fallback'));
+  } finally { await s.close(); }
+});

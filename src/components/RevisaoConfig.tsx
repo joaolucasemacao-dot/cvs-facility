@@ -1,0 +1,62 @@
+// O dono confere o que a equipe entendeu do áudio antes de salvar.
+import { useState } from 'react';
+import { Check } from 'lucide-react';
+import { AGENTS } from '../agents/registry';
+import { AgentAvatar } from './AgentAvatar';
+import { Switch } from './ui';
+import { AGENTES_CONFIG, aplicarConfiguracao, type Escolhas, type PropostaConfig } from '../services/configAudio';
+import { money } from '../lib/util';
+
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: PropostaConfig; segundos: number; onSalvo: (feito: string[]) => void }) {
+  const [p, setP] = useState(proposta);
+  const [e, setE] = useState<Escolhas>({ agentes: {}, despesas: [], horario: true });
+  const agentes = AGENTES_CONFIG.filter((a) => p.agentes[a]);
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <div>
+        <h2 className="onboard-title">Sua equipe entendeu assim</h2>
+        <p className="small text2 mt8">Confira e corrija o que precisar. {p.usouIA ? '' : 'Sem a inteligência ligada, separei a sua fala por assunto; com ela ligada, a equipe resume e organiza melhor.'}</p>
+      </div>
+      <label className="field"><span>Como a empresa funciona (todos os agentes leem)</span>
+        <textarea className="textarea" style={{ minHeight: 110 }} value={p.resumo} onChange={(x) => setP({ ...p, resumo: x.target.value })} />
+      </label>
+      {(p.horario.abre || p.horario.dias?.length) && (
+        <div className="row card tight" style={{ gap: 10 }}>
+          <Switch on={e.horario} onChange={(v) => setE({ ...e, horario: v })} label="Usar horário" />
+          <span className="small grow">Horário: <b>{p.horario.abre && p.horario.fecha ? `${p.horario.abre} às ${p.horario.fecha}` : '—'}</b>{p.horario.dias?.length ? `, ${p.horario.dias.map((d) => DIAS[d]).join(', ')}` : ''}</span>
+        </div>
+      )}
+      {agentes.map((a) => (
+        <div key={a} className="card tight col" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 10 }}>
+            <AgentAvatar id={a} size={34} />
+            <b className="small grow">{AGENTS[a].name} · {AGENTS[a].role}</b>
+            <Switch on={e.agentes[a] !== false} onChange={(v) => setE({ ...e, agentes: { ...e.agentes, [a]: v } })} label={`Ensinar ${AGENTS[a].name}`} />
+          </div>
+          <textarea className="textarea" style={{ minHeight: 80, opacity: e.agentes[a] === false ? 0.5 : 1 }} value={p.agentes[a]} onChange={(x) => setP({ ...p, agentes: { ...p.agentes, [a]: x.target.value } })} />
+        </div>
+      ))}
+      {p.despesas.length > 0 && (
+        <div className="card tight col" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 10 }}><AgentAvatar id="finn" size={34} /><b className="small">Gastos fixos que o Milton vai lançar (todo mês)</b></div>
+          {p.despesas.map((d, i) => (
+            <label key={i} className="row small" style={{ gap: 8 }}>
+              <input type="checkbox" checked={e.despesas[i] !== false} onChange={(x) => { const n = [...e.despesas]; n[i] = x.target.checked; setE({ ...e, despesas: n }); }} />
+              <span className="grow">{d.descricao}{d.dia_vencimento ? ` · dia ${d.dia_vencimento}` : ''}</span><b className="num">{money(d.valor)}</b>
+            </label>
+          ))}
+        </div>
+      )}
+      {p.pendencias.length > 0 && (
+        <div className="card tight">
+          <b className="small">Ficou faltando (responda depois, gravando um áudio para o agente)</b>
+          <ul className="small text2" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{p.pendencias.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      )}
+      <p className="xsmall muted">O Hamilton (notas fiscais) não foi configurado: as regras dele você define depois.</p>
+      <button className="btn primary" onClick={() => onSalvo(aplicarConfiguracao(p, e, segundos))}><Check size={16} /> Salvar a configuração da equipe</button>
+    </div>
+  );
+}

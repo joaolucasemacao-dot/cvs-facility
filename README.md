@@ -155,6 +155,26 @@ O app publicado nunca tenta acessar o `localhost` de ninguém.
 
 Em **Ajustes › Consumo de IA** o app mostra os tokens usados hoje e no mês, o custo estimado (US$ e R$, com a cotação que você informar) e a projeção do mês — incluindo o Joe no WhatsApp quando o servidor está ligado (`GET /api/consumo`). Dentro do Claude, os agentes usam o plano do Claude de quem está usando (sem cobrança por token).
 
+**Painel do dono** (`#/dono`, protegido por PIN, só neste aparelho): para cada empresa cliente mostra quanto ela paga, o gasto de IA, os outros custos, o lucro e a margem. O gasto de IA é medido no servidor da empresa (`/api/consumo`) ou estimado pelo porte. Também mostra o gasto por agente (o servidor anota quem pediu, por exemplo `app:mac` ou `joe-whatsapp`), um simulador de "quanto cobrar" e o catálogo técnico das skills da Jesse. Detalhes em `docs/CUSTOS.md`.
+
+**Joe no Haiku 5.5**: em Ajustes › Cérebro dos agentes. É cerca de 40 vezes mais barato que o Opus e bom para atendimento simples. O servidor não manda o parâmetro de *fallback* para esse modelo, porque o Haiku não o aceita.
+
+## Áudio de boas-vindas
+
+Logo depois dos dados da empresa, o onboarding mostra só um microfone e o texto "Explique como é a sua empresa", com mínimo de 3 minutos. Enquanto a pessoa fala, aparecem lembretes do que falta: serviços e preços, WhatsApp, gastos, horário, Instagram, equipe, cobrança e cuidados legais. No fim, a IA monta a configuração (`src/services/configAudio.ts`), que o dono revisa antes de salvar:
+- um resumo que todos os agentes leem;
+- as instruções de cada agente;
+- o horário;
+- os gastos fixos (o Milton lança);
+- o estilo da marca (a Jesse guarda);
+- o que ficou faltando.
+
+Sem IA, a fala é separada por assunto com regras (`src/lib/explicacao.ts`). O Hamilton não é configurado por aqui.
+
+## Jesse — estúdio de criação
+
+Visual Skill Router, 123 especialidades (mais 15 de revisão), skills externas verificadas (MIT), direção de arte, compositor com tipografia embutida, revisão técnica e visual, versões, aprovação e publicação só com autorização. Gerador de imagens opcional: Google Gemini pelo servidor, com a variável `GEMINI_API_KEY` ou pela tela Conexões. Tudo documentado em **`docs/JESSE.md`**. O registro das skills está em `skills/jesse/REGISTRO.md`; para gerar os `SKILL.md` de novo, use `npm run jesse:skills`.
+
 ## Como funciona por dentro
 
 - **Sincronização**:
@@ -211,3 +231,5 @@ Em **Ajustes › Consumo de IA** o app mostra os tokens usados hoje e no mês, o
 - **Plataformas de vagas** (LinkedIn, Indeed, Catho) não liberam publicação automática sem contrato de parceria. O Sherlock entrega o texto pronto para colar.
 - **Open Finance** exige contrato com um agregador (Pluggy, Belvo). Até lá, o Milton importa o extrato em OFX/CSV.
 - **Joe:** no WhatsApp ele lê texto. Para áudio, ele pede ao cliente para escrever.
+- **Jesse:** dentro do Claude (artifact) não há gerador de imagens: as artes usam as fotos do cliente ou ficam tipográficas. Sem a IA ligada, a análise das fotos e a revisão visual não acontecem, e o app diz isso claramente. A skill "Graphic Designer" (agentskills.codes) não foi instalada: o site estava bloqueado na rede onde o app foi montado.
+- **Áudio de boas-vindas:** transformar fala em texto depende do navegador (Chrome) ou do ditado do Claude. Em navegadores sem isso, a pessoa escreve.

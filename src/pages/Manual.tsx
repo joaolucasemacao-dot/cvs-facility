@@ -1,4 +1,4 @@
-import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2 } from 'lucide-react';
+import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2, Sparkles } from 'lucide-react';
 import { agentList } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { MapaDasChaves, StepIllustration } from './Integrations';
@@ -63,6 +63,23 @@ export function Manual() {
             { t: 'O que foi feito aparece num quadradinho verde com o botão "Desfazer" — nada fica sem você ver.' },
             { t: 'Na página de cada agente, o botão "Conversar com…" abre a mesma conversa.' },
           ]} color="#16A34A" />
+        </Section>
+        <Section icon={<Mic size={18} />} title="Explique como é a sua empresa (3 minutos)">
+          <Steps items={[
+            { t: 'Logo depois dos dados da empresa, o app mostra só um microfone. Fale à vontade, pelo menos 3 minutos, como se explicasse para um funcionário novo.' },
+            { t: 'Enquanto você fala, aparecem lembretes do que falta: serviços e preços, como o WhatsApp deve funcionar, gastos fixos, horários, Instagram, equipe.' },
+            { t: 'No fim, a equipe monta a configuração e você confere: o resumo que todos leem, as instruções de cada agente, o horário e os gastos fixos que o Milton vai lançar.' },
+            { t: 'Pulou ou mudou algo? Ajustes › "Explique como é a sua empresa". O Hamilton fica de fora: as regras dele você define depois.' },
+          ]} color="#111827" />
+        </Section>
+        <Section icon={<Sparkles size={18} />} title="Jesse: artes do pedido à publicação">
+          <Steps items={[
+            { t: 'Na Jesse › Criar, diga o que precisa ("post de clareamento dental para a clínica"). Se quiser, anexe fotos e uma referência de inspiração.' },
+            { t: 'Ela escolhe o estilo, cria a arte, revisa (texto, contraste, realismo) e mostra para você, perguntando se gostou.' },
+            { t: 'Peça ajustes com as suas palavras ("fundo azul", "título: Sorria sem medo"): ela muda só isso e guarda as versões. "Gerar outra versão" faz outra composição.' },
+            { t: '"Aprovar arte" não publica. Para publicar, toque em "Publicar no Instagram" e confirme. Sem Instagram conectado, use "Salvar imagem" no formato que quiser (PNG ou JPEG).' },
+            { t: 'Em Marca › Memória visual: logo, cores, fontes, estilo e referências. A Jesse consulta tudo antes de criar.' },
+          ]} color="#8B5CF6" />
         </Section>
         <Section icon={<Volume2 size={18} />} title="Vozes dos agentes">
           <p className="small text2">Cada agente tem a sua voz: Hamilton e Harvey graves, Joe comercial, Milton maduro, Sherlock leve, Jesse e Lex femininas. As vozes rodam no próprio aparelho: na primeira vez o app baixa cerca de 110 MB, depois fala sem custo.</p>

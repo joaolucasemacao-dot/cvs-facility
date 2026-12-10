@@ -8,7 +8,9 @@ export const PRECOS: Record<string, { nome: string; entrada: number; saida: numb
   'claude-sonnet-5-5': { nome: 'Claude Sonnet 5.5', entrada: 2, saida: 10, cache: 0.1 },
   'claude-haiku-5-5': { nome: 'Claude Haiku 5.5', entrada: 0.1, saida: 0.5, cache: 0.01 },
 };
-const precoDe = (modelo: string) => PRECOS[Object.keys(PRECOS).find((k) => modelo.startsWith(k)) ?? 'claude-opus-5-5'];
+// imagens do Google: o preço por imagem é informado no painel do dono (não é cobrado por token aqui)
+const SEM_PRECO = { nome: 'Google (imagens)', entrada: 0, saida: 0, cache: 0 };
+const precoDe = (modelo: string) => (/gemini/.test(modelo) ? SEM_PRECO : PRECOS[Object.keys(PRECOS).find((k) => modelo.startsWith(k)) ?? (/haiku/.test(modelo) ? 'claude-haiku-5-5' : /sonnet/.test(modelo) ? 'claude-sonnet-5-5' : 'claude-opus-5-5')]);
 
 export interface LinhaConsumo { dia: string; origem: string; modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number; chamadas: number }
 export interface Uso { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }
@@ -41,12 +43,18 @@ export function custoUS(l: Pick<LinhaConsumo, 'modelo' | 'entrada' | 'saida' | '
 
 /** Tudo junto: este aparelho + servidor. */
 export async function lerConsumo(): Promise<{ linhas: LinhaConsumo[]; servidor: boolean }> {
-  const local = ler().map((l) => ({ ...l, origem: `aparelho:${l.origem}` }));
-  if (!connectorConf()) return { linhas: local, servidor: false };
+  return lerConsumoDe(connectorConf());
+}
+
+/** Consumo de uma empresa: este aparelho (se for a própria) + o servidor dela. */
+export async function lerConsumoDe(conf: { url: string; token: string } | null, incluirAparelho = true): Promise<{ linhas: LinhaConsumo[]; servidor: boolean }> {
+  const local = incluirAparelho ? ler().map((l) => ({ ...l, origem: `aparelho:${l.origem}` })) : [];
+  if (!conf) return { linhas: local, servidor: false };
   try {
-    const r = await cApi<{ linhas: LinhaConsumo[] }>('/api/consumo?dias=62');
+    const r = await cApi<{ linhas: LinhaConsumo[] }>('/api/consumo?dias=62', {}, conf);
     return { linhas: [...local, ...(r.linhas ?? [])], servidor: true };
-  } catch {
+  } catch (e) {
+    if (!incluirAparelho) throw e;
     return { linhas: local, servidor: false };
   }
 }

@@ -162,15 +162,17 @@ export async function joeReply(deps: Deps, convId: string): Promise<string> {
     },
   ];
   const history: BetaMessageParam[] = [...messages];
+  const modelo = v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
+  // o Haiku 5.5 não tem o "fallback" do lado do servidor: mandar esse parâmetro daria erro
+  const semFallback = /haiku/.test(modelo);
   for (let step = 0; step < 8; step++) {
     const res = await client.beta.messages.create({
-      model: v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL,
+      model: modelo,
       max_tokens: 4000,
       system,
       messages: history,
       tools: TOOLS,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
       output_config: { effort: 'medium' },
     });
     registrarConsumo(deps.db, 'joe-whatsapp', res.model, res.usage as Uso);

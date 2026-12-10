@@ -110,7 +110,10 @@ test('TESTE 7 — alteração: muda só o que foi pedido e preserva o resto', ()
   assert.equal(r.plano.paleta.fundo, '#1F3A5F');
   assert.equal(r.plano.titulo, PLANO.titulo);
   assert.equal(r.plano.apoio, PLANO.apoio);
-  assert.equal(r.plano.layout, PLANO.layout);
+  // a foto cobria tudo: para o fundo azul aparecer, a arte passa a ter foto + painel
+  assert.equal(r.plano.layout, 'dividido');
+  assert.equal(r.plano.fotoKey, PLANO.fotoKey);
+  assert.equal(alteracaoDemo('fundo azul', { ...PLANO, layout: 'minimal' }).plano.layout, 'minimal', 'onde o fundo já aparece, o layout fica igual');
   // texto continua legível depois da troca de fundo
   assert.ok(contraste(lumHex(r.plano.paleta.fundo), lumHex(r.plano.paleta.texto)) >= 4.5);
   const t = alteracaoDemo('muda o título para "Seu melhor sorriso"', PLANO);
@@ -136,7 +139,7 @@ test('encurtar título que não coube', () => {
   assert.equal(encurtar('Sorria'), 'Sorria');
 });
 
-import { assuntoDoPedido, copiaBasica, seloDoPedido } from '../src/jesse/regras.ts';
+import { assuntoDoPedido, copiaBasica, seloDoPedido, tirarNumero } from '../src/jesse/regras.ts';
 
 test('modo básico: o pedido vira título de verdade (sem repetir "faz um post...") e o selo só usa o que foi dito', () => {
   assert.equal(assuntoDoPedido('Jesse, preciso de um post para minha clínica odontológica divulgando clareamento dental.'), 'clareamento dental');
@@ -153,4 +156,20 @@ test('modo básico: o pedido vira título de verdade (sem repetir "faz um post..
   assert.equal(longo.titulo, 'Feito para provar');
   assert.equal(longo.apoio, 'novo prato de risoto de cogumelos');
   assert.deepEqual(numerosInventados([c.titulo, c.apoio, c.selo].join(' '), 'Jesse, cria um post do clareamento dental'), []);
+});
+
+test('preço inventado sai do título sem deixar palavra solta', () => {
+  assert.equal(tirarNumero('Clareamento por R$ 399', 'R$ 399'), 'Clareamento');
+  assert.equal(tirarNumero('Clareamento a partir de R$ 399 hoje', 'R$ 399'), 'Clareamento hoje');
+  assert.equal(tirarNumero('Mais de 500 sorrisos', '500'), 'Mais sorrisos');
+  assert.equal(tirarNumero('Sorria com 20% off', '20%'), 'Sorria');
+});
+
+test('cada especialidade tem o seu SKILL.md gerado e o registro existe', () => {
+  for (const s of BIBLIOTECA) {
+    const f = `skills/jesse/cvs/${s.id}/SKILL.md`;
+    assert.ok(existsSync(f), `${f} não existe (rode npm run jesse:skills)`);
+    assert.match(readFileSync(f, 'utf8'), new RegExp(`^---\\nname: ${s.id}\\n`));
+  }
+  assert.ok(existsSync('skills/jesse/REGISTRO.md'));
 });

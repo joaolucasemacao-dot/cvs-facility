@@ -7,16 +7,19 @@ import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMot
 import { VOZES_AGENTES } from '../lib/vozesAgentes';
 import { prepararVozesNavegador, useVozNavegador, vozesNoNavegadorInstaladas } from '../lib/vozNavegador';
 import { useApp, DEFAULT_MODEL } from '../store/store';
-import { Field, Switch, toast, confirmDialog } from '../components/ui';
+import { ExplicarEmpresa } from '../components/ExplicarEmpresa';
+import { RevisaoConfig } from '../components/RevisaoConfig';
+import { proporConfiguracao, propostaBasica, type PropostaConfig } from '../services/configAudio';
+import { Field, Modal, Switch, toast, confirmDialog } from '../components/ui';
 import { cls, downloadBlob, nowISO, onlyDigits } from '../lib/util';
 import { clearBlobs } from '../lib/blobs';
 import { formatDocument, isValidCNPJ, isValidEmail, isValidIBGE, UFS } from '../lib/validators';
 import { loadExampleData } from '../services/seed';
-import { brainWhere, useAiOn } from '../lib/ai';
+import { brainWhere, friendlyError, useAiOn } from '../lib/ai';
 import type { TaxRegime } from '../store/types';
 import { irParaConexao } from '../services/integrations';
 import { lerConsumo, resumir, type LinhaConsumo } from '../lib/consumo';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, Mic } from 'lucide-react';
 
 export function CompanyForm() {
   const c = useApp((s) => s.company);
@@ -166,6 +169,32 @@ function VozesAudio() {
 }
 
 /** Consumo de IA: quanto a equipe usou (tokens) e o custo estimado — para o dono ter controle e saber quanto cobrar. */
+function ExplicarDeNovo() {
+  const [aberto, setAberto] = useState(false);
+  const [exp, setExp] = useState<{ texto: string; seg: number } | null>(null);
+  const [proposta, setProposta] = useState<PropostaConfig | null>(null);
+  const [montando, setMontando] = useState(false);
+  const sobre = useApp((s) => s.company.sobre);
+  const fechar = () => { setAberto(false); setExp(null); setProposta(null); };
+  const montar = async (e: { texto: string; seg: number }) => {
+    setExp(e); setMontando(true);
+    try { setProposta(await proporConfiguracao(e.texto)); } catch (err) { toast.err(friendlyError(err)); setProposta(propostaBasica(e.texto)); }
+    setMontando(false);
+  };
+  return (
+    <div className="card row wrap" style={{ gap: 12 }}>
+      <Mic size={20} />
+      <div className="grow" style={{ minWidth: 200 }}><b className="small">Explique como é a sua empresa</b><div className="xsmall text2">{sobre ? 'A equipe já conhece a empresa. Grave de novo se algo mudou.' : 'Um áudio de 3 minutos e a equipe fica configurada.'}</div></div>
+      <button className="btn soft" onClick={() => setAberto(true)}>{sobre ? 'Explicar de novo' : 'Gravar agora'}</button>
+      <Modal open={aberto} onClose={fechar} title="Sua empresa em áudio" wide>
+        {montando ? <div className="row" style={{ gap: 10, padding: 30, justifyContent: 'center' }}><span className="spinner" /> Montando a configuração da sua equipe…</div>
+          : proposta && exp ? <RevisaoConfig proposta={proposta} segundos={exp.seg} onSalvo={(f) => { toast.ok(f.slice(0, 3).join(' ')); fechar(); }} />
+          : <ExplicarEmpresa onConcluir={(texto, seg) => void montar({ texto, seg })} />}
+      </Modal>
+    </div>
+  );
+}
+
 function ConsumoIA() {
   const aiWhere = brainWhere();
   const [dados, setDados] = useState<{ linhas: LinhaConsumo[]; servidor: boolean } | null>(null);
@@ -243,16 +272,18 @@ export function SettingsPage() {
                 <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (mais rápido)</option>
               </select>
             </Field>
-            <Field label="Joe no WhatsApp" help="É o que mais consome. O Sonnet custa metade e responde bem conversas de venda.">
+            <Field label="Joe no WhatsApp" help="É o que mais consome. O Sonnet custa metade; o Haiku custa cerca de 40 vezes menos que o Opus e dá conta de atendimento simples (preço, horário, agendar). Para negociação difícil, prefira Sonnet ou Opus.">
               <select className="select" value={settings.modeloJoe ?? ''} onChange={(e) => setSettings({ modeloJoe: e.target.value })}>
                 <option value="">O mesmo modelo dos agentes</option>
                 <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (metade do custo)</option>
+                <option value="claude-haiku-5-5">Claude Haiku 5.5 (o mais barato: ~40x menos que o Opus)</option>
                 <option value={DEFAULT_MODEL}>Claude Opus 5.5</option>
               </select>
             </Field>
             <Field label="Status"><div className="input row" style={{ background: 'var(--surface-2)' }}>{aiWhere === 'aparelho' ? '● Conectado (chave neste aparelho)' : aiWhere === 'servidor' ? '● Conectado (chave no servidor)' : aiWhere === 'plano' ? '● Usando o seu plano do Claude' : '○ Modo demonstração'}</div></Field>
           </div>
         </div>
+        <ExplicarDeNovo />
         <VozesAudio />
         <ConsumoIA />
         <div className="card">
@@ -266,7 +297,8 @@ export function SettingsPage() {
           </div>
           <p className="xsmall muted mt12">Fotos, áudios e documentos ficam no armazenamento interno do app neste aparelho. A cópia de segurança leva os cadastros e lançamentos.</p>
         </div>
-        <p className="xsmall muted" style={{ textAlign: 'center' }}>CVS Facility · versão 1.1 · <a href="#/privacidade">Privacidade e LGPD</a></p>
+        <a href="#/dono" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">👑 Painel do dono da CVS</b><span className="small text2">gasto por empresa e por agente, mensalidade, lucro e margem (protegido por PIN)</span></a>
+        <p className="xsmall muted" style={{ textAlign: 'center' }}>CVS Facility · versão 1.2 · <a href="#/privacidade">Privacidade e LGPD</a></p>
       </div>
     </div>
   );
