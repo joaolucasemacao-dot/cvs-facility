@@ -6,14 +6,19 @@ import { recoverInterrupted, reconcileProcessing } from './services/hamilton';
 import { refreshConnector } from './services/connector';
 import { startSync } from './services/sync';
 import { initHost } from './lib/host';
+import { prepararVozesSeNecessario } from './lib/voz';
 import './styles.css';
 
 // funciona offline e instala como app; em ambientes que bloqueiam service worker, segue sem ele
-try { if ('serviceWorker' in navigator) registerSW({ immediate: true, onRegisterError: () => {} }); } catch { /* sem modo offline */ }
+// (dentro do Claude o app roda num quadro, onde não há modo offline: nem tenta)
+const emQuadro = (() => { try { return window.self !== window.top; } catch { return true; } })();
+try { if ('serviceWorker' in navigator && !emQuadro) registerSW({ immediate: true, onRegisterError: () => {} }); } catch { /* sem modo offline */ }
 recoverInterrupted();
-void initHost(); // dentro do Claude: plano do Claude como cérebro, ditado e downloads
+const host = initHost(); // dentro do Claude: plano do Claude como cérebro, ditado e downloads
 // servidor da empresa: atualiza o que está ligado, liga a sincronização e confere notas pendentes
-void refreshConnector().finally(() => { startSync(); void reconcileProcessing(); });
+const servidor = refreshConnector().finally(() => { startSync(); void reconcileProcessing(); });
+// vozes no próprio aparelho: começa a preparar em segundo plano (baixa só na primeira vez)
+void Promise.allSettled([host, servidor]).then(() => setTimeout(() => { void prepararVozesSeNecessario(); }, 2500));
 setInterval(() => { void reconcileProcessing(); }, 60_000);
 
 createRoot(document.getElementById('root')!).render(

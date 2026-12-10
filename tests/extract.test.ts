@@ -32,3 +32,15 @@ test('receita de produto não cai em categoria de despesa', () => {
   assert.equal(x.tipo, 'receita');
   assert.equal(x.categoria, 'Vendas de produtos');
 });
+
+test('números por extenso, "e gastei" separa e pago/a pagar', () => {
+  const r = demoExtract('Pago 3.500 de aluguel todo mês dia 5, 900 de luz, a contadora é 600 por mês e gastei 1.200 em material hoje. Comprei um computador de quatro mil e quinhentos. Vou pagar 300 de água dia 28.');
+  assert.deepEqual(r.map((x) => [x.descricao, x.categoria, x.valor, x.recorrencia, x.ja_pago]), [
+    ['Aluguel', 'Aluguel', 3500, 'mensal', true],
+    ['Luz', 'Água, luz e internet', 900, 'unica', true],
+    ['Contadora', 'Serviços profissionais', 600, 'mensal', true],
+    ['Material', 'Fornecedores', 1200, 'unica', true],
+    ['Computador', 'Equipamentos', 4500, 'unica', true],
+    ['Água', 'Água, luz e internet', 300, 'unica', false],
+  ]);
+});

@@ -53,6 +53,8 @@ export interface VozConfig {
   vozes: Partial<Record<AgentId, string>>;
   /** voz do Claude para cada agente, quando o app está aberto dentro do claude.ai */
   vozesClaude: Partial<Record<AgentId, 'buttery' | 'airy' | 'glassy' | 'rounded'>>;
+  /** vozes naturais rodando no próprio navegador (baixa ~110 MB uma vez); padrão: ligado */
+  navegador?: boolean;
   /** endereço do serviço de voz (vazio = automático) */
   servico: string;
 }

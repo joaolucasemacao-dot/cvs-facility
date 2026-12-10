@@ -463,3 +463,9 @@ h2.onboard-title { font-size: 28px; }
 .conexao-card { text-align: left; display: flex; flex-direction: column; gap: 12px; cursor: pointer; font: inherit; color: inherit; }
 .conexao-card.com-falta { border-color: #fecaca; }
 .conexao-card:hover { box-shadow: var(--shadow-lg); }
+.voice-player.mini { padding: 4px 10px 4px 4px; gap: 6px; cursor: pointer; border: 2px solid var(--agent); font: inherit; color: inherit; }
+@media (max-width: 920px) { .voice-player.mini { left: auto; right: 12px; justify-content: flex-start; } }
+.vp-prog { display: block; height: 4px; width: 90px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 3px; }
+.vp-prog > i { display: block; height: 100%; background: var(--agent); transition: width .3s; }
+@media (max-width: 420px) { .voice-player .vp-vol { display: none; } }
+.voz-nav { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--line); flex-wrap: wrap; }

@@ -10,3 +10,6 @@ voz/.venv
 voz/modelos
 voz/cache
 __pycache__
+
+# vozes do navegador: geradas por npm run voz:navegador (o dicionário fica em voz/navegador)
+public/voz-navegador/

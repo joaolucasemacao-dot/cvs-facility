@@ -4,6 +4,8 @@ import { BusinessPhotos } from '../components/BusinessPhotos';
 import { AGENTS, agentList, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMotor, setVoz, useVozConfig, useVozInfo, type ClaudeVoice } from '../lib/voz';
+import { VOZES_AGENTES } from '../lib/vozesAgentes';
+import { prepararVozesNavegador, useVozNavegador, vozesNoNavegadorInstaladas } from '../lib/vozNavegador';
 import { useApp, DEFAULT_MODEL } from '../store/store';
 import { Field, Switch, toast, confirmDialog } from '../components/ui';
 import { cls, downloadBlob, nowISO, onlyDigits } from '../lib/util';
@@ -63,6 +65,9 @@ function VozesAudio() {
   const info = useVozInfo();
   const [lista, setLista] = useState<{ id: string; idioma: string; genero: string; portugues: boolean }[]>([]);
   const [checando, setChecando] = useState(false);
+  const nav = useVozNavegador();
+  const [temNavegador, setTemNavegador] = useState(false);
+  useEffect(() => { void vozesNoNavegadorInstaladas().then(setTemNavegador); }, []);
   const verificar = async () => {
     setChecando(true);
     await motorDisponivel(true);
@@ -101,8 +106,26 @@ function VozesAudio() {
         </Field>
       </div>
 
+      {temNavegador && (
+        <div className="voz-nav mt12">
+          <div className="grow">
+            <b className="small">Vozes naturais neste aparelho</b>
+            <div className="xsmall muted">
+              {cfg.navegador === false ? 'Desligado: usa o serviço de voz do servidor ou a voz do Claude.'
+                : nav.estado === 'pronto' ? '✓ Prontas. Cada agente com a sua voz (masculina ou feminina), sem servidor e sem custo.'
+                  : nav.estado === 'baixando' ? `Preparando… ${Math.round(nav.progresso * 100)}% (só na primeira vez, cerca de 110 MB)`
+                    : nav.estado === 'erro' ? `Não deu para preparar: ${nav.erro ?? 'erro'}`
+                      : 'Fala com a voz certa de cada agente direto no aparelho (baixa cerca de 110 MB uma vez).'}
+            </div>
+            {nav.estado === 'baixando' && cfg.navegador !== false && <div className="progress mt8"><i style={{ width: `${Math.round(nav.progresso * 100)}%` }} /></div>}
+          </div>
+          {cfg.navegador !== false && nav.estado !== 'pronto' && nav.estado !== 'baixando' && <button className="btn ghost sm" onClick={() => { void prepararVozesNavegador().then(() => motorDisponivel(true)).catch((e: Error) => toast.err(e.message)); }}>Preparar agora</button>}
+          <Switch on={cfg.navegador !== false} onChange={(v) => { setVoz({ navegador: v }); void motorDisponivel(true); }} />
+        </div>
+      )}
+
       {info.checado && !info.motor && (
-        <div className="banner mt12"><AlertTriangle size={18} /><span className="small">Nenhum serviço de voz encontrado. No computador: abra a pasta <b>voz</b> do projeto e rode <b>iniciar-voz.bat</b>. No app publicado: ligue o serviço de voz no servidor (variável VOZ_URL).</span></div>
+        <div className="banner mt12"><AlertTriangle size={18} /><span className="small">Nenhuma voz disponível agora. Ligue <b>Vozes naturais neste aparelho</b> acima, ou, no computador, rode <b>iniciar-voz.bat</b> da pasta <b>voz</b>.</span></div>
       )}
 
       <h4 className="mt16 small bold">Voz de cada agente</h4>
@@ -113,7 +136,9 @@ function VozesAudio() {
             <div key={a.id} className="voz-row">
               <AgentAvatar id={a.id} size={34} />
               <div style={{ minWidth: 0 }}><b className="small">{a.name}</b><div className="xsmall muted ellipsis">{VOZES_PADRAO[a.id].perfil}</div></div>
-              {info.motor === 'claude' ? (
+              {info.motor === 'navegador' ? (
+                <span className="chip">{VOZES_AGENTES[a.id].genero === 'feminina' ? 'Voz feminina' : 'Voz masculina'}{VOZES_AGENTES[a.id].tom <= 0.96 ? ', grave' : ''}</span>
+              ) : info.motor === 'claude' ? (
                 <select className="select" value={atual || ''} onChange={(e) => setVoz({ vozesClaude: { ...cfg.vozesClaude, [a.id]: (e.target.value || undefined) as ClaudeVoice } })}>
                   <option value="">Padrão do agente</option>
                   {(['airy', 'buttery', 'glassy', 'rounded'] as ClaudeVoice[]).map((v, i) => <option key={v} value={v}>Voz do Claude {i + 1} ({v})</option>)}
@@ -131,7 +156,7 @@ function VozesAudio() {
         })}
       </div>
       <div className="row between mt16 wrap" style={{ gap: 8 }}>
-        <p className="xsmall muted grow">O Kokoro tem 3 vozes nativas em português (1 feminina, 2 masculinas). As identidades dos agentes misturam timbres dessas vozes reais.</p>
+        <p className="xsmall muted grow">Vozes do Kokoro: 3 nativas em português (1 feminina, 2 masculinas), misturadas para dar a cada agente o seu timbre. Hamilton e Harvey têm voz grave; Jesse e Lex, voz feminina.</p>
         <button className="btn ghost sm" onClick={restaurar}>Restaurar padrão</button>
       </div>
     </div>
