@@ -39,7 +39,7 @@ function JobModal({ open, onClose, initial }: { open: boolean; onClose: () => vo
   };
   return (
     <Modal open={open} onClose={onClose} wide agent="sherlock" title={initial ? 'Editar vaga' : 'Nova vaga'}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn agent" disabled={!f.title.trim() || !f.description.trim()} onClick={save}>Salvar vaga</button></>}>
+      footer={<>{(!f.title.trim() || !f.description.trim()) && <span className="xsmall muted grow">Falta: {!f.title.trim() ? 'o cargo' : 'a descrição — toque em Escrever e o Sherlock faz'}</span>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn agent" disabled={!f.title.trim() || !f.description.trim()} onClick={save}>Salvar vaga</button></>}>
       <div className="grid g2">
         <Field label="Cargo"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Ex.: Recepcionista" /></Field>
         <Field label="Regime"><select className="select" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as Job['type'] })}>{['CLT', 'PJ', 'Estágio', 'Temporário', 'Freelancer'].map((t) => <option key={t}>{t}</option>)}</select></Field>
