@@ -4,7 +4,7 @@
 import { create } from 'zustand';
 import { useApp } from '../store/store';
 import { mergeDocs } from '../lib/merge';
-import { cApi, connectorConf } from './connector';
+import { meuPapel, cApi, connectorConf } from './connector';
 import { flushBlobQueue, localBlobKeys, queueBlobs } from '../lib/blobs';
 
 type Rec = Record<string, unknown>;
@@ -64,6 +64,8 @@ async function cycle(): Promise<void> {
         writeMeta(meta);
       }
       if (meta.base && same(target, meta.base)) { dirty = false; break; } // nada a enviar
+      // acesso só de consulta: recebe as novidades, mas nunca envia alterações
+      if (meuPapel() === 'consulta') { dirty = false; break; }
       const put = await cApi<{ version: number; conflict?: boolean; data?: Rec }>('/api/sync', {
         method: 'PUT', body: JSON.stringify({ baseVersion: meta.version, data: target }),
       });

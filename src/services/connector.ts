@@ -54,14 +54,14 @@ export async function checkConnector(url: string, token: string): Promise<{ ok: 
   const conf = { url: cleanUrl(url), token: token.trim() };
   if (!/^https?:\/\//.test(conf.url)) return { ok: false, message: 'O endereço precisa começar com https://' };
   try {
-    const st = await cApi<{ ok: boolean; features: ConnectorInfo['features']; calendarUrl: string | null }>('/api/status', {}, conf);
+    const st = await cApi<{ ok: boolean; features: ConnectorInfo['features']; calendarUrl: string | null; eu?: ConnectorInfo['eu'] }>('/api/status', {}, conf);
     if (!st?.ok) return { ok: false, message: 'Esse endereço não é um CVS Connector.' };
     const on = Object.entries({ IA: st.features.ia, WhatsApp: st.features.whatsapp, Instagram: st.features.instagram, 'Notas fiscais': st.features.nfse, Agenda: st.features.agenda })
       .filter(([, v]) => v).map(([k]) => k);
     return {
       ok: true,
-      message: `Servidor conectado.${on.length ? ` Ligado: ${on.join(', ')}.` : ' Nenhum serviço ligado ainda — configure as variáveis no servidor.'}`,
-      info: { features: st.features, calendarUrl: st.calendarUrl, checkedAt: nowISO() },
+      message: `Servidor conectado${st.eu && st.eu.papel !== 'dono' ? ` como ${st.eu.nome} (${st.eu.papel})` : ''}.${on.length ? ` Ligado: ${on.join(', ')}.` : ' Nenhum serviço ligado ainda — configure as variáveis no servidor.'}`,
+      info: { features: st.features, calendarUrl: st.calendarUrl, checkedAt: nowISO(), eu: st.eu ?? null },
     };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
@@ -81,3 +81,12 @@ export async function refreshConnector() {
     if (!r.info.features.nfse && h.provider !== 'simulador') getApp().setHamilton({ provider: 'simulador', environment: 'homologacao' });
   }
 }
+
+export type Papel = 'dono' | 'fiscal' | 'equipe' | 'consulta';
+/** Papel de quem usa este aparelho. Sem servidor, o aparelho é do dono. O servidor confere de novo em cada pedido. */
+export function meuPapel(): Papel {
+  return connectorConf() ? getApp().integrations.connector.info?.eu?.papel ?? 'dono' : 'dono';
+}
+export const podeEmitirNotas = () => ['dono', 'fiscal'].includes(meuPapel());
+export const podeAlterar = () => meuPapel() !== 'consulta';
+export const getPapelNome = () => { const e = connectorConf() ? getApp().integrations.connector.info?.eu : null; return e && e.papel !== 'dono' ? `${e.nome} (${e.papel})` : 'dono'; };

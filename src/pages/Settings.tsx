@@ -19,8 +19,9 @@ import { loadExampleData } from '../services/seed';
 import { brainWhere, friendlyError, useAiOn } from '../lib/ai';
 import type { TaxRegime } from '../store/types';
 import { irParaConexao } from '../services/integrations';
+import { cApi } from '../services/connector';
 import { lerConsumo, resumir, type LinhaConsumo } from '../lib/consumo';
-import { BarChart3, Mic } from 'lucide-react';
+import { BarChart3, Mic, KeyRound } from 'lucide-react';
 
 export function CompanyForm() {
   const c = useApp((s) => s.company);
@@ -170,6 +171,54 @@ function VozesAudio() {
 }
 
 /** Consumo de IA: quanto a equipe usou (tokens) e o custo estimado — para o dono ter controle e saber quanto cobrar. */
+function AcessosEquipe() {
+  const conectado = useApp((s) => s.integrations.connector.status === 'conectado');
+  const papel = useApp((s) => s.integrations.connector.info?.eu?.papel ?? 'dono');
+  const [lista, setLista] = useState<{ id: string; nome: string; papel: string; criado_em: string }[] | null>(null);
+  const [nome, setNome] = useState('');
+  const [novoPapel, setNovoPapel] = useState<'fiscal' | 'equipe' | 'consulta'>('equipe');
+  const [criado, setCriado] = useState<{ nome: string; token: string } | null>(null);
+  const [erro, setErro] = useState('');
+  const carregar = async () => { try { setLista((await cApi<{ usuarios: typeof lista }>('/api/usuarios')).usuarios ?? []); setErro(''); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } };
+  useEffect(() => { if (conectado && papel === 'dono') void carregar(); }, [conectado, papel]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!conectado) return null;
+  if (papel !== 'dono') return <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><KeyRound size={18} /> Seu acesso</h3></div><p className="small text2">Você entrou como <b>{useApp.getState().integrations.connector.info?.eu?.nome}</b> ({papel}). Quem gerencia os acessos é o dono.</p></div>;
+  const NOMES: Record<string, string> = { fiscal: 'Fiscal — emite e cancela notas', equipe: 'Equipe — usa o app, não emite notas', consulta: 'Consulta — só vê (ex.: contador)' };
+  return (
+    <div className="card">
+      <div className="card-title"><h3 className="row" style={{ gap: 8 }}><KeyRound size={18} /> Acessos da equipe</h3><span className="hint">cada pessoa com a própria senha</span></div>
+      <p className="small text2">Crie um acesso para cada pessoa. O servidor confere o que cada uma pode fazer, e o histórico fiscal registra quem emitiu ou cancelou cada nota. Para entrar, a pessoa usa "Já uso em outro aparelho" com o endereço do servidor e a senha de acesso dela.</p>
+      {erro && <p className="small" style={{ color: 'var(--bad)' }}>{erro}</p>}
+      {criado && (
+        <div className="banner good mt12" style={{ alignItems: 'flex-start' }}>
+          <div className="grow"><b className="small">Acesso de {criado.nome} criado. Copie a senha agora — ela não aparece de novo:</b><div className="code mt8" style={{ wordBreak: 'break-all' }}>{criado.token}</div></div>
+          <button className="btn soft sm" onClick={() => { void navigator.clipboard?.writeText(criado.token); toast.ok('Senha copiada.'); }}>Copiar</button>
+        </div>
+      )}
+      <div className="row wrap mt12" style={{ gap: 8 }}>
+        <input className="input grow" style={{ minWidth: 160 }} placeholder="Nome da pessoa" value={nome} onChange={(e) => setNome(e.target.value)} aria-label="Nome da pessoa" />
+        <select className="select" style={{ width: 'auto' }} value={novoPapel} onChange={(e) => setNovoPapel(e.target.value as typeof novoPapel)} aria-label="Papel">
+          {Object.entries(NOMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <button className="btn primary" disabled={nome.trim().length < 2} onClick={async () => {
+          try { const r = await cApi<{ nome: string; token: string }>('/api/usuarios', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), papel: novoPapel }) }); setCriado(r); setNome(''); void carregar(); }
+          catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+        }}>Criar acesso</button>
+      </div>
+      {!!lista?.length && (
+        <div className="list mt12">
+          {lista.map((u) => (
+            <div key={u.id} className="list-item">
+              <div className="grow"><b className="small">{u.nome}</b><div className="xsmall muted">{NOMES[u.papel] ?? u.papel} · desde {new Date(u.criado_em).toLocaleDateString('pt-BR')}</div></div>
+              <button className="btn ghost sm" onClick={async () => { if (!(await confirmDialog(`Remover o acesso de ${u.nome}? A senha dela para de funcionar na hora.`))) return; try { await cApi(`/api/usuarios/${u.id}`, { method: 'DELETE' }); void carregar(); toast.ok('Acesso removido.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } }}>Remover</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ExplicarDeNovo() {
   const [aberto, setAberto] = useState(false);
   const [exp, setExp] = useState<{ texto: string; seg: number } | null>(null);
@@ -301,6 +350,7 @@ export function SettingsPage() {
           </div>
         </div>
         <ExplicarDeNovo />
+        <AcessosEquipe />
         <PersonalizarDeNovo />
         <VozesAudio />
         <ConsumoIA />

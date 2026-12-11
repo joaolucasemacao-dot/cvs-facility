@@ -102,8 +102,10 @@ function toResult(data: Record<string, unknown>): EmitResult {
 export function registerNfse(router: Router, { config, fetch, log, db }: Deps) {
   // histórico fiscal (auditoria): o que foi pedido ao emissor e o que ele respondeu — sem dados sensíveis
   db.exec(`CREATE TABLE IF NOT EXISTS nfse_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, acao TEXT NOT NULL, ref TEXT NOT NULL, ambiente TEXT NOT NULL, resultado TEXT NOT NULL, detalhe TEXT)`);
-  const auditar = (acao: string, ref: string, resultado: string, detalhe = '') =>
-    db.prepare('INSERT INTO nfse_log (at, acao, ref, ambiente, resultado, detalhe) VALUES (?, ?, ?, ?, ?, ?)').run(new Date().toISOString(), acao, ref.slice(0, 80), config.focus.env, resultado.slice(0, 40), detalhe.slice(0, 500));
+  const cols = (db.prepare('PRAGMA table_info(nfse_log)').all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes('usuario')) db.exec('ALTER TABLE nfse_log ADD COLUMN usuario TEXT');
+  const auditar = (acao: string, ref: string, resultado: string, detalhe = '', usuario = '') =>
+    db.prepare('INSERT INTO nfse_log (at, acao, ref, ambiente, resultado, detalhe, usuario) VALUES (?, ?, ?, ?, ?, ?, ?)').run(new Date().toISOString(), acao, ref.slice(0, 80), config.focus.env, resultado.slice(0, 40), detalhe.slice(0, 500), usuario.slice(0, 60));
   const auth = () => `Basic ${Buffer.from(`${config.focus.token}:`).toString('base64')}`;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const pollMs = Number(process.env.NFSE_POLL_MS ?? 2000);
@@ -153,7 +155,8 @@ export function registerNfse(router: Router, { config, fetch, log, db }: Deps) {
     return { status: 'processando', mensagem: 'A prefeitura está demorando. O Hamilton vai conferir de novo em instantes — não emita outra vez.' };
   }
 
-  router.add('POST', '/api/nfse/emitir', async ({ req, res }) => {
+  router.add('POST', '/api/nfse/emitir', async ({ req, res, user }) => {
+    const quem = user?.nome ?? '';
     ready();
     const p = await readJson<EmitPayload>(req);
     if (!p.ref || !/^[\w:.-]{3,80}$/.test(p.ref)) throw new HttpError(400, 'Referência (ref) da nota inválida.');
@@ -176,16 +179,17 @@ export function registerNfse(router: Router, { config, fetch, log, db }: Deps) {
         const again = await consult(ref);
         if (again) return send(res, 200, again.status === 'processando' ? await waitAuthorized(ref) : again);
       }
-      auditar('emitir', ref, 'erro', focusErrors(r.data));
+      auditar('emitir', ref, 'erro', focusErrors(r.data), quem);
       return send(res, 200, { status: 'erro', mensagem: focusErrors(r.data) });
     }
     const first = toResult(r.data);
     const final = first.status === 'processando' ? await waitAuthorized(ref) : first;
-    auditar('emitir', ref, final.status, final.status === 'autorizada' ? `nº ${final.numero}` : 'mensagem' in final ? final.mensagem : '');
+    auditar('emitir', ref, final.status, final.status === 'autorizada' ? `nº ${final.numero}` : 'mensagem' in final ? final.mensagem : '', quem);
     send(res, 200, final);
   });
 
-  router.add('POST', '/api/nfse/cancelar', async ({ req, res }) => {
+  router.add('POST', '/api/nfse/cancelar', async ({ req, res, user }) => {
+    const quem = user?.nome ?? '';
     ready();
     const p = await readJson<{ ref?: string; ambiente?: string; justificativa?: string }>(req);
     if (!p.ref) throw new HttpError(400, 'Informe a referência da nota.');
@@ -195,8 +199,8 @@ export function registerNfse(router: Router, { config, fetch, log, db }: Deps) {
     const ref = p.ref.replace(/:/g, '-');
     const r = await focus('DELETE', `/v2/nfsen/${encodeURIComponent(ref)}`, { justificativa: just });
     log('nfse', `Cancelar ${ref} → HTTP ${r.status} ${String(r.data.status ?? '')}`);
-    if (String(r.data.status) === 'cancelado') { auditar('cancelar', ref, 'cancelada'); return send(res, 200, { status: 'cancelada' }); }
-    auditar('cancelar', ref, 'erro', focusErrors(r.data));
+    if (String(r.data.status) === 'cancelado') { auditar('cancelar', ref, 'cancelada', '', quem); return send(res, 200, { status: 'cancelada' }); }
+    auditar('cancelar', ref, 'erro', focusErrors(r.data), quem);
     send(res, 200, { status: 'erro', mensagem: focusErrors(r.data) });
   });
 
@@ -226,8 +230,23 @@ export function registerNfse(router: Router, { config, fetch, log, db }: Deps) {
     send(res, 200, { ok: false, mensagem: `Resposta inesperada da Focus NFe (HTTP ${r.status}): ${focusErrors(r.data)}` });
   });
 
+  // reenviar a nota por e-mail (Focus: POST /v2/nfsen/{referencia}/email, até 10 e-mails)
+  router.add('POST', '/api/nfse/:ref/email', async ({ req, res, params, user }) => {
+    ready();
+    const b = await readJson<{ emails?: unknown }>(req);
+    const emails = (Array.isArray(b.emails) ? b.emails : []).map((e) => String(e).trim()).filter(Boolean);
+    if (!emails.length || emails.length > 10) throw new HttpError(400, 'Informe de 1 a 10 e-mails.');
+    if (emails.some((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) throw new HttpError(400, 'Há um e-mail inválido.');
+    const ref = params.ref.replace(/:/g, '-');
+    const r = await focus('POST', `/v2/nfsen/${encodeURIComponent(ref)}/email`, { emails });
+    if (r.status === 404) throw new HttpError(404, 'O emissor não tem nota com esta referência.');
+    if (r.status >= 400) throw new HttpError(502, `O emissor não aceitou o envio: ${focusErrors(r.data)}`);
+    auditar('email', ref, 'enviado', `${emails.length} destinatário(s)`, user?.nome ?? '');
+    send(res, 200, { ok: true, emails });
+  });
+
   router.add('GET', '/api/nfse/historico', ({ res }) => {
-    send(res, 200, { linhas: db.prepare('SELECT at, acao, ref, ambiente, resultado, detalhe FROM nfse_log ORDER BY id DESC LIMIT 300').all() });
+    send(res, 200, { linhas: db.prepare('SELECT at, acao, ref, ambiente, resultado, detalhe, usuario FROM nfse_log ORDER BY id DESC LIMIT 300').all() });
   });
   // por último: a rota genérica não pode engolir /testar e /historico
   router.add('GET', '/api/nfse/:ref', async ({ res, params }) => {

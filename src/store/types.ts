@@ -495,4 +495,6 @@ export interface ConnectorInfo {
   features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; voz?: boolean; imagem?: boolean };
   calendarUrl: string | null;
   checkedAt: string;
+  /** quem está usando este aparelho no servidor (dono ou pessoa com acesso próprio) */
+  eu?: { nome: string; papel: 'dono' | 'fiscal' | 'equipe' | 'consulta' } | null;
 }

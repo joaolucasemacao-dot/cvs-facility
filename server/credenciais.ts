@@ -21,11 +21,12 @@ export const CHAVES = [
   'VOZ_TOKEN',
   'PUBLIC_URL',
   'GEMINI_API_KEY',
+  'FOCUS_CAMPOS_EXTRAS',
 ] as const;
 export type Chave = (typeof CHAVES)[number];
 
 /** Valores que podem aparecer de volta no app (não são senhas). */
-const VISIVEIS = new Set<Chave>(['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'INSTAGRAM_USER_ID', 'FOCUS_AMBIENTE', 'VOZ_URL', 'PUBLIC_URL']);
+const VISIVEIS = new Set<Chave>(['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'INSTAGRAM_USER_ID', 'FOCUS_AMBIENTE', 'VOZ_URL', 'PUBLIC_URL', 'FOCUS_CAMPOS_EXTRAS']);
 
 function ler(c: Config, k: Chave): string {
   switch (k) {
@@ -42,6 +43,7 @@ function ler(c: Config, k: Chave): string {
     case 'VOZ_TOKEN': return c.voz.token;
     case 'PUBLIC_URL': return c.publicUrl;
     case 'GEMINI_API_KEY': return c.gemini.key;
+    case 'FOCUS_CAMPOS_EXTRAS': return Object.keys(c.focus.extra).length ? JSON.stringify(c.focus.extra) : '';
   }
 }
 
@@ -60,6 +62,7 @@ function gravar(c: Config, k: Chave, v: string) {
     case 'VOZ_TOKEN': c.voz.token = v; break;
     case 'PUBLIC_URL': c.publicUrl = v.replace(/\/+$/, ''); break;
     case 'GEMINI_API_KEY': c.gemini.key = v; break;
+    case 'FOCUS_CAMPOS_EXTRAS': try { const o = v ? JSON.parse(v) : {}; c.focus.extra = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { c.focus.extra = {}; } break;
   }
 }
 
@@ -71,6 +74,9 @@ function validar(k: Chave, v: string): string | null {
   if ((k === 'VOZ_URL' || k === 'PUBLIC_URL') && !/^https?:\/\/[^\s/]+/.test(v)) return 'precisa começar com https://';
   if ((k === 'WHATSAPP_PHONE_NUMBER_ID' || k === 'INSTAGRAM_USER_ID') && !/^\d{1,30}$/.test(v)) return 'é um número (só dígitos)';
   if (k === 'ANTHROPIC_API_KEY' && !/^sk-ant-/.test(v)) return 'a chave da Anthropic começa com sk-ant-';
+  if (k === 'FOCUS_CAMPOS_EXTRAS') {
+    try { const o = JSON.parse(v); if (!o || typeof o !== 'object' || Array.isArray(o)) return 'precisa ser um objeto JSON, ex.: {"regime_especial_tributacao": 0}'; } catch { return 'JSON inválido. Exemplo: {"regime_especial_tributacao": 0}'; }
+  }
   if (k === 'GEMINI_API_KEY' && !/^[A-Za-z0-9_-]{20,200}$/.test(v)) return 'a chave do Google tem só letras, números, - e _ (copie de novo)';
   return null;
 }

@@ -45,6 +45,24 @@
 - **Histórico fiscal (auditoria)** no servidor (`GET /api/nfse/historico`): registra emissões e cancelamentos com o resultado, sem dados sensíveis.
 - **Simulador honesto**: sem emissor conectado, a nota sai como **"Simulação"** (número `SIM-…`), com faixa "não foi enviada à prefeitura". Ela não entra no faturamento, não lança receita no Milton e não pode ser "cancelada".
 
+## Acessos e permissões (por empresa)
+
+O dono cria um acesso para cada pessoa em Ajustes › Acessos da equipe, e cada pessoa tem a própria senha (`cvsu_…`). O servidor guarda só o hash da senha e decide o que cada papel pode fazer em `server/usuarios.ts`:
+
+| Papel | Pode | Não pode |
+|---|---|---|
+| Dono | tudo | — |
+| Fiscal | usar o app, emitir e cancelar notas | mexer em chaves e acessos |
+| Equipe | usar o app no dia a dia | emitir ou cancelar notas, chaves, acessos |
+| Consulta (ex.: contador) | ver notas, documentos e relatórios, conversar | alterar qualquer coisa |
+
+O histórico fiscal (`GET /api/nfse/historico`) registra quem emitiu, cancelou ou enviou por e-mail. Remover um acesso invalida a senha na hora.
+
+## Outros recursos
+- **Enviar por e-mail**: o emissor reenvia o PDF e o XML (Focus: `POST /v2/nfsen/{ref}/email`, até 10 e-mails).
+- **Campos que a prefeitura exige** (`FOCUS_CAMPOS_EXTRAS`): agora dá para colar pelo app em Conexões › Emissor de notas. O JSON é validado antes de salvar.
+- **Checklist "Pronto para emitir de verdade"** na aba Emitir: servidor, token, CNPJ, IBGE, inscrição municipal, códigos dos serviços e o teste em homologação. Tudo é calculado a partir dos dados reais.
+
 ## Segurança e multiempresa
 
 - **Separação entre empresas:** cada empresa tem o seu servidor (CVS Connector), com banco, token e credenciais próprios. Uma empresa não tem como chegar ao servidor de outra.
@@ -54,7 +72,6 @@
 ## O que ainda falta (depende de você ou de contrato)
 
 1. **Token da Focus NFe e certificado A1 da empresa.** Sem eles, nenhuma nota real pode ser emitida (o app avisa e só simula).
-2. **Usuários e permissões dentro da mesma empresa** (ex.: funcionária que só consulta). Hoje quem tem o token do servidor tem acesso total. É o próximo passo para várias pessoas usarem a mesma empresa.
-3. **NF-e e NFC-e (nota de produto).** Não implementadas. O Hamilton diz isso se alguém pedir.
-4. **Campos que alguns municípios exigem.** Vão em `FOCUS_CAMPOS_EXTRAS`, conforme o contador indicar.
-5. **Teste em homologação com a conta real da Focus.** Aqui foi testado com uma Focus simulada, então não declaro a integração real como funcionando antes desse teste.
+2. **NF-e e NFC-e (nota de produto).** Não implementadas. O Hamilton diz isso se alguém pedir.
+3. **Campos que alguns municípios exigem.** Você cola em Conexões, conforme o contador indicar.
+4. **Teste em homologação com a conta real da Focus.** Aqui foi testado com uma Focus simulada, então não declaro a integração real como funcionando antes desse teste.

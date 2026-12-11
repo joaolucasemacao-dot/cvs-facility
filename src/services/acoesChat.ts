@@ -247,6 +247,8 @@ export function ferramentasDo(agent: AgentId, feitas: AcaoChat[]): ToolHandler[]
             const n = s().invoices.find((x) => x.id === String(i.id)) ?? acharNota(i.id);
             if (!n) return { ok: false, motivo: 'Nota não encontrada.' };
             const { emitInvoice, validateInvoice, hasErrors } = await H();
+            const { podeEmitirNotas, getPapelNome } = await import('./connector');
+            if (!podeEmitirNotas()) return { ok: false, motivo: `O acesso de ${getPapelNome()} não permite emitir notas. Peça ao dono ou a quem cuida do fiscal.` };
             if (hasErrors(validateInvoice(n))) return { ok: false, motivo: 'A nota tem erros e não pode ser emitida. Use explicar_nota.' };
             const c = s().customers.find((x) => x.id === n.customerId);
             const sim = s().hamilton.provider === 'simulador';

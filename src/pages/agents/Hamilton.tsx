@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Plus, Lock, ShieldCheck, Zap, Hand, FileText, AlertTriangle, CheckCircle2, XCircle, Clock, Printer, Pencil, Trash2, Users, Package, Receipt, Search, Lightbulb, ExternalLink, Download,
+  Plus, Lock, ShieldCheck, Zap, Hand, FileText, AlertTriangle, CheckCircle2, XCircle, Clock, Printer, Pencil, Trash2, Users, Package, Receipt, Search, Lightbulb, ExternalLink, Download, Mail,
 } from 'lucide-react';
 import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
@@ -11,9 +11,10 @@ import { AudioTrainer, CommandBar } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
 import {
   canGoAutomatic, cancelInvoice, findCustomerByName, fiscalSummary, hasErrors, interpretCommand,
-  invoiceForSale, processBatch, salesForPeriod, validateInvoice, baixarXml, explicarErro,
+  invoiceForSale, processBatch, salesForPeriod, validateInvoice, baixarXml, explicarErro, enviarPorEmail, prontidaoFiscal,
 } from '../../services/hamilton';
 import { takePendingCommand } from '../../services/command';
+import { getPapelNome, podeAlterar, podeEmitirNotas } from '../../services/connector';
 import { friendlyError } from '../../lib/ai';
 import { cls, downloadBlob, money, nowISO, onlyDigits, parseMoneyInput } from '../../lib/util';
 import { fmtDate, fmtShort, toYMD } from '../../lib/dates';
@@ -103,6 +104,7 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [emailPara, setEmailPara] = useState<string | null>(null);
   if (!live) return null;
   const c = customers.find((x) => x.id === live.customerId);
   const s = services.find((x) => x.id === live.serviceId);
@@ -111,9 +113,9 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
     <Modal open={!!inv} onClose={onClose} wide agent="hamilton" title={live.number ? `NFS-e nº ${live.number}` : 'Nota fiscal'}
       footer={
         <>
-          {live.status === 'autorizada' && !live.simulada && <button className="btn danger" onClick={() => setCancelling(true)}>Cancelar nota</button>}
+          {live.status === 'autorizada' && !live.simulada && podeEmitirNotas() && <button className="btn danger" onClick={() => setCancelling(true)}>Cancelar nota</button>}
           {live.status === 'autorizada' && <button className="btn ghost" onClick={() => window.print()} title="Resumo para conferência; o documento oficial é o PDF (DANFSe) do emissor"><Printer size={16} /> Imprimir resumo</button>}
-          {(live.status === 'rascunho' || live.status === 'rejeitada') && (
+          {(live.status === 'rascunho' || live.status === 'rejeitada') && podeEmitirNotas() && (
             <button className="btn agent" disabled={busy || hasErrors(issues)} onClick={async () => {
               setBusy(true);
               const r = await processBatch([live.id]);
@@ -131,6 +133,7 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
           <div className="row wrap" style={{ gap: 8 }}>
             {live.danfseUrl ? <a className="btn soft sm" href={live.danfseUrl} target="_blank" rel="noreferrer"><FileText size={14} /> PDF oficial (DANFSe)</a> : <span className="xsmall muted">O emissor ainda não devolveu o PDF oficial.</span>}
             {live.portalUrl && <a className="btn ghost sm" href={live.portalUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Ver no portal nacional</a>}
+            {podeAlterar() && emailPara === null && <button className="btn ghost sm" onClick={() => setEmailPara(customers.find((x) => x.id === live.customerId)?.email ?? '')}><Mail size={14} /> Enviar por e-mail</button>}
             {live.temXml && <button className="btn ghost sm" onClick={async () => { const r = await baixarXml(live); if (r.ok && r.blob) downloadBlob(r.blob, `nfse-${live.number}.xml`); else toast.err(r.message); }}><Download size={14} /> XML</button>}
           </div>
         )}
@@ -147,6 +150,13 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
                 )}
               </div>
             ))}
+          </div>
+        )}
+        {emailPara !== null && (
+          <div className="row wrap" style={{ gap: 8 }}>
+            <input className="input grow" style={{ minWidth: 220 }} value={emailPara} onChange={(e) => setEmailPara(e.target.value)} placeholder="email@cliente.com (separe vários por vírgula)" aria-label="E-mails" />
+            <button className="btn soft sm" disabled={busy} onClick={async () => { setBusy(true); const r = await enviarPorEmail(live, emailPara.split(',')); setBusy(false); if (r.ok) { toast.ok(r.message); setEmailPara(null); } else toast.err(r.message); }}><Mail size={14} /> Enviar</button>
+            <button className="btn ghost sm" onClick={() => setEmailPara(null)}>Cancelar</button>
           </div>
         )}
         <div className="doc-preview print-area">
@@ -339,6 +349,27 @@ function ServiceModal({ open, onClose, initial }: { open: boolean; onClose: () =
 }
 
 // ------------------------------------------------------------------ página
+function Prontidao() {
+  useApp((s) => s.invoices.length + s.services.length + (s.integrations.connector.info?.checkedAt ?? '') + s.company.cnpj + s.hamilton.environment);
+  const itens = prontidaoFiscal();
+  const faltam = itens.filter((i) => !i.ok).length;
+  const [aberto, setAberto] = useState(faltam > 0);
+  return (
+    <div className={cls('card', 'prontidao', faltam ? '' : 'ok')} style={{ marginBottom: 12 }}>
+      <button className="row plain" style={{ width: '100%', gap: 8, textAlign: 'left' }} onClick={() => setAberto((x) => !x)} aria-expanded={aberto}>
+        {faltam ? <AlertTriangle size={18} color="#b45309" /> : <ShieldCheck size={18} color="var(--good)" />}
+        <b className="grow">{faltam ? `Para emitir notas de verdade faltam ${faltam} ite${faltam > 1 ? 'ns' : 'm'}` : 'Pronto para emitir notas de verdade'}</b>
+        <span className="xsmall muted">{aberto ? 'fechar' : 'ver'}</span>
+      </button>
+      {aberto && (
+        <ul className="prontidao-lista">
+          {itens.map((i) => <li key={i.texto} className={i.ok ? 'ok' : ''}>{i.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}<span className="grow">{i.texto}{!i.ok && i.ajuda ? <span className="muted"> — {i.ajuda}</span> : null}</span>{!i.ok && i.link && <a className="xsmall" href={i.link}>abrir</a>}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function HamiltonPage() {
   const [tab, setTab] = useState<Tab>('emitir');
   const sales = useApp((s) => s.sales);
@@ -460,6 +491,8 @@ export function HamiltonPage() {
       <div className="mt16 stack">
         {tab === 'emitir' && (
           <>
+            <Prontidao />
+            {!podeEmitirNotas() && <div className="banner" style={{ marginBottom: 12 }}><Lock size={16} /><span className="small grow">Você entrou como <b>{getPapelNome()}</b>: pode ver e preparar, mas emitir e cancelar notas é só para o dono ou para quem cuida do fiscal.</span></div>}
             <div className="card">
               <div className="card-title"><h3>Dê um comando ao Hamilton</h3><span className="hint">Fale ou escreva</span></div>
               <CommandBar placeholder='Ex.: "Hamilton, emite as notas de hoje"' onSubmit={onCommand} busy={busy} />
@@ -542,7 +575,7 @@ export function HamiltonPage() {
                           <td className="hide-mobile">{fmtDate(i.competence)}</td>
                           <td className="right num">{money(i.amount)}</td>
                           <td><StatusChip s={i.status} issues={i.issues} simulada={i.simulada} /></td>
-                          <td className="right">{(i.status === 'rascunho' || i.status === 'rejeitada') && !hasErrors(validateInvoice(i)) && (
+                          <td className="right">{(i.status === 'rascunho' || i.status === 'rejeitada') && podeEmitirNotas() && !hasErrors(validateInvoice(i)) && (
                             <button className="btn agent sm" onClick={async (e) => { e.stopPropagation(); const r = await processBatch([i.id]); toast.ok(r.emitted ? 'Autorizada!' : r.awaiting ? 'Enviada para aprovação.' : 'Verifique a nota.'); }}>Emitir</button>
                           )}</td>
                         </tr>

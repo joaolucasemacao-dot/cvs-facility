@@ -9,6 +9,8 @@ export interface Ctx {
   res: ServerResponse;
   url: URL;
   params: Record<string, string>;
+  /** quem chamou (dono ou pessoa da equipe com acesso próprio) */
+  user?: { id: string; nome: string; papel: 'dono' | 'fiscal' | 'equipe' | 'consulta' };
 }
 export type Handler = (ctx: Ctx) => Promise<void> | void;
 
@@ -94,12 +96,13 @@ export function tokenFrom(req: IncomingMessage): string {
 
 /** Trava simples contra tentativa de adivinhar o token: 20 erros por IP a cada 10 minutos. */
 const failures = new Map<string, { n: number; until: number }>();
-export function authOk(req: IncomingMessage, token: string): boolean {
+export function authOk(req: IncomingMessage, token: string | ((t: string) => boolean)): boolean {
   const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
   const now = Date.now();
   const f = failures.get(ip);
   if (f && f.until > now && f.n >= 20) return false;
-  if (safeEqual(tokenFrom(req), token)) return true;
+  const t = tokenFrom(req);
+  if (typeof token === 'function' ? token(t) : safeEqual(t, token)) return true;
   const next = f && f.until > now ? { n: f.n + 1, until: f.until } : { n: 1, until: now + 10 * 60_000 };
   failures.set(ip, next);
   return false;

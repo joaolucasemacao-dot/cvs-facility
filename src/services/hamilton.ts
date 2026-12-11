@@ -10,7 +10,7 @@ import { nowISO, round2, uid, money } from '../lib/util';
 import { addDays, toYMD } from '../lib/dates';
 import { HAMILTON_PROMPT } from '../agents/prompts';
 import { aiReady, enm, nullable, num, obj, str, structured } from '../lib/ai';
-import { cApi, ConnectorError, connectorConf } from './connector';
+import { cApi, ConnectorError, connectorConf, getPapelNome, podeEmitirNotas } from './connector';
 
 export const MEI_ANNUAL_LIMIT = 81000;
 
@@ -277,6 +277,10 @@ export async function emitInvoice(id: string, opts: { ownerApproved?: boolean; a
   let inv = getInv(id);
   if (!inv) return undefined;
   if (inv.status === 'autorizada' || inv.status === 'processando' || inv.status === 'cancelada') return inv;
+  if (!podeEmitirNotas()) {
+    upsertInvoice({ ...inv, history: [...inv.history, hist(`Emissão bloqueada: o acesso de ${getPapelNome()} não permite emitir notas.`)] });
+    return getInv(id);
+  }
 
   // recalcula e revalida no momento da transmissão (os dados podem ter mudado)
   const s = getApp().services.find((x) => x.id === inv!.serviceId);
@@ -373,6 +377,8 @@ export async function cancelInvoice(id: string, reason: string): Promise<{ ok: b
   const inv = getInv(id);
   if (!inv) return { ok: false, message: 'Nota não encontrada.' };
   if (inv.status !== 'autorizada') return { ok: false, message: 'Só é possível cancelar notas autorizadas.' };
+  if (!podeEmitirNotas()) return { ok: false, message: 'Seu acesso não permite cancelar notas. Peça ao dono ou a quem cuida do fiscal.' };
+  if (inv.simulada) return { ok: false, message: 'Esta nota é uma simulação: não existe na prefeitura para cancelar.' };
   if (reason.trim().length < 15) return { ok: false, message: 'A justificativa precisa ter pelo menos 15 caracteres.' };
   // emissor real: o cancelamento precisa ser aceito pela prefeitura antes de marcarmos aqui
   if (hamilton.provider !== 'simulador') {
@@ -563,4 +569,39 @@ export function explicarErro(msg: string): string {
   if (/duplic|ja exist|ja process/.test(t)) return 'Essa nota já foi enviada antes. O Hamilton não emite de novo para não duplicar.';
   if (/conexao|timeout|indisponi|502|503|504/.test(t)) return 'O emissor ou a prefeitura não responderam. Nada foi emitido em duplicidade; o Hamilton confere de novo sozinho.';
   return 'O emissor recusou a nota. Leia a mensagem acima, corrija o cadastro indicado e tente de novo; se não souber o que é, mostre ao contador.';
+}
+
+/** Reenvia a nota (PDF e XML) por e-mail pelo emissor. */
+export async function enviarPorEmail(inv: Invoice, emails: string[]): Promise<{ ok: boolean; message: string }> {
+  if (inv.simulada) return { ok: false, message: 'Simulação não tem nota oficial para enviar.' };
+  if (inv.status !== 'autorizada' && inv.status !== 'cancelada') return { ok: false, message: 'Só dá para enviar notas autorizadas.' };
+  const lista = emails.map((e) => e.trim()).filter(Boolean);
+  if (!lista.length || lista.some((e) => !isValidEmail(e))) return { ok: false, message: 'Confira os e-mails.' };
+  try {
+    await cApi(`/api/nfse/${encodeURIComponent(inv.ref)}/email`, { method: 'POST', body: JSON.stringify({ emails: lista.slice(0, 10) }) });
+    getApp().upsertInvoice({ ...inv, history: [...inv.history, hist(`Enviada por e-mail para ${lista.join(', ')} (pelo emissor).`)] });
+    return { ok: true, message: 'Pedido de envio aceito pelo emissor. O e-mail pode levar alguns minutos.' };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export interface ItemProntidao { ok: boolean; texto: string; ajuda?: string; link?: string }
+/** Checklist: o que falta para emitir notas de verdade (nada aqui é inventado: tudo vem dos dados e do servidor). */
+export function prontidaoFiscal(): ItemProntidao[] {
+  const { company, services, invoices, hamilton, integrations } = getApp();
+  const f = integrations.connector.info?.features;
+  const conectado = !!connectorConf();
+  const homologOk = invoices.some((i) => i.status === 'autorizada' && !i.simulada && i.environment === 'homologacao');
+  const servOk = services.length > 0 && services.every((s) => isValidNationalServiceCode(s.nationalCode) && /^\d{1,2}\.\d{2}$/.test(s.lc116Item));
+  return [
+    { ok: conectado, texto: 'Servidor da empresa conectado', ajuda: 'Conexões › Servidor da empresa', link: '#/integracoes' },
+    { ok: !!f?.nfse, texto: 'Token da Focus NFe no servidor (teste em Conexões › Emissor de notas)', link: '#/integracoes' },
+    { ok: isValidCNPJ(company.cnpj), texto: 'CNPJ da empresa válido', ajuda: 'Ajustes › Empresa', link: '#/ajustes' },
+    { ok: isValidIBGE(company.ibgeCode), texto: 'Código IBGE do município', link: '#/ajustes' },
+    { ok: company.regime === 'mei' || !!company.inscricaoMunicipal.trim(), texto: 'Inscrição municipal (exigida pela maioria das prefeituras)', link: '#/ajustes' },
+    { ok: servOk, texto: 'Serviços com código de tributação nacional (6 dígitos) e item da LC 116', ajuda: 'aba Serviços — confirme os códigos com o contador' },
+    { ok: homologOk, texto: 'Pelo menos uma nota de teste autorizada em homologação' },
+    { ok: hamilton.environment === 'producao' ? homologOk : true, texto: hamilton.environment === 'producao' ? 'Em PRODUÇÃO (notas com valor fiscal)' : 'Em homologação (testes sem valor fiscal) — troque para produção só depois do teste' },
+  ];
 }

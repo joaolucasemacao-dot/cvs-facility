@@ -13,6 +13,7 @@ import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
 import { registerImagem } from './imagem.ts';
+import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
 
 export type Fetch = typeof fetch;
 
@@ -38,13 +39,14 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
   // --- núcleo ---
   router.add('GET', '/api/health', ({ res }) => send(res, 200, { ok: true }), { auth: false });
 
-  router.add('GET', '/api/status', ({ res }) => {
+  router.add('GET', '/api/status', ({ res, user }) => {
     const st = readState(db);
     send(res, 200, {
       ok: true,
       app: 'CVS Connector',
       version: st.version,
       updatedAt: st.updatedAt,
+      eu: user ? { nome: user.nome, papel: user.papel } : null,
       features: features(config),
       calendarUrl: config.publicUrl ? `${config.publicUrl}/cal/${calendarSecret(config)}.ics` : null,
     });
@@ -89,6 +91,8 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
   });
 
   // --- partes ---
+  prepararUsuarios(db);
+  registerUsuarios(router, db, deps.log);
   registerCredenciais(router, config, db, deps.log);
   prepararConsumo(db);
   registerConsumo(router, db);
@@ -109,8 +113,12 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
       const m = router.match(req.method ?? 'GET', url.pathname);
       if (m === 'method') throw new HttpError(405, 'Método não permitido.');
       if (m) {
-        if (m.route.auth && !authOk(req, config.token)) throw new HttpError(401, 'Token do CVS Connector inválido.');
-        const ctx: Ctx = { req, res, url, params: m.params };
+        let user: Usuario | null = null;
+        if (m.route.auth) {
+          if (!authOk(req, () => !!(user = identificar(db, req, config.token)))) throw new HttpError(401, 'Token do CVS Connector inválido.');
+          if (!permitido(user!, req.method ?? 'GET', url.pathname)) throw new HttpError(403, user!.papel === 'consulta' ? 'Seu acesso é só de consulta: você pode ver, mas não alterar.' : 'Seu acesso não permite esta operação. Peça ao dono.');
+        }
+        const ctx: Ctx = { req, res, url, params: m.params, user: user ?? undefined };
         await m.route.handler(ctx);
         if (!res.headersSent) send(res, 204, '');
         return;

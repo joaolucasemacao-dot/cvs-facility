@@ -233,6 +233,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     manual: 'Como conseguir a chave do emissor',
     fields: [
       { key: 'token', ondeAchar: 'Painel da Focus NFe › sua empresa › Tokens', label: 'Token da Focus NFe', placeholder: 'cole o token', secret: true, required: true, servidor: 'FOCUS_TOKEN', help: 'Comece pelo token de HOMOLOGAÇÃO (teste).' },
+      { key: 'extras', label: 'Campos que a sua prefeitura exige (opcional, o contador informa)', placeholder: '{"regime_especial_tributacao": 0}', servidor: 'FOCUS_CAMPOS_EXTRAS', help: 'Formato JSON, numa linha só. Deixe vazio se o contador não pediu nada.' },
       { key: 'ambiente', label: 'Ambiente', required: true, servidor: 'FOCUS_AMBIENTE', options: [{ value: 'homologacao', label: 'Homologação (teste, sem valor fiscal)' }, { value: 'producao', label: 'Produção (nota de verdade)' }] },
     ],
     steps: [
