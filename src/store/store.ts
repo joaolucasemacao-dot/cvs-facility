@@ -4,7 +4,7 @@ import type { AgentId } from '../agents/registry';
 import type {
   Activity, AdvisorMessage, Approval, Brand, CalendarEvent, Candidate, Charge, Company, Conversation, Employee,
   FiscalCustomer, FiscalService, HamiltonConfig, IntegrationId, IntegrationState, Invoice, Job, LegalDoc,
-  PendingSale, Post, Settings, Task, TrainingItem, Transaction,
+  PendingSale, Post, Settings, Task, TrainingItem, Transaction, Produto, ComentarioIG, CanaisJoe,
 } from './types';
 import { nowISO, uid } from '../lib/util';
 import { checkBooking, freeSlots as freeSlotsOf } from '../lib/schedule';
@@ -149,6 +149,13 @@ export interface AppState {
   /** só rascunhos: nota enviada ao emissor nunca é apagada (cancelamento é outra operação) */
   removeInvoice: (id: string) => void;
 
+  // catálogo e canais do Joe
+  produtos: Produto[];
+  comentarios: ComentarioIG[];
+  canaisJoe: CanaisJoe;
+  upsertProduto: (p: Produto) => void;
+  removeProduto: (id: string) => void;
+
   resetAll: () => void;
 }
 
@@ -178,6 +185,9 @@ const initialData = () => ({
   services: [] as FiscalService[],
   sales: [] as PendingSale[],
   invoices: [] as Invoice[],
+  produtos: [] as Produto[],
+  comentarios: [] as ComentarioIG[],
+  canaisJoe: { whatsapp: true, instagramDm: true, comentarios: true, respostaPrivada: true } as CanaisJoe,
 });
 
 
@@ -219,6 +229,8 @@ export const useApp = create<AppState>()(
           return { conversations: [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) };
         }),
       removeConversation: (id) => set((s) => ({ conversations: s.conversations.filter((c) => c.id !== id) })),
+      upsertProduto: (p) => set((s) => ({ produtos: s.produtos.some((x) => x.id === p.id) ? s.produtos.map((x) => (x.id === p.id ? p : x)) : [p, ...s.produtos] })),
+      removeProduto: (id) => set((s) => ({ produtos: s.produtos.filter((x) => x.id !== id) })),
 
       // ---------------- Lex ----------------
       freeSlots: (ymd, durationMin = 60) => {
@@ -343,6 +355,7 @@ export const useApp = create<AppState>()(
           settings: { ...current.settings, ...(p.settings || {}) },
           integrations: { ...current.integrations, ...(p.integrations || {}) },
           training: { ...current.training, ...(p.training || {}) },
+          canaisJoe: { ...current.canaisJoe, ...(p.canaisJoe || {}) },
           hamilton: { ...current.hamilton, ...(p.hamilton || {}) },
           brand: { ...current.brand, ...(p.brand || {}) },
         };

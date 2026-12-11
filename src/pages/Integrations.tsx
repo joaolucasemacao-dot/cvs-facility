@@ -75,7 +75,7 @@ export function MapaDasChaves({ abrir }: { abrir?: (id: IntegrationId) => void }
 }
 
 type Chaves = NonNullable<Situacao['chaves']>;
-interface Credenciais { chaves: Chaves; webhookWhatsapp: string | null }
+interface Credenciais { chaves: Chaves; webhookWhatsapp: string | null; webhookInstagram?: string | null; verificacaoInstagram?: string | null }
 
 /** Tudo o que a tela precisa saber para dizer "pronto" ou "falta". */
 function useSituacao() {
@@ -172,6 +172,18 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
   const temAlgo = def.id === 'connector' ? s.servidor
     : def.id === 'claude' ? !!chaveLocal || s.chaves?.ANTHROPIC_API_KEY?.origem === 'app'
     : def.fields.some((f) => f.servidor && s.chaves?.[f.servidor]?.origem === 'app');
+
+  const ligarAvisosIg = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      await cApi('/api/instagram/notificacoes', { method: 'POST' });
+      setResult({ ok: true, message: 'Avisos ligados: quando alguém mandar Direct ou comentar, o Joe responde sozinho.' });
+      await refreshConnector().catch(() => undefined);
+    } catch (e) {
+      setResult({ ok: false, message: e instanceof Error ? e.message : String(e) });
+    } finally { setBusy(false); }
+  };
 
   const enviar = async () => {
     if (faltaCampo.length) return toast.err(`Preencha: ${faltaCampo.map((m) => m.label).join(', ')}`);
@@ -300,6 +312,15 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
           <b className="small">Para o passo 6 do manual (copie e cole na Meta)</b>
           {cred.webhookWhatsapp ? <CopyRow label="Endereço do webhook (URL de retorno)" value={cred.webhookWhatsapp} /> : <p className="xsmall muted">O servidor ainda não sabe o próprio endereço (PUBLIC_URL).</p>}
           {cred.chaves.WHATSAPP_VERIFY_TOKEN?.valor && <CopyRow label="Palavra-senha (token de verificação)" value={cred.chaves.WHATSAPP_VERIFY_TOKEN.valor} />}
+        </div>
+      )}
+
+      {def.id === 'instagram' && s.servidor && cred && (
+        <div className="col" style={{ gap: 8 }}>
+          <b className="small">Para o passo 6 do manual: o Joe no Direct e nos comentários (copie e cole na Meta)</b>
+          {cred.webhookInstagram ? <CopyRow label="Endereço do webhook (URL de retorno)" value={cred.webhookInstagram} /> : <p className="xsmall muted">O servidor ainda não sabe o próprio endereço (PUBLIC_URL).</p>}
+          {cred.verificacaoInstagram && <CopyRow label="Palavra-senha (token de verificação)" value={cred.verificacaoInstagram} />}
+          <button type="button" className="btn soft sm" style={{ alignSelf: 'flex-start' }} disabled={busy || !s.chaves?.INSTAGRAM_TOKEN?.definida} onClick={ligarAvisosIg}>Ligar avisos do Direct e comentários</button>
         </div>
       )}
 

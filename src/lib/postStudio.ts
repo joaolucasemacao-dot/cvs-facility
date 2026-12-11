@@ -73,11 +73,12 @@ export function grade(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
   const img = ctx.getImageData(x, y, w, h);
   const d = img.data;
   const cfg = {
-    cinema: { contrast: 1.35, lift: 0.04, gamma: 1.02, sat: 1.06, teal: 22, orange: 20, warm: 0, mono: false },
-    editorial: { contrast: 1.12, lift: 0.05, gamma: 0.98, sat: 0.92, teal: 6, orange: 10, warm: 4, mono: false },
-    golden: { contrast: 1.15, lift: 0.03, gamma: 0.95, sat: 1.1, teal: 0, orange: 26, warm: 12, mono: false },
-    noir: { contrast: 1.6, lift: 0.02, gamma: 1.05, sat: 0, teal: 0, orange: 0, warm: 0, mono: true },
-    clean: { contrast: 1.08, lift: 0.0, gamma: 0.9, sat: 1.08, teal: 0, orange: 0, warm: 2, mono: false },
+    // tratamentos leves: a foto continua parecendo de verdade (sem amarelar, sem "sujar" os brancos)
+    cinema: { contrast: 1.18, lift: 0.025, gamma: 1.0, sat: 1.02, teal: 10, orange: 8, warm: 0, mono: false },
+    editorial: { contrast: 1.08, lift: 0.03, gamma: 0.98, sat: 0.95, teal: 3, orange: 4, warm: 1, mono: false },
+    golden: { contrast: 1.08, lift: 0.015, gamma: 0.97, sat: 1.03, teal: 0, orange: 9, warm: 3, mono: false },
+    noir: { contrast: 1.4, lift: 0.02, gamma: 1.03, sat: 0, teal: 0, orange: 0, warm: 0, mono: true },
+    clean: { contrast: 1.05, lift: 0.0, gamma: 0.95, sat: 1.04, teal: 0, orange: 0, warm: 0, mono: false },
   }[look];
   const lut = curveLUT(cfg.contrast, cfg.lift, cfg.gamma);
   for (let i = 0; i < d.length; i += 4) {
@@ -88,7 +89,8 @@ export function grade(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
     } else {
       const t = l / 255;
       const sh = (1 - t) * (1 - t);
-      const hi = t * t;
+      // brancos ficam brancos: o tom quente some perto do branco (prato, parede, dente, roupa clara)
+      const hi = t * t * (t > 0.8 ? Math.max(0, 1 - (t - 0.8) / 0.2) : 1);
       r += -cfg.teal * sh * 0.8 + cfg.orange * hi + cfg.warm;
       g += cfg.teal * sh * 0.25 + cfg.orange * hi * 0.45 + cfg.warm * 0.4;
       b += cfg.teal * sh - cfg.orange * hi * 0.9 - cfg.warm;

@@ -15,6 +15,8 @@ export const CHAVES = [
   'WHATSAPP_VERIFY_TOKEN',
   'INSTAGRAM_TOKEN',
   'INSTAGRAM_USER_ID',
+  'INSTAGRAM_APP_SECRET',
+  'INSTAGRAM_VERIFY_TOKEN',
   'FOCUS_TOKEN',
   'FOCUS_AMBIENTE',
   'VOZ_URL',
@@ -26,7 +28,7 @@ export const CHAVES = [
 export type Chave = (typeof CHAVES)[number];
 
 /** Valores que podem aparecer de volta no app (não são senhas). */
-const VISIVEIS = new Set<Chave>(['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'INSTAGRAM_USER_ID', 'FOCUS_AMBIENTE', 'VOZ_URL', 'PUBLIC_URL', 'FOCUS_CAMPOS_EXTRAS']);
+const VISIVEIS = new Set<Chave>(['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'INSTAGRAM_USER_ID', 'INSTAGRAM_VERIFY_TOKEN', 'FOCUS_AMBIENTE', 'VOZ_URL', 'PUBLIC_URL', 'FOCUS_CAMPOS_EXTRAS']);
 
 function ler(c: Config, k: Chave): string {
   switch (k) {
@@ -37,6 +39,8 @@ function ler(c: Config, k: Chave): string {
     case 'WHATSAPP_VERIFY_TOKEN': return c.whatsapp.verifyToken;
     case 'INSTAGRAM_TOKEN': return c.instagram.token;
     case 'INSTAGRAM_USER_ID': return c.instagram.userId;
+    case 'INSTAGRAM_APP_SECRET': return c.instagram.appSecret;
+    case 'INSTAGRAM_VERIFY_TOKEN': return c.instagram.verifyToken;
     case 'FOCUS_TOKEN': return c.focus.token;
     case 'FOCUS_AMBIENTE': return c.focus.env;
     case 'VOZ_URL': return c.voz.url;
@@ -56,6 +60,8 @@ function gravar(c: Config, k: Chave, v: string) {
     case 'WHATSAPP_VERIFY_TOKEN': c.whatsapp.verifyToken = v; break;
     case 'INSTAGRAM_TOKEN': c.instagram.token = v; break;
     case 'INSTAGRAM_USER_ID': c.instagram.userId = v; break;
+    case 'INSTAGRAM_APP_SECRET': c.instagram.appSecret = v; break;
+    case 'INSTAGRAM_VERIFY_TOKEN': c.instagram.verifyToken = v; break;
     case 'FOCUS_TOKEN': c.focus.token = v; break;
     case 'FOCUS_AMBIENTE': c.focus.env = v === 'producao' ? 'producao' : 'homologacao'; break;
     case 'VOZ_URL': c.voz.url = v.replace(/\/+$/, ''); break;
@@ -144,6 +150,9 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
       chaves,
       features: features(config),
       webhookWhatsapp: config.publicUrl ? `${config.publicUrl}/webhooks/whatsapp` : null,
+      webhookInstagram: config.publicUrl ? `${config.publicUrl}/webhooks/instagram` : null,
+      // palavra-senha do webhook do Instagram: a própria, ou a do WhatsApp (mesmo app da Meta)
+      verificacaoInstagram: config.instagram.verifyToken || config.whatsapp.verifyToken || null,
     };
   };
 

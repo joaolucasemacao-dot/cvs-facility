@@ -38,6 +38,8 @@ services:
         sync: false
       - key: INSTAGRAM_USER_ID
         sync: false
+      - key: INSTAGRAM_APP_SECRET
+        sync: false
       - key: FOCUS_TOKEN
         sync: false
       - key: FOCUS_AMBIENTE

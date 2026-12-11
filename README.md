@@ -55,6 +55,9 @@ Outros aparelhos: na primeira tela, toque em **Já uso em outro aparelho** e use
 | `WHATSAPP_VERIFY_TOKEN` | Palavra-senha que você inventa; a mesma vai no webhook da Meta. |
 | `INSTAGRAM_TOKEN` | Token de longa duração do Instagram. |
 | `INSTAGRAM_USER_ID` | ID da conta profissional do Instagram. |
+| `INSTAGRAM_APP_SECRET` | (opcional) Chave secreta do app do Instagram, para o Joe no Direct e nos comentários. Vazio = usa `WHATSAPP_APP_SECRET`. |
+| `INSTAGRAM_VERIFY_TOKEN` | (opcional) Palavra-senha do webhook do Instagram. Vazio = usa a do WhatsApp. |
+| `INSTAGRAM_GRAPH_BASE` | (opcional) Força o endereço da API do Instagram. Padrão: token `IG…` → graph.instagram.com; token `EAA…` → graph.facebook.com. |
 | `FOCUS_TOKEN` | Token da Focus NFe. Comece pelo de homologação. |
 | `FOCUS_AMBIENTE` | `homologacao` (padrão) ou `producao`. |
 | `FOCUS_CAMPOS_EXTRAS` | Campos que o seu município exigir na NFS-e, em JSON. O contador informa. |

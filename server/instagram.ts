@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Post } from '../src/store/types';
 import type { Deps } from './app.ts';
+import { igBase } from './config.ts';
 import { addActivity } from './docops.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 import { mutateState } from './state.ts';
@@ -68,7 +69,7 @@ export function registerInstagram(router: Router, deps: Deps) {
 
   router.add('GET', '/api/instagram/test', async ({ res }) => {
     ready();
-    const r = await fetch(`${config.graphBase}/${config.instagram.userId}?fields=username,name&access_token=${encodeURIComponent(config.instagram.token)}`)
+    const r = await fetch(`${igBase(config)}/${config.instagram.userId}?fields=username,name&access_token=${encodeURIComponent(config.instagram.token)}`)
       .catch((e: Error) => { throw new HttpError(502, `Sem conexão com a Meta (${e.message}).`); });
     const data = await r.json().catch(() => ({})) as { username?: string; error?: { message?: string } };
     if (!r.ok) throw new HttpError(502, data.error?.message ?? `Erro do Instagram (${r.status}).`);
@@ -80,7 +81,7 @@ export function registerInstagram(router: Router, deps: Deps) {
   const pollMs = Number(process.env.IG_POLL_MS ?? 3000);
 
   async function graph(path: string, body?: Record<string, string>) {
-    const r = await fetch(`${config.graphBase}${path}`, body
+    const r = await fetch(`${igBase(config)}${path}`, body
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, access_token: config.instagram.token }) }
       : { method: 'GET' });
     const data = await r.json().catch(() => ({})) as Record<string, unknown> & { error?: { message?: string; error_user_msg?: string } };

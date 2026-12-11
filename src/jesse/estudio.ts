@@ -14,6 +14,7 @@ import { nowISO, uid } from '../lib/util';
 import { addDays, toLocalISO } from '../lib/dates';
 import { cApi, connectorFeatures } from '../services/connector';
 import { cartao, porId } from './biblioteca';
+import { produtoCitado } from '../services/catalogo';
 import { alteracaoDemo, copiaBasica, encurtar, fundoVisivel, numerosInventados, tirarNumero } from './regras';
 export { alteracaoDemo, encurtar, numerosInventados };
 import { FORMATOS, SEGMENTOS, rotear, type FormatoId, type Roteamento } from './roteador';
@@ -163,7 +164,7 @@ const CAMPOS_PLANO = {
   alt_text: str(),
   story_texto: str('Até 6 palavras'),
   melhor_horario: str('HH:MM'),
-  prompt_imagem: str('Descrição da imagem para um gerador, SEM TEXTO NA IMAGEM: assunto, cenário, estilo, luz, composição, técnica, e onde deixar espaço livre para o texto'),
+  prompt_imagem: str('Prompt em INGLÊS para o gerador de imagens (60 a 120 palavras), SEM TEXTO NA IMAGEM: assunto concreto do pedido, cenário real no Brasil, tipo de foto (comercial/editorial), lente e abertura, luz (direção e qualidade), paleta coerente com a marca, composição com UM assunto principal e espaço livre onde vai o texto, e realismo (pele, mãos, dentes naturais, sem aparência de 3D)'),
   usar_foto_do_negocio: bool('Só quando a primeira imagem for uma FOTO DO NEGÓCIO: true se ela combina com o pedido e com a marca; false se mostra outra coisa, outra marca, personagens/ilustração que não têm a ver'),
   imagem_que_falta: str('Se o pedido pede uma imagem específica que não temos (ex.: "foto do Joe na recepção da clínica"), descreva em poucas palavras; senão vazio'),
 };
@@ -338,7 +339,7 @@ export async function produzirVersao(plano0: PlanoArte, ctx: { pedido: string; l
     if (ia?.titulo_novo?.trim()) novo.titulo = ia.titulo_novo.trim().slice(0, 70);
     if (medidas.ampliacao > 2.6) novo.layout = 'minimal';
     // foto que não é do cliente e não combina com o pedido: sai a foto, a peça vira tipográfica
-    if (ia?.foto_nao_combina && novo.fotoKey && novo.fotoOrigem !== 'cliente') { novo.fotoKey = undefined; novo.fotoOrigem = 'nenhuma'; novo.layout = 'tipografico'; }
+    if (ia?.foto_nao_combina && novo.fotoKey && novo.fotoOrigem !== 'cliente' && novo.fotoOrigem !== 'catalogo') { novo.fotoKey = undefined; novo.fotoOrigem = 'nenhuma'; novo.layout = 'tipografico'; }
     if (ia?.correcao_layout && LAYOUT_IDS.includes(ia.correcao_layout as LayoutId) && (foto || !LAYOUTS.find((l) => l.id === ia!.correcao_layout)?.precisaFoto)) novo.layout = ia.correcao_layout;
     if (ia?.correcao_posicao && ['base', 'topo', 'centro'].includes(ia.correcao_posicao)) novo.posicaoTexto = ia.correcao_posicao as PlanoArte['posicaoTexto'];
     const inventados = numerosInventados([novo.titulo, novo.apoio, novo.chamada, novo.selo].join(' '), fontes);
@@ -374,9 +375,24 @@ function futuroSlot(dias: number, hora: string): string {
   return toLocalISO(d).slice(0, 16);
 }
 
-export async function criarPecas(p: PedidoJesse, onStep?: (s: string) => void): Promise<ResultadoJesse> {
+export async function criarPecas(p0: PedidoJesse, onStep?: (s: string) => void): Promise<ResultadoJesse> {
   const { brand, company, addPosts, log } = getApp();
   const avisos: string[] = [];
+  // sem foto anexada, mas o pedido cita um produto do catálogo do Joe: usa a foto REAL do produto
+  let p = p0;
+  const doCatalogo = new Set<number>();
+  if (!p0.fotos.length) {
+    const prod = produtoCitado(p0.pedido);
+    if (prod?.fotos.length) {
+      const blobs: Blob[] = [];
+      for (const f of prod.fotos.slice(0, Math.min(3, Math.max(1, p0.qtd ?? 1)))) { const b = await getBlob(f.key); if (b) blobs.push(b); }
+      if (blobs.length) {
+        p = { ...p0, fotos: blobs };
+        blobs.forEach((_, i) => doCatalogo.add(i));
+        avisos.push(`Usei a foto real de "${prod.nome}" do catálogo.`);
+      }
+    }
+  }
   const refs = p.referencias ?? [];
   onStep?.('Entendendo o pedido…');
   const rot = rotear({
@@ -413,7 +429,7 @@ export async function criarPecas(p: PedidoJesse, onStep?: (s: string) => void): 
     let textos = base.textos;
     let fotoKey: string | undefined;
     let fotoOrigem: PlanoArte['fotoOrigem'] = 'nenhuma';
-    if (foto) { fotoKey = await putBlob(foto, 'ph_'); fotoOrigem = 'cliente'; }
+    if (foto) { fotoKey = await putBlob(foto, 'ph_'); fotoOrigem = doCatalogo.has(i) ? 'catalogo' : 'cliente'; }
     // foto do negócio (Ajustes) só entra se a IA olhar e disser que combina com o pedido
     const keyNeg = !foto && !usarGerador && negocio.length ? negocio[i % negocio.length] : undefined;
     const fotoNeg = keyNeg && ia ? await getBlob(keyNeg) : undefined;
@@ -490,11 +506,15 @@ function promptPadrao(rot: Roteamento, plano: Omit<PlanoArte, 'fotoKey' | 'fotoO
   const { company } = getApp();
   const seg = rot.segmento ? SEGMENTOS.find((s) => s.id === rot.segmento!.id) : undefined;
   const foto = seg ? porId.get(seg.foto) : undefined;
+  const espaco = plano.posicaoTexto === 'topo' ? 'upper third' : plano.posicaoTexto === 'centro' ? 'center' : 'lower third';
   return [
-    `Professional advertising photograph for a ${company.segment || 'local business'} in Brazil about: ${plano.titulo}.`,
-    `Mood: ${rot.segmento?.tom ?? 'elegant and natural'}; art direction: ${rot.direcao.nome}.`,
-    foto ? `Photography: ${foto.tecnicas.slice(0, 2).join('; ')}.` : 'Soft natural light, realistic textures, shallow depth of field.',
-    `Color palette: ${plano.paleta.fundo}, ${plano.paleta.acento}. Realistic skin, natural hands and teeth, no plastic look, no oversaturation.`,
+    `High-end commercial advertising photograph for a real ${company.segment || 'local business'} in ${company.city || 'Brazil'}, Brazil.`,
+    `Subject: ${plano.conceito || plano.titulo}. Show it concretely and believably, as a real photo taken on location, not an illustration.`,
+    `Mood: ${rot.segmento?.tom ?? 'elegant, warm and natural'}. Art direction: ${rot.direcao.nome}.`,
+    foto ? `Photography technique: ${foto.tecnicas.slice(0, 3).join('; ')}.` : 'Shot on a full-frame camera, 50mm lens at f/2.8, soft natural window light, gentle shadows, realistic textures, shallow depth of field.',
+    `Composition: one clear hero subject, clean uncluttered background, generous empty negative space in the ${espaco} for headline text.`,
+    `Color palette harmonizing with ${plano.paleta.fundo} and ${plano.paleta.acento}; true-to-life colors, natural white balance, no oversaturation, no HDR look.`,
+    'Realistic skin with pores, natural hands with five fingers, natural teeth, correct anatomy; no plastic/CGI look, no distorted objects.',
   ].join(' ');
 }
 

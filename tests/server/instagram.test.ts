@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 process.env.IG_POLL_MS = '1';
 
 const GRAPH = 'https://graph.test/v23.0';
-const cfg = { instagram: { token: 'ig-token', userId: '1789' }, graphBase: GRAPH };
+const cfg = { instagram: { token: 'ig-token', userId: '1789', appSecret: '', verifyToken: '' }, graphBase: GRAPH };
 // JPEG mínimo válido o bastante para a checagem (começa com FF D8)
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 1)]).toString('base64');
 

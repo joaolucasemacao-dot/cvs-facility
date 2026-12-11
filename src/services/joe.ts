@@ -8,8 +8,10 @@ import { aiReady, enm, int, obj, runAgent, str, type ToolHandler } from '../lib/
 import { addDays, fmtDate, fromYMD, parseDatePt, parseTimePt, toYMD } from '../lib/dates';
 import { nowISO, uid } from '../lib/util';
 import { sendWhatsApp } from './whatsapp';
+import { cApi } from './connector';
+import { produtoCitado } from './catalogo';
 
-export const msg = (from: ChatMessage['from'], text: string): ChatMessage => ({ id: uid('m_'), from, text, at: nowISO() });
+export const msg = (from: ChatMessage['from'], text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id: uid('m_'), from, text, at: nowISO(), ...extra });
 
 const MEETING_MIN = 60;
 
@@ -55,7 +57,9 @@ function toApiMessages(conv: Conversation): BetaMessageParam[] {
   for (const m of conv.messages) {
     if (m.from === 'sistema') continue;
     const role = m.from === 'cliente' ? 'user' : 'assistant';
-    const text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.text;
+    let text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.text;
+    if (m.imagem) text = m.from === 'cliente' ? `${text || ''} [o cliente mandou uma foto]`.trim() : `[você enviou uma foto${m.produtoId ? ` do produto ${m.produtoId}` : ''}]${m.text ? ` ${m.text}` : ''}`;
+    if (!text) continue;
     const last = out[out.length - 1];
     if (last && last.role === role) last.content = `${last.content as string}\n${text}`;
     else out.push({ role, content: text });
@@ -64,9 +68,40 @@ function toApiMessages(conv: Conversation): BetaMessageParam[] {
   return out;
 }
 
-function joeTools(convId: string): ToolHandler[] {
+export interface FotoJoe { key: string; legenda: string; produtoId: string }
+
+const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** O mesmo catálogo que o Joe do servidor recebe. */
+export function catalogoParaJoe(): string {
+  const ativos = getApp().produtos.filter((p) => p.ativo !== false && p.nome.trim());
+  if (!ativos.length) return 'Nenhum produto cadastrado no catálogo. Não existem fotos para enviar: se o cliente pedir foto, diga que vai pedir para a equipe enviar e chame chamar_responsavel.';
+  return ativos.slice(0, 120).map((p) => {
+    const fotos = p.fotos.map((f, k) => `foto ${k + 1}: ${f.legenda.trim() || 'sem descrição'}`).join('; ');
+    return `- id ${p.id} · ${p.nome.trim()} · ${typeof p.preco === 'number' && p.preco > 0 ? brl(p.preco) : 'preço sob consulta (não informe valor)'}${p.apelidos.trim() ? ` · também chamado de: ${p.apelidos.trim()}` : ''}${p.descricao.trim() ? ` · ${p.descricao.trim().slice(0, 300)}` : ''} · ${fotos ? `fotos: ${fotos}` : 'SEM FOTO cadastrada'}`;
+  }).join('\n');
+}
+
+function joeTools(convId: string, fila: FotoJoe[]): ToolHandler[] {
   const conv = () => getApp().conversations.find((c) => c.id === convId)!;
   return [
+    {
+      def: {
+        name: 'enviar_foto_produto',
+        description: 'Envia ao cliente, nesta conversa, a(s) foto(s) de um produto do CATÁLOGO. Use quando o cliente pedir para ver, pedir foto, perguntar como é, qual a cor/modelo, ou quando a foto ajudar a vender. Escolha a foto pelo que ela mostra (legenda). Só existe foto para os produtos do catálogo: nunca prometa foto que não está lá.',
+        input_schema: obj({ produto_id: str('O id do produto, exatamente como está no catálogo'), fotos: { type: 'array', items: { type: 'integer' }, description: 'Números das fotos (1 = primeira). Vazio = a primeira. No máximo 3.' }, legenda: str('Texto curto que vai junto com a foto (pode ser vazio)') }) as never,
+      },
+      run: (i) => {
+        const p = getApp().produtos.find((x) => x.id === String(i.produto_id) && x.ativo !== false);
+        if (!p) throw new Error('Produto não encontrado no catálogo. Use exatamente o id do catálogo; se o produto não estiver lá, não prometa foto.');
+        if (!p.fotos.length) return { enviado: false, motivo: 'Este produto não tem foto cadastrada. Diga ao cliente que vai pedir para a equipe enviar e chame chamar_responsavel.' };
+        const pedidos = (Array.isArray(i.fotos) ? i.fotos : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= p.fotos.length);
+        const escolhidas = [...new Set(pedidos.length ? pedidos : [1])].slice(0, 3);
+        const legenda = String(i.legenda ?? '').trim().slice(0, 900);
+        escolhidas.forEach((n, k) => { if (!fila.some((f) => f.key === p.fotos[n - 1].key)) fila.push({ key: p.fotos[n - 1].key, legenda: k === 0 ? legenda : '', produtoId: p.id }); });
+        return { enviado: true, produto: p.nome, fotos: escolhidas.map((n) => `foto ${n} (${p.fotos[n - 1].legenda || 'sem descrição'})`), aviso: 'As fotos vão ANTES da sua mensagem. Comente em uma frase e puxe o próximo passo.' };
+      },
+    },
     {
       def: {
         name: 'verificar_disponibilidade',
@@ -195,6 +230,8 @@ function askConfirm(conv: Conversation, date: string, time: string, stage?: Lead
   return `Perfeito! Posso confirmar ${fmtWhen(date, time)}?`;
 }
 
+let demoFila: FotoJoe[] | null = null;
+
 function demoReply(conv: Conversation): string {
   const { company } = getApp();
   const name = company.tradeName || company.name || 'nossa empresa';
@@ -202,6 +239,21 @@ function demoReply(conv: Conversation): string {
   const last = strip(clientMsgs[clientMsgs.length - 1]?.text ?? '');
   const first = conv.contactName.split(' ')[0];
   const offered = conv.offeredSlots ?? [];
+
+  // pediu foto de um produto do catálogo: manda a foto (sem IA, só o que está cadastrado)
+  if (/\b(foto|fotos|imagem|imagens|ver como|como e|mostra|manda|tem (esse|essa))\b/.test(last)) {
+    const p = produtoCitado(clientMsgs[clientMsgs.length - 1]?.text ?? '') ?? (getApp().produtos.filter((x) => x.ativo !== false && x.fotos.length).length === 1 ? getApp().produtos.find((x) => x.ativo !== false && x.fotos.length) : undefined);
+    if (p && p.fotos.length && demoFila) {
+      demoFila.push({ key: p.fotos[0].key, legenda: '', produtoId: p.id });
+      updateConv(conv.id, { interest: conv.interest || p.nome });
+      return `Olha aqui: ${p.nome}, ${first}!${typeof p.preco === 'number' && p.preco > 0 ? ` Sai por ${brl(p.preco)}.` : ''} Quer que eu veja um horário ou tem mais alguma dúvida?`;
+    }
+    if (p && !p.fotos.length) {
+      updateConv(conv.id, { needsHuman: true });
+      getApp().log('joe', `Joe pediu à equipe a foto de ${p.nome} para ${conv.contactName} (não há foto no catálogo).`, '#/agente/joe');
+      return `Vou pedir para a equipe te mandar a foto de ${p.nome}, ${first}! Enquanto isso, posso te ajudar em mais alguma coisa?`;
+    }
+  }
 
   if (/desconto|desconto|abatimento|mais barato|faz por menos|negociar|humano|atendente|pessoa|gerente|reclama/.test(last)) {
     updateConv(conv.id, { needsHuman: true });
@@ -281,38 +333,56 @@ function demoReply(conv: Conversation): string {
 
 // ---------------------------------------------------------------------------
 
-/** Gera a próxima resposta do Joe. Se o piloto automático estiver ligado, já envia. */
-export async function joeRespond(convId: string): Promise<{ text: string; sent: boolean }> {
+/** Gera a próxima resposta do Joe. Se o piloto automático estiver ligado (simulação), já envia. */
+export async function joeRespond(convId: string): Promise<{ text: string; sent: boolean; fotos: FotoJoe[] }> {
   const conv = getApp().conversations.find((c) => c.id === convId);
-  if (!conv) return { text: '', sent: false };
+  if (!conv) return { text: '', sent: false, fotos: [] };
+  const fotos: FotoJoe[] = [];
   let text: string;
   if (aiReady()) {
-    const leadInfo = `## Conversa atual\nCliente: ${conv.contactName} · WhatsApp ${conv.phone || 'não informado'} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`;
-    const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra: leadInfo, messages: toApiMessages(conv), tools: joeTools(convId), effort: 'medium' });
+    const contato = conv.channel === 'instagram' ? `Instagram ${conv.igUser ? `@${conv.igUser}` : ''}` : `WhatsApp ${conv.phone || 'não informado'}`;
+    const extra = [
+      `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoParaJoe()}`,
+      '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Nunca afirme que tem um produto que não está no catálogo. Preço: só o do catálogo ou das instruções do dono.',
+      `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+    ].join('\n\n');
+    const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'medium' });
     text = r.text;
   } else {
-    text = demoReply(conv);
+    demoFila = fotos;
+    try { text = demoReply(conv); } finally { demoFila = null; }
   }
-  if (!text) return { text: '', sent: false };
+  if (!text && !fotos.length) return { text: '', sent: false, fotos };
   const fresh = getApp().conversations.find((c) => c.id === convId)!;
-  // WhatsApp real: quem responde sozinho é o servidor; aqui o Joe só sugere e você envia
-  if (fresh.autopilot && fresh.channel !== 'whatsapp') {
-    await deliver(fresh, msg('agente', text));
-    return { text, sent: true };
+  // conversa real: quem responde sozinho é o servidor; aqui o Joe só sugere e você envia
+  if (fresh.autopilot && fresh.channel === 'simulacao') {
+    for (const f of fotos) await deliver(fresh, msg('agente', f.legenda, { imagem: f.key, produtoId: f.produtoId }));
+    if (text) await deliver(fresh, msg('agente', text));
+    return { text, sent: true, fotos };
   }
-  return { text, sent: false };
+  return { text, sent: false, fotos };
 }
 
-/** Grava a mensagem na conversa e, se for conversa real, envia pelo WhatsApp. */
+/** Grava a mensagem na conversa e, se for conversa real, envia pelo WhatsApp ou pelo Direct. */
 export async function deliver(conv: Conversation, m: ChatMessage) {
   const fresh = getApp().conversations.find((c) => c.id === conv.id) ?? conv;
   getApp().upsertConversation({ ...fresh, messages: [...fresh.messages, m], updatedAt: nowISO() });
+  const falha = (texto: string) => {
+    const after = getApp().conversations.find((c) => c.id === conv.id)!;
+    getApp().upsertConversation({ ...after, messages: [...after.messages, msg('sistema', texto)] });
+  };
+  if (m.imagem && fresh.channel !== 'simulacao') {
+    // foto em conversa real: o servidor sobe e envia (WhatsApp por upload; Direct por link)
+    try { await cApi('/api/joe/enviar-foto', { method: 'POST', body: JSON.stringify({ convId: fresh.id, key: m.imagem, legenda: m.text, produtoId: m.produtoId ?? '' }) }); }
+    catch (e) { falha(`Foto não enviada: ${e instanceof Error ? e.message : String(e)}`); }
+    return;
+  }
   if (fresh.channel === 'whatsapp' && fresh.phone) {
     const r = await sendWhatsApp(fresh.phone, m.text);
-    if (!r.ok) {
-      const after = getApp().conversations.find((c) => c.id === conv.id)!;
-      getApp().upsertConversation({ ...after, messages: [...after.messages, msg('sistema', `Não enviado pelo WhatsApp: ${r.message}`)] });
-    }
+    if (!r.ok) falha(`Não enviado pelo WhatsApp: ${r.message}`);
+  } else if (fresh.channel === 'instagram' && fresh.igsid) {
+    try { await cApi('/api/instagram/dm/send', { method: 'POST', body: JSON.stringify({ igsid: fresh.igsid, text: m.text }) }); }
+    catch (e) { falha(`Não enviado pelo Instagram: ${e instanceof Error ? e.message : String(e)}`); }
   }
 }
 

@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bot, Hand, MessageCirclePlus, Send, Sparkles, Trash2, UserRound, CalendarCheck } from 'lucide-react';
+import { ArrowLeft, Bot, Hand, ImagePlus, MessageCirclePlus, Send, Sparkles, Trash2, UserRound, CalendarCheck } from 'lucide-react';
 import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
@@ -8,7 +8,9 @@ import type { Conversation, LeadStage } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Person, Switch, Tabs, toast, confirmDialog } from '../../components/ui';
-import { deliver, joeRespond, msg, newConversation } from '../../services/joe';
+import { deliver, joeRespond, msg, newConversation, type FotoJoe } from '../../services/joe';
+import { Catalogo, Comentarios, EscolherFoto, Foto } from './JoeCatalogo';
+import { connectorFeatures } from '../../services/connector';
 import { whatsappReady } from '../../services/whatsapp';
 import { friendlyError } from '../../lib/ai';
 import { cls } from '../../lib/util';
@@ -37,6 +39,9 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
   const [as, setAs] = useState<'cliente' | 'humano'>(conv.channel === 'simulacao' ? 'cliente' : 'humano');
   const [thinking, setThinking] = useState(false);
   const [suggestion, setSuggestion] = useState('');
+  const [sugFotos, setSugFotos] = useState<FotoJoe[]>([]);
+  const [escolher, setEscolher] = useState(false);
+  const canalNome = conv.channel === 'simulacao' ? 'Simulação' : conv.channel === 'instagram' ? 'Direct do Instagram' : 'WhatsApp';
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [conv.messages.length, thinking]);
 
@@ -44,7 +49,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
     setThinking(true);
     try {
       const r = await joeRespond(conv.id);
-      if (!r.sent && r.text) setSuggestion(r.text);
+      if (!r.sent && (r.text || r.fotos.length)) { setSuggestion(r.text); setSugFotos(r.fotos); }
       if (r.sent && r.text) {
         const ultima = useApp.getState().conversations.find((c) => c.id === conv.id)?.messages.filter((m) => m.from === 'agente').at(-1);
         void falar('joe', r.text, ultima?.id ?? `joe-${Date.now()}`, { auto: true });
@@ -77,7 +82,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
         <Person name={conv.contactName} />
         <div className="grow">
           <b>{conv.contactName}</b>
-          <div className="xsmall muted">{conv.phone ? formatPhoneBR(conv.phone) : 'sem número'} · {conv.channel === 'simulacao' ? 'Simulação' : 'WhatsApp'}</div>
+          <div className="xsmall muted">{conv.channel === 'instagram' ? (conv.igUser ? `@${conv.igUser}` : 'Instagram') : conv.phone ? formatPhoneBR(conv.phone) : 'sem número'} · {canalNome}</div>
         </div>
         {stageChip(conv.stage)}
         <div className="row hide-mobile" style={{ gap: 6 }} title="Quando ligado, o Joe responde sozinho">
@@ -93,8 +98,9 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
         {conv.messages.map((m) => (
           <div key={m.id} className={cls('bubble', m.from === 'cliente' ? 'in' : m.from === 'agente' ? 'out' : m.from === 'humano' ? 'owner' : 'sys')}>
             {m.from === 'humano' && <div className="xsmall bold" style={{ color: '#1e3a8a' }}>Você</div>}
+            {m.imagem && <Foto k={m.imagem} alt={m.from === 'cliente' ? 'Foto enviada pelo cliente' : 'Foto do produto'} className="bubble-foto" />}
             {m.text}
-            <div className="meta row" style={{ gap: 4, justifyContent: 'flex-end' }}>{m.from === 'agente' && <SpeakButton agent="joe" text={m.text} id={m.id} />}{m.at.slice(11, 16)}{m.from === 'agente' ? ' · Joe' : ''}</div>
+            <div className="meta row" style={{ gap: 4, justifyContent: 'flex-end' }}>{m.from === 'agente' && m.text && <SpeakButton agent="joe" text={m.text} id={m.id} />}{m.at.slice(11, 16)}{m.from === 'agente' ? ' · Joe' : ''}</div>
           </div>
         ))}
         {thinking && <div className="bubble out" style={{ opacity: 0.7 }}><span className="spinner" style={{ width: 12, height: 12 }} /> Joe está digitando…</div>}
@@ -103,8 +109,9 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
       {suggestion && (
         <div style={{ padding: 12, borderTop: '1px solid var(--line)', background: 'var(--agent-soft)' }}>
           <div className="xsmall bold" style={{ color: 'var(--agent)' }}><Sparkles size={12} /> Sugestão do Joe (piloto automático desligado)</div>
+          {sugFotos.length > 0 && <div className="row mt8" style={{ gap: 6 }}>{sugFotos.map((f) => <Foto key={f.key} k={f.key} alt="Foto sugerida" className="sug-foto" />)}<span className="xsmall muted">vai junto</span></div>}
           <textarea className="textarea mt8" value={suggestion} onChange={(e) => setSuggestion(e.target.value)} style={{ minHeight: 70 }} />
-          <div className="row mt8"><button className="btn agent sm" onClick={async () => { await deliver(conv, msg('agente', suggestion)); setSuggestion(''); }}><Send size={14} /> Enviar</button><button className="btn ghost sm" onClick={() => setSuggestion('')}>Descartar</button></div>
+          <div className="row mt8"><button className="btn agent sm" onClick={async () => { for (const f of sugFotos) await deliver(conv, msg('agente', f.legenda, { imagem: f.key, produtoId: f.produtoId })); if (suggestion.trim()) await deliver(conv, msg('agente', suggestion)); setSuggestion(''); setSugFotos([]); }}><Send size={14} /> Enviar</button><button className="btn ghost sm" onClick={() => { setSuggestion(''); setSugFotos([]); }}>Descartar</button></div>
         </div>
       )}
       <div style={{ padding: 12, borderTop: '1px solid var(--line)' }}>
@@ -112,7 +119,15 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
           {conv.channel === 'simulacao' && <button className={cls('chip', as === 'cliente' && 'agent')} onClick={() => setAs('cliente')}><UserRound size={12} /> Escrever como cliente</button>}
           <button className={cls('chip', as === 'humano' && 'agent')} onClick={() => setAs('humano')}><Hand size={12} /> Responder como você</button>
           <button className="chip" onClick={askJoe} disabled={thinking}><Bot size={12} /> Pedir resposta ao Joe</button>
+          <button className="chip" onClick={() => setEscolher(true)}><ImagePlus size={12} /> Foto do catálogo</button>
         </div>
+        <EscolherFoto open={escolher} onClose={() => setEscolher(false)} onEscolher={async (f) => {
+          // na simulação, quem "manda" a foto depende de quem está escrevendo; nas conversas reais é sempre você
+          const de = conv.channel === 'simulacao' && as === 'cliente' ? 'cliente' : 'humano';
+          const m = msg(de, f.legenda, { imagem: f.key, ...(de === 'humano' ? { produtoId: f.produtoId } : {}) });
+          if (de === 'humano') await deliver(conv, m);
+          else { const fresh = useApp.getState().conversations.find((c) => c.id === conv.id)!; upsert({ ...fresh, messages: [...fresh.messages, m], updatedAt: m.at }); await askJoe(); }
+        }} />
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }} style={{ marginTop: 0 }}>
           <textarea className="textarea grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={as === 'cliente' ? 'Mensagem do cliente…' : 'Sua mensagem…'} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
           <button className="icon-btn agent" style={{ width: 46, height: 46 }} type="submit" aria-label="Enviar"><Send size={18} /></button>
@@ -123,7 +138,9 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
 }
 
 export function JoePage() {
-  const [tab, setTab] = useState<'conversas' | 'funil' | 'treinar'>('conversas');
+  const [tab, setTab] = useState<'conversas' | 'catalogo' | 'comentarios' | 'funil' | 'treinar'>('conversas');
+  const produtos = useApp((s) => s.produtos.length);
+  const comentPend = useApp((s) => s.comentarios.filter((c) => c.status === 'pendente' || c.status === 'erro').length);
   const conversations = useApp((s) => s.conversations);
   const upsert = useApp((s) => s.upsertConversation);
   const events = useApp((s) => s.events);
@@ -159,8 +176,9 @@ export function JoePage() {
       ]}>
         <button className="btn white" onClick={() => setNewModal(true)}><MessageCirclePlus size={18} /> Testar o Joe</button>
         {!whatsappReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('whatsapp'); }}>Conectar WhatsApp</a>}
+        {!connectorFeatures()?.instagramDm && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
       </AgentHero>
-      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'funil', label: 'Funil de vendas' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, { id: 'comentarios', label: 'Comentários', count: comentPend }, { id: 'funil', label: 'Funil de vendas' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
       <div className="mt16">
         {tab === 'conversas' && (
           <div className="grid joe-grid">
@@ -173,8 +191,8 @@ export function JoePage() {
                       <Person name={c.contactName} />
                       <div className="grow">
                         <div className="row between"><b className="small ellipsis">{c.contactName}</b><span className="xsmall muted">{timeAgo(c.updatedAt)}</span></div>
-                        <div className="xsmall muted ellipsis">{c.messages[c.messages.length - 1]?.text ?? 'Sem mensagens'}</div>
-                        <div className="row mt8" style={{ gap: 4, marginTop: 4 }}>{stageChip(c.stage)}{c.needsHuman && <span className="chip warn">Precisa de você</span>}{c.channel === 'simulacao' ? <span className="chip">teste</span> : <span className="chip good">WhatsApp</span>}{c.unread > 0 && c.id !== openId && <span className="chip bad">{c.unread} nova{c.unread > 1 ? 's' : ''}</span>}</div>
+                        <div className="xsmall muted ellipsis">{(() => { const u = c.messages[c.messages.length - 1]; return !u ? 'Sem mensagens' : u.text || (u.imagem ? '📷 Foto' : ''); })()}</div>
+                        <div className="row mt8" style={{ gap: 4, marginTop: 4 }}>{stageChip(c.stage)}{c.needsHuman && <span className="chip warn">Precisa de você</span>}{c.channel === 'simulacao' ? <span className="chip">teste</span> : c.channel === 'instagram' ? <span className="chip ig">Instagram</span> : <span className="chip good">WhatsApp</span>}{c.unread > 0 && c.id !== openId && <span className="chip bad">{c.unread} nova{c.unread > 1 ? 's' : ''}</span>}</div>
                       </div>
                     </div>
                   ))}
@@ -202,6 +220,8 @@ export function JoePage() {
             })}
           </div>
         )}
+        {tab === 'catalogo' && <Catalogo />}
+        {tab === 'comentarios' && <Comentarios />}
         {tab === 'treinar' && <AudioTrainer agent="joe" />}
       </div>
       <Modal open={newModal} onClose={() => setNewModal(false)} agent="joe" title="Testar o Joe (simulação)"

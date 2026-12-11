@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { registrarConsumo, type Uso } from './consumo.ts';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import type { CalendarEvent, Conversation, LeadStage } from '../src/store/types';
+import type { CalendarEvent, Conversation, LeadStage, Produto } from '../src/store/types';
 import { JOE_PROMPT } from '../src/agents/prompts.ts';
 import { companyContextOf, trainingContextOf } from '../src/lib/context.ts';
 import { addDays, fmtDate, fromYMD, nowContext, toYMD } from '../src/lib/dates.ts';
@@ -48,6 +48,16 @@ const TOOLS: BetaTool[] = [
     strict: true,
   },
   {
+    name: 'enviar_foto_produto',
+    description: 'Envia ao cliente, nesta conversa, a(s) foto(s) de um produto do CATÁLOGO. Use quando o cliente pedir para ver, pedir foto, perguntar como é, qual a cor/modelo, ou quando a foto ajudar a vender. Escolha a foto pelo que ela mostra (legenda). Só existe foto para os produtos do catálogo: nunca prometa foto que não está lá.',
+    input_schema: obj({
+      produto_id: str('O id do produto, exatamente como está no catálogo (ex.: pr_abc123)'),
+      fotos: { type: 'array', items: { type: 'integer' }, description: 'Números das fotos a enviar (1 = primeira). Vazio = a primeira. No máximo 3.' },
+      legenda: str('Texto curto que vai junto com a foto (pode ser vazio)'),
+    }),
+    strict: true,
+  },
+  {
     name: 'chamar_responsavel',
     description: 'Avisa um responsável da equipe para ajudar nesta conversa (desconto, reclamação, pedido para falar com alguém, assunto que você não sabe). O piloto automático CONTINUA ligado: depois de chamar, responda ao cliente que vai ver com um responsável e continue atendendo.',
     input_schema: obj({ motivo: str() }),
@@ -55,24 +65,84 @@ const TOOLS: BetaTool[] = [
   },
 ];
 
-export function toApiMessages(conv: Conversation): BetaMessageParam[] {
-  const out: BetaMessageParam[] = [];
+const MIMES_IA = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+/**
+ * Conversa no formato do Claude. As 3 últimas fotos que o cliente mandou vão como imagem de verdade
+ * (o Joe olha e descobre qual produto a pessoa quer); as fotos que o Joe enviou viram uma anotação.
+ */
+export function toApiMessages(conv: Conversation, lerFoto?: (key: string) => { mime: string; data: string } | null): BetaMessageParam[] {
+  const comFoto = new Set(conv.messages.filter((m) => m.from === 'cliente' && m.imagem).slice(-3).map((m) => m.id));
+  const out: { role: 'user' | 'assistant'; content: BetaContentBlockParam[] }[] = [];
   for (const m of conv.messages) {
     if (m.from === 'sistema') continue;
     const role = m.from === 'cliente' ? 'user' : 'assistant';
-    const text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.text;
+    const blocks: BetaContentBlockParam[] = [];
+    if (role === 'user' && m.imagem && comFoto.has(m.id) && lerFoto) {
+      const f = lerFoto(m.imagem);
+      if (f && MIMES_IA.has(f.mime)) blocks.push({ type: 'image', source: { type: 'base64', media_type: f.mime as 'image/jpeg', data: f.data } });
+    }
+    let text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.text;
+    if (role === 'assistant' && m.imagem) text = `[você enviou uma foto${m.produtoId ? ` do produto ${m.produtoId}` : ''}]${m.text ? ` ${m.text}` : ''}`;
+    if (text) blocks.push({ type: 'text', text });
+    if (!blocks.length) continue;
     const last = out[out.length - 1];
-    if (last && last.role === role) last.content = `${last.content as string}\n${text}`;
-    else out.push({ role, content: text });
+    if (last && last.role === role) {
+      const prev = last.content[last.content.length - 1];
+      const b0 = blocks[0];
+      if (prev?.type === 'text' && b0.type === 'text' && blocks.length === 1) prev.text = `${prev.text}\n${b0.text}`;
+      else last.content.push(...blocks);
+    } else out.push({ role, content: blocks });
   }
   while (out.length && out[0].role !== 'user') out.shift();
   while (out.length && out[out.length - 1].role !== 'user') out.pop();
-  return out;
+  // texto puro continua como string (mais simples e igual ao formato antigo)
+  return out.map((m) => (m.content.length === 1 && m.content[0].type === 'text' ? { role: m.role, content: m.content[0].text } : m));
+}
+
+const CANAL: Record<string, string> = {
+  whatsapp: 'Esta conversa é no WhatsApp real: responda em mensagens curtas e naturais, sem markdown.',
+  instagram: 'Esta conversa é no Direct do Instagram real: responda curto e natural, sem markdown, no máximo 900 caracteres. Se for marcar horário, faça por aqui mesmo.',
+};
+
+export interface FotoParaEnviar { key: string; legenda: string; produtoId: string; mime: string }
+
+const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** Catálogo para o Joe: só o que o dono cadastrou (preço vazio = sob consulta). */
+export function catalogoTexto(produtos: Produto[]): string {
+  const ativos = produtos.filter((p) => p.ativo !== false && p.nome?.trim());
+  if (!ativos.length) return 'Nenhum produto cadastrado no catálogo. Não existem fotos para enviar: se o cliente pedir foto, diga que vai pedir para a equipe enviar e chame chamar_responsavel.';
+  return ativos.slice(0, 120).map((p) => {
+    const fotos = (p.fotos ?? []).map((f, k) => `foto ${k + 1}: ${f.legenda?.trim() || 'sem descrição'}`).join('; ');
+    return `- id ${p.id} · ${p.nome.trim()} · ${typeof p.preco === 'number' && p.preco > 0 ? brl(p.preco) : 'preço sob consulta (não informe valor)'}${p.apelidos?.trim() ? ` · também chamado de: ${p.apelidos.trim()}` : ''}${p.descricao?.trim() ? ` · ${p.descricao.trim().slice(0, 300)}` : ''} · ${fotos ? `fotos: ${fotos}` : 'SEM FOTO cadastrada'}`;
+  }).join('\n');
 }
 
 /** Executa uma ferramenta direto no documento sincronizado (cada uma é atômica). */
-function runTool(deps: Deps, convId: string, name: string, i: Record<string, unknown>): unknown {
+function runTool(deps: Deps, convId: string, name: string, i: Record<string, unknown>, fila: FotoParaEnviar[] = []): unknown {
   const { db } = deps;
+  if (name === 'enviar_foto_produto') {
+    const produtos = ((readState(db).data ?? {}).produtos ?? []) as Produto[];
+    const p = produtos.find((x) => x.id === String(i.produto_id) && x.ativo !== false);
+    if (!p) throw new Error('Produto não encontrado no catálogo. Use exatamente o id do catálogo; se o produto não estiver lá, não prometa foto.');
+    const fotos = p.fotos ?? [];
+    if (!fotos.length) return { enviado: false, motivo: 'Este produto não tem foto cadastrada. Diga ao cliente que vai pedir para a equipe enviar e chame chamar_responsavel.' };
+    const pedidos = (Array.isArray(i.fotos) ? i.fotos : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= fotos.length);
+    const escolhidas = [...new Set(pedidos.length ? pedidos : [1])].slice(0, 3);
+    const legenda = String(i.legenda ?? '').trim().slice(0, 900);
+    const enviadas: string[] = [];
+    for (const [k, n] of escolhidas.entries()) {
+      const f = fotos[n - 1];
+      const row = db.prepare('SELECT mime FROM blobs WHERE key = ?').get(f.key) as { mime: string } | undefined;
+      if (!row) continue; // a foto ainda não subiu do aparelho para o servidor
+      if (fila.some((x) => x.key === f.key)) continue;
+      fila.push({ key: f.key, legenda: k === 0 ? legenda : '', produtoId: p.id, mime: row.mime });
+      enviadas.push(`foto ${n} (${f.legenda || 'sem descrição'})`);
+    }
+    if (!enviadas.length) return { enviado: false, motivo: 'A foto ainda não chegou ao servidor (o aparelho do dono precisa abrir o app com internet). Diga que vai pedir para a equipe enviar e chame chamar_responsavel.' };
+    return { enviado: true, produto: p.nome, fotos: enviadas, aviso: 'As fotos vão ANTES da sua mensagem. Não repita o link nem descreva a foto inteira: comente em uma frase e puxe o próximo passo.' };
+  }
   if (name === 'verificar_disponibilidade') {
     const data = String(i.data);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Data deve estar no formato AAAA-MM-DD.');
@@ -108,7 +178,7 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       };
       d.events = [...v.events, event].sort((a, b) => a.start.localeCompare(b.start));
       if (conv) upsertConversation(d, { ...conv, stage: 'reuniao', contactName: nome, pendingSlot: undefined, updatedAt: nowISO() });
-      addActivity(d, 'joe', `Joe fechou reunião com ${nome} (${fmtWhen(date, hora)}) pelo WhatsApp.`, '#/agente/joe');
+      addActivity(d, 'joe', `Joe fechou reunião com ${nome} (${fmtWhen(date, hora)}) ${conv?.channel === 'instagram' ? 'pelo Instagram' : 'pelo WhatsApp'}.`, '#/agente/joe');
       addActivity(d, 'op', `Lex colocou na agenda: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/op');
       result = { agendado: true, evento: { titulo: event.title, inicio: event.start, duracao_min: dur }, endereco: v.company.address || null };
     });
@@ -136,16 +206,30 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
   throw new Error(`Ferramenta desconhecida: ${name}`);
 }
 
-/** Gera a resposta do Joe para a conversa (ou '' se não houver nada a dizer). */
-export async function joeReply(deps: Deps, convId: string): Promise<string> {
+export interface RespostaJoe { text: string; imagens: FotoParaEnviar[] }
+
+/** Lê uma foto guardada no servidor em base64 (para o Joe olhar). */
+export function lerFotoDb(deps: Deps) {
+  return (key: string) => {
+    const row = deps.db.prepare('SELECT mime, bytes FROM blobs WHERE key = ?').get(key) as { mime: string; bytes: Uint8Array } | undefined;
+    if (!row || row.bytes.length > 5 * 1024 * 1024) return null;
+    return { mime: row.mime, data: Buffer.from(row.bytes).toString('base64') };
+  };
+}
+
+/** Gera a resposta do Joe para a conversa (texto vazio = nada a dizer) e as fotos a enviar antes dela. */
+export async function joeReply(deps: Deps, convId: string): Promise<RespostaJoe> {
   const { config } = deps;
+  const vazio: RespostaJoe = { text: '', imagens: [] };
   const st = readState(deps.db);
-  if (!st.data) return '';
+  if (!st.data) return vazio;
   const v = view(st.data);
   const conv = v.conversations.find((c) => c.id === convId);
-  if (!conv) return '';
-  const messages = toApiMessages(conv);
-  if (!messages.length) return '';
+  if (!conv) return vazio;
+  const messages = toApiMessages(conv, lerFotoDb(deps));
+  if (!messages.length) return vazio;
+  const imagens: FotoParaEnviar[] = [];
+  const contato = conv.channel === 'instagram' ? `Instagram ${conv.igUser ? `@${conv.igUser}` : '(sem @)'}` : `WhatsApp ${conv.phone || 'não informado'}`;
 
   const client = new Anthropic({ apiKey: config.anthropic.key, baseURL: config.anthropic.base, fetch: deps.fetch, maxRetries: 2 });
   const system = [
@@ -157,8 +241,10 @@ export async function joeReply(deps: Deps, convId: string): Promise<string> {
         `## Dados da empresa\n${companyContextOf(v.company)}`,
         `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContextOf(v.training.joe ?? [])}`,
         `## Agora\n${nowContext()} — fuso horário da empresa.`,
-        `## Conversa atual\nCliente: ${conv.contactName} · WhatsApp ${conv.phone || 'não informado'} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
-        'Esta conversa é no WhatsApp real: responda em mensagens curtas e naturais, sem markdown.',
+        `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoTexto(((st.data.produtos ?? []) as Produto[]))}`,
+        '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
+        `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+        CANAL[conv.channel] ?? CANAL.whatsapp,
       ].join('\n\n'),
     },
   ];
@@ -176,17 +262,17 @@ export async function joeReply(deps: Deps, convId: string): Promise<string> {
       ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
       output_config: { effort: 'medium' },
     });
-    registrarConsumo(deps.db, 'joe-whatsapp', res.model, res.usage as Uso);
-    if (res.stop_reason === 'refusal') return '';
+    registrarConsumo(deps.db, conv.channel === 'instagram' ? 'joe-instagram' : 'joe-whatsapp', res.model, res.usage as Uso);
+    if (res.stop_reason === 'refusal') return vazio;
     history.push({ role: 'assistant', content: res.content as BetaContentBlockParam[] });
     const uses = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'tool_use' }> => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) {
-      return res.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
+      return { text: res.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim(), imagens };
     }
     const results: BetaContentBlockParam[] = [];
     for (const u of uses) {
       try {
-        const out = runTool(deps, convId, u.name, (u.input ?? {}) as Record<string, unknown>);
+        const out = runTool(deps, convId, u.name, (u.input ?? {}) as Record<string, unknown>, imagens);
         results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out ?? { ok: true }) });
       } catch (e) {
         results.push({ type: 'tool_result', tool_use_id: u.id, content: (e as Error).message, is_error: true });
@@ -194,6 +280,72 @@ export async function joeReply(deps: Deps, convId: string): Promise<string> {
     }
     history.push({ role: 'user', content: results });
   }
-  return '';
+  return { text: '', imagens };
 }
 
+
+// ---------------- comentários do Instagram ----------------
+export interface DecisaoComentario { acao: 'responder' | 'ignorar'; resposta_publica: string; mensagem_privada: string; precisa_responsavel: boolean; motivo: string }
+
+const SCHEMA_COMENTARIO = {
+  type: 'object',
+  properties: {
+    acao: { type: 'string', enum: ['responder', 'ignorar'] },
+    resposta_publica: { type: 'string' },
+    mensagem_privada: { type: 'string' },
+    precisa_responsavel: { type: 'boolean' },
+    motivo: { type: 'string' },
+  },
+  required: ['acao', 'resposta_publica', 'mensagem_privada', 'precisa_responsavel', 'motivo'],
+  additionalProperties: false,
+};
+
+/** O Joe lê um comentário público e decide a resposta (pública e, se fizer sentido, uma mensagem no Direct). */
+export async function joeComentario(deps: Deps, c: { username: string; texto: string; legendaPost: string; privadaPermitida: boolean }): Promise<DecisaoComentario | null> {
+  const st = readState(deps.db);
+  if (!st.data) return null;
+  const v = view(st.data);
+  const client = new Anthropic({ apiKey: deps.config.anthropic.key, baseURL: deps.config.anthropic.base, fetch: deps.fetch, maxRetries: 2 });
+  const modelo = v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
+  const res = await client.beta.messages.create({
+    model: modelo,
+    max_tokens: 1200,
+    system: [
+      { type: 'text', text: JOE_PROMPT, cache_control: { type: 'ephemeral' } },
+      {
+        type: 'text',
+        text: [
+          '# Você é Joe (Comercial) e agora responde COMENTÁRIOS PÚBLICOS no Instagram da empresa.',
+          `## Dados da empresa\n${companyContextOf(v.company)}`,
+          `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContextOf(v.training.joe ?? [])}`,
+          `## Catálogo\n${catalogoTexto((st.data.produtos ?? []) as Produto[])}`,
+          '## Regras dos comentários',
+          '- Resposta pública curta (até 2 frases, no máximo 300 caracteres), simpática, sem markdown, com o @ da pessoa no começo.',
+          '- Elogio: agradeça com carinho. Pergunta simples: responda. Preço, compra, horário, dados pessoais ou reclamação: responda de forma breve em público e convide para o Direct; nunca exponha dados pessoais em público.',
+          '- Nunca invente preço, prazo ou promessa: só o que está no catálogo e nas instruções.',
+          '- Reclamação séria, assunto delicado, ofensa ou ameaça: precisa_responsavel = true; em ofensa/spam, acao = ignorar.',
+          '- Spam, propaganda de terceiros, só marcação de amigos sem pergunta, ou comentário sem sentido: acao = ignorar.',
+          c.privadaPermitida
+            ? '- mensagem_privada: se a pessoa perguntou preço, quer comprar, agendar ou tirar dúvida, escreva a primeira mensagem do Direct (curta, se apresentando como Joe da empresa e respondendo a pergunta). Senão, deixe vazio.'
+            : '- mensagem_privada: deixe sempre vazio.',
+        ].join('\n'),
+      },
+    ],
+    messages: [{ role: 'user', content: `Comentário de @${c.username || 'cliente'}: "${c.texto}"\nLegenda do post comentado: ${c.legendaPost || '(não disponível)'}` }],
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA_COMENTARIO } },
+  } as never) as unknown as { model: string; usage: Uso; stop_reason: string; content: { type: string; text?: string }[] };
+  registrarConsumo(deps.db, 'joe-comentarios', res.model, res.usage);
+  if (res.stop_reason === 'refusal') return null;
+  const txt = res.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+  try {
+    const d = JSON.parse(txt) as DecisaoComentario;
+    if (d.acao !== 'responder' && d.acao !== 'ignorar') return null;
+    return {
+      acao: d.acao, precisa_responsavel: !!d.precisa_responsavel, motivo: String(d.motivo ?? '').slice(0, 300),
+      resposta_publica: String(d.resposta_publica ?? '').trim().slice(0, 300),
+      mensagem_privada: c.privadaPermitida ? String(d.mensagem_privada ?? '').trim().slice(0, 900) : '',
+    };
+  } catch {
+    return null;
+  }
+}

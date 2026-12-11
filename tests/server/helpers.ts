@@ -21,7 +21,12 @@ export async function start(over: Partial<Config> = {}, handler: FakeHandler = (
     const headers: Record<string, string> = {};
     new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined)).forEach((v, k) => { headers[k] = v; });
     let body = '';
-    if (init.body) body = typeof init.body === 'string' ? init.body : Buffer.from(init.body as Uint8Array).toString('utf8');
+    if (init.body instanceof FormData) {
+      // multipart (upload de foto): registra os campos de texto e o tipo/tamanho do arquivo
+      const parts: Record<string, string> = {};
+      for (const [k, v] of init.body.entries()) parts[k] = typeof v === 'string' ? v : `[arquivo ${v.type} ${v.size} bytes]`;
+      body = JSON.stringify(parts);
+    } else if (init.body) body = typeof init.body === 'string' ? init.body : Buffer.from(init.body as Uint8Array).toString('utf8');
     else if (input instanceof Request) body = await input.text();
     const call = { method: (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase(), url, headers, body };
     calls.push(call);

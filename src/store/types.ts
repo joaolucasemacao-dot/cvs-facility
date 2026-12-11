@@ -103,6 +103,10 @@ export interface ChatMessage {
   from: 'cliente' | 'agente' | 'humano' | 'sistema';
   text: string;
   at: string;
+  /** foto anexada (chave do arquivo): a que o cliente mandou ou a do produto que o Joe enviou */
+  imagem?: string;
+  /** qual produto do catálogo esta foto mostra (quando o Joe enviou) */
+  produtoId?: string;
 }
 
 export type LeadStage = 'novo' | 'qualificado' | 'reuniao' | 'fechado' | 'perdido';
@@ -123,8 +127,56 @@ export interface Conversation {
   pendingSlot?: { date: string; time: string };
   /** horários que o Joe ofereceu na última mensagem (YYYY-MM-DDTHH:MM) */
   offeredSlots?: string[];
-  /** origem: simulação no app ou WhatsApp real */
-  channel: 'simulacao' | 'whatsapp';
+  /** origem: simulação no app, WhatsApp real ou Direct do Instagram */
+  channel: 'simulacao' | 'whatsapp' | 'instagram';
+  /** Instagram: identificador da pessoa (IGSID) e @ dela */
+  igsid?: string;
+  igUser?: string;
+}
+
+// ---------- Catálogo (o Joe mostra e envia as fotos) ----------
+export interface FotoProduto {
+  key: string;
+  /** o que a foto mostra (ex.: "vista de frente, cor azul") — o Joe usa para escolher a foto certa */
+  legenda: string;
+}
+
+export interface Produto {
+  id: ID;
+  nome: string;
+  /** preço em reais; vazio = "sob consulta" (o Joe nunca inventa) */
+  preco?: number;
+  descricao: string;
+  /** outros nomes que o cliente pode usar (ex.: "kit clareamento, clareamento caseiro") */
+  apelidos: string;
+  fotos: FotoProduto[];
+  ativo: boolean;
+  createdAt: string;
+}
+
+/** Comentário do Instagram que o Joe leu (e como respondeu). */
+export interface ComentarioIG {
+  id: ID;
+  commentId: string;
+  mediaId: string;
+  username: string;
+  fromId: string;
+  texto: string;
+  at: string;
+  status: 'respondido' | 'ignorado' | 'erro' | 'pendente';
+  resposta?: string;
+  /** mensagem enviada no Direct (resposta privada ao comentário) */
+  privada?: string;
+  erro?: string;
+}
+
+/** Onde o Joe atende sozinho. */
+export interface CanaisJoe {
+  whatsapp: boolean;
+  instagramDm: boolean;
+  comentarios: boolean;
+  /** além de responder o comentário, chama a pessoa no Direct quando ela pergunta preço/compra */
+  respostaPrivada: boolean;
 }
 
 // ---------- Lex ----------
@@ -245,7 +297,7 @@ export interface PlanoArte {
   posicaoTexto: 'base' | 'topo' | 'centro';
   /** foto usada (do cliente, do negócio ou gerada); vazio = peça tipográfica */
   fotoKey?: string;
-  fotoOrigem?: 'cliente' | 'negocio' | 'gerada' | 'nenhuma';
+  fotoOrigem?: 'cliente' | 'catalogo' | 'negocio' | 'gerada' | 'nenhuma';
   conceito: string;
   direcao: string;
   iluminacao?: string;
@@ -492,7 +544,7 @@ export interface IntegrationState {
 }
 
 export interface ConnectorInfo {
-  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; voz?: boolean; imagem?: boolean };
+  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; instagramDm?: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; voz?: boolean; imagem?: boolean };
   calendarUrl: string | null;
   checkedAt: string;
   /** quem está usando este aparelho no servidor (dono ou pessoa com acesso próprio) */

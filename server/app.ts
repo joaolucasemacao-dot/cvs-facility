@@ -7,6 +7,8 @@ import { putState, readState, type Doc } from './state.ts';
 import { registerNfse } from './nfse.ts';
 import { registerWhatsApp } from './whatsapp.ts';
 import { registerInstagram } from './instagram.ts';
+import { registerInstagramDm } from './igdm.ts';
+import { criarAtendimento } from './atendimento.ts';
 import { registerCalendar } from './calendar.ts';
 import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
@@ -98,8 +100,24 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
   registerConsumo(router, db);
   registerImagem(router, deps);
   registerNfse(router, deps);
-  const whatsapp = registerWhatsApp(router, deps);
+  const atendimento = criarAtendimento(deps);
+  const whatsapp = registerWhatsApp(router, deps, atendimento);
   const instagram = registerInstagram(router, deps);
+  const instagramDm = registerInstagramDm(router, deps, atendimento);
+  // o dono manda uma foto do catálogo numa conversa real (o app já gravou a mensagem; aqui só envia)
+  router.add('POST', '/api/joe/enviar-foto', async ({ req, res }) => {
+    const b = await readJson<{ convId?: string; key?: string; legenda?: string; produtoId?: string }>(req);
+    if (!b.convId || !b.key) throw new HttpError(400, 'Informe a conversa e a foto.');
+    const conv = (((readState(db).data ?? {}).conversations ?? []) as { id: string; channel: string }[]).find((c) => c.id === b.convId);
+    if (!conv) throw new HttpError(404, 'Conversa não encontrada no servidor (aguarde a sincronização).');
+    const canal = atendimento.canal(conv.channel);
+    if (!canal?.pronto()) throw new HttpError(503, conv.channel === 'instagram' ? 'Instagram não configurado no servidor.' : 'WhatsApp não configurado no servidor.');
+    const row = db.prepare('SELECT mime FROM blobs WHERE key = ?').get(b.key) as { mime: string } | undefined;
+    if (!row) throw new HttpError(409, 'A foto ainda está subindo do aparelho para o servidor. Tente de novo em alguns segundos.');
+    const r = await canal.enviarFoto(conv as never, { key: b.key, legenda: String(b.legenda ?? '').slice(0, 900), produtoId: String(b.produtoId ?? ''), mime: row.mime });
+    if (!r.ok) throw new HttpError(502, r.message);
+    send(res, 200, r);
+  });
   registerCalendar(router, deps);
   registerAiProxy(router, deps);
   registerVoz(router, deps);
@@ -133,5 +151,5 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
     }
   }
 
-  return { handle, deps, router, whatsapp, instagram };
+  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento };
 }

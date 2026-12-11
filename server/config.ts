@@ -13,7 +13,8 @@ export interface Config {
   staticDir: string;
   anthropic: { key: string; base: string };
   whatsapp: { token: string; phoneId: string; verifyToken: string; appSecret: string };
-  instagram: { token: string; userId: string };
+  /** appSecret/verifyToken: webhook do Direct e dos comentários (vazio = usa os do WhatsApp, mesmo app da Meta) */
+  instagram: { token: string; userId: string; appSecret: string; verifyToken: string };
   graphBase: string;
   focus: { token: string; env: 'homologacao' | 'producao'; base: string; extra: Record<string, unknown> };
   /** serviço de voz Kokoro (Python) — o Connector faz a ponte, o app nunca chama localhost em produção */
@@ -49,7 +50,7 @@ export function loadConfig(): Config {
       verifyToken: env('WHATSAPP_VERIFY_TOKEN'),
       appSecret: env('WHATSAPP_APP_SECRET'),
     },
-    instagram: { token: env('INSTAGRAM_TOKEN'), userId: env('INSTAGRAM_USER_ID') },
+    instagram: { token: env('INSTAGRAM_TOKEN'), userId: env('INSTAGRAM_USER_ID'), appSecret: env('INSTAGRAM_APP_SECRET'), verifyToken: env('INSTAGRAM_VERIFY_TOKEN') },
     graphBase: env('GRAPH_BASE_URL', 'https://graph.facebook.com/v23.0').replace(/\/$/, ''),
     focus: {
       token: env('FOCUS_TOKEN'),
@@ -76,6 +77,25 @@ export function validateConfig(c: Config): string[] {
 /** Segredo estável do link da agenda (derivado do token: trocar o token troca o link). */
 export const calendarSecret = (c: Config) => createHmac('sha256', c.token).update('cvs-calendar').digest('hex').slice(0, 32);
 
+/**
+ * Endereço da API do Instagram, conforme a documentação oficial da Meta:
+ * token do "Login do Instagram" (começa com IG) → graph.instagram.com; token de Página do Facebook → graph.facebook.com.
+ * Mantém a mesma versão configurada em GRAPH_BASE_URL.
+ */
+export function igBase(c: Config): string {
+  const fixo = (process.env.INSTAGRAM_GRAPH_BASE ?? '').trim().replace(/\/$/, '');
+  if (fixo) return fixo;
+  if (!c.instagram.token.startsWith('IG')) return c.graphBase;
+  const versao = c.graphBase.match(/\/(v\d+\.\d+)$/)?.[1] ?? 'v23.0';
+  return `https://graph.instagram.com/${versao}`;
+}
+
+/** Segredo e token do webhook do Instagram (se não tiver próprio, usa os do WhatsApp: é o mesmo app da Meta). */
+export const igWebhook = (c: Config) => ({
+  appSecret: c.instagram.appSecret || c.whatsapp.appSecret,
+  verifyToken: c.instagram.verifyToken || c.whatsapp.verifyToken,
+});
+
 /** O que está ligado — mostrado ao app em /api/status (nunca os segredos). */
 export function features(c: Config) {
   return {
@@ -83,6 +103,8 @@ export function features(c: Config) {
     whatsapp: Boolean(c.whatsapp.token && c.whatsapp.phoneId),
     whatsappWebhook: Boolean(c.whatsapp.verifyToken && c.whatsapp.appSecret),
     instagram: Boolean(c.instagram.token && c.instagram.userId && c.publicUrl),
+    /** o Joe atende o Direct e os comentários (precisa do webhook assinado) */
+    instagramDm: Boolean(c.instagram.token && c.instagram.userId && igWebhook(c).appSecret && igWebhook(c).verifyToken),
     nfse: Boolean(c.focus.token),
     nfseAmbiente: c.focus.env,
     agenda: Boolean(c.publicUrl),

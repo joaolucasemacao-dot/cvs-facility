@@ -38,6 +38,8 @@ export function agentBrief(agent: AgentId): string[] {
         marcadasHoje.length ? `Marquei ${plural(marcadasHoje.length, 'reunião', 'reuniões', 'nenhuma')} hoje, e temos ${plural(proximas.length, 'reunião', 'reuniões', 'nenhuma')} minha na agenda.` : `Temos ${plural(proximas.length, 'reunião', 'reuniões', 'nenhuma')} marcada por mim na agenda.`,
         qualificados ? `Tenho ${plural(qualificados, 'cliente quente', 'clientes quentes')} para fechar.` : '',
         pedem ? `${plural(pedem, 'conversa precisa', 'conversas precisam')} de você.` : '',
+        s.produtos.length ? `No catálogo tenho ${plural(s.produtos.length, 'produto', 'produtos')}${s.produtos.some((p) => p.ativo && !p.fotos.length) ? `, ${plural(s.produtos.filter((p) => p.ativo && !p.fotos.length).length, 'ainda sem foto', 'ainda sem foto')}` : ''}.` : 'O catálogo ainda está vazio: cadastre os produtos com foto que eu mostro para os clientes.',
+        s.comentarios.length ? `No Instagram, respondi ${plural(s.comentarios.filter((c) => c.status === 'respondido').length, 'comentário', 'comentários')}${s.comentarios.some((c) => c.status === 'pendente' || c.status === 'erro') ? `, e ${plural(s.comentarios.filter((c) => c.status === 'pendente' || c.status === 'erro').length, 'espera', 'esperam')} você` : ''}.` : '',
       ].filter(Boolean);
     }
     case 'finn': {

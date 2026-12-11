@@ -534,3 +534,21 @@ h2.onboard-title { font-size: 28px; }
 .prontidao-lista li.ok { color: var(--good, #16a34a); }
 .prontidao-lista li span { color: var(--ink); }
 .prontidao-lista li svg { flex: none; margin-top: 2px; }
+
+/* ---------- Joe: catálogo, fotos e comentários ---------- */
+.chip.ig { background: #fdeef6; color: #b0246a; border-color: transparent; }
+.foto-vazia { display: flex; align-items: center; justify-content: center; text-align: center; background: var(--bg2, #f1f2f4); color: var(--muted); font-size: 12px; border-radius: 12px; padding: 8px; }
+.bubble-foto { display: block; width: 100%; max-width: 240px; max-height: 300px; object-fit: cover; border-radius: 12px; margin-bottom: 6px; }
+.bubble .foto-vazia.bubble-foto { height: 120px; }
+.sug-foto { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.catalogo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.catalogo-card { padding: 10px; }
+.catalogo-card.pausado { opacity: 0.6; }
+.catalogo-capa { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 12px; display: block; }
+.catalogo-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.catalogo-foto { display: flex; flex-direction: column; gap: 6px; background: none; border: 1px solid var(--line); border-radius: 12px; padding: 6px; text-align: left; font: inherit; color: inherit; }
+.catalogo-foto.clickable { cursor: pointer; }
+.catalogo-foto.clickable:hover { border-color: var(--agent); }
+.catalogo-foto img, .catalogo-foto .foto-vazia { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; }
+.joe-coment { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 920px) { .joe-coment { grid-template-columns: 1fr; } }
