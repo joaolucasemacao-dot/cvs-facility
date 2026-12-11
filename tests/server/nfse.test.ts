@@ -110,3 +110,56 @@ test('sem conexão com a Focus: erro claro, nada emitido', async () => {
     assert.match((await r.json()).mensagem, /Sem conexão com a Focus NFe/);
   } finally { await s.close(); }
 });
+
+test('nota autorizada traz PDF (DANFSe), link do portal e XML (o XML vem pelo servidor, com o token)', async () => {
+  const s = await start(focusCfg(), (c) => {
+    if (c.method === 'GET' && c.url === `${FOCUS}/v2/nfsen/sale-doc1`) return json({ status: 'autorizado', numero: '77', codigo_verificacao: 'XYZ9', data_emissao: '2026-12-10T10:00:00-03:00', url: 'https://www.nfse.gov.br/consulta/77', url_danfse: 'https://focus.test/danfse/77.pdf', caminho_xml_nota_fiscal: '/arquivos/77.xml' });
+    if (c.method === 'GET' && c.url === `${FOCUS}/arquivos/77.xml`) {
+      assert.equal(c.headers.authorization, 'Basic ' + Buffer.from('tok-focus:').toString('base64'));
+      return new Response('<NFSe><numero>77</numero></NFSe>', { status: 200, headers: { 'content-type': 'application/xml' } });
+    }
+    if (c.method === 'GET' && c.url === `${FOCUS}/v2/nfsen/sale-semxml`) return json({ codigo: 'nao_encontrado', mensagem: 'Nota fiscal não encontrada' }, 404);
+  });
+  try {
+    const r = await (await s.api('/api/nfse/sale:doc1')).json();
+    assert.deepEqual([r.status, r.numero, r.url_danfse, r.url_portal, r.tem_xml], ['autorizada', '77', 'https://focus.test/danfse/77.pdf', 'https://www.nfse.gov.br/consulta/77', true]);
+    const x = await s.api('/api/nfse/sale:doc1/xml');
+    assert.equal(x.status, 200);
+    assert.match(x.headers.get('content-disposition') ?? '', /nfse-sale-doc1\.xml/);
+    assert.equal(await x.text(), '<NFSe><numero>77</numero></NFSe>');
+    assert.equal((await s.api('/api/nfse/sale:semxml/xml')).status, 404);
+    assert.equal((await fetch(s.url + '/api/nfse/sale:doc1/xml')).status, 401, 'sem token do app, nada');
+  } finally { await s.close(); }
+});
+
+test('testar conexão: token aceito (404 da consulta) ou recusado (401), sem expor o token', async () => {
+  let tokenBom = true;
+  const s = await start(focusCfg(), (c) => {
+    if (c.method === 'GET' && c.url.startsWith(`${FOCUS}/v2/nfsen/cvs-teste-de-conexao-`)) return tokenBom ? json({ codigo: 'nao_encontrado', mensagem: 'Nota fiscal não encontrada' }, 404) : json({ codigo: 'nao_autorizado', mensagem: 'Token inválido' }, 401);
+  });
+  try {
+    let r = await (await s.api('/api/nfse/testar')).json();
+    assert.equal(r.ok, true); assert.match(r.mensagem, /homologação/);
+    tokenBom = false;
+    r = await (await s.api('/api/nfse/testar')).json();
+    assert.equal(r.ok, false); assert.match(r.mensagem, /recusou o token/);
+    assert.ok(!JSON.stringify(r).includes('tok-focus'));
+  } finally { await s.close(); }
+  const sem = await start({});
+  try { assert.equal((await (await sem.api('/api/nfse/testar')).json()).ok, false); } finally { await sem.close(); }
+});
+
+test('nota negada vira erro com o motivo e tudo fica no histórico fiscal (auditoria)', async () => {
+  const s = await start(focusCfg(), (c) => {
+    if (c.method === 'GET' && c.url === `${FOCUS}/v2/nfsen/sale-neg`) return json({ codigo: 'nao_encontrado' }, 404);
+    if (c.method === 'POST') return json({ status: 'negado', erros: [{ codigo: 'E0312', mensagem: 'Código de tributação nacional inexistente', correcao: 'Use um código válido da lista nacional' }] });
+  });
+  try {
+    const r = await (await s.api('/api/nfse/emitir', { method: 'POST', body: JSON.stringify(payload('sale:neg')) })).json();
+    assert.equal(r.status, 'erro');
+    assert.match(r.mensagem, /E0312 — Código de tributação nacional inexistente — Use um código válido/);
+    const h = await (await s.api('/api/nfse/historico')).json();
+    assert.equal(h.linhas[0].acao, 'emitir'); assert.equal(h.linhas[0].resultado, 'erro'); assert.equal(h.linhas[0].ref, 'sale-neg');
+    assert.ok(!JSON.stringify(h).includes('tok-focus'));
+  } finally { await s.close(); }
+});

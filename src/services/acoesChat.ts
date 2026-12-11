@@ -1,6 +1,5 @@
 // O que cada agente consegue FAZER durante a conversa (não só responder): Lex marca e anota, Milton lança e cobra,
 // Jesse cria posts, Sherlock abre vagas. Toda ação volta para o chat com um botão "Desfazer".
-// Hamilton fica de fora de propósito (o dono vai definir as regras dele).
 import type { AgentId } from '../agents/registry';
 import { getApp } from '../store/store';
 import type { Transaction, TxCategory } from '../store/types';
@@ -10,7 +9,7 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, demoExtract, toTransaction } fro
 import { tasksFromSpeech } from './op';
 import { round2 } from '../lib/util';
 
-export type TipoAcao = 'tarefa' | 'evento' | 'lancamento' | 'cobranca' | 'post' | 'vaga';
+export type TipoAcao = 'tarefa' | 'evento' | 'lancamento' | 'cobranca' | 'post' | 'vaga' | 'nota';
 export interface AcaoChat { tipo: TipoAcao; id: string; rotulo: string; desfeito?: boolean }
 
 const ids = <T extends { id: string }>(l: T[]) => new Set(l.map((x) => x.id));
@@ -27,6 +26,8 @@ export function desfazer(a: AcaoChat) {
   if (a.tipo === 'cobranca') s.removeCharge(a.id);
   if (a.tipo === 'post') s.removePost(a.id);
   if (a.tipo === 'vaga') s.removeJob(a.id);
+  // nota: só some se ainda for rascunho (nota enviada ao emissor não se desfaz por aqui — cancelamento é na tela do Hamilton)
+  if (a.tipo === 'nota') { const n = s.invoices.find((i) => i.id === a.id); if (n && (n.status === 'rascunho' || n.status === 'rejeitada')) s.removeInvoice(a.id); }
 }
 
 /** Ferramentas da IA para o agente (as ações já feitas são anotadas em `feitas`). */
@@ -172,6 +173,94 @@ export function ferramentasDo(agent: AgentId, feitas: AcaoChat[]): ToolHandler[]
         },
       },
     ];
+    case 'hamilton': {
+      // Hamilton conversa e age pelas ferramentas reais do motor fiscal. Emitir sempre pede confirmação na tela.
+      const H = () => import('./hamilton');
+      const linha = (i: import('../store/types').Invoice) => {
+        const c = s().customers.find((x) => x.id === i.customerId);
+        return { id: i.id, numero: i.number ?? null, cliente: c?.name ?? '', valor: i.amount, competencia: i.competence, status: i.simulada ? 'simulacao (nao foi a prefeitura)' : i.status, motivo: i.rejectionReason ?? null, erros: i.issues.filter((x) => x.level === 'erro').map((x) => x.message), pdf: !!i.danfseUrl, xml: !!i.temXml };
+      };
+      const acharNota = (ref: unknown) => { const t = String(ref ?? '').trim().toLowerCase(); return s().invoices.find((i) => i.id === t || (i.number ?? '').toLowerCase() === t || (i.number ?? '').toLowerCase() === `sim-${t}`); };
+      return [
+        {
+          def: { name: 'consultar_notas', description: 'Lista notas fiscais reais do app, com filtros. Use para "notas deste mês", "alguma rejeitada?", "notas do cliente X".', input_schema: obj({ periodo: enm(['hoje', 'mes', 'mes_passado', 'ano', 'todas']), status: enm(['todas', 'autorizada', 'rejeitada', 'processando', 'aguardando_aprovacao', 'rascunho', 'cancelada', 'para_corrigir']), cliente: str('nome ou parte do nome; vazio = todos'), numero: str('número da nota; vazio = qualquer') }) as never },
+          run: async (i) => {
+            const { hasErrors } = await H();
+            const hoje = toYMD(new Date());
+            const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); const mp = toYMD(d).slice(0, 7);
+            const per = String(i.periodo); const st = String(i.status); const cli = String(i.cliente ?? '').toLowerCase().trim(); const num = String(i.numero ?? '').trim();
+            const lista = s().invoices.filter((n) => {
+              if (per === 'hoje' && n.competence !== hoje) return false;
+              if (per === 'mes' && !n.competence.startsWith(hoje.slice(0, 7))) return false;
+              if (per === 'mes_passado' && !n.competence.startsWith(mp)) return false;
+              if (per === 'ano' && !n.competence.startsWith(hoje.slice(0, 4))) return false;
+              if (st === 'para_corrigir' && !(n.status === 'rejeitada' || (n.status === 'rascunho' && hasErrors(n.issues)))) return false;
+              if (st !== 'todas' && st !== 'para_corrigir' && n.status !== st) return false;
+              if (cli && !(s().customers.find((c) => c.id === n.customerId)?.name ?? '').toLowerCase().includes(cli)) return false;
+              if (num && !(n.number ?? '').includes(num)) return false;
+              return true;
+            });
+            const reais = lista.filter((n) => n.status === 'autorizada' && !n.simulada);
+            return { total: lista.length, valor_autorizado: reais.reduce((a, n) => a + n.amount, 0), notas: lista.slice(0, 25).map(linha), obs: lista.length > 25 ? 'Mostrando 25; o resto está na aba Notas.' : undefined };
+          },
+        },
+        {
+          def: { name: 'explicar_nota', description: 'Mostra a situação de UMA nota e explica em linguagem simples o erro/rejeição e o que corrigir.', input_schema: obj({ nota: str('número da nota ou id') }) as never },
+          run: async (i) => {
+            const n = acharNota(i.nota);
+            if (!n) return { ok: false, motivo: 'Não achei essa nota. Peça o número certo ou use consultar_notas.' };
+            const { explicarErro, validateInvoice } = await H();
+            const erros = (n.status === 'rascunho' || n.status === 'rejeitada' ? validateInvoice(n) : n.issues).filter((x) => x.level === 'erro').map((x) => x.message);
+            return { ...linha(n), erros, explicacao: n.rejectionReason ? explicarErro(n.rejectionReason) : erros.length ? 'A nota tem dados para corrigir antes de ser enviada (veja erros).' : null, historico: n.history.slice(-5).map((h) => h.text) };
+          },
+        },
+        {
+          def: { name: 'pendencias_fiscais', description: 'O que precisa de atenção: vendas sem nota, notas aguardando aprovação, rejeitadas, presas em transmissão.', input_schema: obj({}) as never },
+          run: async () => {
+            const { fiscalSummary, salesForPeriod, reconcileProcessing } = await H();
+            await reconcileProcessing().catch(() => undefined);
+            const f = fiscalSummary();
+            return { vendas_sem_nota: salesForPeriod('todas').length, aguardando_sua_aprovacao: f.awaiting, para_corrigir: f.blocked + f.rejected, transmitindo: f.processing, emissor: s().hamilton.provider === 'simulador' ? 'SIMULADOR (nada vai para a prefeitura; conecte em Conexões)' : `Focus NFe (${s().hamilton.environment})` };
+          },
+        },
+        {
+          def: { name: 'preparar_nota', description: 'Prepara (NÃO emite) uma nota para um cliente e serviço já cadastrados. Devolve o que falta corrigir. Nunca invente CPF/CNPJ ou valor.', input_schema: obj({ cliente: str('nome do cliente cadastrado'), servico: str('nome do serviço cadastrado'), valor: num('valor em reais'), descricao: str('descrição do serviço prestado (mínimo 10 caracteres)') }) as never },
+          run: async (i) => {
+            const { buildInvoice, findCustomerByName } = await H();
+            const c = findCustomerByName(String(i.cliente ?? ''));
+            if (!c) return { ok: false, falta: `Cliente "${String(i.cliente)}" não está cadastrado. Peça ao dono os dados (nome, CPF/CNPJ, e-mail) ou para cadastrar na aba Clientes.` };
+            const nome = String(i.servico ?? '').toLowerCase();
+            const sv = s().services.find((x) => x.name.toLowerCase() === nome) ?? s().services.find((x) => nome && x.name.toLowerCase().includes(nome)) ?? (s().services.length === 1 ? s().services[0] : undefined);
+            if (!sv) return { ok: false, falta: `Qual serviço? Cadastrados: ${s().services.map((x) => x.name).join(', ') || 'nenhum (cadastre na aba Serviços)'}.` };
+            const valor = Number(i.valor);
+            if (!(valor > 0)) return { ok: false, falta: 'Qual o valor da nota?' };
+            const inv = buildInvoice({ customerId: c.id, serviceId: sv.id, amount: valor, description: String(i.descricao ?? '') || sv.description || sv.name, competence: toYMD(new Date()) });
+            s().upsertInvoice(inv);
+            const erros = inv.issues.filter((x) => x.level === 'erro').map((x) => x.message);
+            feitas.push({ tipo: 'nota', id: inv.id, rotulo: `Nota preparada: ${c.name} — R$ ${valor.toFixed(2).replace('.', ',')}` });
+            return { ok: true, id: inv.id, cliente: c.name, servico: sv.name, valor, erros, avisos: inv.issues.filter((x) => x.level === 'aviso').map((x) => x.message), proximo_passo: erros.length ? 'Explique os erros ao dono; a nota não pode ser emitida assim.' : 'Pergunte se pode emitir. Só chame emitir_nota depois do sim.' };
+          },
+        },
+        {
+          def: { name: 'emitir_nota', description: 'Envia ao emissor uma nota JÁ preparada e sem erros, depois que o dono disse claramente que pode emitir. O app ainda pede confirmação na tela. O resultado é o retorno REAL do emissor.', input_schema: obj({ id: str('id da nota preparada') }) as never },
+          run: async (i) => {
+            const n = s().invoices.find((x) => x.id === String(i.id)) ?? acharNota(i.id);
+            if (!n) return { ok: false, motivo: 'Nota não encontrada.' };
+            const { emitInvoice, validateInvoice, hasErrors } = await H();
+            if (hasErrors(validateInvoice(n))) return { ok: false, motivo: 'A nota tem erros e não pode ser emitida. Use explicar_nota.' };
+            const c = s().customers.find((x) => x.id === n.customerId);
+            const sim = s().hamilton.provider === 'simulador';
+            const { confirmDialog } = await import('../components/ui');
+            const ok = await confirmDialog(`${sim ? 'SIMULAÇÃO (o emissor não está conectado; nada vai para a prefeitura). ' : ''}Emitir a nota de R$ ${n.amount.toFixed(2).replace('.', ',')} para ${c?.name ?? 'o cliente'}${!sim && n.environment === 'producao' ? ' com valor fiscal' : ''}?`, { okLabel: sim ? 'Simular' : 'Emitir' });
+            if (!ok) return { ok: false, motivo: 'O dono não confirmou na tela. Nada foi emitido.' };
+            const r = await emitInvoice(n.id, { ownerApproved: true });
+            if (!r) return { ok: false, motivo: 'Nota não encontrada.' };
+            if (r.status === 'autorizada') feitas.push({ tipo: 'nota', id: r.id, rotulo: r.simulada ? `Simulação nº ${r.number} (sem valor fiscal)` : `NFS-e nº ${r.number} autorizada` });
+            return { status: r.simulada ? 'simulacao_sem_valor_fiscal' : r.status, numero: r.number ?? null, motivo: r.rejectionReason ?? null, observacao: r.status === 'processando' ? 'A prefeitura ainda está processando. Não emita de novo; o Hamilton confere sozinho.' : r.simulada ? 'Foi só uma simulação: diga isso claramente ao dono.' : undefined };
+          },
+        },
+      ];
+    }
     default: return [];
   }
 }
@@ -193,6 +282,26 @@ export async function acaoDemo(agent: AgentId, texto: string, feitas: AcaoChat[]
     const tool = ferramentasDo('op', feitas)[0];
     for (const x of tarefas) tool.run({ titulo: x.titulo, prazo: x.prazo, prioridade: x.prioridade });
     return tarefas.length === 1 ? 'Anotei na sua lista de tarefas.' : `Anotei ${tarefas.length} tarefas na sua lista.`;
+  }
+  if (agent === 'hamilton') {
+    const tools = ferramentasDo('hamilton', feitas);
+    const norm = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/rejeit|erro|recusad|corrigir|problema/.test(norm)) {
+      const r = await tools[0].run({ periodo: 'todas', status: 'para_corrigir', cliente: '', numero: '' }) as { total: number; notas: { numero: string | null; cliente: string; motivo: string | null; erros: string[] }[] };
+      if (!r.total) return 'Nenhuma nota rejeitada ou com erro. Tudo em ordem.';
+      return `${r.total === 1 ? 'Uma nota precisa' : `${r.total} notas precisam`} de correção. ${r.notas.slice(0, 3).map((n) => `${n.cliente}: ${n.motivo ?? n.erros[0] ?? 'dados a corrigir'}`).join('. ')}. Abra a aba Notas para ver o que fazer.`;
+    }
+    if (/nota|notas|emitid|faturad/.test(norm) && /mes|hoje|ano|quant|quais|lista|encontr|mostra/.test(norm)) {
+      const periodo = /hoje/.test(norm) ? 'hoje' : /ano/.test(norm) ? 'ano' : /passad/.test(norm) ? 'mes_passado' : 'mes';
+      const r = await tools[0].run({ periodo, status: 'autorizada', cliente: '', numero: '' }) as { total: number; valor_autorizado: number };
+      const sim = getApp().hamilton.provider === 'simulador';
+      return `${r.total ? `${r.total} nota${r.total > 1 ? 's' : ''} ${periodo === 'hoje' ? 'hoje' : periodo === 'ano' ? 'neste ano' : periodo === 'mes_passado' ? 'no mês passado' : 'neste mês'}, somando R$ ${r.valor_autorizado.toFixed(2).replace('.', ',')}.` : 'Nenhuma nota autorizada nesse período.'}${sim ? ' O emissor ainda não está conectado: nada foi enviado à prefeitura.' : ''}`;
+    }
+    if (/pendenc|pendent|falta|atencao/.test(norm)) {
+      const r = await tools[2].run({}) as { vendas_sem_nota: number; aguardando_sua_aprovacao: number; para_corrigir: number; transmitindo: number };
+      return `${r.vendas_sem_nota} venda(s) sem nota, ${r.aguardando_sua_aprovacao} aguardando sua aprovação, ${r.para_corrigir} para corrigir e ${r.transmitindo} transmitindo.`;
+    }
+    return null;
   }
   if (agent === 'mac') {
     const tools = ferramentasDo('mac', feitas);

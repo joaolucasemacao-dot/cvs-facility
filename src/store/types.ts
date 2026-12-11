@@ -323,7 +323,7 @@ export interface AdvisorMessage {
   text: string;
   at: string;
   /** o que o agente fez durante a conversa (tarefa criada, despesa lançada…), com desfazer */
-  acoes?: { tipo: 'tarefa' | 'evento' | 'lancamento' | 'cobranca' | 'post' | 'vaga'; id: string; rotulo: string; desfeito?: boolean }[];
+  acoes?: { tipo: 'tarefa' | 'evento' | 'lancamento' | 'cobranca' | 'post' | 'vaga' | 'nota'; id: string; rotulo: string; desfeito?: boolean }[];
 }
 
 // ---------- Sherlock ----------
@@ -441,6 +441,12 @@ export interface Invoice {
   authorizedAt?: string;
   rejectionReason?: string;
   cancelReason?: string;
+  /** emitida no simulador do app: NÃO foi enviada à prefeitura, não tem valor fiscal */
+  simulada?: boolean;
+  /** documentos devolvidos pelo emissor (Focus NFe): PDF oficial, consulta no portal nacional e XML (baixado pelo servidor) */
+  danfseUrl?: string;
+  portalUrl?: string;
+  temXml?: boolean;
   issues: ValidationIssue[];
   approvedByOwner: boolean;
   createdAt: string;

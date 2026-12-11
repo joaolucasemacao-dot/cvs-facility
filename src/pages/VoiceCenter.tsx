@@ -22,8 +22,8 @@ export function VoiceCenter({ open, onClose }: { open: boolean; onClose: () => v
   };
   const send = () => {
     if (!target || !text.trim()) return;
-    // conversa com o agente (ele responde e, quando sabe, já faz o pedido). Ordens ao Hamilton vão para a página dele.
-    if (target !== 'hamilton' || pergunta) { setConversa({ agent: target, texto: text.trim() }); setText(''); return; }
+    // conversa com o agente (ele responde e, quando sabe, já faz o pedido). Ordens de lote ao Hamilton ("emite as notas de hoje") vão para a página dele.
+    if (target !== 'hamilton' || pergunta || !/\b(emit|emite|emita)\b.*\b(notas|lote|vendas)\b/i.test(text)) { setConversa({ agent: target, texto: text.trim() }); setText(''); return; }
     setPendingCommand(target, text.trim());
     go(`/agente/${target}`);
     setText('');

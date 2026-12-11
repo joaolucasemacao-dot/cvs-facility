@@ -2,6 +2,7 @@
 import type { AgentId } from '../agents/registry';
 import type { IntegrationId } from '../store/types';
 import { testKey } from '../lib/ai';
+import { getApp } from '../store/store';
 import { cApi, checkConnector, connectorConf } from './connector';
 import type { ConnectorInfo } from '../store/types';
 
@@ -245,13 +246,16 @@ export const INTEGRATIONS: IntegrationDef[] = [
       servidorReq(s),
       { label: 'Token da Focus NFe', ok: tem(s, 'FOCUS_TOKEN') },
     ],
+    // teste de verdade: o servidor consulta a Focus NFe com o token (o token nunca volta para o aparelho)
     test: async () => {
-      const r = await serverTest('/api/status', (d) => {
-        const f = (d.features ?? {}) as ConnectorInfo['features'];
-        return f.nfse ? `Emissor pronto (ambiente: ${f.nfseAmbiente === 'producao' ? 'PRODUÇÃO' : 'homologação'}).` : '';
-      });
-      if (r.ok && !r.message) return { ok: false, message: 'Falta o token da Focus NFe.' };
-      return r;
+      if (!connectorConf()) return { ok: false, message: 'Conecte primeiro o servidor (CVS Connector).' };
+      try {
+        const d = await cApi<{ ok: boolean; mensagem: string }>('/api/nfse/testar');
+        if (d.ok) getApp().setHamilton({ provider: 'focusnfe' });
+        return { ok: d.ok, message: d.mensagem };
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      }
     },
   },
   {

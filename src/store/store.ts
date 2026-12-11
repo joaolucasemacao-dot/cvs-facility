@@ -146,6 +146,8 @@ export interface AppState {
   updateSale: (id: string, p: Partial<PendingSale>) => void;
   removeSale: (id: string) => void;
   upsertInvoice: (inv: Invoice) => void;
+  /** só rascunhos: nota enviada ao emissor nunca é apagada (cancelamento é outra operação) */
+  removeInvoice: (id: string) => void;
 
   resetAll: () => void;
 }
@@ -307,6 +309,7 @@ export const useApp = create<AppState>()(
       addSale: (sale) => set((s) => ({ sales: [{ ...sale, id: uid('sa_'), createdAt: nowISO() }, ...s.sales] })),
       updateSale: (id, p) => set((s) => ({ sales: s.sales.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
       removeSale: (id) => set((s) => ({ sales: s.sales.filter((x) => x.id !== id) })),
+      removeInvoice: (id) => set((s) => ({ invoices: s.invoices.filter((i) => i.id !== id || !(i.status === 'rascunho' || i.status === 'rejeitada')) })),
       upsertInvoice: (inv) =>
         set((s) => {
           const exists = s.invoices.some((x) => x.id === inv.id);

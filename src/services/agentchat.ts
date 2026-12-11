@@ -67,6 +67,7 @@ export function agentBrief(agent: AgentId): string[] {
         `Neste mês emitimos ${plural(f.monthCount, 'nota', 'notas')}, somando ${money(f.monthValue)}.`,
         `${plural(salesForPeriod('todas').length, 'venda espera', 'vendas esperam')} nota e ${plural(f.awaiting, 'nota aguarda', 'notas aguardam')} sua aprovação.`,
         f.blocked || f.rejected ? `${plural(f.blocked + f.rejected, 'nota precisa', 'notas precisam')} de correção.` : 'Nenhuma nota com erro.',
+        s.hamilton.provider === 'simulador' ? `Emissor: SIMULADOR — nenhuma nota vai para a prefeitura até conectar o emissor em Conexões${f.simulated ? ` (${plural(f.simulated, 'simulação feita', 'simulações feitas')})` : ''}.` : `Emissor: Focus NFe, ambiente ${s.hamilton.environment === 'producao' ? 'PRODUÇÃO' : 'homologação (sem valor fiscal)'}.`,
       ];
     }
     case 'mac': {
@@ -102,6 +103,7 @@ export const PODE_FAZER: Partial<Record<AgentId, string>> = {
   finn: 'registrar despesas e receitas e criar cobranças',
   mac: 'criar artes (posts, stories e outros formatos), ajustar uma peça, fazer outra versão, aprovar a arte e — só com autorização explícita — publicar no Instagram',
   sherlock: 'abrir vagas (como rascunho)',
+  hamilton: 'consultar notas, explicar rejeições, ver pendências fiscais, preparar notas e — com a sua confirmação na tela — emitir',
 };
 
 /**
@@ -127,6 +129,7 @@ export async function conversar(agent: AgentId, mensagem: string, historico: Adv
     PODE_FAZER[agent]
       ? `Você pode ${PODE_FAZER[agent]} usando as ferramentas. Quando ele pedir, FAÇA (não peça permissão para o que é simples e reversível) e depois conte em uma frase o que fez. Se faltar um dado essencial (valor, data), pergunte antes.`
       : 'Se ele pedir algo que você não faz por aqui, explique em uma frase onde fazer no app (na sua página).',
+    agent === 'hamilton' ? 'Regras do Hamilton: use SEMPRE as ferramentas para responder sobre notas (nunca de memória). Nunca diga que uma nota foi emitida ou autorizada sem o retorno da ferramenta emitir_nota com status autorizada; se vier simulacao_sem_valor_fiscal, diga claramente que foi só uma simulação. Nunca invente número, chave, CPF/CNPJ ou valor. Para emitir: primeiro preparar_nota, explique o resultado e só chame emitir_nota depois de o dono dizer que pode. Se faltar dado, pergunte só o que falta. Em dúvida tributária, recomende confirmar com o contador.' : '',
     agent === 'mac' ? 'Regras da Jesse: depois de criar ou ajustar, diga em uma frase o que criou e pergunte: "Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?". Aprovar a arte e autorizar a publicação são coisas diferentes: só chame autorizar_publicacao quando o cliente disser claramente que pode publicar. Nunca diga que publicou: a confirmação vem do Instagram. Se faltar algo essencial (ex.: preço de uma promoção), pergunte só isso; senão, comece a trabalhar.' : '',
   ].filter(Boolean).join('\n');
   const messages = [...historico.slice(-10).map((m) => ({ role: m.role, content: m.text })), { role: 'user' as const, content: mensagem }];

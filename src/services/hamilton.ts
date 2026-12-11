@@ -167,6 +167,10 @@ interface TransmitResult {
   verificationCode?: string;
   accessKey?: string;
   reason?: string;
+  simulada?: boolean;
+  danfseUrl?: string;
+  portalUrl?: string;
+  temXml?: boolean;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -190,7 +194,7 @@ async function transmitSimulator(inv: Invoice): Promise<TransmitResult> {
   const cnpj = company.cnpj.replace(/\D/g, '').padStart(14, '0');
   const ym = inv.competence.slice(2, 4) + inv.competence.slice(5, 7);
   const accessKey = (ibge + '2' + cnpj + number.padStart(13, '0') + ym + randomCode(9, '0123456789')).slice(0, 50).padEnd(50, '0');
-  return { ok: true, number, verificationCode: randomCode(8), accessKey };
+  return { ok: true, simulada: true, number: `SIM-${number}`, verificationCode: randomCode(8), accessKey };
 }
 
 /** Emissor real pelo CVS Connector (servidor). O certificado A1 fica no emissor (Focus NFe), nunca no aparelho. */
@@ -208,11 +212,11 @@ function connectorPayload(inv: Invoice) {
   };
 }
 
-type ServerNfse = { status: 'autorizada' | 'processando' | 'erro' | 'cancelada' | 'nao_encontrada'; numero?: string; codigo_verificacao?: string; chave_acesso?: string; mensagem?: string };
+type ServerNfse = { status: 'autorizada' | 'processando' | 'erro' | 'cancelada' | 'nao_encontrada'; numero?: string; codigo_verificacao?: string; chave_acesso?: string; url_danfse?: string; url_portal?: string; tem_xml?: boolean; mensagem?: string };
 
 const fromServer = (r: ServerNfse): TransmitResult =>
   r.status === 'autorizada'
-    ? { ok: true, number: r.numero, verificationCode: r.codigo_verificacao, accessKey: r.chave_acesso }
+    ? { ok: true, number: r.numero, verificationCode: r.codigo_verificacao, accessKey: r.chave_acesso, danfseUrl: r.url_danfse, portalUrl: r.url_portal, temXml: !!r.tem_xml }
     : r.status === 'processando'
       ? { ok: false, pending: true, reason: r.mensagem || 'A prefeitura ainda está processando.' }
       : { ok: false, reason: r.mensagem || 'O emissor recusou a nota.' };
@@ -245,16 +249,20 @@ function markAuthorized(inv: Invoice, r: TransmitResult): Invoice {
     number: r.number,
     verificationCode: r.verificationCode,
     accessKey: r.accessKey,
+    simulada: !!r.simulada,
+    danfseUrl: r.danfseUrl,
+    portalUrl: r.portalUrl,
+    temXml: r.temXml,
     authorizedAt: nowISO(),
     rejectionReason: undefined,
-    history: [...inv.history, hist(`Autorizada — nº ${r.number}${inv.environment === 'homologacao' ? ' (homologação, sem valor fiscal)' : ''}.`)],
+    history: [...inv.history, hist(r.simulada ? `SIMULAÇÃO nº ${r.number}: nada foi enviado à prefeitura (conecte o emissor em Conexões para emitir de verdade).` : `Autorizada pelo emissor — nº ${r.number}${inv.environment === 'homologacao' ? ' (homologação, sem valor fiscal)' : ''}.`)],
   };
   upsertInvoice(done);
   const customer = getApp().customers.find((c) => c.id === done.customerId);
-  log('hamilton', `Nota nº ${r.number} autorizada — ${customer?.name ?? ''} · ${money(done.amount)}`, '#/agente/hamilton');
+  log('hamilton', r.simulada ? `Simulação de nota (${customer?.name ?? ''} · ${money(done.amount)}) — sem valor fiscal.` : `Nota nº ${r.number} autorizada — ${customer?.name ?? ''} · ${money(done.amount)}`, '#/agente/hamilton');
   if (done.approvedByOwner) setHamilton({ approvedCount: getApp().hamilton.approvedCount + 1 });
   // lança a receita no Milton (só em produção, para não sujar o caixa com testes)
-  if (done.environment === 'producao') {
+  if (done.environment === 'producao' && !done.simulada) {
     addTransactions([{
       type: 'receita', description: `NFS-e ${r.number} — ${customer?.name ?? ''}`, category: 'Vendas de serviços',
       amount: done.amount, date: done.competence, recurrence: 'unica', status: 'pendente', source: 'hamilton',
@@ -472,7 +480,8 @@ export function fiscalSummary() {
   const { invoices } = getApp();
   const today = toYMD(new Date());
   const month = today.slice(0, 7);
-  const auth = invoices.filter((i) => i.status === 'autorizada');
+  // simulações não contam como notas emitidas (não foram à prefeitura)
+  const auth = invoices.filter((i) => i.status === 'autorizada' && !i.simulada);
   return {
     today: auth.filter((i) => i.authorizedAt && toYMD(new Date(i.authorizedAt)) === today).length,
     monthCount: auth.filter((i) => i.competence.startsWith(month)).length,
@@ -480,6 +489,8 @@ export function fiscalSummary() {
     awaiting: invoices.filter((i) => i.status === 'aguardando_aprovacao').length,
     blocked: invoices.filter((i) => i.status === 'rascunho' && hasErrors(i.issues)).length,
     rejected: invoices.filter((i) => i.status === 'rejeitada').length,
+    processing: invoices.filter((i) => i.status === 'processando').length,
+    simulated: invoices.filter((i) => i.status === 'autorizada' && i.simulada).length,
   };
 }
 
@@ -521,4 +532,35 @@ export async function reconcileProcessing() {
   } finally {
     reconciling = false;
   }
+}
+
+/** Baixa o XML oficial da nota (o servidor busca no emissor com o token, que nunca chega ao aparelho). */
+export async function baixarXml(inv: Invoice): Promise<{ ok: boolean; message: string; blob?: Blob }> {
+  const conf = connectorConf();
+  if (inv.simulada) return { ok: false, message: 'Esta nota é uma simulação: não existe XML oficial.' };
+  if (!conf) return { ok: false, message: 'Conecte o servidor (CVS Connector) para baixar o XML.' };
+  try {
+    const r = await fetch(`${conf.url}/api/nfse/${encodeURIComponent(inv.ref)}/xml`, { headers: { Authorization: `Bearer ${conf.token}` } });
+    if (!r.ok) {
+      const d = (await r.json().catch(() => ({}))) as { mensagem?: string };
+      return { ok: false, message: d.mensagem || `O servidor não entregou o XML (HTTP ${r.status}).` };
+    }
+    return { ok: true, message: 'XML baixado.', blob: await r.blob() };
+  } catch (e) {
+    return { ok: false, message: `Sem conexão com o servidor (${e instanceof Error ? e.message : String(e)}).` };
+  }
+}
+
+/** Explica um erro do emissor/validação em linguagem simples (sem IA: regras para os casos mais comuns). */
+export function explicarErro(msg: string): string {
+  const t = strip(msg);
+  if (/cnpj|cpf|documento/.test(t) && /invalid|inexist|nao encontr/.test(t)) return 'O CPF/CNPJ do cliente está errado ou não existe na Receita. Confira o cadastro do cliente.';
+  if (/tributacao nacional|ctribnac|codigo de servico|lista de servico/.test(t)) return 'O código do serviço não é aceito pela prefeitura. Confirme com o contador o código de tributação nacional (6 dígitos) e o item da LC 116 do serviço.';
+  if (/aliquota|iss/.test(t)) return 'A alíquota de ISS não confere com a do município para esse serviço. Confirme a alíquota com o contador.';
+  if (/inscricao municipal|\bim\b/.test(t)) return 'A inscrição municipal da empresa está faltando ou errada (Ajustes › Empresa).';
+  if (/certificado/.test(t)) return 'Problema com o certificado digital no emissor (vencido ou não cadastrado). Atualize o certificado A1 no painel da Focus NFe.';
+  if (/prazo/.test(t) && /cancel/.test(t)) return 'Passou o prazo de cancelamento. Agora só por substituição da nota ou processo na prefeitura — fale com o contador.';
+  if (/duplic|ja exist|ja process/.test(t)) return 'Essa nota já foi enviada antes. O Hamilton não emite de novo para não duplicar.';
+  if (/conexao|timeout|indisponi|502|503|504/.test(t)) return 'O emissor ou a prefeitura não responderam. Nada foi emitido em duplicidade; o Hamilton confere de novo sozinho.';
+  return 'O emissor recusou a nota. Leia a mensagem acima, corrija o cadastro indicado e tente de novo; se não souber o que é, mostre ao contador.';
 }

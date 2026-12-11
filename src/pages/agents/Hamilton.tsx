@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Plus, Lock, ShieldCheck, Zap, Hand, FileText, AlertTriangle, CheckCircle2, XCircle, Clock, Printer, Pencil, Trash2, Users, Package, Receipt, Search,
+  Plus, Lock, ShieldCheck, Zap, Hand, FileText, AlertTriangle, CheckCircle2, XCircle, Clock, Printer, Pencil, Trash2, Users, Package, Receipt, Search, Lightbulb, ExternalLink, Download,
 } from 'lucide-react';
 import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
@@ -11,11 +11,11 @@ import { AudioTrainer, CommandBar } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
 import {
   canGoAutomatic, cancelInvoice, findCustomerByName, fiscalSummary, hasErrors, interpretCommand,
-  invoiceForSale, processBatch, salesForPeriod, validateInvoice,
+  invoiceForSale, processBatch, salesForPeriod, validateInvoice, baixarXml, explicarErro,
 } from '../../services/hamilton';
 import { takePendingCommand } from '../../services/command';
 import { friendlyError } from '../../lib/ai';
-import { cls, money, nowISO, onlyDigits, parseMoneyInput } from '../../lib/util';
+import { cls, downloadBlob, money, nowISO, onlyDigits, parseMoneyInput } from '../../lib/util';
 import { fmtDate, fmtShort, toYMD } from '../../lib/dates';
 import { formatCEP, formatDocument, isValidCEP, isValidDocument, isValidEmail, UFS } from '../../lib/validators';
 
@@ -30,9 +30,10 @@ const STATUS: Record<InvoiceStatus, { label: string; cls: string; icon: JSX.Elem
   cancelada: { label: 'Cancelada', cls: '', icon: <XCircle size={12} /> },
 };
 
-export function StatusChip({ s, issues }: { s: InvoiceStatus; issues?: Invoice['issues'] }) {
+export function StatusChip({ s, issues, simulada }: { s: InvoiceStatus; issues?: Invoice['issues']; simulada?: boolean }) {
   const st = STATUS[s];
   if (s === 'rascunho' && issues && hasErrors(issues)) return <span className="chip bad"><AlertTriangle size={12} />Corrigir</span>;
+  if (s === 'autorizada' && simulada) return <span className="chip warn" title="Não foi enviada à prefeitura"><AlertTriangle size={12} />Simulação</span>;
   return <span className={cls('chip', st.cls)}>{st.icon}{st.label}</span>;
 }
 
@@ -110,8 +111,8 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
     <Modal open={!!inv} onClose={onClose} wide agent="hamilton" title={live.number ? `NFS-e nº ${live.number}` : 'Nota fiscal'}
       footer={
         <>
-          {live.status === 'autorizada' && <button className="btn danger" onClick={() => setCancelling(true)}>Cancelar nota</button>}
-          {live.status === 'autorizada' && <button className="btn ghost" onClick={() => window.print()}><Printer size={16} /> Imprimir / PDF</button>}
+          {live.status === 'autorizada' && !live.simulada && <button className="btn danger" onClick={() => setCancelling(true)}>Cancelar nota</button>}
+          {live.status === 'autorizada' && <button className="btn ghost" onClick={() => window.print()} title="Resumo para conferência; o documento oficial é o PDF (DANFSe) do emissor"><Printer size={16} /> Imprimir resumo</button>}
           {(live.status === 'rascunho' || live.status === 'rejeitada') && (
             <button className="btn agent" disabled={busy || hasErrors(issues)} onClick={async () => {
               setBusy(true);
@@ -123,7 +124,16 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
         </>
       }>
       <div className="col" style={{ gap: 14 }}>
-        <div className="row wrap" style={{ gap: 8 }}><StatusChip s={live.status} issues={issues} />{live.rejectionReason && <span className="small" style={{ color: 'var(--bad)' }}>{live.rejectionReason}</span>}</div>
+        <div className="row wrap" style={{ gap: 8 }}><StatusChip s={live.status} issues={issues} simulada={live.simulada} />{live.rejectionReason && <span className="small" style={{ color: 'var(--bad)' }}>{live.rejectionReason}</span>}</div>
+        {live.rejectionReason && <div className="banner" style={{ padding: '8px 12px' }}><Lightbulb size={16} /><span className="small grow"><b>O que fazer:</b> {explicarErro(live.rejectionReason)}</span></div>}
+        {live.simulada && <div className="banner bad" style={{ padding: '8px 12px' }}><AlertTriangle size={16} /><span className="small grow">Esta nota é uma <b>simulação</b>: não foi enviada à prefeitura e não tem valor fiscal. Para emitir de verdade, conecte o emissor em Conexões › Emissor de notas fiscais.</span></div>}
+        {live.status === 'autorizada' && !live.simulada && (
+          <div className="row wrap" style={{ gap: 8 }}>
+            {live.danfseUrl ? <a className="btn soft sm" href={live.danfseUrl} target="_blank" rel="noreferrer"><FileText size={14} /> PDF oficial (DANFSe)</a> : <span className="xsmall muted">O emissor ainda não devolveu o PDF oficial.</span>}
+            {live.portalUrl && <a className="btn ghost sm" href={live.portalUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Ver no portal nacional</a>}
+            {live.temXml && <button className="btn ghost sm" onClick={async () => { const r = await baixarXml(live); if (r.ok && r.blob) downloadBlob(r.blob, `nfse-${live.number}.xml`); else toast.err(r.message); }}><Download size={14} /> XML</button>}
+          </div>
+        )}
         {issues.length > 0 && live.status !== 'autorizada' && (
           <div className="col" style={{ gap: 6 }}>
             {issues.map((i, k) => (
@@ -152,6 +162,8 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
           </div>
           {live.environment === 'homologacao' && <div className="watermark" style={{ marginBottom: 10 }}>AMBIENTE DE HOMOLOGAÇÃO — SEM VALOR FISCAL</div>}
           {live.status === 'cancelada' && <div className="watermark" style={{ marginBottom: 10 }}>NOTA CANCELADA</div>}
+          {live.simulada && <div className="watermark" style={{ marginBottom: 10 }}>SIMULAÇÃO — NÃO FOI ENVIADA À PREFEITURA</div>}
+          <div className="lbl" style={{ marginBottom: 8 }}>Resumo para conferência — o documento oficial é o DANFSe do emissor.</div>
           <div className="box"><div className="lbl">Prestador</div><b>{company.name || company.tradeName}</b><div>CNPJ {formatDocument(company.cnpj)} · IM {company.inscricaoMunicipal || '—'}</div><div>{company.address}</div></div>
           <div className="box"><div className="lbl">Tomador</div><b>{c?.name}</b><div>{c ? `${c.document.length === 11 ? 'CPF' : 'CNPJ'} ${formatDocument(c.document)}` : ''}{c?.email ? ` · ${c.email}` : ''}</div><div>{c?.street ? `${c.street}, ${c.number} — ${c.district}, ${c.city}/${c.uf} · CEP ${formatCEP(c.cep)}` : ''}</div></div>
           <div className="box"><div className="lbl">Serviço</div><b>{s?.name}</b><div>Cód. tributação nacional {s?.nationalCode} · LC 116 item {s?.lc116Item}{s?.cnae ? ` · CNAE ${s.cnae}` : ''}</div><p style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{live.description}</p></div>
@@ -347,6 +359,8 @@ export function HamiltonPage() {
   const [custModal, setCustModal] = useState<{ open: boolean; initial?: FiscalCustomer }>({ open: false });
   const [svcModal, setSvcModal] = useState<{ open: boolean; initial?: FiscalService }>({ open: false });
   const [filter, setFilter] = useState('');
+  const [fStatus, setFStatus] = useState<'' | InvoiceStatus | 'simulada' | 'corrigir'>('');
+  const [fPeriodo, setFPeriodo] = useState<'' | 'mes' | 'mes_passado' | 'ano'>('');
   useApp((s) => s.hamilton.approvedCount);
   const summary = fiscalSummary();
 
@@ -408,10 +422,16 @@ export function HamiltonPage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id: string) => { const n = new Set(selected); n.has(id) ? n.delete(id) : n.add(id); setSelected(n); };
+  const hojeYmd = toYMD(new Date());
+  const mesPassado = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return toYMD(d).slice(0, 7); })();
   const filteredInvoices = invoices.filter((i) => {
+    if (fStatus === 'simulada' ? !i.simulada : fStatus === 'corrigir' ? !(i.status === 'rejeitada' || (i.status === 'rascunho' && hasErrors(i.issues))) : fStatus && (i.status !== fStatus || (fStatus === 'autorizada' && i.simulada))) return false;
+    if (fPeriodo === 'mes' && !i.competence.startsWith(hojeYmd.slice(0, 7))) return false;
+    if (fPeriodo === 'mes_passado' && !i.competence.startsWith(mesPassado)) return false;
+    if (fPeriodo === 'ano' && !i.competence.startsWith(hojeYmd.slice(0, 4))) return false;
     if (!filter) return true;
     const c = customers.find((x) => x.id === i.customerId);
-    return `${c?.name} ${i.number} ${i.description}`.toLowerCase().includes(filter.toLowerCase());
+    return `${c?.name} ${c?.document} ${i.number} ${i.description}`.toLowerCase().includes(filter.toLowerCase());
   });
 
   return (
@@ -497,7 +517,16 @@ export function HamiltonPage() {
           <div className="card">
             <div className="card-title">
               <h3>Notas fiscais</h3>
-              <div className="search" style={{ width: 260, maxWidth: '50%' }}><Search size={16} /><input className="input" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Buscar" /></div>
+              <div className="search" style={{ width: 260, maxWidth: '50%' }}><Search size={16} /><input className="input" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Cliente, CPF/CNPJ ou número" /></div>
+            </div>
+            <div className="row wrap" style={{ gap: 8, marginBottom: 12 }}>
+              <select className="select" style={{ width: 'auto' }} value={fPeriodo} onChange={(e) => setFPeriodo(e.target.value as typeof fPeriodo)} aria-label="Período">
+                <option value="">Todo o período</option><option value="mes">Este mês</option><option value="mes_passado">Mês passado</option><option value="ano">Este ano</option>
+              </select>
+              <select className="select" style={{ width: 'auto' }} value={fStatus} onChange={(e) => setFStatus(e.target.value as typeof fStatus)} aria-label="Situação">
+                <option value="">Todas as situações</option><option value="autorizada">Autorizadas</option><option value="processando">Transmitindo</option><option value="aguardando_aprovacao">Aguardando você</option><option value="corrigir">Para corrigir / rejeitadas</option><option value="cancelada">Canceladas</option><option value="simulada">Simulações</option>
+              </select>
+              <span className="xsmall muted" style={{ alignSelf: 'center' }}>{filteredInvoices.length} nota(s)</span>
             </div>
             {!filteredInvoices.length ? <Empty icon={<FileText size={24} />} title="Nenhuma nota ainda" text="Use a aba Emitir ou fale com o Hamilton." /> : (
               <div className="table-wrap">
@@ -512,7 +541,7 @@ export function HamiltonPage() {
                           <td><div className="ellipsis" style={{ maxWidth: 220 }}>{c?.name}</div>{i.environment === 'homologacao' && <span className="xsmall muted">homologação</span>}</td>
                           <td className="hide-mobile">{fmtDate(i.competence)}</td>
                           <td className="right num">{money(i.amount)}</td>
-                          <td><StatusChip s={i.status} issues={i.issues} /></td>
+                          <td><StatusChip s={i.status} issues={i.issues} simulada={i.simulada} /></td>
                           <td className="right">{(i.status === 'rascunho' || i.status === 'rejeitada') && !hasErrors(validateInvoice(i)) && (
                             <button className="btn agent sm" onClick={async (e) => { e.stopPropagation(); const r = await processBatch([i.id]); toast.ok(r.emitted ? 'Autorizada!' : r.awaiting ? 'Enviada para aprovação.' : 'Verifique a nota.'); }}>Emitir</button>
                           )}</td>
