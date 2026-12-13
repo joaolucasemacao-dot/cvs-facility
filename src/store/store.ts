@@ -1,3 +1,4 @@
+import { chave } from '../lib/espaco';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { AgentId } from '../agents/registry';
@@ -331,7 +332,7 @@ export const useApp = create<AppState>()(
       resetAll: () => set({ ...initialData() }),
     }),
     {
-      name: 'cvs-facility-v1',
+      name: chave('cvs-facility-v1'),
       version: 2,
       // v2: todos os agentes passam para o Haiku 5.5 (pedido do dono para gastar menos)
       migrate: (persisted, version) => {

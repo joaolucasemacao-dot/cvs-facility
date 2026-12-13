@@ -1,3 +1,4 @@
+import { planoCliente } from '../agents/registry';
 // Áudio de boas-vindas → configuração pronta da equipe (o dono revisa antes de salvar).
 // Hamilton fica de fora de propósito: o dono ainda vai definir as regras dele.
 import { getApp } from '../store/store';
@@ -76,7 +77,8 @@ export async function proporConfiguracao(transcricao: string): Promise<PropostaC
   const r = await structured<RespostaIA>({ agent: 'op', master: MASTER, schema: SCHEMA, effort: 'medium', content: `Transcrição do áudio do dono (pode ter erros de reconhecimento de voz):\n"""${t}"""` });
   const base = propostaBasica(t);
   const agentes: Partial<Record<AgenteConfig, string>> = {};
-  for (const a of AGENTES_CONFIG) { const v = typeof r[a] === 'string' ? r[a].trim() : ''; if (v) agentes[a] = v.slice(0, 3000); }
+  const plano = planoCliente();
+  for (const a of AGENTES_CONFIG) { if (plano && !plano.includes(a)) continue; const v = typeof r[a] === 'string' ? r[a].trim() : ''; if (v) agentes[a] = v.slice(0, 3000); }
   const dias = Array.isArray(r.dias_semana) ? [...new Set(r.dias_semana.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [];
   return {
     resumo: (r.resumo || base.resumo).trim().slice(0, 1500),

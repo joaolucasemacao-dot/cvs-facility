@@ -1,3 +1,4 @@
+import { chave } from '../lib/espaco';
 // Sincronização entre aparelhos pelo CVS Connector.
 // Puxa ao abrir, ao voltar para o app e a cada 20 s; envia 1,5 s depois de cada mudança.
 // Se dois aparelhos mudarem ao mesmo tempo, mescla pelos três lados (src/lib/merge.ts): nada se perde.
@@ -8,7 +9,7 @@ import { meuPapel, cApi, connectorConf } from './connector';
 import { flushBlobQueue, localBlobKeys, queueBlobs } from '../lib/blobs';
 
 type Rec = Record<string, unknown>;
-const META_KEY = 'cvs-sync-meta';
+const META_KEY = chave('cvs-sync-meta');
 /** Ficam só neste aparelho: chaves/tokens e preferências do aparelho. */
 const LOCAL_ONLY = new Set(['integrations', 'settings']);
 

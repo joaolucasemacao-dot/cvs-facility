@@ -1,5 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 import { useApp } from './store/store';
+import { planoCliente } from './agents/registry';
 import { useHashRoute } from './components/router';
 import { Shell } from './components/Shell';
 import { ConfirmHost, Toasts } from './components/ui';
@@ -12,6 +13,7 @@ import { Onboarding } from './pages/Onboarding';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
+const ClientesPage = lazy(() => import('./pages/Clientes').then((m) => ({ default: m.ClientesPage })));
 const DonoPage = lazy(() => import('./pages/Dono').then((m) => ({ default: m.DonoPage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 const JoePage = lazy(() => import('./pages/agents/Joe').then((m) => ({ default: m.JoePage })));
@@ -40,7 +42,8 @@ function Page({ route }: { route: string }) {
     case '/integracoes': return <Integrations />;
     case '/manual': return <Manual />;
     case '/ajustes': return <SettingsPage />;
-    case '/dono': return <DonoPage />;
+    case '/dono': return planoCliente() ? <Home /> : <DonoPage />;
+    case '/clientes': return planoCliente() ? <Home /> : <ClientesPage />;
     case '/privacidade': return <Privacy />;
     default: return <Home />;
   }

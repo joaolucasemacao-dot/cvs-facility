@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, BookOpen, CheckCircle2, ChevronDown, Copy, ExternalLink, Eye, EyeOff, Info, KeyRound, Send, X, XCircle } from 'lucide-react';
 import { useApp } from '../store/store';
-import { AGENTS, AGENT_ORDER } from '../agents/registry';
+import { AGENTS, AGENT_ORDER, planoCliente } from '../agents/registry';
 import { INTEGRATIONS, PRECISA, faltando, integrationById, pegarPedido, type IntegrationDef, type ManualStep, type Situacao } from '../services/integrations';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { Drawer, Field, toast, confirmDialog } from '../components/ui';
@@ -387,20 +387,21 @@ export function Integrations() {
   const def = open ? integrationById(open) : null;
   const claude = integrationById('claude');
 
-  const porAgente = useMemo(() => AGENT_ORDER.map((a) => ({
+  const plano = planoCliente(); // cliente da revenda: só os agentes dele e só as contas dos canais (cérebro e servidor já vêm incluídos)
+  const porAgente = useMemo(() => (plano ?? AGENT_ORDER).map((a) => ({
     a,
-    falta: PRECISA[a].map((id) => integrationById(id)).filter((d) => faltando(d, s).length > 0),
+    falta: PRECISA[a].filter((id) => !plano || (id !== 'claude' && id !== 'connector')).map((id) => integrationById(id)).filter((d) => faltando(d, s).length > 0),
   })), [s.cerebro, s.servidor, s.features, s.chaves]); // eslint-disable-line react-hooks/exhaustive-deps
   const prontos = porAgente.filter((x) => !x.falta.length).length;
 
-  const grupo = (g: IntegrationDef['grupo']) => INTEGRATIONS.filter((d) => d.grupo === g && d.id !== 'claude');
+  const grupo = (g: IntegrationDef['grupo']) => INTEGRATIONS.filter((d) => d.grupo === g && d.id !== 'claude' && (!plano || (d.id !== 'connector' && d.agents.some((a) => plano.includes(a)))));
 
   return (
     <div className="page">
       <div className="topbar"><div><h1>Conexões</h1><div className="sub">Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</div></div></div>
 
       <section className="card">
-        <div className="card-title"><h3>O que falta para cada agente</h3><span className={cls('chip', prontos === 7 ? 'good' : '')}>{prontos} de 7 prontos</span></div>
+        <div className="card-title"><h3>O que falta para cada agente</h3><span className={cls('chip', prontos === porAgente.length ? 'good' : '')}>{prontos} de {porAgente.length} prontos</span></div>
         <div className="falta-lista">
           {porAgente.map(({ a, falta }) => {
             const ag = AGENTS[a];
@@ -425,7 +426,7 @@ export function Integrations() {
         </div>
       </section>
 
-      <details className="card mapa-card mt16" open={prontos === 0 && !s.servidor}>
+      {!plano && <><details className="card mapa-card mt16" open={prontos === 0 && !s.servidor}>
         <summary><KeyRound size={18} /> <b className="grow">Mapa das chaves: qual é cada uma, onde conseguir e onde colar</b><ChevronDown size={18} className="chev" /></summary>
         <p className="small text2 mt8">Você só precisa das chaves das coisas que vai usar. Toque em <b>Colar aqui</b> para ir direto ao campo certo — cada um tem o passo a passo de como conseguir.</p>
         <div className="mt12"><MapaDasChaves abrir={abrir} /></div>
@@ -447,11 +448,13 @@ export function Integrations() {
       <p className="small text2 secao-sub">Precisa dele para o WhatsApp, o Instagram, as notas fiscais e a agenda funcionarem sozinhos, 24 h por dia.</p>
       <div className="grid g2">{grupo('essencial').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div>
 
-      <h2 className="secao-titulo">Passo 3 · As contas de cada agente</h2>
+      </>}
+      {plano && <div className="banner good mt16"><CheckCircle2 size={18} /><span className="small">O cérebro (Claude) e o servidor já vêm incluídos no seu plano. Você só conecta as suas contas abaixo.</span></div>}
+      <h2 className="secao-titulo">{plano ? 'Suas contas' : 'Passo 3 · As contas de cada agente'}</h2>
       <div className="grid g2">{grupo('agente').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div>
 
-      <h2 className="secao-titulo">Extras</h2>
-      <div className="grid g2">{grupo('extra').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div>
+      {grupo('extra').length > 0 && <><h2 className="secao-titulo">Extras</h2>
+      <div className="grid g2">{grupo('extra').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}
 
       {def && def.id !== 'claude' && (
         <Drawer open onClose={() => setOpen(null)}>

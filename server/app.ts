@@ -16,6 +16,7 @@ import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
 import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
+import { agenteDaRota, registrarClientes } from './clientes.ts';
 
 export type Fetch = typeof fetch;
 
@@ -26,14 +27,18 @@ export interface Deps {
   log: (kind: string, text: string) => void;
 }
 
-export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
+export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}): ReturnType<typeof criarApp> {
+  return criarApp(config, db, opts);
+}
+
+function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   const deps: Deps = {
     config,
     db,
     fetch: opts.fetch ?? fetch,
     log: (kind, text) => {
       writeLog(db, kind, text);
-      if (process.env.NODE_ENV !== 'test') console.log(`[${kind}] ${text}`);
+      if (process.env.NODE_ENV !== 'test') console.log(`[${config.cliente ? `cliente ${config.cliente.id} · ` : ''}${kind}] ${text}`);
     },
   };
   const router = new Router();
@@ -50,6 +55,8 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
       updatedAt: st.updatedAt,
       eu: user ? { nome: user.nome, papel: user.papel } : null,
       features: features(config),
+      // espaço de um cliente da revenda: só estes agentes aparecem e funcionam
+      plano: config.agentes ? { agentes: config.agentes, cliente: config.cliente?.nome ?? '' } : null,
       calendarUrl: config.publicUrl ? `${config.publicUrl}/cal/${calendarSecret(config)}.ics` : null,
     });
   });
@@ -121,9 +128,17 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
   registerCalendar(router, deps);
   registerAiProxy(router, deps);
   registerVoz(router, deps);
+  // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
+  type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void };
+  const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
+    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, db: cdb, config: c, tarefas: a.tarefas }; }, deps.log);
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    if (clientes && url.pathname.startsWith('/c/')) {
+      try { if (await clientes.encaminhar(req, res, url.pathname)) return; }
+      catch (e) { deps.log('erro', `Espaço de cliente: ${(e as Error).message}`); if (!res.headersSent) send(res, 500, { erro: true, mensagem: 'Erro interno no espaço do cliente.' }); return; }
+    }
     const isApi = url.pathname.startsWith('/api/') || url.pathname.startsWith('/webhooks/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/cal/');
     if (isApi) cors(req, res);
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -135,6 +150,11 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
         if (m.route.auth) {
           if (!authOk(req, () => !!(user = identificar(db, req, config.token)))) throw new HttpError(401, 'Token do CVS Connector inválido.');
           if (!permitido(user!, req.method ?? 'GET', url.pathname)) throw new HttpError(403, user!.papel === 'consulta' ? 'Seu acesso é só de consulta: você pode ver, mas não alterar.' : 'Seu acesso não permite esta operação. Peça ao dono.');
+          // plano do cliente: agente que não foi contratado não funciona (nem pelo servidor)
+          if (config.agentes) {
+            const ag = agenteDaRota(url.pathname, String(req.headers['x-cvs-agente'] ?? '').toLowerCase());
+            if (ag && !config.agentes.includes(ag)) throw new HttpError(403, 'Este agente não faz parte do seu plano. Fale com quem te vendeu o sistema.');
+          }
         }
         const ctx: Ctx = { req, res, url, params: m.params, user: user ?? undefined };
         await m.route.handler(ctx);
@@ -151,5 +171,6 @@ export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) 
     }
   }
 
-  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento };
+  const tarefas = () => { void instagram.tick(); instagramDm.limpar(); clientes?.tarefas(); };
+  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas };
 }

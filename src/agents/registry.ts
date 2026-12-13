@@ -173,4 +173,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
 
 export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'];
 
-export const agentList = () => AGENT_ORDER.map((id) => AGENTS[id]);
+/** Plano do cliente da revenda (null = todos os agentes). */
+let liberados: AgentId[] | null = null;
+export const definirPlano = (a: string[] | null | undefined) => { liberados = a?.length ? AGENT_ORDER.filter((id) => a.includes(id)) : null; };
+export const planoCliente = () => liberados;
+export const agentList = () => (liberados ?? AGENT_ORDER).map((id) => AGENTS[id]);

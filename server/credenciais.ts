@@ -72,6 +72,15 @@ function gravar(c: Config, k: Chave, v: string) {
   }
 }
 
+/** Num espaço de cliente, ele só cola as chaves dos canais dele (WhatsApp, Instagram e, se tiver o Hamilton, o emissor de notas). */
+export function chavePermitidaAoCliente(c: Config, k: Chave): boolean {
+  const ag = c.agentes ?? [];
+  if (k.startsWith('WHATSAPP_') || k.startsWith('INSTAGRAM_')) return ag.includes('joe') || ag.includes('mac') || ag.includes('sherlock');
+  if (k.startsWith('FOCUS_')) return ag.includes('hamilton');
+  if (k === 'GEMINI_API_KEY') return ag.includes('mac');
+  return false; // chave do Claude, voz e endereço público: da revenda
+}
+
 /** Confere um valor antes de guardar. Devolve a mensagem de erro, ou null. */
 function validar(k: Chave, v: string): string | null {
   if (v.length > 4000) return 'valor grande demais';
@@ -89,13 +98,13 @@ function validar(k: Chave, v: string): string | null {
 
 // --- cofre: AES-256-GCM com chave derivada do token do servidor ---
 const chaveCofre = (token: string) => createHash('sha256').update(`cvs-cofre|${token}`).digest();
-function cifrar(token: string, texto: string) {
+export function cifrar(token: string, texto: string) {
   const iv = randomBytes(12);
   const c = createCipheriv('aes-256-gcm', chaveCofre(token), iv);
   const ct = Buffer.concat([c.update(texto, 'utf8'), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
 }
-function decifrar(token: string, b64: string): string | null {
+export function decifrar(token: string, b64: string): string | null {
   try {
     const raw = Buffer.from(b64, 'base64');
     const d = createDecipheriv('aes-256-gcm', chaveCofre(token), raw.subarray(0, 12));
@@ -166,6 +175,7 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
     const pares: [Chave, string][] = [];
     for (const [k, raw] of Object.entries(valores)) {
       if (!(CHAVES as readonly string[]).includes(k)) { erros.push(`${k}: não é uma chave aceita`); continue; }
+      if (config.cliente && !chavePermitidaAoCliente(config, k as Chave)) { erros.push(`${k}: esta chave é cuidada pela sua revenda (já vem incluída)`); continue; }
       if (typeof raw !== 'string') { erros.push(`${k}: precisa ser texto`); continue; }
       const v = raw.trim();
       const e = v ? validar(k as Chave, v) : null;

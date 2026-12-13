@@ -1,0 +1,153 @@
+// Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
+// O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { Copy, Link2, MessageCircle, Plus, QrCode, RefreshCw, Power, Users } from 'lucide-react';
+import { AGENTS, AGENT_ORDER, type AgentId } from '../agents/registry';
+import { AgentAvatar } from '../components/AgentAvatar';
+import { Empty, Field, Modal, toast, confirmDialog } from '../components/ui';
+import { cApi, connectorConf } from '../services/connector';
+import { cls } from '../lib/util';
+import { custoUS } from '../lib/consumo';
+
+interface Cliente {
+  id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
+  canais: { whatsapp: boolean; instagram: boolean };
+  consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
+}
+
+const cotacao = () => Number(localStorage.getItem('cvs-cotacao-dolar') || '5.5') || 5.5;
+const gastoMes = (c: Cliente) => c.consumo.porModelo.reduce((a, r) => a + custoUS(r), 0);
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const mensagem = (c: Cliente) => `Olá! Aqui está o seu acesso ao ${c.agentes.map((a) => AGENTS[a].name).join(', ')} (CVS Facility).\n\n1) Abra este link no celular ou no computador:\n${c.link}\n\n2) Toque em "Instalar" (no iPhone: Compartilhar › Adicionar à Tela de Início).\n3) Siga os passos: explique a sua empresa (pode ser por áudio) e conecte o seu WhatsApp e Instagram em Conexões.\n\nGuarde este link: ele é a sua senha de acesso.`;
+
+function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: AgentId[]) => void }) {
+  return (
+    <div className="grid g2" style={{ gap: 8 }}>
+      {AGENT_ORDER.map((a) => {
+        const on = valor.includes(a);
+        return (
+          <label key={a} className={cls('card tight row', on && 'sel')} style={{ gap: 10, cursor: 'pointer', borderColor: on ? AGENTS[a].color : undefined }}>
+            <input type="checkbox" checked={on} onChange={() => onChange(on ? valor.filter((x) => x !== a) : [...valor, a])} style={{ width: 18, height: 18 }} aria-label={AGENTS[a].name} />
+            <AgentAvatar id={a} size={32} />
+            <div style={{ minWidth: 0 }}><b className="small">{AGENTS[a].name}</b><div className="xsmall text2 ellipsis">{AGENTS[a].role}</div></div>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function Qr({ texto }: { texto: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => { void QRCode.toDataURL(texto, { margin: 1, width: 240 }).then(setSrc); }, [texto]);
+  return src ? <img src={src} alt="QR code do link de instalação" width={240} height={240} style={{ display: 'block', margin: '0 auto' }} /> : null;
+}
+
+export function ClientesPage() {
+  const [lista, setLista] = useState<Cliente[] | null>(null);
+  const [info, setInfo] = useState<{ ia: boolean; publico: boolean } | null>(null);
+  const [erro, setErro] = useState('');
+  const [novo, setNovo] = useState(false);
+  const [nome, setNome] = useState('');
+  const [agentes, setAgentes] = useState<AgentId[]>(['joe']);
+  const [editar, setEditar] = useState<Cliente | null>(null);
+  const [qr, setQr] = useState<Cliente | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const carregar = async () => {
+    try { const r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean }>('/api/clientes'); setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico }); setErro(''); }
+    catch (e) { setErro(e instanceof Error ? e.message : String(e)); setLista([]); }
+  };
+  useEffect(() => { if (connectorConf()) void carregar(); }, []);
+
+  if (!connectorConf()) return (
+    <div className="page"><div className="topbar"><div><h1>Clientes</h1></div></div>
+      <Empty icon={<Users size={24} />} title="Conecte o seu servidor primeiro" text="Os clientes ficam no seu servidor (CVS Connector) e usam a sua chave do Claude. Conecte em Conexões › Servidor da empresa." action={<a className="btn primary" href="#/integracoes">Ir para Conexões</a>} />
+    </div>
+  );
+
+  const criar = async () => {
+    if (!nome.trim()) return toast.err('Dê um nome ao cliente.');
+    if (!agentes.length) return toast.err('Escolha pelo menos um agente.');
+    setBusy(true);
+    try {
+      const c = await cApi<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), agentes }) });
+      setNovo(false); setNome(''); setAgentes(['joe']);
+      await carregar();
+      setQr(c);
+      toast.ok('Cliente criado. Envie o link para ele.');
+    } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome'>>) => {
+    try { await cApi(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify(p) }); await carregar(); toast.ok('Salvo. Vale na hora no app do cliente.'); }
+    catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+  };
+  const copiar = async (t: string, ok = 'Link copiado.') => { try { await navigator.clipboard.writeText(t); toast.ok(ok); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
+
+  return (
+    <div className="page">
+      <div className="topbar"><div><h1>Clientes</h1><div className="sub">Escolha os agentes de cada cliente e envie o link: ele instala no celular ou no computador e usa a <b>sua</b> chave do Claude.</div></div>
+        <button className="btn primary" onClick={() => setNovo(true)}><Plus size={16} /> Novo cliente</button></div>
+      {info && !info.ia && <div className="banner bad">O seu servidor ainda não tem a chave do Claude: sem ela, o Joe dos clientes não responde. Cole em Conexões › Chave API do cérebro.</div>}
+      {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
+      {erro && <div className="banner bad mt8">{erro}</div>}
+      {lista === null ? <div className="row mt24" style={{ justifyContent: 'center' }}><span className="spinner" /></div> : !lista.length ? (
+        <Empty icon={<Users size={24} />} title="Nenhum cliente ainda" text="Crie o primeiro: escolha os agentes (ex.: só o Joe) e o app gera o link de instalação." action={<button className="btn primary" onClick={() => setNovo(true)}>Criar cliente</button>} />
+      ) : (
+        <div className="col mt16" style={{ gap: 12 }}>
+          {lista.map((c) => (
+            <div key={c.id} className={cls('card', !c.ativo && 'pausado')}>
+              <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <b>{c.nome}</b>{c.empresa && c.empresa !== c.nome && <span className="xsmall muted"> · {c.empresa}</span>} {!c.ativo && <span className="chip bad">suspenso</span>}
+                  <div className="row mt8" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {c.agentes.map((a) => <span key={a} className="chip agent row" style={{ gap: 4 }}><AgentAvatar id={a} size={16} /> {AGENTS[a].name}</span>)}
+                    <span className={cls('chip', c.canais.whatsapp && 'good')}>WhatsApp {c.canais.whatsapp ? 'ligado' : 'não conectado'}</span>
+                    <span className={cls('chip', c.canais.instagram && 'good')}>Instagram {c.canais.instagram ? 'ligado' : 'não conectado'}</span>
+                  </div>
+                </div>
+                <div className="col" style={{ alignItems: 'flex-end', gap: 2 }}>
+                  <b>{brl(gastoMes(c) * cotacao())}</b>
+                  <span className="xsmall muted">gasto de IA no mês · {c.consumo.chamadas} respostas · {c.conversas} conversas</span>
+                </div>
+              </div>
+              {c.ativo && c.link && (
+                <div className="row mt12" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <input className="input grow" readOnly value={c.link} onFocus={(e) => e.target.select()} aria-label={`Link de instalação de ${c.nome}`} style={{ minWidth: 200 }} />
+                  <button className="btn soft sm" onClick={() => copiar(c.link!)}><Copy size={14} /> Copiar link</button>
+                  <a className="btn soft sm" href={`https://wa.me/?text=${encodeURIComponent(mensagem(c))}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> Enviar pelo WhatsApp</a>
+                  <button className="btn soft sm" onClick={() => setQr(c)}><QrCode size={14} /> QR code</button>
+                </div>
+              )}
+              <div className="row mt12" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <button className="btn ghost sm" onClick={() => setEditar({ ...c })}><Users size={14} /> Agentes</button>
+                {c.ativo && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Gerar um link novo? O link antigo para de funcionar e o cliente precisa abrir o novo (os dados dele continuam).')) { await cApi(`/api/clientes/${c.id}/novo-link`, { method: 'POST' }); await carregar(); toast.ok('Link novo gerado.'); } }}><RefreshCw size={14} /> Link novo</button>}
+                <button className="btn ghost sm" onClick={async () => { if (c.ativo ? await confirmDialog(`Suspender ${c.nome}? O app dele para de funcionar até você reativar (os dados ficam guardados).`) : true) await salvar(c, { ativo: !c.ativo }); }}><Power size={14} /> {c.ativo ? 'Suspender' : 'Reativar'}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Modal open={novo} onClose={() => setNovo(false)} title="Novo cliente"
+        footer={<><button className="btn ghost" onClick={() => setNovo(false)}>Cancelar</button><button className="btn primary" disabled={busy} onClick={criar}>{busy ? <span className="spinner" /> : <Link2 size={16} />} Criar e gerar link</button></>}>
+        <Field label="Nome do cliente"><input className="input" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Pizzaria do Zé" /></Field>
+        <b className="small mt16" style={{ display: 'block' }}>Agentes que ele vai ter</b>
+        <div className="mt8"><EscolherAgentes valor={agentes} onChange={setAgentes} /></div>
+        <p className="xsmall muted mt12">O cliente usa a sua chave do Claude (o gasto aparece aqui). Ele conecta o próprio WhatsApp e Instagram. Os dados dele ficam separados dos seus.</p>
+      </Modal>
+
+      <Modal open={!!editar} onClose={() => setEditar(null)} title={`Agentes de ${editar?.nome ?? ''}`}
+        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); await salvar(editar, { agentes: editar.agentes }); setEditar(null); }}>Salvar</button></>}>
+        {editar && <EscolherAgentes valor={editar.agentes} onChange={(v) => setEditar({ ...editar, agentes: v })} />}
+      </Modal>
+
+      <Modal open={!!qr} onClose={() => setQr(null)} title={`Link de ${qr?.nome ?? ''}`}
+        footer={<><button className="btn ghost" onClick={() => qr?.link && copiar(mensagem(qr), 'Mensagem copiada.')}><Copy size={14} /> Copiar mensagem</button>{qr?.link && <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(mensagem(qr))}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Enviar pelo WhatsApp</a>}</>}>
+        {qr?.link && <><Qr texto={qr.link} /><p className="small text2 mt12" style={{ textAlign: 'center' }}>Aponte a câmera do celular para o código, ou envie o link. Ao abrir, o app entra sozinho no espaço do cliente e mostra o botão de instalar.</p>
+          <input className="input mt8" readOnly value={qr.link} onFocus={(e) => e.target.select()} aria-label="Link de instalação" /></>}
+      </Modal>
+    </div>
+  );
+}

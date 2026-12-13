@@ -33,7 +33,7 @@ export function identificar(db: DB, req: IncomingMessage, tokenDono: string): Us
 /** O que cada papel pode fazer (decidido no servidor, nunca só na tela). */
 export function permitido(u: Usuario, method: string, path: string): boolean {
   if (u.papel === 'dono') return true;
-  if (path.startsWith('/api/credenciais') || path.startsWith('/api/usuarios')) return false;
+  if (path.startsWith('/api/credenciais') || path.startsWith('/api/usuarios') || path.startsWith('/api/clientes')) return false;
   const leitura = method === 'GET' || method === 'HEAD';
   if (u.papel === 'consulta') {
     if (leitura) return true;

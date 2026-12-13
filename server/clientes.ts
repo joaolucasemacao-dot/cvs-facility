@@ -1,0 +1,191 @@
+// Clientes da revenda: cada cliente ganha um espaço próprio no MESMO servidor, em /c/<id>/,
+// com banco de dados separado (nada se mistura), só os agentes que a revenda liberou e a chave
+// do Claude da revenda (o cliente usa, mas não vê nem troca). O cliente instala o app pelo link.
+import { createHmac, randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Config } from './config.ts';
+import { openDb, type DB } from './db.ts';
+import { HttpError, readJson, send, type Router } from './http.ts';
+import { readState } from './state.ts';
+import type { Fetch } from './app.ts';
+
+export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
+const ID = /^[a-z0-9]{8,32}$/;
+
+interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string }
+
+type AppCliente = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void };
+
+/** O "token do servidor" do cliente: derivado do token da revenda (nada de segredo guardado). Trocar a versão = link novo. */
+export const tokenDoCliente = (tokenRevenda: string, id: string, versao: number) =>
+  'cvsc_' + createHmac('sha256', tokenRevenda).update(`cliente|${id}|${versao}`).digest('hex').slice(0, 48);
+
+/** Configuração do espaço do cliente: herda só a chave do Claude (sempre a atual) e a voz; canais começam vazios. */
+export function configDoCliente(principal: Config, l: Linha): Config {
+  const agentes = (JSON.parse(l.agentes) as string[]).filter((a) => (AGENTES as readonly string[]).includes(a));
+  return {
+    port: principal.port,
+    dataDir: principal.dataDir === ':memory:' ? ':memory:' : join(principal.dataDir, 'clientes', l.id),
+    publicUrl: principal.publicUrl ? `${principal.publicUrl}/c/${l.id}` : '',
+    token: tokenDoCliente(principal.token, l.id, l.versao),
+    staticDir: principal.staticDir,
+    // a chave do Claude é a da revenda e acompanha qualquer troca feita lá; aqui não dá para mudar
+    anthropic: {
+      get key() { return principal.anthropic.key; }, set key(_v: string) { /* cuidado pela revenda */ },
+      get base() { return principal.anthropic.base; }, set base(_v: string) { /* cuidado pela revenda */ },
+    },
+    whatsapp: { token: '', phoneId: '', verifyToken: '', appSecret: '' },
+    instagram: { token: '', userId: '', appSecret: '', verifyToken: '' },
+    graphBase: principal.graphBase,
+    focus: { token: '', env: 'homologacao', base: 'https://homologacao.focusnfe.com.br', extra: {} },
+    voz: {
+      get url() { return principal.voz.url; }, set url(_v: string) { /* revenda */ },
+      get token() { return principal.voz.token; }, set token(_v: string) { /* revenda */ },
+    },
+    gemini: { key: '', base: principal.gemini.base, modelo: principal.gemini.modelo },
+    timezone: principal.timezone,
+    agentes,
+    cliente: { id: l.id, nome: l.nome },
+  };
+}
+
+/** Qual agente uma rota usa (para bloquear o que não está no plano do cliente). */
+export function agenteDaRota(path: string, agenteIa: string): string | null {
+  if (path.startsWith('/api/nfse')) return 'hamilton';
+  if (path.startsWith('/api/instagram/agendar') || path.startsWith('/api/instagram/agendados') || path.startsWith('/api/imagem')) return 'mac';
+  if (path.startsWith('/api/ai/') && (AGENTES as readonly string[]).includes(agenteIa)) return agenteIa;
+  return null;
+}
+
+export function registrarClientes(router: Router, principal: Config, db: DB, fetch: Fetch, criar: (c: Config, db: DB, fetch: Fetch) => AppCliente, log: (k: string, t: string) => void) {
+  db.exec(`CREATE TABLE IF NOT EXISTS clientes (
+    id TEXT PRIMARY KEY, nome TEXT NOT NULL, agentes TEXT NOT NULL, versao INTEGER NOT NULL DEFAULT 1,
+    ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)`);
+  const abertos = new Map<string, AppCliente>();
+  const linha = (id: string) => db.prepare('SELECT * FROM clientes WHERE id = ?').get(id) as Linha | undefined;
+
+  function abrir(l: Linha): AppCliente {
+    const ja = abertos.get(l.id);
+    if (ja) return ja;
+    const cfg = configDoCliente(principal, l);
+    if (cfg.dataDir !== ':memory:') mkdirSync(cfg.dataDir, { recursive: true });
+    const cdb = openDb(cfg.dataDir);
+    const app = criar(cfg, cdb, fetch);
+    abertos.set(l.id, app);
+    return app;
+  }
+  /** Aplica a mudança de plano/nome no espaço aberto (sem reiniciar o servidor). */
+  function atualizarAberto(l: Linha) {
+    const app = abertos.get(l.id);
+    if (!app) return;
+    const novo = configDoCliente(principal, l);
+    app.config.agentes = novo.agentes;
+    app.config.cliente = novo.cliente;
+    app.config.token = novo.token;
+  }
+
+  const base = (req: IncomingMessage) => {
+    if (principal.publicUrl) return principal.publicUrl;
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0];
+    return `${proto}://${req.headers.host ?? 'localhost'}`;
+  };
+  const link = (req: IncomingMessage, l: Linha) => `${base(req)}/c/${l.id}/#/entrar/${tokenDoCliente(principal.token, l.id, l.versao)}`;
+
+  function resumo(req: IncomingMessage, l: Linha) {
+    const app = l.ativo ? abrir(l) : abertos.get(l.id);
+    let consumo = { chamadas: 0, entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0, porModelo: [] as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
+    let canais = { whatsapp: false, instagram: false };
+    let empresa = '';
+    let conversas = 0;
+    if (app) {
+      const mes = new Date().toISOString().slice(0, 7);
+      try {
+        const rows = app.db.prepare("SELECT modelo, SUM(entrada) entrada, SUM(saida) saida, SUM(cache_lido) cache_lido, SUM(cache_criado) cache_criado, SUM(chamadas) chamadas FROM consumo WHERE dia LIKE ? GROUP BY modelo").all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number; chamadas: number }[];
+        consumo = {
+          chamadas: rows.reduce((a, r) => a + r.chamadas, 0), entrada: rows.reduce((a, r) => a + r.entrada, 0), saida: rows.reduce((a, r) => a + r.saida, 0),
+          cacheLido: rows.reduce((a, r) => a + r.cache_lido, 0), cacheCriado: rows.reduce((a, r) => a + r.cache_criado, 0), porModelo: rows,
+        };
+      } catch { /* sem consumo ainda */ }
+      canais = { whatsapp: !!(app.config.whatsapp.token && app.config.whatsapp.phoneId), instagram: !!(app.config.instagram.token && app.config.instagram.userId) };
+      const d = readState(app.db).data as { company?: { tradeName?: string; name?: string }; conversations?: unknown[] } | null;
+      empresa = d?.company?.tradeName || d?.company?.name || '';
+      conversas = d?.conversations?.length ?? 0;
+    }
+    return { id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas };
+  }
+
+  const validarAgentes = (v: unknown): string[] => {
+    const a = Array.isArray(v) ? [...new Set(v.map(String))].filter((x) => (AGENTES as readonly string[]).includes(x)) : [];
+    if (!a.length) throw new HttpError(400, 'Escolha pelo menos um agente.');
+    return a;
+  };
+
+  router.add('GET', '/api/clientes', ({ req, res }) => {
+    const rows = db.prepare('SELECT * FROM clientes ORDER BY criado_em DESC').all() as unknown as Linha[];
+    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl });
+  });
+
+  router.add('POST', '/api/clientes', async ({ req, res }) => {
+    const b = await readJson<{ nome?: string; agentes?: unknown }>(req);
+    const nome = String(b.nome ?? '').trim().slice(0, 80);
+    if (!nome) throw new HttpError(400, 'Dê um nome ao cliente.');
+    const agentes = validarAgentes(b.agentes);
+    const id = randomBytes(6).toString('hex'); // 12 caracteres: o endereço do cliente
+    db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
+    log('clientes', `Cliente criado: ${nome} (${agentes.join(', ')}).`);
+    send(res, 200, resumo(req, linha(id)!));
+  });
+
+  router.add('PUT', '/api/clientes/:id', async ({ req, res, params }) => {
+    const l = linha(params.id);
+    if (!l) throw new HttpError(404, 'Cliente não encontrado.');
+    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean }>(req);
+    const nome = b.nome !== undefined ? String(b.nome).trim().slice(0, 80) || l.nome : l.nome;
+    const agentes = b.agentes !== undefined ? JSON.stringify(validarAgentes(b.agentes)) : l.agentes;
+    const ativo = b.ativo === undefined ? l.ativo : b.ativo ? 1 : 0;
+    db.prepare('UPDATE clientes SET nome = ?, agentes = ?, ativo = ? WHERE id = ?').run(nome, agentes, ativo, l.id);
+    const n = linha(l.id)!;
+    atualizarAberto(n);
+    log('clientes', `Cliente ${nome} atualizado (${JSON.parse(agentes).join(', ')}${ativo ? '' : ', desativado'}).`);
+    send(res, 200, resumo(req, n));
+  });
+
+  // link novo: o anterior para de funcionar (ex.: o link vazou ou o cliente trocou de pessoa)
+  router.add('POST', '/api/clientes/:id/novo-link', ({ req, res, params }) => {
+    const l = linha(params.id);
+    if (!l) throw new HttpError(404, 'Cliente não encontrado.');
+    db.prepare('UPDATE clientes SET versao = versao + 1 WHERE id = ?').run(l.id);
+    const n = linha(l.id)!;
+    atualizarAberto(n);
+    log('clientes', `Link novo gerado para ${n.nome}; o anterior foi desligado.`);
+    send(res, 200, resumo(req, n));
+  });
+
+  /** Encaminha /c/<id>/... para o espaço do cliente. Devolve false se não for desse caminho. */
+  async function encaminhar(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
+    const m = pathname.match(/^\/c\/([^/]+)(\/.*)?$/);
+    if (!m) return false;
+    const l = ID.test(m[1]) ? linha(m[1]) : undefined;
+    if (!l || !l.ativo) {
+      const api = (m[2] ?? '').startsWith('/api/') || (m[2] ?? '').startsWith('/webhooks/');
+      if (api) send(res, l ? 403 : 404, { erro: true, mensagem: l ? 'Este acesso está suspenso. Fale com quem te vendeu o sistema.' : 'Endereço não encontrado.' });
+      else { res.writeHead(l ? 403 : 404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:system-ui;padding:40px;text-align:center"><h2>${l ? 'Acesso suspenso' : 'Endereço não encontrado'}</h2><p>${l ? 'Fale com quem te vendeu o sistema.' : 'Confira o link que você recebeu.'}</p></body>`); }
+      return true;
+    }
+    if (!m[2]) { res.writeHead(301, { Location: `/c/${l.id}/` }); res.end(); return true; } // sem a barra, os arquivos do app não carregam
+    const app = abrir(l);
+    const q = (req.url ?? '').indexOf('?');
+    req.url = m[2] + (q >= 0 ? (req.url ?? '').slice(q) : '');
+    await app.handle(req, res);
+    return true;
+  }
+
+  return {
+    encaminhar,
+    /** tarefas de fundo (publicações agendadas, limpeza) de cada espaço aberto */
+    tarefas: () => { for (const a of abertos.values()) a.tarefas(); },
+    abrirTodos: () => { for (const l of db.prepare('SELECT * FROM clientes WHERE ativo = 1').all() as unknown as Linha[]) abrir(l); },
+  };
+}

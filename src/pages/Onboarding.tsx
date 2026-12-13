@@ -16,6 +16,7 @@ import { proporConfiguracao, type PropostaConfig } from '../services/configAudio
 import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
 import { useHost } from '../lib/host';
+import { InstalarApp } from '../components/InstalarApp';
 
 const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Seus agentes', 'Cérebro', 'Começar'];
 
@@ -28,6 +29,9 @@ export function Onboarding() {
   const { setSettings } = useApp.getState();
   const [joining, setJoining] = useState(false);
   const plan = useHost((h) => h.sample);
+  // cliente da revenda (entrou pelo link): só os agentes contratados, cérebro já incluído, sem dados de exemplo
+  const cliente = useApp((s) => s.integrations.connector?.info?.plano ?? null);
+  const pularCerebro = !!cliente;
   const [srv, setSrv] = useState({ url: '', token: '' });
   // áudio de boas-vindas → configuração da equipe
   const [exp, setExp] = useState<{ texto: string; seg: number } | null>(null);
@@ -73,9 +77,9 @@ export function Onboarding() {
   };
 
   const finish = () => {
-    if (example) loadExampleData();
+    if (example && !cliente) loadExampleData();
     setSettings({ onboarded: true });
-    toast.ok(example ? 'Pronto! Carregamos a Clínica Vitta de exemplo para você explorar.' : 'Pronto! Sua equipe está esperando.');
+    toast.ok(example && !cliente ? 'Pronto! Carregamos a Clínica Vitta de exemplo para você explorar.' : 'Pronto! Sua equipe está esperando.');
   };
 
   return (
@@ -90,8 +94,8 @@ export function Onboarding() {
 
         {step === 0 && (
           <div className="mt24">
-            <h1 className="onboard-title">Conheça sua nova equipe.</h1>
-            <p className="text2 mt8">Sete funcionários virtuais, cada um cuidando de uma área da sua empresa. Você comanda por voz ou texto — e aprova tudo o que importa.</p>
+            <h1 className="onboard-title">{cliente ? `Bem-vindo${cliente.cliente ? `, ${cliente.cliente}` : ''}!` : 'Conheça sua nova equipe.'}</h1>
+            <p className="text2 mt8">{cliente ? `${agentList().map((a) => a.name).join(', ')} já está pronto para trabalhar para você. Em 3 minutos você explica como a empresa funciona (pode ser por áudio) e conecta o seu WhatsApp e Instagram.` : 'Sete funcionários virtuais, cada um cuidando de uma área da sua empresa. Você comanda por voz ou texto — e aprova tudo o que importa.'}</p>
             <div className="grid g2 mt16" style={{ gap: 10 }}>
               {agentList().map((a) => (
                 <div key={a.id} className="row" style={{ gap: 10, padding: 10, borderRadius: 18, background: a.soft }}>
@@ -101,7 +105,7 @@ export function Onboarding() {
               ))}
             </div>
             <div className="row between mt24 wrap" style={{ gap: 10 }}>
-              <button className="btn ghost" onClick={() => setJoining(true)}><Server size={16} /> Já uso em outro aparelho</button>
+              {!cliente ? <button className="btn ghost" onClick={() => setJoining(true)}><Server size={16} /> Já uso em outro aparelho</button> : <span />}
               <button className="btn primary" onClick={() => setStep(1)}>Começar <ArrowRight size={16} /></button>
             </div>
           </div>
@@ -131,7 +135,7 @@ export function Onboarding() {
             ) : (
               <ExplicarEmpresa
                 onConcluir={(texto, seg) => { const e = { texto, seg }; setExp(e); setExample(false); if (aiReady()) void montar(e); else { toast.ok('Explicação guardada! Depois de escolher o cérebro, a equipe monta a configuração.'); setStep(3); } }}
-                onDepois={() => setStep(4)}
+                onDepois={() => setStep(pularCerebro ? 5 : 4)}
               />
             )}
             {!proposta && !montando && <div className="row mt16"><button className="btn ghost sm" onClick={() => setStep(1)}><ArrowLeft size={14} /> Voltar</button></div>}
@@ -140,7 +144,7 @@ export function Onboarding() {
 
         {step === 3 && (
           <div className="mt24">
-            <PersonalizarAgentes onFim={() => setStep(4)} onDepois={() => setStep(4)} />
+            <PersonalizarAgentes onFim={() => setStep(pularCerebro ? 5 : 4)} onDepois={() => setStep(pularCerebro ? 5 : 4)} />
           </div>
         )}
 
@@ -178,13 +182,14 @@ export function Onboarding() {
               : <div className="banner mt16"><Sparkles size={18} /><span className="small grow">Sua explicação foi gravada. Agora a equipe monta a configuração para você conferir.</span><button className="btn primary sm" onClick={() => void montar()}>Montar agora</button></div>
             )}
             {configurado && <div className="banner good mt16"><Check size={18} /><span className="small">Equipe configurada com a sua explicação.</span></div>}
+            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><p className="small text2">Último passo: em <b>Conexões</b>, cole as chaves do seu <b>WhatsApp</b> e do seu <b>Instagram</b>. O passo a passo está lá, com onde achar cada uma.</p></div> : <>
             <p className="text2 mt16 small">Quer explorar com dados de exemplo antes de usar os seus? Dá para apagar tudo depois em Ajustes.</p>
             <label className="card tight row mt16" style={{ gap: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} style={{ width: 20, height: 20 }} />
               <div><b className="small">Carregar a "Clínica Vitta" de exemplo</b><div className="xsmall text2">Clientes, vendas, agenda, finanças, conversas e vagas fictícias.</div></div>
-            </label>
+            </label></>}
             <div className="row between mt24">
-              <button className="btn ghost" onClick={() => setStep(4)}><ArrowLeft size={16} /> Voltar</button>
+              <button className="btn ghost" onClick={() => setStep(pularCerebro ? 3 : 4)}><ArrowLeft size={16} /> Voltar</button>
               <button className="btn primary" disabled={!!proposta || montando} onClick={finish}>Entrar no app <ArrowRight size={16} /></button>
             </div>
           </div>

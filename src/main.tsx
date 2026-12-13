@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { recoverInterrupted, reconcileProcessing } from './services/hamilton';
-import { refreshConnector } from './services/connector';
+import { entrarPeloConvite, refreshConnector } from './services/connector';
+import { definirPlano } from './agents/registry';
+import { useApp } from './store/store';
 import { startSync } from './services/sync';
 import { initHost } from './lib/host';
 import { prepararVozesSeNecessario } from './lib/voz';
@@ -13,6 +15,8 @@ import './styles.css';
 // (dentro do Claude o app roda num quadro, onde não há modo offline: nem tenta)
 const emQuadro = (() => { try { return window.self !== window.top; } catch { return true; } })();
 try { if ('serviceWorker' in navigator && !emQuadro) registerSW({ immediate: true, onRegisterError: () => {} }); } catch { /* sem modo offline */ }
+entrarPeloConvite(); // link de instalação enviado pela revenda
+definirPlano(useApp.getState().integrations.connector?.info?.plano?.agentes); // só os agentes contratados aparecem
 recoverInterrupted();
 const host = initHost(); // dentro do Claude: plano do Claude como cérebro, ditado e downloads
 // servidor da empresa: atualiza o que está ligado, liga a sincronização e confere notas pendentes

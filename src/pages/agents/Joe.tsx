@@ -11,6 +11,7 @@ import { AgentScope, Empty, Field, Modal, Person, Switch, Tabs, toast, confirmDi
 import { deliver, joeRespond, msg, newConversation, type FotoJoe } from '../../services/joe';
 import { Catalogo, Comentarios, EscolherFoto, Foto } from './JoeCatalogo';
 import { connectorFeatures } from '../../services/connector';
+import { planoCliente } from '../../agents/registry';
 import { whatsappReady } from '../../services/whatsapp';
 import { friendlyError } from '../../lib/ai';
 import { cls } from '../../lib/util';
@@ -138,7 +139,9 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
 }
 
 export function JoePage() {
-  const [tab, setTab] = useState<'conversas' | 'catalogo' | 'comentarios' | 'funil' | 'treinar'>('conversas');
+  const [tab, setTab] = useState<'conversas' | 'catalogo' | 'comentarios' | 'funil' | 'agenda' | 'treinar'>('conversas');
+  const company = useApp((s) => s.company);
+  const semLex = !!planoCliente() && !planoCliente()!.includes('op'); // cliente só com o Joe: as reuniões aparecem aqui
   const produtos = useApp((s) => s.produtos.length);
   const comentPend = useApp((s) => s.comentarios.filter((c) => c.status === 'pendente' || c.status === 'erro').length);
   const conversations = useApp((s) => s.conversations);
@@ -178,7 +181,7 @@ export function JoePage() {
         {!whatsappReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('whatsapp'); }}>Conectar WhatsApp</a>}
         {!connectorFeatures()?.instagramDm && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
       </AgentHero>
-      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, { id: 'comentarios', label: 'Comentários', count: comentPend }, { id: 'funil', label: 'Funil de vendas' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, { id: 'comentarios', label: 'Comentários', count: comentPend }, { id: 'funil', label: 'Funil de vendas' }, ...(semLex ? [{ id: 'agenda' as const, label: 'Agenda' }] : []), { id: 'treinar', label: 'Treinar por áudio' }]} />
       <div className="mt16">
         {tab === 'conversas' && (
           <div className="grid joe-grid">
@@ -220,6 +223,27 @@ export function JoePage() {
             })}
           </div>
         )}
+        {tab === 'agenda' && (() => {
+          const hoje = new Date().toISOString().slice(0, 10);
+          const prox = events.filter((e) => e.status === 'confirmado' && e.start.slice(0, 10) >= hoje).sort((a, b) => a.start.localeCompare(b.start));
+          const c = company;
+          const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+          const horario = (
+            <div className="card mt8" style={{ marginBottom: 12 }}>
+              <b className="small">Horário de atendimento (o Joe só marca dentro dele)</b>
+              <div className="row mt8" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <label className="row xsmall" style={{ gap: 6 }}>Abre <input type="time" className="input" style={{ width: 120 }} defaultValue={c.openHour || '08:00'} onChange={(e) => e.target.value && useApp.getState().setCompany({ openHour: e.target.value })} aria-label="Abre às" /></label>
+                <label className="row xsmall" style={{ gap: 6 }}>Fecha <input type="time" className="input" style={{ width: 120 }} defaultValue={c.closeHour || '18:00'} onChange={(e) => e.target.value && useApp.getState().setCompany({ closeHour: e.target.value })} aria-label="Fecha às" /></label>
+                <div className="row" style={{ gap: 4 }}>{DIAS.map((d, i) => { const on = (c.workDays ?? [1, 2, 3, 4, 5]).includes(i); return <button key={d} className={cls('chip', on && 'agent')} onClick={() => { const w = c.workDays ?? [1, 2, 3, 4, 5]; useApp.getState().setCompany({ workDays: on ? w.filter((x) => x !== i) : [...w, i].sort() }); }}>{d}</button>; })}</div>
+              </div>
+            </div>
+          );
+          return !prox.length ? <>{horario}<Empty icon={<CalendarCheck size={24} />} title="Nenhuma reunião marcada" text="Quando o Joe marcar um horário com um cliente, aparece aqui." /></> : (<>{horario}
+            <div className="card"><div className="list">{prox.map((e) => (
+              <div key={e.id} className="list-item"><CalendarCheck size={18} /><div className="grow"><b className="small">{e.start.slice(8, 10)}/{e.start.slice(5, 7)} às {e.start.slice(11, 16)} · {e.title}</b><div className="xsmall muted">{e.contactName}{e.phone ? ` · ${formatPhoneBR(e.phone)}` : ''}{e.notes ? ` · ${e.notes}` : ''}</div></div>
+                <button className="btn ghost sm" onClick={async () => { if (await confirmDialog(`Cancelar a reunião com ${e.contactName}?`)) useApp.setState((st) => ({ events: st.events.map((x) => (x.id === e.id ? { ...x, status: 'cancelado' as const } : x)) })); }}>Cancelar</button></div>
+            ))}</div></div></>);
+        })()}
         {tab === 'catalogo' && <Catalogo />}
         {tab === 'comentarios' && <Comentarios />}
         {tab === 'treinar' && <AudioTrainer agent="joe" />}

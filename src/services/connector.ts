@@ -1,3 +1,4 @@
+import { definirPlano } from '../agents/registry';
 // Conversa do app com o CVS Connector (o servidor da empresa).
 import { getApp } from '../store/store';
 import type { ConnectorInfo } from '../store/types';
@@ -54,14 +55,14 @@ export async function checkConnector(url: string, token: string): Promise<{ ok: 
   const conf = { url: cleanUrl(url), token: token.trim() };
   if (!/^https?:\/\//.test(conf.url)) return { ok: false, message: 'O endereço precisa começar com https://' };
   try {
-    const st = await cApi<{ ok: boolean; features: ConnectorInfo['features']; calendarUrl: string | null; eu?: ConnectorInfo['eu'] }>('/api/status', {}, conf);
+    const st = await cApi<{ ok: boolean; features: ConnectorInfo['features']; calendarUrl: string | null; eu?: ConnectorInfo['eu']; plano?: ConnectorInfo['plano'] }>('/api/status', {}, conf);
     if (!st?.ok) return { ok: false, message: 'Esse endereço não é um CVS Connector.' };
     const on = Object.entries({ IA: st.features.ia, WhatsApp: st.features.whatsapp, Instagram: st.features.instagram, 'Notas fiscais': st.features.nfse, Agenda: st.features.agenda })
       .filter(([, v]) => v).map(([k]) => k);
     return {
       ok: true,
       message: `Servidor conectado${st.eu && st.eu.papel !== 'dono' ? ` como ${st.eu.nome} (${st.eu.papel})` : ''}.${on.length ? ` Ligado: ${on.join(', ')}.` : ' Nenhum serviço ligado ainda — configure as variáveis no servidor.'}`,
-      info: { features: st.features, calendarUrl: st.calendarUrl, checkedAt: nowISO(), eu: st.eu ?? null },
+      info: { features: st.features, calendarUrl: st.calendarUrl, checkedAt: nowISO(), eu: st.eu ?? null, plano: st.plano ?? null },
     };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
@@ -74,6 +75,7 @@ export async function refreshConnector() {
   if (!conf) return;
   const r = await checkConnector(conf.url, conf.token);
   if (r.ok && r.info) {
+    definirPlano(r.info.plano?.agentes);
     getApp().setIntegration('connector', { info: r.info, lastError: undefined });
     // o Hamilton passa a usar o emissor real quando o servidor tem um configurado
     const h = getApp().hamilton;
@@ -90,3 +92,13 @@ export function meuPapel(): Papel {
 export const podeEmitirNotas = () => ['dono', 'fiscal'].includes(meuPapel());
 export const podeAlterar = () => meuPapel() !== 'consulta';
 export const getPapelNome = () => { const e = connectorConf() ? getApp().integrations.connector.info?.eu : null; return e && e.papel !== 'dono' ? `${e.nome} (${e.papel})` : 'dono'; };
+
+/** Link de instalação do cliente da revenda (#/entrar/<token>): conecta este aparelho ao espaço do cliente sozinho. */
+export function entrarPeloConvite(): boolean {
+  const m = window.location.hash.match(/^#\/entrar\/(cvsc_[0-9a-f]{48})$/);
+  if (!m) return false;
+  const url = (window.location.origin + window.location.pathname).replace(/index\.html$/, '').replace(/\/+$/, '');
+  getApp().setIntegration('connector', { status: 'conectado', fields: { url, token: m[1] }, connectedAt: nowISO(), lastError: undefined });
+  history.replaceState(null, '', window.location.pathname + '#/');
+  return true;
+}

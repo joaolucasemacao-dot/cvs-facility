@@ -25,7 +25,8 @@ server.listen(config.port, () => {
   if (!config.publicUrl) console.log('Aviso: defina PUBLIC_URL (endereço https do servidor) para o Instagram e o link da agenda.');
 });
 
-const timer = setInterval(() => { void app.instagram.tick(); app.instagramDm.limpar(); }, 30_000);
+app.clientes?.abrirTodos(); // espaços dos clientes já ligados (publicações agendadas rodam mesmo sem acesso)
+const timer = setInterval(() => { app.tarefas(); }, 30_000);
 
 function shutdown() {
   clearInterval(timer);

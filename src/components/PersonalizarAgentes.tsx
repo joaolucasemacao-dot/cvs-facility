@@ -2,12 +2,12 @@
 // As respostas viram o cérebro de cada agente. O Joe só fecha com todas as perguntas respondidas (ou "não se aplica").
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Pause, Check, PenLine, ChevronRight, CircleCheck, Circle } from 'lucide-react';
-import { AGENTS } from '../agents/registry';
+import { AGENTS, planoCliente } from '../agents/registry';
 import { AgentAvatar } from './AgentAvatar';
 import { Spinner, toast } from './ui';
 import { useRecorder, fmtDuration } from '../lib/speech';
 import { cls } from '../lib/util';
-import { EXIGE_TODAS, ORDEM, perguntaDaVez, type AgentePersonalizavel, type Pergunta } from '../lib/personalizar';
+import { EXIGE_TODAS, ORDEM as ORDEM_TODOS, perguntaDaVez, type AgentePersonalizavel, type Pergunta } from '../lib/personalizar';
 import { perguntasPara, processarRespostas, registrarAceite, salvarPersonalizacao } from '../services/personalizar';
 
 type Fase = 'gravar' | 'processando' | 'revisar';
@@ -61,7 +61,10 @@ function Gravador({ agente, perguntas, texto, onTexto, onTerminar, onPular, foco
   );
 }
 
+const ordemDoPlano = () => { const p = planoCliente(); return p ? ORDEM_TODOS.filter((a) => p.includes(a)) : ORDEM_TODOS; };
+
 export function PersonalizarAgentes({ onFim, onDepois }: { onFim: () => void; onDepois?: () => void }) {
+  const ORDEM = ordemDoPlano();
   const [perguntas, setPerguntas] = useState<Record<AgentePersonalizavel, Pergunta[]> | null>(null);
   const [inicio, setInicio] = useState(true);
   const [idx, setIdx] = useState(0);

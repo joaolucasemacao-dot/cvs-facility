@@ -1,0 +1,175 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { json, start, until, TOKEN } from './helpers.ts';
+
+process.env.TZ = 'America/Sao_Paulo';
+process.env.NODE_ENV = 'test';
+process.env.JOE_DEBOUNCE_MS = '0';
+process.env.JOE_RETRY_MS = '5';
+
+const GRAPH = 'https://graph.test/v23.0';
+const message = (content: unknown[], stop: string) => json({
+  id: 'msg_x', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content, stop_reason: stop, stop_sequence: null,
+  usage: { input_tokens: 120, output_tokens: 30 },
+});
+
+// pasta do app (index.html) para conferir que o cliente abre o app pelo próprio endereço
+const dist = mkdtempSync(join(tmpdir(), 'cvs-dist-'));
+writeFileSync(join(dist, 'index.html'), '<!doctype html><title>CVS Facility</title>');
+writeFileSync(join(dist, 'manifest.webmanifest'), '{"start_url":"./","scope":"./"}');
+mkdirSync(join(dist, 'assets'));
+
+const cfgBase = () => ({ anthropic: { key: 'sk-ant-da-revenda', base: 'https://api.anthropic.test' }, graphBase: GRAPH, staticDir: dist });
+
+async function novoCliente(s: Awaited<ReturnType<typeof start>>, agentes = ['joe']) {
+  const r = await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Pizzaria do Zé', agentes }) });
+  assert.equal(r.status, 200);
+  const c = await r.json() as { id: string; link: string; agentes: string[] };
+  const token = c.link.split('#/entrar/')[1];
+  const base = `${s.url}/c/${c.id}`;
+  const api = (path: string, init: RequestInit = {}) => fetch(base + path, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+  return { ...c, token, base, api };
+}
+
+test('revenda cria cliente só com o Joe: link de instalação, plano e chave do Claude da revenda', async () => {
+  const s = await start(cfgBase());
+  try {
+    assert.equal((await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'X', agentes: [] }) })).status, 400, 'precisa de um agente');
+    const c = await novoCliente(s);
+    assert.match(c.link, new RegExp(`^https://cvs\\.example\\.com/c/${c.id}/#/entrar/cvsc_[0-9a-f]{48}$`));
+    assert.deepEqual(c.agentes, ['joe']);
+    const st = await (await c.api('/api/status')).json() as { plano: { agentes: string[]; cliente: string }; features: { ia: boolean; whatsapp: boolean }; eu: { papel: string } };
+    assert.deepEqual(st.plano, { agentes: ['joe'], cliente: 'Pizzaria do Zé' });
+    assert.equal(st.features.ia, true, 'usa a chave do Claude da revenda');
+    assert.equal(st.features.whatsapp, false, 'canais do cliente começam vazios (nada da revenda vaza)');
+    assert.equal(st.eu.papel, 'dono', 'o cliente é dono do espaço dele');
+    // o app abre pelo endereço do cliente (instalável: manifesto relativo)
+    const red = await fetch(`${s.url}/c/${c.id}`, { redirect: 'manual' });
+    assert.equal(red.status, 301);
+    assert.equal(red.headers.get('location'), `/c/${c.id}/`);
+    assert.match(await (await fetch(`${c.base}/`)).text(), /CVS Facility/);
+    assert.match(await (await fetch(`${c.base}/manifest.webmanifest`)).text(), /"start_url":"\.\/"/);
+    // a lista da revenda mostra o cliente
+    const lista = await (await s.api('/api/clientes')).json() as { clientes: { id: string; link: string }[]; ia: boolean };
+    assert.equal(lista.clientes[0].id, c.id);
+    assert.equal(lista.ia, true);
+  } finally { await s.close(); }
+});
+
+test('isolamento: dados, senhas e chaves de um não valem no outro', async () => {
+  const s = await start(cfgBase());
+  try {
+    const a = await novoCliente(s);
+    const b = await novoCliente(s);
+    assert.equal((await fetch(`${a.base}/api/status`, { headers: { Authorization: `Bearer ${TOKEN}` } })).status, 401, 'senha da revenda não abre o cliente');
+    assert.equal((await fetch(`${s.url}/api/status`, { headers: { Authorization: `Bearer ${a.token}` } })).status, 401, 'senha do cliente não abre a revenda');
+    assert.equal((await fetch(`${b.base}/api/status`, { headers: { Authorization: `Bearer ${a.token}` } })).status, 401, 'cliente A não abre o B');
+    await a.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { company: { tradeName: 'Pizzaria do Zé' } } }) });
+    const doB = await (await b.api('/api/sync')).json() as { data: unknown };
+    assert.equal(doB.data, null, 'o B não vê os dados do A');
+    const daRevenda = await (await s.api('/api/sync')).json() as { data: unknown };
+    assert.equal(daRevenda.data, null, 'a revenda não recebe os dados do cliente no próprio app');
+    // cliente não acessa o painel de clientes
+    assert.equal((await a.api('/api/clientes')).status, 404);
+  } finally { await s.close(); }
+});
+
+test('plano: agente não contratado não funciona; a chave do Claude é da revenda e o cliente não troca', async () => {
+  const anth: { key: string; agente: string }[] = [];
+  const s = await start(cfgBase(), (c) => {
+    if (c.url === 'https://api.anthropic.test/v1/messages') { anth.push({ key: c.headers['x-api-key'], agente: c.headers['x-cvs-agente'] ?? '' }); return message([{ type: 'text', text: 'ok' }], 'end_turn'); }
+  });
+  try {
+    const c = await novoCliente(s);
+    assert.equal((await c.api('/api/nfse/emitir', { method: 'POST', body: '{}' })).status, 403, 'Hamilton fora do plano');
+    assert.equal((await c.api('/api/instagram/agendar', { method: 'POST', body: '{}' })).status, 403, 'Jesse fora do plano');
+    const fora = await c.api('/api/ai/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 10, messages: [] }), headers: { 'x-cvs-agente': 'finn' } });
+    assert.equal(fora.status, 403);
+    assert.match(((await fora.json()) as { mensagem: string }).mensagem, /não faz parte do seu plano/);
+    const ok = await c.api('/api/ai/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 10, messages: [] }), headers: { 'x-cvs-agente': 'joe' } });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(anth, [{ key: 'sk-ant-da-revenda', agente: '' }], 'foi com a chave da revenda (e o x-cvs-agente não vai para a Anthropic)');
+    // o cliente cola as chaves dos canais dele, mas não a do Claude
+    const r = await c.api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { ANTHROPIC_API_KEY: 'sk-ant-do-cliente' } }) });
+    assert.equal(r.status, 400);
+    assert.match(((await r.json()) as { mensagem: string }).mensagem, /cuidada pela sua revenda/);
+    assert.equal((await c.api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { FOCUS_TOKEN: 'x' } }) })).status, 400, 'emissor de notas só com o Hamilton');
+    const cred = await (await c.api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { WHATSAPP_TOKEN: 'EAAcliente', WHATSAPP_PHONE_NUMBER_ID: '555', WHATSAPP_APP_SECRET: 'segredo-cliente' } }) })).json() as { chaves: Record<string, { definida: boolean; origem: string | null; fim?: string }>; webhookWhatsapp: string; features: { whatsapp: boolean } };
+    assert.equal(cred.features.whatsapp, true);
+    assert.equal(cred.webhookWhatsapp, `https://cvs.example.com/c/${c.id}/webhooks/whatsapp`);
+    assert.equal(cred.chaves.ANTHROPIC_API_KEY.definida, true);
+    assert.equal(cred.chaves.ANTHROPIC_API_KEY.origem, 'servidor');
+    assert.equal(JSON.stringify(cred).includes('sk-ant-da-revenda'), false, 'a chave da revenda nunca aparece para o cliente');
+    // a revenda troca a própria chave: o cliente passa a usar a nova na hora
+    await s.api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { ANTHROPIC_API_KEY: 'sk-ant-nova-da-revenda' } }) });
+    await c.api('/api/ai/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 10, messages: [] }), headers: { 'x-cvs-agente': 'joe' } });
+    assert.equal(anth.at(-1)!.key, 'sk-ant-nova-da-revenda');
+    // o consumo do cliente aparece no painel da revenda
+    const lista = await (await s.api('/api/clientes')).json() as { clientes: { consumo: { chamadas: number; entrada: number; saida: number } }[] };
+    assert.deepEqual([lista.clientes[0].consumo.chamadas, lista.clientes[0].consumo.entrada, lista.clientes[0].consumo.saida], [2, 240, 60]);
+  } finally { await s.close(); }
+});
+
+test('Joe do cliente atende o WhatsApp DELE, com a chave do Claude da revenda', async () => {
+  const enviados: { url: string; auth: string; body: { to: string; text: { body: string } } }[] = [];
+  let chaveUsada = '';
+  const s = await start(cfgBase(), (c) => {
+    if (c.url === 'https://api.anthropic.test/v1/messages') { chaveUsada = c.headers['x-api-key'] ?? (c.headers.authorization ?? '').replace('Bearer ', ''); return message([{ type: 'text', text: 'Oi! Aqui é o Joe da Pizzaria do Zé. Como posso ajudar?' }], 'end_turn'); }
+    if (c.url === `${GRAPH}/555/messages`) { enviados.push({ url: c.url, auth: c.headers.authorization, body: JSON.parse(c.body) }); return json({ messages: [{ id: 'w' }] }); }
+  });
+  try {
+    const c = await novoCliente(s);
+    await c.api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { WHATSAPP_TOKEN: 'EAAcliente', WHATSAPP_PHONE_NUMBER_ID: '555', WHATSAPP_APP_SECRET: 'segredo-cliente' } }) });
+    await c.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { company: { tradeName: 'Pizzaria do Zé' }, settings: {}, training: {}, conversations: [], events: [], activity: [] } }) });
+    // a palavra-senha do webhook do cliente é própria
+    const cred = await (await c.api('/api/credenciais')).json() as { chaves: { WHATSAPP_VERIFY_TOKEN: { valor: string } } };
+    const vt = cred.chaves.WHATSAPP_VERIFY_TOKEN.valor;
+    assert.equal(await (await fetch(`${c.base}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=${vt}&hub.challenge=77`)).text(), '77');
+    const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: 'W', changes: [{ field: 'messages', value: { contacts: [{ wa_id: '5511999990000', profile: { name: 'Carlos' } }], messages: [{ from: '5511999990000', id: 'wamid.C1', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'Oi, vocês entregam?' } }] } }] }] });
+    const sig = 'sha256=' + createHmac('sha256', 'segredo-cliente').update(body).digest('hex');
+    assert.equal((await fetch(`${c.base}/webhooks/whatsapp`, { method: 'POST', body, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'outro').update(body).digest('hex') } })).status, 401, 'assinatura com o segredo errado é recusada');
+    assert.equal((await fetch(`${c.base}/webhooks/whatsapp`, { method: 'POST', body, headers: { 'x-hub-signature-256': sig } })).status, 200);
+    await until(() => enviados.length === 1);
+    assert.equal(enviados[0].auth, 'Bearer EAAcliente', 'enviou com o token do WhatsApp do cliente');
+    assert.equal(enviados[0].body.to, '5511999990000');
+    assert.equal(chaveUsada, 'sk-ant-da-revenda');
+    const lista = await (await s.api('/api/clientes')).json() as { clientes: { canais: { whatsapp: boolean }; empresa: string; conversas: number; consumo: { chamadas: number } }[] };
+    assert.deepEqual([lista.clientes[0].canais.whatsapp, lista.clientes[0].empresa, lista.clientes[0].conversas, lista.clientes[0].consumo.chamadas], [true, 'Pizzaria do Zé', 1, 1]);
+  } finally { await s.close(); }
+});
+
+test('link novo desliga o antigo; desativar suspende o acesso; mudar o plano vale na hora', async () => {
+  const s = await start(cfgBase());
+  try {
+    const c = await novoCliente(s);
+    const n = await (await s.api(`/api/clientes/${c.id}/novo-link`, { method: 'POST' })).json() as { link: string };
+    const novoToken = n.link.split('#/entrar/')[1];
+    assert.notEqual(novoToken, c.token);
+    assert.equal((await c.api('/api/status')).status, 401, 'link antigo parou');
+    const st = () => fetch(`${c.base}/api/status`, { headers: { Authorization: `Bearer ${novoToken}` } });
+    assert.equal((await st()).status, 200);
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ agentes: ['joe', 'op'] }) });
+    assert.deepEqual(((await (await st()).json()) as { plano: { agentes: string[] } }).plano.agentes, ['joe', 'op']);
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ ativo: false }) });
+    assert.equal((await st()).status, 403);
+    const pag = await fetch(`${c.base}/`);
+    assert.equal(pag.status, 403);
+    assert.match(await pag.text(), /Acesso suspenso/);
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ ativo: true }) });
+    assert.equal((await st()).status, 200, 'reativado, com os dados de antes');
+    assert.equal((await fetch(`${s.url}/c/naoexiste123/api/status`)).status, 404);
+  } finally { await s.close(); }
+});
+
+test('só o dono da revenda gerencia clientes (equipe não)', async () => {
+  const s = await start(cfgBase());
+  try {
+    const u = await (await s.api('/api/usuarios', { method: 'POST', body: JSON.stringify({ nome: 'Vendedor', papel: 'equipe' }) })).json() as { token: string };
+    const r = await fetch(`${s.url}/api/clientes`, { headers: { Authorization: `Bearer ${u.token}` } });
+    assert.equal(r.status, 403);
+  } finally { await s.close(); }
+});

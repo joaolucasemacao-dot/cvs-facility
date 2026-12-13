@@ -22,6 +22,9 @@ export interface Config {
   /** gerador de imagens opcional da Jesse (Google Gemini) */
   gemini: { key: string; base: string; modelo: string };
   timezone: string;
+  /** espaço de um cliente da revenda: só estes agentes funcionam (vazio/ausente = todos) */
+  agentes?: string[];
+  cliente?: { id: string; nome: string };
 }
 
 function parseExtra(raw: string): Record<string, unknown> {

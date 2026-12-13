@@ -1,11 +1,12 @@
+import { chave } from './espaco';
 // Arquivos pesados (áudios, fotos, artes, documentos) ficam no IndexedDB do aparelho.
 // Com o CVS Connector, cada arquivo também vai para o servidor, e o outro aparelho baixa quando precisar.
 import { createStore, get, set, del, keys } from 'idb-keyval';
 import { uid } from './util';
 import { connectorConf } from '../services/connector';
 
-const store = createStore('cvs-facility', 'blobs');
-const QUEUE_KEY = 'cvs-blob-queue';
+const store = createStore(chave('cvs-facility'), 'blobs');
+const QUEUE_KEY = chave('cvs-blob-queue');
 
 const readQueue = (): string[] => { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; } };
 const writeQueue = (q: string[]) => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify([...new Set(q)])); } catch { /* sem espaço */ } };

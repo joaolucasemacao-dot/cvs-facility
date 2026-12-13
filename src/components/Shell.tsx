@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
-import { AGENTS, agentList, type AgentId } from '../agents/registry';
+import { AGENTS, agentList, planoCliente, type AgentId } from '../agents/registry';
 import { syncNow, useSync } from '../services/sync';
 import { setVoz, useVozConfig } from '../lib/voz';
 import { useAiOn } from '../lib/ai';
@@ -50,6 +50,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
         ))}
         <div className="nav-label">Configurar</div>
         {navItem('/integracoes', 'Conexões', <Plug size={18} />)}
+        {!planoCliente() && navItem('/clientes', 'Clientes', <Users size={18} />)}
         {navItem('/manual', 'Manual', <BookOpen size={18} />)}
         {navItem('/ajustes', 'Ajustes', <Settings size={18} />)}
         <div className="sidebar-foot">

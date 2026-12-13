@@ -1,3 +1,4 @@
+import { chave } from './espaco';
 // Consumo de IA: tokens por dia e custo estimado (preços oficiais por milhão de tokens).
 // Chamadas feitas direto deste aparelho ficam aqui; as do servidor (Joe no WhatsApp e a ponte /api/ai) vêm de /api/consumo.
 import { cApi, connectorConf } from '../services/connector';
@@ -15,7 +16,7 @@ const precoDe = (modelo: string) => (/gemini/.test(modelo) ? SEM_PRECO : PRECOS[
 export interface LinhaConsumo { dia: string; origem: string; modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number; chamadas: number }
 export interface Uso { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }
 
-const CHAVE = 'cvs-consumo-ia';
+const CHAVE = chave('cvs-consumo-ia');
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function ler(): LinhaConsumo[] {

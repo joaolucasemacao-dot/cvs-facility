@@ -1,7 +1,8 @@
+import { chave } from '../lib/espaco';
 import { useEffect, useRef, useState } from 'react';
 import { Download, Upload, Trash2, Building2, Brain, Database, Volume1, Volume2, AlertTriangle, Image as ImageIcon } from 'lucide-react';
 import { BusinessPhotos } from '../components/BusinessPhotos';
-import { AGENTS, agentList, type AgentId } from '../agents/registry';
+import { AGENTS, agentList, planoCliente, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMotor, setVoz, useVozConfig, useVozInfo, type ClaudeVoice } from '../lib/voz';
 import { VOZES_AGENTES } from '../lib/vozesAgentes';
@@ -303,7 +304,7 @@ export function SettingsPage() {
   const file = useRef<HTMLInputElement>(null);
 
   const exportData = () => {
-    const raw = localStorage.getItem('cvs-facility-v1') ?? '{}';
+    const raw = localStorage.getItem(chave('cvs-facility-v1')) ?? '{}';
     const data = JSON.parse(raw);
     if (data.state?.settings) data.state.settings.anthropicKey = '';
     if (data.state?.integrations) for (const k of Object.keys(data.state.integrations)) data.state.integrations[k].fields = {};
@@ -315,7 +316,7 @@ export function SettingsPage() {
       const data = JSON.parse(await f.text());
       if (!data.state) throw new Error();
       const key = settings.anthropicKey;
-      localStorage.setItem('cvs-facility-v1', JSON.stringify(data));
+      localStorage.setItem(chave('cvs-facility-v1'), JSON.stringify(data));
       await useApp.persist.rehydrate();
       if (key) setSettings({ anthropicKey: key });
       toast.ok('Dados importados.');
@@ -365,7 +366,8 @@ export function SettingsPage() {
           </div>
           <p className="xsmall muted mt12">Fotos, áudios e documentos ficam no armazenamento interno do app neste aparelho. A cópia de segurança leva os cadastros e lançamentos.</p>
         </div>
-        <a href="#/dono" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">👑 Painel do dono da CVS</b><span className="small text2">gasto por empresa e por agente, mensalidade, lucro e margem (protegido por PIN)</span></a>
+        {!planoCliente() && <a href="#/clientes" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">🤝 Clientes (revenda)</b><span className="small text2">escolha os agentes de cada cliente, gere o link de instalação e veja o gasto</span></a>}
+        {!planoCliente() && <a href="#/dono" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">👑 Painel do dono da CVS</b><span className="small text2">gasto por empresa e por agente, mensalidade, lucro e margem (protegido por PIN)</span></a>}
         <p className="xsmall muted" style={{ textAlign: 'center' }}>CVS Facility · versão 1.2 · <a href="#/privacidade">Privacidade e LGPD</a></p>
       </div>
     </div>
