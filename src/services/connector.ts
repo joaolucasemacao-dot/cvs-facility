@@ -1,3 +1,4 @@
+import { ESPACO } from '../lib/espaco';
 import { definirPlano } from '../agents/registry';
 // Conversa do app com o CVS Connector (o servidor da empresa).
 import { getApp } from '../store/store';
@@ -74,6 +75,8 @@ export async function refreshConnector() {
   const conf = connectorConf();
   if (!conf) return;
   const r = await checkConnector(conf.url, conf.token);
+  // cliente da revenda com senha trocada ou acesso suspenso: volta para a tela de entrar
+  if (!r.ok && ESPACO && /inválido|suspenso/i.test(r.message)) { getApp().setIntegration('connector', { status: 'desconectado', fields: {}, lastError: r.message }); return; }
   if (r.ok && r.info) {
     definirPlano(r.info.plano?.agentes);
     getApp().setIntegration('connector', { info: r.info, lastError: undefined });

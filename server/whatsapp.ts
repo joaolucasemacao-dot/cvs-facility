@@ -13,6 +13,14 @@ import { mutateState } from './state.ts';
 
 export interface Inbound { wamid: string; from: string; name: string; text: string; at: string; /** foto que o cliente mandou (id da mídia na Meta) */ midia?: string }
 
+/** Cliente que chegou por anúncio (Click-to-WhatsApp): a Meta manda o "referral" com o título do anúncio. */
+function anuncio(m: Record<string, unknown>): string {
+  const r = m.referral as { headline?: string; body?: string; source_type?: string } | undefined;
+  if (!r) return '';
+  const t = String(r.headline ?? '').trim().slice(0, 120), b = String(r.body ?? '').trim().slice(0, 200);
+  return `(o cliente chegou por um anúncio${t ? `: "${t}"` : ''}${b ? ` — ${b}` : ''}) `;
+}
+
 /** Extrai as mensagens do formato de webhook da Meta (ignora confirmações de entrega/leitura). */
 export function parseWebhook(body: unknown): Inbound[] {
   const out: Inbound[] = [];
@@ -34,7 +42,7 @@ export function parseWebhook(body: unknown): Inbound[] {
         } else if (type === 'audio') text = '(o cliente mandou um áudio — o Joe ainda não escuta áudios; peça gentilmente para escrever)';
         else if (type === 'image') {
           const img = m.image as { caption?: string; id?: string } | undefined;
-          text = img?.caption ? String(img.caption) : '(o cliente mandou uma foto)';
+          text = anuncio(m) + (img?.caption ? String(img.caption) : '(o cliente mandou uma foto)');
           const ts = Number(m.timestamp);
           out.push({ wamid: String(m.id ?? uid('wa_')), from, name, text, at: Number.isFinite(ts) && ts > 0 ? nowISO(new Date(ts * 1000)) : nowISO(), midia: img?.id ? String(img.id) : undefined });
           continue;
@@ -43,6 +51,7 @@ export function parseWebhook(body: unknown): Inbound[] {
           text = `(o cliente mandou ${type === 'document' ? 'um documento' : type === 'video' ? 'um vídeo' : 'uma figurinha'}${cap ? `: "${cap}"` : ''})`;
         } else if (type === 'location') text = '(o cliente mandou uma localização)';
         else continue;
+        text = anuncio(m) + text;
         const ts = Number(m.timestamp);
         out.push({ wamid: String(m.id ?? uid('wa_')), from, name, text, at: Number.isFinite(ts) && ts > 0 ? nowISO(new Date(ts * 1000)) : nowISO() });
       }

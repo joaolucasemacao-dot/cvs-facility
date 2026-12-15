@@ -17,6 +17,7 @@ import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
 import { useHost } from '../lib/host';
 import { InstalarApp } from '../components/InstalarApp';
+import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 
 const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Seus agentes', 'Cérebro', 'Começar'];
 
@@ -182,7 +183,7 @@ export function Onboarding() {
               : <div className="banner mt16"><Sparkles size={18} /><span className="small grow">Sua explicação foi gravada. Agora a equipe monta a configuração para você conferir.</span><button className="btn primary sm" onClick={() => void montar()}>Montar agora</button></div>
             )}
             {configurado && <div className="banner good mt16"><Check size={18} /><span className="small">Equipe configurada com a sua explicação.</span></div>}
-            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><p className="small text2">Último passo: em <b>Conexões</b>, cole as chaves do seu <b>WhatsApp</b> e do seu <b>Instagram</b>. O passo a passo está lá, com onde achar cada uma.</p></div> : <>
+            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><AtivarNotificacoes /><p className="small text2">Último passo: em <b>Conexões</b>, cole as chaves do seu <b>WhatsApp</b> e do seu <b>Instagram</b>. O passo a passo está lá, com onde achar cada uma.</p></div> : <>
             <p className="text2 mt16 small">Quer explorar com dados de exemplo antes de usar os seus? Dá para apagar tudo depois em Ajustes.</p>
             <label className="card tight row mt16" style={{ gap: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} style={{ width: 20, height: 20 }} />

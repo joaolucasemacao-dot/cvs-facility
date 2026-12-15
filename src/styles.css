@@ -552,3 +552,9 @@ h2.onboard-title { font-size: 28px; }
 .catalogo-foto img, .catalogo-foto .foto-vazia { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; }
 .joe-coment { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 920px) { .joe-coment { grid-template-columns: 1fr; } }
+
+/* acesso do cliente no painel da revenda */
+.acesso{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;background:var(--bg2,#f1f2f4);border-radius:14px;padding:12px 14px}
+.acesso>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+@media (max-width:700px){.acesso{grid-template-columns:1fr}}
+.entrar{max-width:440px}

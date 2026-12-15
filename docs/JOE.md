@@ -74,3 +74,21 @@ Todas podem ser coladas em Conexões:
 
 1. App da Meta com WhatsApp e Instagram, e permissões `instagram_business_manage_messages` e `instagram_business_manage_comments`. Para atender o público em geral, é preciso passar pela revisão da Meta (App Review).
 2. Usar o **mesmo número** que já está no app WhatsApp Business do celular: a Meta tem um recurso de "coexistência" para isso, que é configurado no cadastro da Meta. Não foi testado aqui, porque precisa da conta real.
+
+## Revenda: clientes, acesso e notificações
+
+- **Painel Clientes** (`#/clientes`, só o dono do servidor):
+  - Escolha os agentes de cada cliente e gere o acesso: link para baixar (`/c/<id>/`), usuário e senha. A mensagem pronta sai com um toque.
+  - Senha nova: a anterior para de valer e os aparelhos saem.
+  - Suspender: o app do cliente para e o Joe dele deixa de atender (não gasta tokens). Reativar volta com os dados de antes.
+  - O painel mostra o gasto de IA do mês em reais, as conversas e se o WhatsApp e o Instagram estão ligados.
+- **Cliente:**
+  - Abre o link, entra com o usuário e a senha, instala (Android/PC: botão Instalar; iPhone: Safari › Compartilhar › Adicionar à Tela de Início).
+  - Configura por áudio (ou texto) e cola as chaves do WhatsApp e do Instagram dele.
+  - Usa a chave do Claude do servidor da revenda.
+- **Notificações (Web Push):**
+  - Avisa quando o Joe marca uma reunião, quando precisa do dono e com um resumo do dia às 19h.
+  - No iPhone, só com o app instalado na Tela de Início (iOS 16.4+).
+  - As chaves VAPID são criadas sozinhas, uma por espaço.
+- **Anúncios:** mensagem vinda de anúncio (Click-to-WhatsApp e Instagram) chega ao Joe com o título do anúncio.
+- **Limitação:** o Joe ainda não ouve áudios de clientes no WhatsApp. Ele pede, com educação, para escreverem.

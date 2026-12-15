@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createECDH, createHmac, randomBytes } from 'node:crypto';
+import { json, start, until } from './helpers.ts';
+import { parseWebhook } from '../../server/whatsapp.ts';
+import { parseInstagram } from '../../server/igdm.ts';
+import { resumoDoDia } from '../../server/push.ts';
+import { readState } from '../../server/state.ts';
+
+process.env.TZ = 'America/Sao_Paulo';
+process.env.NODE_ENV = 'test';
+process.env.JOE_DEBOUNCE_MS = '0';
+process.env.JOE_RETRY_MS = '5';
+const GRAPH = 'https://graph.test/v23.0';
+const cfg = () => ({ anthropic: { key: 'sk-ant-revenda', base: 'https://api.anthropic.test' }, graphBase: GRAPH, whatsapp: { token: 'wa', phoneId: '1111', verifyToken: 'v', appSecret: 'seg' } });
+const msg = (content: unknown[], stop: string) => json({ id: 'm', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } });
+// inscrição de notificação válida (chave pública P-256 de verdade, como um navegador gera)
+const inscricao = (endpoint: string) => { const e = createECDH('prime256v1'); e.generateKeys(); return { endpoint, keys: { p256dh: e.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') } }; };
+
+test('cliente entra com usuário e senha (gerados no painel); senha errada não entra; senha nova derruba a antiga', async () => {
+  const s = await start(cfg());
+  try {
+    const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Pizzaria do Zé', agentes: ['joe'] }) })).json() as { id: string; instalar: string; usuario: string; senha: string };
+    assert.equal(c.usuario, 'pizzariadoze');
+    assert.match(c.senha, /^[a-z2-9]{4}-[a-z2-9]{4}$/);
+    assert.equal(c.instalar, `https://cvs.example.com/c/${c.id}/`);
+    const entrar = (usuario: string, senha: string) => fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', body: JSON.stringify({ usuario, senha }), headers: { 'content-type': 'application/json' } });
+    assert.equal((await entrar('pizzariadoze', 'errada-123')).status, 401);
+    const ok = await (await entrar(' PizzariaDoZe ', c.senha.toUpperCase())).json() as { token: string };
+    const st = await fetch(`${s.url}/c/${c.id}/api/status`, { headers: { Authorization: `Bearer ${ok.token}` } });
+    assert.equal(st.status, 200, 'entrou (maiúsculas e espaços não atrapalham)');
+    // a revenda vê a mesma senha de novo no painel
+    const lista = await (await s.api('/api/clientes')).json() as { clientes: { senha: string; usuario: string }[] };
+    assert.equal(lista.clientes[0].senha, c.senha);
+    // senha nova: a antiga não entra e o aparelho conectado sai
+    const n = await (await s.api(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' })).json() as { senha: string };
+    assert.notEqual(n.senha, c.senha);
+    assert.equal((await entrar('pizzariadoze', c.senha)).status, 401);
+    assert.equal((await fetch(`${s.url}/c/${c.id}/api/status`, { headers: { Authorization: `Bearer ${ok.token}` } })).status, 401);
+    assert.equal((await entrar('pizzariadoze', n.senha)).status, 200);
+    // suspenso: não entra
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ ativo: false }) });
+    const susp = await entrar('pizzariadoze', n.senha);
+    assert.equal(susp.status, 403);
+    assert.match(((await susp.json()) as { mensagem: string }).mensagem, /suspenso/);
+    // muitas tentativas erradas: bloqueia por 15 min
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ ativo: true }) });
+    for (let i = 0; i < 10; i++) await entrar('pizzariadoze', 'x');
+    assert.equal((await entrar('pizzariadoze', n.senha)).status, 429);
+    // dois clientes com o mesmo nome ganham usuários diferentes
+    const c2 = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Pizzaria do Zé', agentes: ['joe'] }) })).json() as { usuario: string };
+    assert.equal(c2.usuario, 'pizzariadoze2');
+  } finally { await s.close(); }
+});
+
+test('cliente que chegou por anúncio: o Joe sabe qual anúncio (WhatsApp e Instagram)', () => {
+  const [m] = parseWebhook({ entry: [{ changes: [{ value: { contacts: [{ wa_id: '55119', profile: { name: 'Ana' } }], messages: [{ from: '55119', id: 'w1', timestamp: '1', type: 'text', text: { body: 'Quero saber mais' }, referral: { source_type: 'ad', headline: 'Clareamento por R$ 389', body: 'Agende sua avaliação' } }] } }] }] });
+  assert.equal(m.text, '(o cliente chegou por um anúncio: "Clareamento por R$ 389" — Agende sua avaliação) Quero saber mais');
+  const ig = parseInstagram({ object: 'instagram', entry: [{ id: '1', messaging: [{ sender: { id: 'U' }, recipient: { id: '1' }, timestamp: 1, message: { mid: 'x', text: 'Oi', referral: { source: 'ADS', ads_context_data: { ad_title: 'Promo de dezembro' } } } }] }] });
+  assert.equal(ig.dms[0].text, '(o cliente chegou por um anúncio: "Promo de dezembro") Oi');
+});
+
+test('notificações: reunião marcada e pedido de ajuda chegam no celular (Web Push cifrado); aparelho removido some da lista', async () => {
+  const pushes: { url: string; headers: Record<string, string>; len: number }[] = [];
+  let step = 0;
+  const dia = (() => { const d = new Date(); do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  const s = await start(cfg(), (c) => {
+    if (c.url.startsWith('https://push.test/')) { pushes.push({ url: c.url, headers: c.headers, len: c.body.length }); return new Response('', { status: c.url.endsWith('/sumiu') ? 410 : 201 }); }
+    if (c.url === 'https://api.anthropic.test/v1/messages') {
+      step++;
+      if (step === 1) return msg([{ type: 'tool_use', id: 't1', name: 'agendar_reuniao', input: { nome_cliente: 'Ana', data: dia, hora: '10:00', duracao_min: 60, assunto: 'Avaliação', observacoes: '' } }, { type: 'tool_use', id: 't2', name: 'chamar_responsavel', input: { motivo: 'pediu desconto' } }], 'tool_use');
+      return msg([{ type: 'text', text: 'Marcado!' }], 'end_turn');
+    }
+    if (c.url === `${GRAPH}/1111/messages`) return json({ messages: [{ id: 'x' }] });
+  });
+  try {
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { company: { tradeName: 'Clínica', openHour: '08:00', closeHour: '18:00', workDays: [1, 2, 3, 4, 5] }, settings: {}, training: {}, conversations: [], events: [], activity: [] } }) });
+    const { publicKey } = await (await s.api('/api/push/chave')).json() as { publicKey: string };
+    assert.ok(publicKey.length > 40);
+    assert.equal((await s.api('/api/push/inscrever', { method: 'POST', body: JSON.stringify({ inscricao: { endpoint: 'http://inseguro' } }) })).status, 400);
+    for (const e of ['https://push.test/celular', 'https://push.test/sumiu']) assert.equal((await s.api('/api/push/inscrever', { method: 'POST', body: JSON.stringify({ inscricao: inscricao(e) }) })).status, 200);
+    const t = await s.api('/api/push/teste', { method: 'POST' });
+    assert.equal(t.status, 200);
+    assert.equal(((await t.json()) as { aparelhos: number }).aparelhos, 1, 'o aparelho que desinstalou (410) não conta');
+    const p0 = pushes.find((p) => p.url.endsWith('/celular'))!;
+    assert.match(p0.headers.authorization, /^vapid t=.+, k=/);
+    assert.equal(p0.headers['content-encoding'], 'aes128gcm');
+    assert.ok(p0.len > 50, 'conteúdo cifrado');
+    pushes.length = 0;
+    // mensagem do cliente → Joe marca e pede ajuda → 2 avisos no celular
+    const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: { contacts: [{ wa_id: '5511988887777', profile: { name: 'Ana' } }], messages: [{ from: '5511988887777', id: 'w9', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'Quero marcar' } }] } }] }] });
+    await fetch(`${s.url}/webhooks/whatsapp`, { method: 'POST', body, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'seg').update(body).digest('hex') } });
+    await until(() => pushes.length >= 2);
+    assert.deepEqual(pushes.map((p) => p.url), ['https://push.test/celular', 'https://push.test/celular']);
+    // resumo do dia às 19h, uma vez só
+    const resumo = (h: number) => { const d = new Date(); d.setHours(h, 5); return resumoDoDia(s.app.deps, d); };
+    assert.equal(await resumo(10), false, 'antes das 19h não manda');
+    assert.equal(await resumo(19), true);
+    assert.equal(await resumo(20), false, 'só uma vez por dia');
+    assert.equal(pushes.length, 3);
+    const d = readState(s.db).data as { events: unknown[] };
+    assert.equal(d.events.length, 1);
+  } finally { await s.close(); }
+});

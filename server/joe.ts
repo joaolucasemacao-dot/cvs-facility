@@ -1,3 +1,4 @@
+import { notificar } from './push.ts';
 // Joe no servidor: responde o WhatsApp mesmo com o app fechado, usando o mesmo prompt,
 // os mesmos treinamentos e a mesma agenda da Lex (documento sincronizado).
 import Anthropic from '@anthropic-ai/sdk';
@@ -181,6 +182,7 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       addActivity(d, 'joe', `Joe fechou reunião com ${nome} (${fmtWhen(date, hora)}) ${conv?.channel === 'instagram' ? 'pelo Instagram' : 'pelo WhatsApp'}.`, '#/agente/joe');
       addActivity(d, 'op', `Lex colocou na agenda: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/op');
       result = { agendado: true, evento: { titulo: event.title, inicio: event.start, duracao_min: dur }, endereco: v.company.address || null };
+      void notificar(deps, '📅 O Joe marcou uma reunião', `${nome} — ${fmtWhen(date, hora)}`);
     });
     if (result === null) throw new Error('Os dados da empresa ainda não foram sincronizados.');
     return result;
@@ -200,6 +202,7 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       // só um alerta para a equipe: o Joe continua atendendo (o piloto automático nunca desliga sozinho)
       upsertConversation(d, { ...conv, needsHuman: true, updatedAt: nowISO() });
       addActivity(d, 'joe', `Joe pediu um responsável na conversa com ${conv.contactName}: ${String(i.motivo)}`, '#/agente/joe');
+      void notificar(deps, '🙋 O Joe precisa de você', `${conv.contactName}: ${String(i.motivo).slice(0, 140)}`);
     });
     return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder (horários, dúvidas, agendamento).' };
   }

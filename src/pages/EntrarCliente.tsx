@@ -1,0 +1,47 @@
+// Tela de entrada do cliente da revenda: usuário e senha que a revenda passou. Depois de entrar, o aparelho fica conectado.
+import { useState } from 'react';
+import { LogIn } from 'lucide-react';
+import { useApp } from '../store/store';
+import { Logo, Spinner, toast } from '../components/ui';
+import { refreshConnector } from '../services/connector';
+import { onConnectorConnected } from '../services/sync';
+import { nowISO } from '../lib/util';
+import { InstalarApp } from '../components/InstalarApp';
+
+const base = () => (window.location.origin + window.location.pathname).replace(/index\.html$/, '').replace(/\/+$/, '');
+
+export function EntrarCliente() {
+  const [usuario, setUsuario] = useState('');
+  const [senha, setSenha] = useState('');
+  const [busy, setBusy] = useState(false);
+  const entrar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!usuario.trim() || !senha.trim()) return toast.err('Preencha o usuário e a senha.');
+    setBusy(true);
+    try {
+      const r = await fetch(`${base()}/api/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: usuario.trim(), senha: senha.trim() }) });
+      const d = await r.json().catch(() => ({})) as { token?: string; mensagem?: string };
+      if (!r.ok || !d.token) { toast.err(d.mensagem || 'Não consegui entrar. Confira sua internet.'); return; }
+      useApp.getState().setIntegration('connector', { status: 'conectado', fields: { url: base(), token: d.token }, connectedAt: nowISO(), lastError: undefined });
+      await refreshConnector();
+      await onConnectorConnected();
+    } catch {
+      toast.err('Sem conexão com o servidor. Confira sua internet e tente de novo.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="onboard">
+      <form className="onboard-card entrar" onSubmit={entrar}>
+        <div className="row" style={{ gap: 14 }}><Logo size={64} /><img src="agents/joe.webp" alt="Joe" width={64} height={64} style={{ borderRadius: '50%' }} /></div>
+        <h1 className="onboard-title mt16">Entrar</h1>
+        <p className="text2 small mt8">Use o usuário e a senha que você recebeu junto com o link.</p>
+        <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Usuário</span>
+          <input className="input" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="ex.: pizzariadoze" /></label>
+        <label className="col mt12" style={{ gap: 6 }}><span className="small bold">Senha</span>
+          <input className="input" type="password" autoCapitalize="none" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="ex.: abcd-2345" /></label>
+        <button className="btn primary block mt16" type="submit" disabled={busy}>{busy ? <Spinner /> : <LogIn size={18} />} Entrar</button>
+        <div className="mt16"><InstalarApp /></div>
+      </form>
+    </div>
+  );
+}

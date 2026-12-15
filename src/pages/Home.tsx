@@ -1,3 +1,4 @@
+import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 import { FotoGuardada } from '../components/BusinessPhotos';
 import { useShallow } from 'zustand/react/shallow';
 import { ArrowRight, Sparkles, Inbox, CalendarDays, Activity as ActivityIcon, Plug, ImagePlus } from 'lucide-react';
@@ -46,6 +47,7 @@ export function Home() {
 
   return (
     <div className="page">
+      <div style={{ marginBottom: 14 }}><AtivarNotificacoes /></div>
       {company.capa ? (
         <section className="capa-painel">
           <FotoGuardada chave={company.capa} alt={company.tradeName || company.name || 'Sua empresa'} />

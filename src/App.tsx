@@ -10,6 +10,8 @@ import { Home } from './pages/Home';
 import { Team } from './pages/Team';
 import { Approvals } from './pages/Approvals';
 import { Onboarding } from './pages/Onboarding';
+import { EntrarCliente } from './pages/EntrarCliente';
+import { ESPACO } from './lib/espaco';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
@@ -53,6 +55,9 @@ export default function App() {
   const route = useHashRoute();
   const onboarded = useApp((s) => s.settings.onboarded);
   const [voice, setVoice] = useState(false);
+  const conectado = useApp((s) => s.integrations.connector?.status === 'conectado');
+  // espaço de cliente da revenda sem acesso neste aparelho: entra com usuário e senha
+  if (ESPACO && !conectado) return (<><EntrarCliente /><Toasts /><ConfirmHost /></>);
   if (!onboarded) return (<><Onboarding /><Toasts /><ConfirmHost /></>);
   return (
     <>

@@ -1,3 +1,4 @@
+import { notificar } from './push.ts';
 // Joe no Instagram: responde o Direct (DM) e os comentários dos posts, com o app fechado.
 // Tudo conforme a documentação oficial da Meta (Instagram Platform):
 //  - webhook: GET com hub.challenge; POST assinado (X-Hub-Signature-256) com os campos "messages" e "comments"
@@ -48,6 +49,8 @@ export function parseInstagram(body: unknown): { dms: DmIn[]; comentarios: Comen
         if (!text && outros.length) text = outros.some((t) => t === 'audio') ? '(o cliente mandou um áudio — o Joe ainda não escuta áudios; peça gentilmente para escrever)' : `(o cliente compartilhou ${outros.some((t) => /reel|post|share|media/.test(String(t))) ? 'um post' : 'um arquivo'})`;
         if (!text && msg.is_unsupported) text = '(o cliente mandou algo que o Instagram não repassa; peça para escrever)';
         if (!text) continue;
+        const ad = (msg as { referral?: { ads_context_data?: { ad_title?: string } } }).referral?.ads_context_data?.ad_title;
+        if ((msg as { referral?: unknown }).referral) text = `(o cliente chegou por um anúncio${ad ? `: "${String(ad).slice(0, 120)}"` : ''}) ${text}`;
         dms.push({ mid: String(msg.mid ?? uid('igm_')), igsid: sender, text, at: tsIso(ev.timestamp), fotos });
       } else if (postback?.title) {
         dms.push({ mid: String(postback.mid ?? uid('igm_')), igsid: sender, text: String(postback.title), at: tsIso(ev.timestamp), fotos: [] });
@@ -226,6 +229,7 @@ export function registerInstagramDm(router: Router, deps: Deps, atendimento: Ate
     try {
       const dec = await joeComentario(deps, { username: c.username, texto: c.text, legendaPost: await legendaDoPost(c.mediaId), privadaPermitida: canais.respostaPrivada && !c.parentId && !!c.fromId });
       if (!dec) { salvarComentario({ ...reg, status: 'erro', erro: 'A inteligência não respondeu.' }); return reg; }
+      if (dec.precisa_responsavel) void notificar(deps, '🙋 Comentário precisa de você', `@${c.username || 'cliente'}: ${c.text.slice(0, 140)}`);
       if (dec.precisa_responsavel) mutateState(db, (d) => { addActivity(d, 'joe', `Comentário de @${c.username || 'cliente'} precisa de você: ${dec.motivo || c.text.slice(0, 120)}`, '#/agente/joe'); });
       if (dec.acao === 'ignorar' || !dec.resposta_publica) { salvarComentario({ ...reg, status: 'ignorado', erro: dec.motivo || undefined }); return reg; }
       const pub = await post(`/${encodeURIComponent(c.commentId)}/replies`, { message: dec.resposta_publica });

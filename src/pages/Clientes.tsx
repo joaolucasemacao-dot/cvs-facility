@@ -12,6 +12,7 @@ import { custoUS } from '../lib/consumo';
 
 interface Cliente {
   id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
+  instalar: string; usuario: string; senha: string;
   canais: { whatsapp: boolean; instagram: boolean };
   consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
 }
@@ -19,7 +20,7 @@ interface Cliente {
 const cotacao = () => Number(localStorage.getItem('cvs-cotacao-dolar') || '5.5') || 5.5;
 const gastoMes = (c: Cliente) => c.consumo.porModelo.reduce((a, r) => a + custoUS(r), 0);
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const mensagem = (c: Cliente) => `Olá! Aqui está o seu acesso ao ${c.agentes.map((a) => AGENTS[a].name).join(', ')} (CVS Facility).\n\n1) Abra este link no celular ou no computador:\n${c.link}\n\n2) Toque em "Instalar" (no iPhone: Compartilhar › Adicionar à Tela de Início).\n3) Siga os passos: explique a sua empresa (pode ser por áudio) e conecte o seu WhatsApp e Instagram em Conexões.\n\nGuarde este link: ele é a sua senha de acesso.`;
+const mensagem = (c: Cliente) => `Olá! Aqui está o seu acesso ao ${c.agentes.map((a) => AGENTS[a].name).join(', ')} (CVS Facility).\n\n1) Abra este link no celular ou no computador:\n${c.instalar}\n\n2) Entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n3) Toque em "Instalar" (no iPhone: Safari › Compartilhar › Adicionar à Tela de Início) e permita as notificações.\n4) Siga os passos: explique a sua empresa (pode ser por áudio) e conecte o seu WhatsApp e Instagram em Conexões.`;
 
 function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: AgentId[]) => void }) {
   return (
@@ -112,17 +113,23 @@ export function ClientesPage() {
                   <span className="xsmall muted">gasto de IA no mês · {c.consumo.chamadas} respostas · {c.conversas} conversas</span>
                 </div>
               </div>
-              {c.ativo && c.link && (
+              {c.ativo && (
+                <div className="acesso mt12">
+                  <div><span className="xsmall muted">Link para baixar</span><b className="small" style={{ wordBreak: 'break-all' }}>{c.instalar}</b></div>
+                  <div><span className="xsmall muted">Usuário</span><b>{c.usuario}</b></div>
+                  <div><span className="xsmall muted">Senha</span><b>{c.senha || '(gere uma senha nova)'}</b></div>
+                </div>
+              )}
+              {c.ativo && (
                 <div className="row mt12" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <input className="input grow" readOnly value={c.link} onFocus={(e) => e.target.select()} aria-label={`Link de instalação de ${c.nome}`} style={{ minWidth: 200 }} />
-                  <button className="btn soft sm" onClick={() => copiar(c.link!)}><Copy size={14} /> Copiar link</button>
+                  <button className="btn soft sm" onClick={() => copiar(mensagem(c), 'Mensagem com link, usuário e senha copiada.')}><Copy size={14} /> Copiar acesso</button>
                   <a className="btn soft sm" href={`https://wa.me/?text=${encodeURIComponent(mensagem(c))}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> Enviar pelo WhatsApp</a>
                   <button className="btn soft sm" onClick={() => setQr(c)}><QrCode size={14} /> QR code</button>
                 </div>
               )}
               <div className="row mt12" style={{ gap: 6, flexWrap: 'wrap' }}>
                 <button className="btn ghost sm" onClick={() => setEditar({ ...c })}><Users size={14} /> Agentes</button>
-                {c.ativo && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Gerar um link novo? O link antigo para de funcionar e o cliente precisa abrir o novo (os dados dele continuam).')) { await cApi(`/api/clientes/${c.id}/novo-link`, { method: 'POST' }); await carregar(); toast.ok('Link novo gerado.'); } }}><RefreshCw size={14} /> Link novo</button>}
+                {c.ativo && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Gerar uma senha nova? A senha antiga para de funcionar e os aparelhos do cliente pedem para entrar de novo (os dados dele continuam).')) { await cApi(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); toast.ok('Senha nova gerada. Envie para o cliente.'); } }}><RefreshCw size={14} /> Senha nova</button>}
                 <button className="btn ghost sm" onClick={async () => { if (c.ativo ? await confirmDialog(`Suspender ${c.nome}? O app dele para de funcionar até você reativar (os dados ficam guardados).`) : true) await salvar(c, { ativo: !c.ativo }); }}><Power size={14} /> {c.ativo ? 'Suspender' : 'Reativar'}</button>
               </div>
             </div>
@@ -144,9 +151,9 @@ export function ClientesPage() {
       </Modal>
 
       <Modal open={!!qr} onClose={() => setQr(null)} title={`Link de ${qr?.nome ?? ''}`}
-        footer={<><button className="btn ghost" onClick={() => qr?.link && copiar(mensagem(qr), 'Mensagem copiada.')}><Copy size={14} /> Copiar mensagem</button>{qr?.link && <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(mensagem(qr))}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Enviar pelo WhatsApp</a>}</>}>
-        {qr?.link && <><Qr texto={qr.link} /><p className="small text2 mt12" style={{ textAlign: 'center' }}>Aponte a câmera do celular para o código, ou envie o link. Ao abrir, o app entra sozinho no espaço do cliente e mostra o botão de instalar.</p>
-          <input className="input mt8" readOnly value={qr.link} onFocus={(e) => e.target.select()} aria-label="Link de instalação" /></>}
+        footer={<><button className="btn ghost" onClick={() => qr && copiar(mensagem(qr), 'Mensagem copiada.')}><Copy size={14} /> Copiar acesso</button>{qr && <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(mensagem(qr))}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Enviar pelo WhatsApp</a>}</>}>
+        {qr && <><Qr texto={qr.instalar} /><p className="small text2 mt12" style={{ textAlign: 'center' }}>Aponte a câmera do celular para o código, ou envie o link. O cliente entra com o usuário e a senha abaixo e instala o app.</p>
+          <div className="acesso mt12"><div><span className="xsmall muted">Link para baixar</span><b className="small" style={{ wordBreak: 'break-all' }}>{qr.instalar}</b></div><div><span className="xsmall muted">Usuário</span><b>{qr.usuario}</b></div><div><span className="xsmall muted">Senha</span><b>{qr.senha}</b></div></div></>}
       </Modal>
     </div>
   );

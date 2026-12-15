@@ -1,3 +1,4 @@
+import { notificar } from './push.ts';
 // Atendimento automático do Joe, igual para todos os canais (WhatsApp e Direct do Instagram):
 // espera o cliente terminar de digitar, gera a resposta, envia as fotos pedidas e depois o texto.
 // O Joe nunca fica mudo: se a IA falhar, tenta de novo e, no fim, manda uma resposta educada e avisa a equipe.
@@ -62,6 +63,7 @@ export function criarAtendimento(deps: Deps) {
             const c = findConversation(d, convId);
             if (!c) return false;
             upsertConversation(d, { ...c, needsHuman: true, updatedAt: nowISO() });
+            void notificar(deps, '⚠️ O Joe precisa de você', `Não consegui responder ${c.contactName} agora. Confira a conversa.`);
             addActivity(d, 'joe', `O Joe teve um problema para responder ${c.contactName} (a inteligência não respondeu). Ele avisou o cliente e segue no piloto automático; confira a conversa.`, '#/agente/joe');
           });
         }

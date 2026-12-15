@@ -1,3 +1,4 @@
+import { registerPush, resumoDoDia } from './push.ts';
 // Monta o servidor: rotas de cada parte + arquivos do app.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type Config, calendarSecret, features } from './config.ts';
@@ -128,6 +129,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerCalendar(router, deps);
   registerAiProxy(router, deps);
   registerVoz(router, deps);
+  registerPush(router, deps);
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
   type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
@@ -171,6 +173,6 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     }
   }
 
-  const tarefas = () => { void instagram.tick(); instagramDm.limpar(); clientes?.tarefas(); };
+  const tarefas = () => { void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); clientes?.tarefas(); };
   return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas };
 }

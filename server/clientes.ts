@@ -1,7 +1,8 @@
 // Clientes da revenda: cada cliente ganha um espaço próprio no MESMO servidor, em /c/<id>/,
 // com banco de dados separado (nada se mistura), só os agentes que a revenda liberou e a chave
 // do Claude da revenda (o cliente usa, mas não vê nem troca). O cliente instala o app pelo link.
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { cifrar, decifrar } from './credenciais.ts';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -14,7 +15,19 @@ import type { Fetch } from './app.ts';
 export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
 
-interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string }
+interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null }
+
+// senha fácil de ditar por telefone: sem letras/números que confundem (0/O, 1/l/I)
+const ALFA = 'abcdefghjkmnpqrstuvwxyz23456789';
+export const novaSenha = () => Array.from({ length: 8 }, (_, i) => (i === 4 ? '-' : '') + ALFA[randomInt(ALFA.length)]).join('');
+const hashSenha = (senha: string, sal = randomBytes(16).toString('hex')) => `${sal}:${scryptSync(senha, sal, 32).toString('hex')}`;
+export function senhaConfere(senha: string, guardado: string | null): boolean {
+  if (!guardado) return false;
+  const [sal, h] = guardado.split(':');
+  const a = Buffer.from(h ?? '', 'hex'), b = scryptSync(senha, sal ?? '', 32);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+const usuarioDe = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'cliente';
 
 type AppCliente = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void };
 
@@ -63,6 +76,22 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   db.exec(`CREATE TABLE IF NOT EXISTS clientes (
     id TEXT PRIMARY KEY, nome TEXT NOT NULL, agentes TEXT NOT NULL, versao INTEGER NOT NULL DEFAULT 1,
     ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)`);
+  const cols = (db.prepare('PRAGMA table_info(clientes)').all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes('usuario')) db.exec('ALTER TABLE clientes ADD COLUMN usuario TEXT; ALTER TABLE clientes ADD COLUMN senha_hash TEXT; ALTER TABLE clientes ADD COLUMN senha_cifrada TEXT;');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS clientes_usuario ON clientes (usuario)');
+  const tentativas = new Map<string, { n: number; desde: number }>();
+  /** define usuário (se ainda não tem) e uma senha nova; guarda a senha cifrada para o painel poder mostrar de novo */
+  function darAcesso(id: string, nome: string): void {
+    const l = linha(id)!;
+    let usuario = l.usuario;
+    if (!usuario) {
+      const base = usuarioDe(nome);
+      usuario = base;
+      for (let i = 2; db.prepare('SELECT 1 FROM clientes WHERE usuario = ?').get(usuario); i++) usuario = `${base}${i}`;
+    }
+    const senha = novaSenha();
+    db.prepare('UPDATE clientes SET usuario = ?, senha_hash = ?, senha_cifrada = ? WHERE id = ?').run(usuario, hashSenha(senha), cifrar(principal.token, senha), id);
+  }
   const abertos = new Map<string, AppCliente>();
   const linha = (id: string) => db.prepare('SELECT * FROM clientes WHERE id = ?').get(id) as Linha | undefined;
 
@@ -113,7 +142,11 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       empresa = d?.company?.tradeName || d?.company?.name || '';
       conversas = d?.conversations?.length ?? 0;
     }
-    return { id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas };
+    return {
+      id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas,
+      // o que a revenda manda para o cliente: o link para baixar/abrir o app, o usuário e a senha
+      instalar: `${base(req)}/c/${l.id}/`, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
+    };
   }
 
   const validarAgentes = (v: unknown): string[] => {
@@ -123,6 +156,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   };
 
   router.add('GET', '/api/clientes', ({ req, res }) => {
+    for (const r of db.prepare('SELECT id, nome FROM clientes WHERE usuario IS NULL').all() as { id: string; nome: string }[]) darAcesso(r.id, r.nome); // clientes antigos ganham usuário e senha
     const rows = db.prepare('SELECT * FROM clientes ORDER BY criado_em DESC').all() as unknown as Linha[];
     send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl });
   });
@@ -134,6 +168,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const agentes = validarAgentes(b.agentes);
     const id = randomBytes(6).toString('hex'); // 12 caracteres: o endereço do cliente
     db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
+    darAcesso(id, nome);
     log('clientes', `Cliente criado: ${nome} (${agentes.join(', ')}).`);
     send(res, 200, resumo(req, linha(id)!));
   });
@@ -163,6 +198,18 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     send(res, 200, resumo(req, n));
   });
 
+  // senha nova: a antiga deixa de valer e os aparelhos conectados saem (entram de novo com a senha nova)
+  router.add('POST', '/api/clientes/:id/nova-senha', ({ req, res, params }) => {
+    const l = linha(params.id);
+    if (!l) throw new HttpError(404, 'Cliente não encontrado.');
+    darAcesso(l.id, l.nome);
+    db.prepare('UPDATE clientes SET versao = versao + 1 WHERE id = ?').run(l.id);
+    const n = linha(l.id)!;
+    atualizarAberto(n);
+    log('clientes', `Senha nova gerada para ${n.nome}.`);
+    send(res, 200, resumo(req, n));
+  });
+
   /** Encaminha /c/<id>/... para o espaço do cliente. Devolve false se não for desse caminho. */
   async function encaminhar(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
     const m = pathname.match(/^\/c\/([^/]+)(\/.*)?$/);
@@ -175,6 +222,23 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       return true;
     }
     if (!m[2]) { res.writeHead(301, { Location: `/c/${l.id}/` }); res.end(); return true; } // sem a barra, os arquivos do app não carregam
+    // entrar com usuário e senha (o app instalado guarda o acesso; nada de senha no link)
+    if (m[2] === '/api/entrar' && req.method === 'POST') {
+      const t = tentativas.get(l.id);
+      if (t && Date.now() - t.desde < 15 * 60_000 && t.n >= 10) { send(res, 429, { erro: true, mensagem: 'Muitas tentativas erradas. Espere 15 minutos e tente de novo.' }); return true; }
+      let b: { usuario?: string; senha?: string } = {};
+      try { b = await readJson(req); } catch { /* corpo inválido */ }
+      const ok = String(b.usuario ?? '').trim().toLowerCase() === (l.usuario ?? '\u0000') && senhaConfere(String(b.senha ?? '').trim().toLowerCase(), l.senha_hash);
+      if (!ok) {
+        const x = t && Date.now() - t.desde < 15 * 60_000 ? t : { n: 0, desde: Date.now() };
+        x.n++; tentativas.set(l.id, x);
+        send(res, 401, { erro: true, mensagem: 'Usuário ou senha incorretos. Confira o que você recebeu.' });
+        return true;
+      }
+      tentativas.delete(l.id);
+      send(res, 200, { ok: true, token: tokenDoCliente(principal.token, l.id, l.versao), cliente: l.nome });
+      return true;
+    }
     const app = abrir(l);
     const q = (req.url ?? '').indexOf('?');
     req.url = m[2] + (q >= 0 ? (req.url ?? '').slice(q) : '');
