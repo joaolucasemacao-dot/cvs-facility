@@ -27,9 +27,9 @@ export function view(d: Doc): View {
   };
 }
 
-export function addActivity(d: Doc, agent: Activity['agent'], text: string, link?: string) {
+export function addActivity(d: Doc, agent: Activity['agent'], text: string, link?: string, extra: Partial<Pick<Activity, 'tipo' | 'nome'>> = {}) {
   const list = (d.activity ?? []) as Activity[];
-  d.activity = [{ id: uid('a_'), agent, text, link, at: nowISO() }, ...list].slice(0, 300);
+  d.activity = [{ id: uid('a_'), agent, text, link, at: nowISO(), ...extra }, ...list].slice(0, 300);
 }
 
 export function upsertConversation(d: Doc, c: Conversation) {

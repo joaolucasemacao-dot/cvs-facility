@@ -9,7 +9,7 @@ import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Person, Switch, Tabs, toast, confirmDialog } from '../../components/ui';
 import { deliver, joeRespond, msg, newConversation, type FotoJoe } from '../../services/joe';
-import { Catalogo, Comentarios, EscolherFoto, Foto } from './JoeCatalogo';
+import { CanaisDoJoe, Catalogo, Comentarios, EscolherFoto, Foto } from './JoeCatalogo';
 import { connectorFeatures } from '../../services/connector';
 import { planoCliente } from '../../agents/registry';
 import { whatsappReady } from '../../services/whatsapp';
@@ -179,9 +179,9 @@ export function JoePage() {
       ]}>
         <button className="btn white" onClick={() => setNewModal(true)}><MessageCirclePlus size={18} /> Testar o Joe</button>
         {!whatsappReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('whatsapp'); }}>Conectar WhatsApp</a>}
-        {!connectorFeatures()?.instagramDm && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
+        {!planoCliente() && !connectorFeatures()?.instagramDm && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
       </AgentHero>
-      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, { id: 'comentarios', label: 'Comentários', count: comentPend }, { id: 'funil', label: 'Funil de vendas' }, ...(semLex ? [{ id: 'agenda' as const, label: 'Agenda' }] : []), { id: 'treinar', label: 'Treinar por áudio' }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, ...(planoCliente() ? [] : [{ id: 'comentarios' as const, label: 'Comentários', count: comentPend }]), { id: 'funil', label: 'Funil de vendas' }, ...(semLex ? [{ id: 'agenda' as const, label: 'Agenda' }] : []), { id: 'treinar', label: planoCliente() ? 'Ensinar o Joe' : 'Treinar por áudio' }]} />
       <div className="mt16">
         {tab === 'conversas' && (
           <div className="grid joe-grid">
@@ -247,6 +247,7 @@ export function JoePage() {
         {tab === 'catalogo' && <Catalogo />}
         {tab === 'comentarios' && <Comentarios />}
         {tab === 'treinar' && <AudioTrainer agent="joe" />}
+        {tab === 'treinar' && planoCliente() && <div className="mt16"><CanaisDoJoe /></div>}
       </div>
       <Modal open={newModal} onClose={() => setNewModal(false)} agent="joe" title="Testar o Joe (simulação)"
         footer={<><button className="btn ghost" onClick={() => setNewModal(false)}>Cancelar</button><button className="btn agent" onClick={create}>Começar conversa</button></>}>

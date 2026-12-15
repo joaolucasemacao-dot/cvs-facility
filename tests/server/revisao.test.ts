@@ -98,8 +98,12 @@ test('notificações: reunião marcada e pedido de ajuda chegam no celular (Web 
     assert.equal(await resumo(19), true);
     assert.equal(await resumo(20), false, 'só uma vez por dia');
     assert.equal(pushes.length, 3);
-    const d = readState(s.db).data as { events: unknown[] };
+    const d = readState(s.db).data as { events: unknown[]; activity: { tipo?: string; nome?: string; text: string }[] };
     assert.equal(d.events.length, 1);
+    const fech = d.activity.filter((x) => x.tipo === 'fechamento');
+    assert.equal(fech.length, 1, 'o fechamento aparece no painel do cliente');
+    assert.equal(fech[0].nome, 'Ana');
+    assert.match(fech[0].text, /^Fechei com Ana/);
   } finally { await s.close(); }
 });
 

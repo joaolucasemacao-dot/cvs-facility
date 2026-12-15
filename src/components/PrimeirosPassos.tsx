@@ -23,7 +23,6 @@ export function PrimeirosPassos() {
     { titulo: 'Ensine o Joe sobre a sua empresa', dica: 'Fale por áudio: o que vende, preços, horários e o jeito de atender.', ok: treinado, ir: ir('#/agente/joe') },
     { titulo: 'Converse com o Joe como se fosse um cliente', dica: 'Em Joe › Testar o Joe. Ajuste o que não ficar do seu jeito.', ok: testou, ir: ir('#/agente/joe') },
     { titulo: 'Conecte o seu WhatsApp Business', dica: 'Passo a passo com onde achar cada chave.', ok: !!f?.whatsapp, ir: () => irParaConexao('whatsapp') },
-    { titulo: 'Conecte o Instagram', dica: 'Para o Joe responder o Direct e os comentários.', ok: !!f?.instagramDm, ir: () => irParaConexao('instagram'), opcional: true },
     { titulo: 'Cadastre seus produtos com fotos', dica: 'O Joe manda a foto certa quando o cliente pedir.', ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true },
     { titulo: 'Ative os avisos no celular', dica: 'Saiba na hora quando o Joe marcar uma reunião.', ok: notif, ir: ir('#/'), opcional: true },
     { titulo: 'Instale o app', dica: 'Fica na tela inicial, como qualquer aplicativo.', ok: instalado(), ir: ir('#/'), opcional: true },

@@ -81,6 +81,10 @@ export interface Activity {
   text: string;
   at: string;
   link?: string;
+  /** "fechamento": o Joe fechou com um cliente (aparece no painel do cliente e conta nos fechados) */
+  tipo?: 'fechamento';
+  /** nome do cliente que fechou */
+  nome?: string;
 }
 
 export type ApprovalType = 'hamilton.emit' | 'sherlock.message' | 'mac.publish' | 'joe.reply' | 'finn.charge';

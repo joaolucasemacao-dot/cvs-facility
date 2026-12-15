@@ -34,7 +34,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           </div>
         </div>
         {navItem('/', 'Início', <Home size={18} />)}
-        {navItem('/aprovacoes', 'Aprovações', <Inbox size={18} />, pending ? <span className="count">{pending}</span> : null)}
+        {!planoCliente() && navItem('/aprovacoes', 'Aprovações', <Inbox size={18} />, pending ? <span className="count">{pending}</span> : null)}
         <div className="nav-label">Sua equipe</div>
         {agentList().map((a) => (
           <a
@@ -51,7 +51,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
         <div className="nav-label">Configurar</div>
         {navItem('/integracoes', 'Conexões', <Plug size={18} />)}
         {!planoCliente() && navItem('/clientes', 'Clientes', <Users size={18} />)}
-        {navItem('/manual', 'Manual', <BookOpen size={18} />)}
+        {!planoCliente() && navItem('/manual', 'Manual', <BookOpen size={18} />)}
         {navItem('/ajustes', 'Ajustes', <Settings size={18} />)}
         <div className="sidebar-foot">
           <button className="btn block" onClick={onVoice}><Mic size={18} /> Falar com a equipe</button>
@@ -79,9 +79,13 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
 
       <nav className="bottom-nav">
         <a href="#/" className={cls(route === '/' && 'active')}><Home size={21} />Início</a>
-        <a href="#/agentes" className={cls((route === '/agentes' || !!agentRoute) && 'active')}><Users size={21} />Equipe</a>
+        {planoCliente()?.length === 1
+          ? <a href={`#/agente/${planoCliente()![0]}`} className={cls(!!agentRoute && 'active')}><Users size={21} />{AGENTS[planoCliente()![0]].name}</a>
+          : <a href="#/agentes" className={cls((route === '/agentes' || !!agentRoute) && 'active')}><Users size={21} />Equipe</a>}
         <button className="fab" onClick={onVoice} aria-label="Falar com a equipe"><Mic size={24} /></button>
-        <a href="#/aprovacoes" className={cls(route === '/aprovacoes' && 'active')}><Inbox size={21} />Aprovar{pending ? <span className="badge-dot" /> : null}</a>
+        {planoCliente()
+          ? <a href="#/ajustes" className={cls(route === '/ajustes' && 'active')}><Settings size={21} />Ajustes</a>
+          : <a href="#/aprovacoes" className={cls(route === '/aprovacoes' && 'active')}><Inbox size={21} />Aprovar{pending ? <span className="badge-dot" /> : null}</a>}
         <a href="#/integracoes" className={cls(route === '/integracoes' && 'active')}><Plug size={21} />Conectar</a>
       </nav>
     </div>

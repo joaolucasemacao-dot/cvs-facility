@@ -175,7 +175,17 @@ export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', '
 
 /** Plano do cliente da revenda (null = todos os agentes). */
 let liberados: AgentId[] | null = null;
-export const definirPlano = (a: string[] | null | undefined) => { liberados = a?.length ? AGENT_ORDER.filter((id) => a.includes(id)) : null; };
+export const definirPlano = (a: string[] | null | undefined) => {
+  liberados = a?.length ? AGENT_ORDER.filter((id) => a.includes(id)) : null;
+  if (liberados) {
+    // cliente da revenda: o Joe atende só no WhatsApp
+    Object.assign(AGENTS.joe, {
+      tagline: 'Atende seus clientes no WhatsApp 24 horas e marca os horários.',
+      description: 'Responde seus clientes no WhatsApp 24 horas, com o seu jeito de vender: tira dúvidas, manda as fotos dos produtos e marca os horários na agenda.',
+      channels: ['WhatsApp'],
+    });
+  }
+};
 export const planoCliente = () => liberados;
 /** Agente que assina um pedido à IA: o preferido, ou um que o cliente contratou (o servidor bloqueia os outros). */
 export const agenteDoPlano = (pref: AgentId): AgentId => (!liberados || liberados.includes(pref) ? pref : liberados[0]);

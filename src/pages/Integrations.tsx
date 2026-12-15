@@ -375,7 +375,7 @@ function ConexaoCard({ def, s, onOpen }: { def: IntegrationDef; s: Situacao; onO
   return (
     <button type="button" className={cls('card conexao-card', !def.semChave && f.length > 0 && 'com-falta')} onClick={onOpen}>
       <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <div className="row" style={{ gap: 4 }}>{def.agents.slice(0, 7).map((a) => <AgentAvatar key={a} id={a} size={def.agents.length > 3 ? 24 : 32} />)}</div>
+        <div className="row" style={{ gap: 4 }}>{def.agents.filter((a) => !planoCliente() || planoCliente()!.includes(a)).slice(0, 7).map((a) => <AgentAvatar key={a} id={a} size={def.agents.length > 3 ? 24 : 32} />)}</div>
         <StatusLinha def={def} s={s} />
       </div>
       <div>
@@ -412,18 +412,18 @@ export function Integrations() {
   const plano = planoCliente(); // cliente da revenda: só os agentes dele e só as contas dos canais (cérebro e servidor já vêm incluídos)
   const porAgente = useMemo(() => (plano ?? AGENT_ORDER).map((a) => ({
     a,
-    falta: PRECISA[a].filter((id) => !plano || (id !== 'claude' && id !== 'connector')).map((id) => integrationById(id)).filter((d) => faltando(d, s).length > 0),
+    falta: PRECISA[a].filter((id) => !plano || (id !== 'claude' && id !== 'connector' && id !== 'instagram')).map((id) => integrationById(id)).filter((d) => faltando(d, s).length > 0),
   })), [s.cerebro, s.servidor, s.features, s.chaves]); // eslint-disable-line react-hooks/exhaustive-deps
   const prontos = porAgente.filter((x) => !x.falta.length).length;
 
-  const grupo = (g: IntegrationDef['grupo']) => INTEGRATIONS.filter((d) => d.grupo === g && d.id !== 'claude' && (!plano || (d.id !== 'connector' && d.agents.some((a) => plano.includes(a)))));
+  const grupo = (g: IntegrationDef['grupo']) => INTEGRATIONS.filter((d) => d.grupo === g && d.id !== 'claude' && (!plano || (d.id !== 'connector' && d.id !== 'instagram' && d.agents.some((a) => plano.includes(a)))));
 
   return (
     <div className="page">
-      <div className="topbar"><div><h1>Conexões</h1><div className="sub">Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</div></div></div>
+      <div className="topbar"><div><h1>Conexões</h1><div className="sub">{planoCliente()?.length === 1 ? 'Conecte o WhatsApp: siga o passo a passo, cole' : 'Veja o que falta para cada agente, cole'} a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</div></div></div>
 
       <section className="card">
-        <div className="card-title"><h3>O que falta para cada agente</h3><span className={cls('chip', prontos === porAgente.length ? 'good' : '')}>{prontos} de {porAgente.length} prontos</span></div>
+        <div className="card-title"><h3>{planoCliente()?.length === 1 ? `O que falta para o ${AGENTS[planoCliente()![0]].name}` : 'O que falta para cada agente'}</h3><span className={cls('chip', prontos === porAgente.length ? 'good' : '')}>{planoCliente()?.length === 1 ? (prontos ? 'pronto' : 'falta pouco') : `${prontos} de ${porAgente.length} prontos`}</span></div>
         <div className="falta-lista">
           {porAgente.map(({ a, falta }) => {
             const ag = AGENTS[a];
@@ -482,7 +482,7 @@ export function Integrations() {
         <Drawer open onClose={() => setOpen(null)}>
           <div style={{ padding: 22 }} className="col">
             <div className="row between">
-              <div className="row" style={{ gap: 6 }}>{def.agents.slice(0, 4).map((a) => <AgentAvatar key={a} id={a} size={30} />)}</div>
+              <div className="row" style={{ gap: 6 }}>{def.agents.filter((a) => !planoCliente() || planoCliente()!.includes(a)).slice(0, 4).map((a) => <AgentAvatar key={a} id={a} size={30} />)}</div>
               <button type="button" className="icon-btn plain" onClick={() => setOpen(null)} aria-label="Fechar"><X size={20} /></button>
             </div>
             <h2 className="mt16" style={{ fontSize: 22 }}>{def.name}</h2>

@@ -19,7 +19,7 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
         <h2 className="onboard-title">Sua equipe entendeu assim</h2>
         <p className="small text2 mt8">Confira e corrija o que precisar. {p.usouIA ? '' : 'Sem a inteligência ligada, separei a sua fala por assunto; com ela ligada, a equipe resume e organiza melhor.'}</p>
       </div>
-      <label className="field"><span>Como a empresa funciona (todos os agentes leem)</span>
+      <label className="field"><span>Como a empresa funciona {planoCliente()?.length === 1 ? `(o ${AGENTS[planoCliente()![0]].name} lê)` : '(todos os agentes leem)'}</span>
         <textarea className="textarea" style={{ minHeight: 110 }} value={p.resumo} onChange={(x) => setP({ ...p, resumo: x.target.value })} />
       </label>
       {(p.horario.abre || p.horario.dias?.length) && (

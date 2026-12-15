@@ -113,12 +113,12 @@ export function aplicarConfiguracao(p: PropostaConfig, e: Escolhas, duracaoSeg: 
   if (e.horario && p.horario.abre && p.horario.fecha) { company.openHour = p.horario.abre; company.closeHour = p.horario.fecha; feito.push(`Horário: ${p.horario.abre}–${p.horario.fecha}`); }
   if (e.horario && p.horario.dias?.length) company.workDays = p.horario.dias;
   s.patch({ company: { ...s.company, ...company } });
-  feito.push('Todos os agentes já sabem como a empresa funciona.');
+  feito.push(planoCliente()?.length === 1 ? `O ${AGENTS[planoCliente()![0]].name} já sabe como a sua empresa funciona.` : 'Todos os agentes já sabem como a empresa funciona.');
   for (const a of AGENTES_CONFIG) {
     const txt = p.agentes[a]?.trim();
     if (!txt || e.agentes[a] === false) continue;
     s.addTraining(a, { title: 'Como a empresa funciona (áudio de boas-vindas)', transcript: txt, durationSec: duracaoSeg, active: true });
-    feito.push(`${AGENTS[a].name} recebeu as instruções dele.`);
+    if ((planoCliente()?.length ?? 0) !== 1) feito.push(`${AGENTS[a].name} recebeu as instruções dele.`);
   }
   const brand = s.brand;
   const nova = { ...brand };

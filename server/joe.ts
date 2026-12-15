@@ -179,10 +179,10 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       };
       d.events = [...v.events, event].sort((a, b) => a.start.localeCompare(b.start));
       if (conv) upsertConversation(d, { ...conv, stage: 'reuniao', contactName: nome, pendingSlot: undefined, updatedAt: nowISO() });
-      addActivity(d, 'joe', `Joe fechou reunião com ${nome} (${fmtWhen(date, hora)}) ${conv?.channel === 'instagram' ? 'pelo Instagram' : 'pelo WhatsApp'}.`, '#/agente/joe');
-      addActivity(d, 'op', `Lex colocou na agenda: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/op');
+      addActivity(d, 'joe', `Fechei com ${nome}: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/joe', { tipo: 'fechamento', nome });
+      if (!deps.config.agentes?.length || deps.config.agentes.includes('op')) addActivity(d, 'op', `Lex colocou na agenda: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/op');
       result = { agendado: true, evento: { titulo: event.title, inicio: event.start, duracao_min: dur }, endereco: v.company.address || null };
-      void notificar(deps, '📅 O Joe marcou uma reunião', `${nome} — ${fmtWhen(date, hora)}`);
+      void notificar(deps, `🎉 O Joe fechou com ${nome}`, `${event.title} — ${fmtWhen(date, hora)}`);
     });
     if (result === null) throw new Error('Os dados da empresa ainda não foram sincronizados.');
     return result;
@@ -192,6 +192,11 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       const conv = findConversation(d, convId);
       if (!conv) return false;
       upsertConversation(d, { ...conv, stage: String(i.etapa) as LeadStage, interest: String(i.interesse), summary: String(i.resumo), updatedAt: nowISO() });
+      // venda fechada (sem reunião): conta como fechamento, uma vez por cliente
+      if (i.etapa === 'fechado' && conv.stage !== 'fechado') {
+        addActivity(d, 'joe', `Fechei com ${conv.contactName}${i.interesse ? `: ${String(i.interesse).slice(0, 80)}` : ''}.`, '#/agente/joe', { tipo: 'fechamento', nome: conv.contactName });
+        void notificar(deps, `🎉 O Joe fechou com ${conv.contactName}`, String(i.resumo || i.interesse || 'Venda fechada pelo WhatsApp.').slice(0, 140));
+      }
     });
     return { ok: true };
   }

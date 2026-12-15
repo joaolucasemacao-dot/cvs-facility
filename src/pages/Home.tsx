@@ -1,3 +1,4 @@
+import { PainelCliente } from './PainelCliente';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 import { FotoGuardada } from '../components/BusinessPhotos';
@@ -31,6 +32,11 @@ function useAgentMetrics(): Record<AgentId, string> {
 }
 
 export function Home() {
+  if (planoCliente()) return <PainelCliente />; // cliente da revenda: início próprio, tranquilo
+  return <HomeRevenda />;
+}
+
+function HomeRevenda() {
   const plano = planoCliente();
   const tem = (a: string) => !plano || plano.includes(a as never); // cliente da revenda: só o que ele contratou
   const conversas = useApp((s) => s.conversations);

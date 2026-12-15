@@ -11,6 +11,7 @@ import { aiReady } from '../../lib/ai';
 import { cApi, connectorFeatures } from '../../services/connector';
 import { MAX_FOTOS, descreverFoto, guardarFoto, novoProduto } from '../../services/catalogo';
 import { irParaConexao } from '../../services/integrations';
+import { planoCliente } from '../../agents/registry';
 
 /** Foto guardada (no aparelho ou no servidor) pela chave. */
 export function Foto({ k, alt, className, style }: { k: string; alt: string; className?: string; style?: React.CSSProperties }) {
@@ -183,9 +184,9 @@ export function CanaisDoJoe() {
     <div className="card col" style={{ gap: 14 }}>
       <b>Onde o Joe atende sozinho</b>
       {linha(canais.whatsapp, (v) => set({ whatsapp: v }), 'WhatsApp da empresa', 'Responde todas as conversas, manda fotos do catálogo e marca horário na agenda da Lex.', !!f?.whatsapp, 'whatsapp')}
-      {linha(canais.instagramDm, (v) => set({ instagramDm: v }), 'Direct do Instagram', 'Responde as mensagens do Direct do mesmo jeito que no WhatsApp (inclusive com fotos).', !!f?.instagramDm, 'instagram')}
-      {linha(canais.comentarios, (v) => set({ comentarios: v }), 'Comentários dos posts', 'Responde em público, curto e simpático. Ignora spam e avisa você se for reclamação.', !!f?.instagramDm, 'instagram')}
-      {linha(canais.respostaPrivada, (v) => set({ respostaPrivada: v }), 'Chamar no Direct quem pergunta preço', 'Quem comenta "quanto custa?" recebe a resposta no Direct (a Meta permite uma mensagem por comentário, até 7 dias).', !!f?.instagramDm, 'instagram')}
+      {!planoCliente() && linha(canais.instagramDm, (v) => set({ instagramDm: v }), 'Direct do Instagram', 'Responde as mensagens do Direct do mesmo jeito que no WhatsApp (inclusive com fotos).', !!f?.instagramDm, 'instagram')}
+      {!planoCliente() && linha(canais.comentarios, (v) => set({ comentarios: v }), 'Comentários dos posts', 'Responde em público, curto e simpático. Ignora spam e avisa você se for reclamação.', !!f?.instagramDm, 'instagram')}
+      {!planoCliente() && linha(canais.respostaPrivada, (v) => set({ respostaPrivada: v }), 'Chamar no Direct quem pergunta preço', 'Quem comenta "quanto custa?" recebe a resposta no Direct (a Meta permite uma mensagem por comentário, até 7 dias).', !!f?.instagramDm, 'instagram')}
       {linha(canais.retomar !== false, (v) => set({ retomar: v }), 'Retomar quem parou de responder', 'Se o cliente some no meio da conversa, o Joe manda UMA mensagem gentil algumas horas depois (só em horário comercial).', !!f?.whatsapp, 'whatsapp')}
       <p className="xsmall muted">Em cada conversa você ainda pode desligar o "Joe responde sozinho" e assumir.</p>
     </div>

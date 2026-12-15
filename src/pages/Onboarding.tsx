@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowLeft, Brain, Sparkles, Check, Server } from 'lucide-react';
 import { useApp } from '../store/store';
-import { agentList } from '../agents/registry';
+import { agentList, planoCliente } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { Field, Logo, Modal, Spinner, toast } from '../components/ui';
 import { checkConnector, cleanUrl } from '../services/connector';
@@ -17,6 +17,7 @@ import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
 import { useHost } from '../lib/host';
 import { InstalarApp } from '../components/InstalarApp';
+import { VozDoJoe } from '../components/VozDoJoe';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 
 const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Seus agentes', 'Cérebro', 'Começar'];
@@ -96,7 +97,7 @@ export function Onboarding() {
         {step === 0 && (
           <div className="mt24">
             <h1 className="onboard-title">{cliente ? `Bem-vindo${cliente.cliente ? `, ${cliente.cliente}` : ''}!` : 'Conheça sua nova equipe.'}</h1>
-            <p className="text2 mt8">{cliente ? `${agentList().map((a) => a.name).join(', ')} já está pronto para trabalhar para você. Em 3 minutos você explica como a empresa funciona (pode ser por áudio) e conecta o seu WhatsApp e Instagram.` : 'Sete funcionários virtuais, cada um cuidando de uma área da sua empresa. Você comanda por voz ou texto — e aprova tudo o que importa.'}</p>
+            <p className="text2 mt8">{cliente ? `${agentList().map((a) => a.name).join(', ')} já está pronto para trabalhar para você. São só 3 passos: o nome da empresa, um áudio ensinando o Joe e conectar o seu WhatsApp.` : 'Sete funcionários virtuais, cada um cuidando de uma área da sua empresa. Você comanda por voz ou texto — e aprova tudo o que importa.'}</p>
             <div className="grid g2 mt16" style={{ gap: 10 }}>
               {agentList().map((a) => (
                 <div key={a.id} className="row" style={{ gap: 10, padding: 10, borderRadius: 18, background: a.soft }}>
@@ -112,7 +113,19 @@ export function Onboarding() {
           </div>
         )}
 
-        {step === 1 && (
+        {step === 1 && cliente && (
+          <div className="mt24">
+            <h2 className="onboard-title">Sua empresa</h2>
+            <p className="text2 mt8 small">Só o nome, para o Joe se apresentar. É opcional: dá para mudar depois em Ajustes.</p>
+            <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Nome da empresa</span><input className="input" value={company.tradeName} onChange={(e) => useApp.getState().setCompany({ tradeName: e.target.value })} placeholder="Ex.: Pizzaria do Zé" /></label>
+            <div className="row between mt24">
+              <button className="btn ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /> Voltar</button>
+              <button className="btn primary" onClick={() => setStep(2)}>{company.tradeName ? 'Continuar' : 'Pular'} <ArrowRight size={16} /></button>
+            </div>
+          </div>
+        )}
+
+        {step === 1 && !cliente && (
           <div className="mt24">
             <h2 className="onboard-title">Sua empresa</h2>
             <p className="text2 mt8 small">Digite o CNPJ que nós buscamos o resto. Você pode completar depois em Ajustes.</p>
@@ -132,7 +145,12 @@ export function Onboarding() {
             {montando ? (
               <div className="col" style={{ alignItems: 'center', gap: 12, padding: '40px 0' }}><Spinner /><span className="small">Montando a configuração da sua equipe…</span></div>
             ) : proposta && !configurado ? (
-              <RevisaoConfig proposta={proposta} segundos={exp?.seg ?? 0} onSalvo={(f) => { salvo(f); setStep(3); }} />
+              <RevisaoConfig proposta={proposta} segundos={exp?.seg ?? 0} onSalvo={(f) => { salvo(f); setStep(cliente ? 5 : 3); }} />
+            ) : cliente ? (
+              <VozDoJoe
+                onConcluir={(texto, seg) => { const e = { texto, seg }; setExp(e); setExample(false); if (aiReady()) void montar(e); else setStep(5); }}
+                onDepois={() => setStep(5)}
+              />
             ) : (
               <ExplicarEmpresa
                 onConcluir={(texto, seg) => { const e = { texto, seg }; setExp(e); setExample(false); if (aiReady()) void montar(e); else { toast.ok('Explicação guardada! Depois de escolher o cérebro, a equipe monta a configuração.'); setStep(3); } }}
@@ -182,8 +200,8 @@ export function Onboarding() {
               : proposta ? <div className="mt16"><RevisaoConfig proposta={proposta} segundos={exp.seg} onSalvo={salvo} /></div>
               : <div className="banner mt16"><Sparkles size={18} /><span className="small grow">Sua explicação foi gravada. Agora a equipe monta a configuração para você conferir.</span><button className="btn primary sm" onClick={() => void montar()}>Montar agora</button></div>
             )}
-            {configurado && <div className="banner good mt16"><Check size={18} /><span className="small">Equipe configurada com a sua explicação.</span></div>}
-            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><AtivarNotificacoes /><p className="small text2">Último passo: em <b>Conexões</b>, cole as chaves do seu <b>WhatsApp</b> e do seu <b>Instagram</b>. O passo a passo está lá, com onde achar cada uma.</p></div> : <>
+            {configurado && <div className="banner good mt16"><Check size={18} /><span className="small">{planoCliente() ? 'O Joe já aprendeu com a sua explicação.' : 'Equipe configurada com a sua explicação.'}</span></div>}
+            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><AtivarNotificacoes /><p className="small text2">Último passo: em <b>Conexões</b>, conecte o seu <b>WhatsApp</b>. O passo a passo está lá, com onde achar cada chave.</p></div> : <>
             <p className="text2 mt16 small">Quer explorar com dados de exemplo antes de usar os seus? Dá para apagar tudo depois em Ajustes.</p>
             <label className="card tight row mt16" style={{ gap: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} style={{ width: 20, height: 20 }} />

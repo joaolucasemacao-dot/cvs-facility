@@ -1,3 +1,4 @@
+import { planoCliente } from '../agents/registry';
 import type { ReactNode } from 'react';
 import { AGENTS, type AgentId } from '../agents/registry';
 import { useAiOn } from '../lib/ai';
@@ -19,8 +20,8 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
           <h1>{a.name}</h1>
           <p>{a.description}</p>
           <div className="row wrap mt12" style={{ gap: 8 }}>
-            <span className="chip hero-chip">{aiOn ? '● Inteligência completa' : '○ Modo demonstração'}</span>
-            <span className="chip hero-chip">{trained} instrução(ões) gravada(s)</span>
+            {!planoCliente() && <span className="chip hero-chip">{aiOn ? '● Inteligência completa' : '○ Modo demonstração'}</span>}
+            {!planoCliente() && <span className="chip hero-chip">{trained} {trained === 1 ? 'instrução gravada' : 'instruções gravadas'}</span>}
             {a.channels.map((c) => <span key={c} className="chip hero-chip">{c}</span>)}
           </div>
         </div>
