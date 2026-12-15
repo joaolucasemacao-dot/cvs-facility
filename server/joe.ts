@@ -252,7 +252,8 @@ export async function joeReply(deps: Deps, convId: string): Promise<RespostaJoe>
     },
   ];
   const history: BetaMessageParam[] = [...messages];
-  const modelo = v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
+  // cliente da revenda: sempre o Haiku (custo previsível na conta da revenda), não importa o que vier do app
+  const modelo = deps.config.cliente ? DEFAULT_MODEL : v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
   // o Haiku 5.5 não tem o "fallback" do lado do servidor: mandar esse parâmetro daria erro
   const semFallback = /haiku/.test(modelo);
   for (let step = 0; step < 8; step++) {
@@ -309,7 +310,8 @@ export async function joeComentario(deps: Deps, c: { username: string; texto: st
   if (!st.data) return null;
   const v = view(st.data);
   const client = new Anthropic({ apiKey: deps.config.anthropic.key, baseURL: deps.config.anthropic.base, fetch: deps.fetch, maxRetries: 2 });
-  const modelo = v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
+  // cliente da revenda: sempre o Haiku (custo previsível na conta da revenda), não importa o que vier do app
+  const modelo = deps.config.cliente ? DEFAULT_MODEL : v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
   const res = await client.beta.messages.create({
     model: modelo,
     max_tokens: 1200,

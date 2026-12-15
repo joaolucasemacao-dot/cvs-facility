@@ -11,13 +11,25 @@ export function registerAiProxy(router: Router, { config, fetch, log, db }: Deps
     if (!config.anthropic.key) throw new HttpError(503, 'O servidor não tem a chave da Anthropic (ANTHROPIC_API_KEY).');
     const path = url.pathname.replace(/^\/api\/ai/, '');
     if (!/^\/v1\/(messages|messages\/count_tokens)$/.test(path)) throw new HttpError(404, 'Rota da IA não permitida.');
-    const body = await readRaw(req, 32 * 1024 * 1024);
+    let body = await readRaw(req, 32 * 1024 * 1024);
+    // cliente da revenda: o app dele sempre usa o Haiku (mesmo se alguém mudar o modelo no aparelho)
+    if (config.cliente) {
+      try {
+        const j = JSON.parse(body.toString('utf8')) as { model?: string; fallbacks?: unknown };
+        if (j.model && j.model !== 'claude-haiku-5-5') { j.model = 'claude-haiku-5-5'; delete j.fallbacks; body = Buffer.from(JSON.stringify(j)); }
+      } catch { /* corpo sem JSON: a Anthropic responde o erro */ }
+    }
     // qual agente pediu (só para o relatório de consumo; não vai para a Anthropic)
     const agente = String(req.headers['x-cvs-agente'] ?? '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 20);
     const headers: Record<string, string> = { 'x-api-key': config.anthropic.key };
     for (const h of FORWARD) {
       const v = req.headers[h];
       if (v) headers[h] = Array.isArray(v) ? v.join(',') : v;
+    }
+    // com o modelo trocado para o Haiku, o recurso de "fallback" (que o Haiku não tem) sai do cabeçalho
+    if (config.cliente && headers['anthropic-beta']) {
+      const b = headers['anthropic-beta'].split(',').map((x) => x.trim()).filter((x) => x && !x.startsWith('server-side-fallback'));
+      if (b.length) headers['anthropic-beta'] = b.join(','); else delete headers['anthropic-beta'];
     }
     let upstream: Response;
     try {

@@ -142,3 +142,31 @@ test('senha nova do cliente NÃO apaga as chaves do WhatsApp dele (nem depois de
     assert.equal(r.chaves.WHATSAPP_TOKEN.origem, 'app');
   } finally { await s.close(); }
 });
+
+test('cliente NÃO consegue trocar para um modelo mais caro: o servidor sempre usa o Haiku na conta da revenda', async () => {
+  const vistos: { model: string; fallbacks: unknown; beta: string }[] = [];
+  const s = await start(cfg(), (c) => {
+    if (c.url === 'https://api.anthropic.test/v1/messages') {
+      const b = JSON.parse(c.body);
+      vistos.push({ model: b.model, fallbacks: b.fallbacks, beta: c.headers['anthropic-beta'] ?? '' });
+      return msg([{ type: 'text', text: 'Oi!' }], 'end_turn');
+    }
+    if (c.url.endsWith('/messages')) return json({ messages: [{ id: 'x' }] });
+  });
+  try {
+    const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Loja Cara', agentes: ['joe'] }) })).json() as { id: string; usuario: string; senha: string };
+    const { token } = await (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', body: JSON.stringify({ usuario: c.usuario, senha: c.senha }) })).json() as { token: string };
+    const api = (p: string, init: RequestInit = {}) => fetch(`${s.url}/c/${c.id}${p}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(init.headers ?? {}) } });
+    // pelo app (ponte da IA), pedindo Opus com fallback
+    await api('/api/ai/v1/messages', { method: 'POST', headers: { 'x-cvs-agente': 'joe', 'anthropic-beta': 'server-side-fallback-2026-07-01' }, body: JSON.stringify({ model: 'claude-opus-5-5', fallbacks: 'default', max_tokens: 10, messages: [{ role: 'user', content: 'oi' }] }) });
+    // pelo WhatsApp, com o modelo do app trocado para Opus
+    await api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { WHATSAPP_TOKEN: 'EAA', WHATSAPP_PHONE_NUMBER_ID: '777', WHATSAPP_APP_SECRET: 'sc' } }) });
+    await api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { company: { tradeName: 'Loja Cara' }, settings: { model: 'claude-opus-5-5', modeloJoe: 'claude-opus-5-5' }, training: {}, conversations: [], events: [], activity: [] } }) });
+    const body = JSON.stringify({ entry: [{ changes: [{ value: { contacts: [{ wa_id: '5511977776666', profile: { name: 'Bia' } }], messages: [{ from: '5511977776666', id: 'w-caro', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'oi' } }] } }] }] });
+    await fetch(`${s.url}/c/${c.id}/webhooks/whatsapp`, { method: 'POST', body, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'sc').update(body).digest('hex') } });
+    await until(() => vistos.length >= 2);
+    assert.deepEqual(vistos.map((v) => v.model), ['claude-haiku-5-5', 'claude-haiku-5-5']);
+    assert.equal(vistos[0].fallbacks, undefined);
+    assert.doesNotMatch(vistos[0].beta, /server-side-fallback/);
+  } finally { await s.close(); }
+});

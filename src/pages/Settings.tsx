@@ -329,6 +329,7 @@ export function SettingsPage() {
       <div className="stack">
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Building2 size={18} /> Empresa</h3><span className="hint">Usado por todos os agentes e nas notas fiscais</span></div><CompanyForm /></div>
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Fotos do seu negócio</h3><span className="hint">A escolhida vira a capa do painel</span></div><BusinessPhotos /></div>
+        {!planoCliente() && (<>
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Brain size={18} /> Cérebro dos agentes</h3><a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }} className="small bold" style={{ textDecoration: 'none' }}>Conectar chave</a></div>
           <div className="grid g2">
@@ -355,6 +356,7 @@ export function SettingsPage() {
         <PersonalizarDeNovo />
         <VozesAudio />
         <ConsumoIA />
+        </>)}
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Database size={18} /> Seus dados</h3></div>
           <div className="row wrap" style={{ gap: 10 }}>
