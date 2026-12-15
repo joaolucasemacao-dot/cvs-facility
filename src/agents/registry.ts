@@ -53,7 +53,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     onColor: '#FFFFFF',
     tagline: 'Atende WhatsApp e Instagram, mostra os produtos e marca reuniões.',
     description:
-      'Responde clientes no WhatsApp, no Direct e nos comentários do Instagram com o seu jeito de vender, envia as fotos dos produtos do catálogo, qualifica cada contato e, quando fecha uma reunião, entrega direto para a Lex colocar na agenda.',
+      'Responde clientes no WhatsApp, no Direct e nos comentários do Instagram com o seu jeito de vender, envia as fotos dos produtos do catálogo, qualifica cada contato e marca os horários direto na agenda, sem conflito.',
     channels: ['WhatsApp Business', 'Instagram Direct', 'Comentários'],
     image: './agents/joe.webp',
     body: './agents/joe-corpo.webp',
@@ -177,4 +177,6 @@ export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', '
 let liberados: AgentId[] | null = null;
 export const definirPlano = (a: string[] | null | undefined) => { liberados = a?.length ? AGENT_ORDER.filter((id) => a.includes(id)) : null; };
 export const planoCliente = () => liberados;
+/** Agente que assina um pedido à IA: o preferido, ou um que o cliente contratou (o servidor bloqueia os outros). */
+export const agenteDoPlano = (pref: AgentId): AgentId => (!liberados || liberados.includes(pref) ? pref : liberados[0]);
 export const agentList = () => (liberados ?? AGENT_ORDER).map((id) => AGENTS[id]);

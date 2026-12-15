@@ -1,7 +1,7 @@
 // O dono confere o que a equipe entendeu do áudio antes de salvar.
 import { useState } from 'react';
 import { Check } from 'lucide-react';
-import { AGENTS } from '../agents/registry';
+import { AGENTS, planoCliente } from '../agents/registry';
 import { AgentAvatar } from './AgentAvatar';
 import { Switch } from './ui';
 import { AGENTES_CONFIG, aplicarConfiguracao, type Escolhas, type PropostaConfig } from '../services/configAudio';
@@ -55,7 +55,7 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
           <ul className="small text2" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{p.pendencias.map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
-      <p className="xsmall muted">O Hamilton (notas fiscais) não foi configurado: as regras dele você define depois.</p>
+      {(!planoCliente() || planoCliente()!.includes('hamilton')) && <p className="xsmall muted">O Hamilton (notas fiscais) não foi configurado: as regras dele você define depois.</p>}
       <button className="btn primary" onClick={() => onSalvo(aplicarConfiguracao(p, e, segundos))}><Check size={16} /> Salvar a configuração da equipe</button>
     </div>
   );

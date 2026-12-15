@@ -1,4 +1,4 @@
-import { planoCliente } from '../agents/registry';
+import { agenteDoPlano, planoCliente } from '../agents/registry';
 // Áudio de boas-vindas → configuração pronta da equipe (o dono revisa antes de salvar).
 // Hamilton fica de fora de propósito: o dono ainda vai definir as regras dele.
 import { getApp } from '../store/store';
@@ -74,7 +74,7 @@ export function propostaBasica(t: string): PropostaConfig {
 export async function proporConfiguracao(transcricao: string): Promise<PropostaConfig> {
   const t = transcricao.trim();
   if (!aiReady()) return propostaBasica(t);
-  const r = await structured<RespostaIA>({ agent: 'op', master: MASTER, schema: SCHEMA, effort: 'medium', content: `Transcrição do áudio do dono (pode ter erros de reconhecimento de voz):\n"""${t}"""` });
+  const r = await structured<RespostaIA>({ agent: agenteDoPlano('op'), master: MASTER, schema: SCHEMA, effort: 'medium', content: `Transcrição do áudio do dono (pode ter erros de reconhecimento de voz):\n"""${t}"""` });
   const base = propostaBasica(t);
   const agentes: Partial<Record<AgenteConfig, string>> = {};
   const plano = planoCliente();
