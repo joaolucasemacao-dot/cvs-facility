@@ -25,6 +25,8 @@ export interface Config {
   /** espaço de um cliente da revenda: só estes agentes funcionam (vazio/ausente = todos) */
   agentes?: string[];
   cliente?: { id: string; nome: string };
+  /** segredo fixo do cofre de chaves (espaço de cliente): não muda quando a senha muda */
+  cofre?: string;
 }
 
 function parseExtra(raw: string): Record<string, unknown> {

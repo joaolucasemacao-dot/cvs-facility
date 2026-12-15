@@ -125,3 +125,20 @@ test('páginas públicas para a Meta: privacidade, termos e exclusão de dados (
     assert.equal(cred.paginas.exclusao, `https://cvs.example.com/c/${c.id}/exclusao-de-dados`);
   } finally { await s.close(); }
 });
+
+test('senha nova do cliente NÃO apaga as chaves do WhatsApp dele (nem depois de reiniciar o servidor)', async () => {
+  const s = await start(cfg());
+  try {
+    const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Loja X', agentes: ['joe'] }) })).json() as { id: string; usuario: string; senha: string };
+    const entrar = async (senha: string) => ((await (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', body: JSON.stringify({ usuario: c.usuario, senha }) })).json()) as { token: string }).token;
+    let tok = await entrar(c.senha);
+    const api = (p: string, init: RequestInit = {}) => fetch(`${s.url}/c/${c.id}${p}`, { ...init, headers: { Authorization: `Bearer ${tok}`, 'content-type': 'application/json' } });
+    await api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { WHATSAPP_TOKEN: 'EAAcliente', WHATSAPP_PHONE_NUMBER_ID: '555', WHATSAPP_APP_SECRET: 'seg' } }) });
+    const n = await (await s.api(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' })).json() as { senha: string };
+    tok = await entrar(n.senha);
+    // mexer em outra chave faz o servidor reler o cofre: as do WhatsApp têm que continuar lá
+    const r = await (await api('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { INSTAGRAM_USER_ID: '123' } }) })).json() as { features: { whatsapp: boolean }; chaves: { WHATSAPP_TOKEN: { definida: boolean; origem: string } } };
+    assert.equal(r.features.whatsapp, true);
+    assert.equal(r.chaves.WHATSAPP_TOKEN.origem, 'app');
+  } finally { await s.close(); }
+});

@@ -126,7 +126,7 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
     const out: Partial<Record<Chave, string>> = {};
     for (const row of db.prepare('SELECT chave, valor FROM credenciais').all() as { chave: string; valor: string }[]) {
       if (!(CHAVES as readonly string[]).includes(row.chave)) continue;
-      const v = decifrar(config.token, row.valor);
+      const v = decifrar(config.cofre ?? config.token, row.valor);
       if (v === null) log('erro', `Não consegui abrir a chave ${row.chave} (o token do servidor mudou). Envie de novo pelo app.`);
       else out[row.chave as Chave] = v;
     }
@@ -143,7 +143,7 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
   // a palavra-senha do webhook do WhatsApp: o servidor cria sozinho (a pessoa só copia)
   if (!doServidor.WHATSAPP_VERIFY_TOKEN && !guardadas().WHATSAPP_VERIFY_TOKEN) {
     db.prepare('INSERT INTO credenciais (chave, valor, updated_at) VALUES (?, ?, ?) ON CONFLICT(chave) DO NOTHING')
-      .run('WHATSAPP_VERIFY_TOKEN', cifrar(config.token, `cvs-${randomBytes(12).toString('hex')}`), new Date().toISOString());
+      .run('WHATSAPP_VERIFY_TOKEN', cifrar(config.cofre ?? config.token, `cvs-${randomBytes(12).toString('hex')}`), new Date().toISOString());
   }
   aplicar();
 
@@ -187,7 +187,7 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
     if (erros.length) throw new HttpError(400, `Confira: ${erros.join('; ')}.`);
     const agora = new Date().toISOString();
     for (const [k, v] of pares) {
-      if (v) db.prepare('INSERT INTO credenciais (chave, valor, updated_at) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, updated_at = excluded.updated_at').run(k, cifrar(config.token, v), agora);
+      if (v) db.prepare('INSERT INTO credenciais (chave, valor, updated_at) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, updated_at = excluded.updated_at').run(k, cifrar(config.cofre ?? config.token, v), agora);
       else db.prepare('DELETE FROM credenciais WHERE chave = ?').run(k);
     }
     aplicar();

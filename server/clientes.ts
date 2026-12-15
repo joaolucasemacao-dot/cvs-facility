@@ -43,6 +43,7 @@ export function configDoCliente(principal: Config, l: Linha): Config {
     dataDir: principal.dataDir === ':memory:' ? ':memory:' : join(principal.dataDir, 'clientes', l.id),
     publicUrl: principal.publicUrl ? `${principal.publicUrl}/c/${l.id}` : '',
     token: tokenDoCliente(principal.token, l.id, l.versao),
+    cofre: createHmac('sha256', principal.token).update(`cofre|${l.id}`).digest('hex'),
     staticDir: principal.staticDir,
     // a chave do Claude é a da revenda e acompanha qualquer troca feita lá; aqui não dá para mudar
     anthropic: {
@@ -249,7 +250,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   return {
     encaminhar,
     /** tarefas de fundo (publicações agendadas, limpeza) de cada espaço aberto */
-    tarefas: () => { for (const a of abertos.values()) a.tarefas(); },
+    tarefas: () => { for (const [id, a] of abertos) if (linha(id)?.ativo) a.tarefas(); }, // suspenso: nada roda (nem posts agendados, nem avisos)
     abrirTodos: () => { for (const l of db.prepare('SELECT * FROM clientes WHERE ativo = 1').all() as unknown as Linha[]) abrir(l); },
   };
 }
