@@ -102,3 +102,26 @@ test('notificações: reunião marcada e pedido de ajuda chegam no celular (Web 
     assert.equal(d.events.length, 1);
   } finally { await s.close(); }
 });
+
+test('páginas públicas para a Meta: privacidade, termos e exclusão de dados (da revenda e de cada cliente)', async () => {
+  const s = await start(cfg());
+  try {
+    for (const p of ['/privacidade', '/termos', '/exclusao-de-dados']) {
+      const r = await fetch(s.url + p);
+      assert.equal(r.status, 200, p);
+      assert.match(r.headers.get('content-type') ?? '', /text\/html/);
+    }
+    const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Pizzaria do Zé', agentes: ['joe'] }) })).json() as { id: string; usuario: string; senha: string };
+    const { token } = await (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', body: JSON.stringify({ usuario: c.usuario, senha: c.senha }) })).json() as { token: string };
+    // nome da empresa com HTML malicioso: aparece como texto, nunca como código
+    await fetch(`${s.url}/c/${c.id}/api/sync`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ baseVersion: 0, data: { company: { tradeName: 'Pizza <script>alert(1)</script>', email: 'ze@pizza.com' } } }) });
+    const pag = await (await fetch(`${s.url}/c/${c.id}/privacidade`)).text();
+    assert.match(pag, /Pizza &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.doesNotMatch(pag, /<script>/);
+    assert.match(pag, /assistente virtual com inteligência artificial/);
+    assert.match(pag, /ze@pizza\.com/);
+    const cred = await (await fetch(`${s.url}/c/${c.id}/api/credenciais`, { headers: { Authorization: `Bearer ${token}` } })).json() as { paginas: { privacidade: string; exclusao: string } };
+    assert.equal(cred.paginas.privacidade, `https://cvs.example.com/c/${c.id}/privacidade`);
+    assert.equal(cred.paginas.exclusao, `https://cvs.example.com/c/${c.id}/exclusao-de-dados`);
+  } finally { await s.close(); }
+});

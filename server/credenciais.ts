@@ -160,6 +160,8 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
       features: features(config),
       webhookWhatsapp: config.publicUrl ? `${config.publicUrl}/webhooks/whatsapp` : null,
       webhookInstagram: config.publicUrl ? `${config.publicUrl}/webhooks/instagram` : null,
+      // links públicos que a Meta pede no app (política de privacidade, termos e exclusão de dados)
+      paginas: config.publicUrl ? { privacidade: `${config.publicUrl}/privacidade`, termos: `${config.publicUrl}/termos`, exclusao: `${config.publicUrl}/exclusao-de-dados` } : null,
       // palavra-senha do webhook do Instagram: a própria, ou a do WhatsApp (mesmo app da Meta)
       verificacaoInstagram: config.instagram.verifyToken || config.whatsapp.verifyToken || null,
     };

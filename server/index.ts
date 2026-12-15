@@ -2,7 +2,7 @@
 // Rode com: npm run server   (veja o README para as variáveis de ambiente)
 import { createServer } from 'node:http';
 import { loadConfig, validateConfig, features } from './config.ts';
-import { openDb } from './db.ts';
+import { openDb, writeLog } from './db.ts';
 import { createApp } from './app.ts';
 
 const config = loadConfig();
@@ -15,6 +15,12 @@ if (problems.length) {
 }
 
 const db = openDb(config.dataDir);
+// rede de segurança: um erro inesperado numa tarefa em segundo plano fica registrado e o servidor continua de pé
+process.on('unhandledRejection', (e) => {
+  const msg = e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e);
+  console.error('[erro] promessa sem tratamento:', msg);
+  try { writeLog(db, 'erro', `Promessa sem tratamento: ${msg}`); } catch { /* banco indisponível */ }
+});
 const app = createApp(config, db);
 
 const server = createServer((req, res) => { void app.handle(req, res); });

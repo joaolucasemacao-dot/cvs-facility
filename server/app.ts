@@ -1,3 +1,4 @@
+import { registerPrivacidade } from './privacidade.ts';
 import { registerPush, resumoDoDia } from './push.ts';
 // Monta o servidor: rotas de cada parte + arquivos do app.
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -130,6 +131,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerAiProxy(router, deps);
   registerVoz(router, deps);
   registerPush(router, deps);
+  registerPrivacidade(router, deps);
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
   type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,

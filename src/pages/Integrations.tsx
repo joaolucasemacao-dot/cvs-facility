@@ -75,7 +75,7 @@ export function MapaDasChaves({ abrir }: { abrir?: (id: IntegrationId) => void }
 }
 
 type Chaves = NonNullable<Situacao['chaves']>;
-interface Credenciais { chaves: Chaves; webhookWhatsapp: string | null; webhookInstagram?: string | null; verificacaoInstagram?: string | null }
+interface Credenciais { paginas?: { privacidade: string; termos: string; exclusao: string } | null; chaves: Chaves; webhookWhatsapp: string | null; webhookInstagram?: string | null; verificacaoInstagram?: string | null }
 
 /** Tudo o que a tela precisa saber para dizer "pronto" ou "falta". */
 function useSituacao() {
@@ -321,6 +321,15 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
           {cred.webhookInstagram ? <CopyRow label="Endereço do webhook (URL de retorno)" value={cred.webhookInstagram} /> : <p className="xsmall muted">O servidor ainda não sabe o próprio endereço (PUBLIC_URL).</p>}
           {cred.verificacaoInstagram && <CopyRow label="Palavra-senha (token de verificação)" value={cred.verificacaoInstagram} />}
           <button type="button" className="btn soft sm" style={{ alignSelf: 'flex-start' }} disabled={busy || !s.chaves?.INSTAGRAM_TOKEN?.definida} onClick={ligarAvisosIg}>Ligar avisos do Direct e comentários</button>
+        </div>
+      )}
+
+      {(def.id === 'whatsapp' || def.id === 'instagram') && s.servidor && cred?.paginas && (
+        <div className="col" style={{ gap: 8 }}>
+          <b className="small">Links que a Meta pede no app (Configurações › Básico)</b>
+          <CopyRow label="URL da Política de Privacidade" value={cred.paginas.privacidade} />
+          <CopyRow label="URL dos Termos de Serviço" value={cred.paginas.termos} />
+          <CopyRow label="URL de instruções de exclusão de dados" value={cred.paginas.exclusao} />
         </div>
       )}
 

@@ -160,6 +160,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { title: 'Copie a chave secreta do app', text: 'No app da Meta: Configurações do app › Básico › Chave secreta do app › Mostrar. Cole no campo "Chave secreta do app".', ui: 'Chave secreta › Mostrar' },
       { title: 'Toque em Enviar e ativar', text: 'As chaves vão direto para o seu servidor (não ficam no celular) e o app confere o número na hora.', ui: 'Enviar e ativar' },
       { title: 'Ligue o aviso de mensagens (webhook)', text: 'No app da Meta: WhatsApp › Configuração › Webhook › Editar. Cole o "Endereço do webhook" e a "Palavra-senha" que aparecem nesta tela (botões Copiar). Depois assine o campo "messages".', ui: 'Webhook › messages' },
+      { title: 'Coloque o app no modo Ao vivo', text: 'No app da Meta: Configurações do app › Básico. Cole os 3 links que aparecem nesta tela (Política de Privacidade, Termos de Serviço e Exclusão de dados), salve e mude o app de "Desenvolvimento" para "Ao vivo". Sem isso, o Joe só fala com números de teste.', ui: 'Configurações › Básico' },
       { title: 'Teste', text: 'Mande um "oi" de outro celular para o número do Joe: ele responde sozinho. Observação: fora de 24 h da última mensagem do cliente, a Meta só deixa enviar mensagens-modelo aprovadas.', ui: 'oi' },
     ],
     requisitos: (s) => [
