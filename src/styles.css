@@ -558,3 +558,23 @@ h2.onboard-title { font-size: 28px; }
 .acesso>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 @media (max-width:700px){.acesso{grid-template-columns:1fr}}
 .entrar{max-width:440px}
+
+/* tutorial passo a passo */
+.manual-barra{height:6px;background:var(--line);border-radius:999px;margin:0 16px 10px;overflow:hidden}
+.manual-barra span{display:block;height:100%;border-radius:999px;transition:width .3s}
+.manual-passos li{border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--surface)}
+.manual-passos li.atual{border-width:2px;box-shadow:0 6px 18px rgba(0,0,0,.06)}
+.manual-passos li.feito{opacity:.62}
+.manual-passos li.feito b{text-decoration:line-through}
+.chip.agora{color:#fff;margin-left:8px;font-size:11px;padding:2px 8px;border:0}
+/* primeiros passos */
+.passos-card{border:1px solid var(--line);border-radius:22px;padding:18px;background:var(--surface)}
+.passos-lista{display:grid;gap:8px;margin-top:12px}
+.passo-linha{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--surface-2,#f4f5f2);text-decoration:none;color:inherit}
+.passo-linha.ok{opacity:.6}
+.passo-linha .bola{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;background:#fff;border:2px solid var(--line);font-weight:700;font-size:13px}
+.passo-linha.ok .bola{background:var(--good);border-color:var(--good);color:#fff}
+.como-funciona{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.como-funciona>div{border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--surface);display:flex;gap:10px;align-items:flex-start}
+.como-funciona .n{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+@media (max-width:760px){.como-funciona{grid-template-columns:1fr}}

@@ -90,6 +90,11 @@ export function ClientesPage() {
     <div className="page">
       <div className="topbar"><div><h1>Clientes</h1><div className="sub">Escolha os agentes de cada cliente e envie o link: ele instala no celular ou no computador e usa a <b>sua</b> chave do Claude.</div></div>
         <button className="btn primary" onClick={() => setNovo(true)}><Plus size={16} /> Novo cliente</button></div>
+      <div className="como-funciona">
+        <div><span className="n">1</span><div><b className="small">Crie o cliente</b><div className="xsmall muted">Nome e os agentes que ele comprou.</div></div></div>
+        <div><span className="n">2</span><div><b className="small">Envie o acesso</b><div className="xsmall muted">Link, usuário e senha, num toque pelo WhatsApp.</div></div></div>
+        <div><span className="n">3</span><div><b className="small">Acompanhe</b><div className="xsmall muted">Gasto do mês, canais ligados e suspender se não pagar.</div></div></div>
+      </div>
       {info && !info.ia && <div className="banner bad">O seu servidor ainda não tem a chave do Claude: sem ela, o Joe dos clientes não responde. Cole em Conexões › Chave API do cérebro.</div>}
       {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
       {erro && <div className="banner bad mt8">{erro}</div>}

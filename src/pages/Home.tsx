@@ -1,10 +1,11 @@
+import { PrimeirosPassos } from '../components/PrimeirosPassos';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 import { FotoGuardada } from '../components/BusinessPhotos';
 import { useShallow } from 'zustand/react/shallow';
 import { ArrowRight, Sparkles, Inbox, CalendarDays, Activity as ActivityIcon, Plug, ImagePlus } from 'lucide-react';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
-import { AGENTS, agentList, type AgentId } from '../agents/registry';
+import { AGENTS, agentList, planoCliente, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { agentVars, Empty, Stat } from '../components/ui';
 import { greeting, timeAgo, toYMD, addDays, fmtTime, relativeDay } from '../lib/dates';
@@ -30,6 +31,9 @@ function useAgentMetrics(): Record<AgentId, string> {
 }
 
 export function Home() {
+  const plano = planoCliente();
+  const tem = (a: string) => !plano || plano.includes(a as never); // cliente da revenda: só o que ele contratou
+  const conversas = useApp((s) => s.conversations);
   const company = useApp((s) => s.company);
   const activity = useApp((s) => s.activity);
   const approvals = useApp(useShallow((s) => s.approvals.filter((a) => a.status === 'pendente')));
@@ -47,7 +51,7 @@ export function Home() {
 
   return (
     <div className="page">
-      <div style={{ marginBottom: 14 }}><AtivarNotificacoes /></div>
+      <div className="col" style={{ gap: 14, marginBottom: 14 }}><PrimeirosPassos /><AtivarNotificacoes /></div>
       {company.capa ? (
         <section className="capa-painel">
           <FotoGuardada chave={company.capa} alt={company.tradeName || company.name || 'Sua empresa'} />
@@ -85,10 +89,11 @@ export function Home() {
       )}
 
       <div className="grid g4">
-        <Stat label="Receitas do mês" value={money(month.income)} delta={`Lucro ${money(month.profit)}`} tone={month.profit >= 0 ? 'good' : 'bad'} />
-        <Stat label="Notas autorizadas no mês" value={invoices.filter((i) => i.status === 'autorizada' && i.competence.startsWith(today.slice(0, 7))).length} delta={`${invoices.filter((i) => i.status === 'aguardando_aprovacao').length} aguardando aprovação`} />
+        {tem('finn') && <Stat label="Receitas do mês" value={money(month.income)} delta={`Lucro ${money(month.profit)}`} tone={month.profit >= 0 ? 'good' : 'bad'} />}
+        {tem('hamilton') && <Stat label="Notas autorizadas no mês" value={invoices.filter((i) => i.status === 'autorizada' && i.competence.startsWith(today.slice(0, 7))).length} delta={`${invoices.filter((i) => i.status === 'aguardando_aprovacao').length} aguardando aprovação`} />}
         <Stat label="Próximos compromissos" value={upcoming.length} delta={upcoming[0] ? `Próximo: ${relativeDay(upcoming[0].start)} ${fmtTime(upcoming[0].start)}` : 'Agenda livre'} />
-        <Stat label="Posts da Jesse" value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />
+        {tem('mac') && <Stat label="Posts da Jesse" value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />}
+        {plano && tem('joe') && <Stat label="Conversas do Joe" value={conversas.filter((c) => c.channel !== 'simulacao').length} delta={`${conversas.filter((c) => c.needsHuman).length} pedem você`} />}
       </div>
 
       {approvals.length > 0 && (
@@ -117,13 +122,13 @@ export function Home() {
         <a href="#/integracoes" className="card agent-card" style={{ justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderStyle: 'dashed' }}>
           <span className="icon-btn" style={{ width: 48, height: 48 }}><Plug size={22} /></span>
           <b>Conectar suas contas</b>
-          <span className="small muted">WhatsApp, Instagram, emissor de notas…</span>
+          <span className="small muted">{plano ? 'WhatsApp e Instagram' : 'WhatsApp, Instagram, emissor de notas…'}</span>
         </a>
       </div>
 
       <div className="grid g2 mt24">
         <div className="card">
-          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Agenda da Lex</h3><a href="#/agente/op" className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
+          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />{tem('op') ? 'Agenda da Lex' : 'Agenda'}</h3><a href={tem('op') ? '#/agente/op' : '#/agente/joe'} className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
           {!upcoming.length ? <Empty icon={<CalendarDays size={22} />} title="Agenda livre" text="Reuniões fechadas pelo Joe aparecem aqui automaticamente." /> : (
             <div className="list">
               {upcoming.map((e) => (

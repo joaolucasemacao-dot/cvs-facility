@@ -10,6 +10,7 @@ import { cApi, connectorConf, refreshConnector } from '../services/connector';
 import { onConnectorConnected, onConnectorDisconnected } from '../services/sync';
 import { useAiOn } from '../lib/ai';
 import { useHost } from '../lib/host';
+import { chave } from '../lib/espaco';
 import type { IntegrationId } from '../store/types';
 
 /** Ilustração simples de um passo: uma "tela" com o botão que a pessoa deve procurar destacado. */
@@ -122,23 +123,35 @@ function Requisitos({ def, s }: { def: IntegrationDef; s: Situacao }) {
 
 function Manual({ def, aberto }: { def: IntegrationDef; aberto: boolean }) {
   const color = corDe(def);
+  // cada passo tem "Feito": a pessoa vê onde parou e o que falta (guardado neste aparelho)
+  const k = chave(`cvs-passos-${def.id}`);
+  const [feitos, setFeitos] = useState<number[]>(() => { try { return JSON.parse(localStorage.getItem(k) || '[]') as number[]; } catch { return []; } });
+  const marcar = (i: number) => { const n = feitos.includes(i) ? feitos.filter((x) => x !== i) : [...feitos, i]; setFeitos(n); try { localStorage.setItem(k, JSON.stringify(n)); } catch { /* sem espaço */ } };
+  const atual = def.steps.findIndex((_, i) => !feitos.includes(i));
+  const pct = Math.round((feitos.filter((i) => i < def.steps.length).length / def.steps.length) * 100);
   return (
     <details className="manual" open={aberto}>
-      <summary><BookOpen size={18} /> <span className="grow">{def.manual}</span><ChevronDown size={18} className="chev" /></summary>
+      <summary><BookOpen size={18} /> <span className="grow">{def.manual}</span><span className="xsmall muted">{pct}%</span><ChevronDown size={18} className="chev" /></summary>
+      <div className="manual-barra" aria-hidden="true"><span style={{ width: `${pct}%`, background: color }} /></div>
       <ol className="manual-passos">
-        {def.steps.map((st, i) => (
-          <li key={i}>
-            <span className="step-num" style={{ background: color }}>{i + 1}</span>
-            <div className="grow">
-              <b className="small">{st.title}</b>
-              <p className="small text2">{st.text}</p>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                {st.ui && <span className="chip">Procure: <b>{st.ui}</b></span>}
-                {st.url && <a href={st.url} target="_blank" rel="noreferrer" className="small bold row" style={{ gap: 4, color, textDecoration: 'none' }}>Abrir o site <ExternalLink size={13} /></a>}
+        {def.steps.map((st, i) => {
+          const ok = feitos.includes(i);
+          return (
+            <li key={i} className={cls(ok && 'feito', i === atual && 'atual')} style={i === atual ? { borderColor: color } : undefined}>
+              <span className="step-num" style={{ background: ok ? 'var(--good)' : color }}>{ok ? <CheckCircle2 size={16} /> : i + 1}</span>
+              <div className="grow">
+                <b className="small">{st.title}</b>
+                {i === atual && <span className="chip agora" style={{ background: color }}>agora</span>}
+                <p className="small text2">{st.text}</p>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                  {st.url && <a href={st.url} target="_blank" rel="noreferrer" className="btn soft sm" style={{ textDecoration: 'none' }}>Abrir o site <ExternalLink size={13} /></a>}
+                  {st.ui && <span className="chip">Procure: <b>{st.ui}</b></span>}
+                  <button type="button" className={cls('btn sm', ok ? 'ghost' : 'primary')} onClick={() => marcar(i)} aria-pressed={ok}>{ok ? 'Desfazer' : <><CheckCircle2 size={14} /> Feito</>}</button>
+                </div>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
     </details>
   );
