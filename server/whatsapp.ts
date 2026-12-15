@@ -1,3 +1,4 @@
+import { AVISO_SEM_AUDIO, transcrever } from './transcricao.ts';
 // WhatsApp Business (API oficial da Meta): recebe mensagens por webhook e responde pelo servidor.
 // Assim o Joe atende mesmo com o app fechado.
 import { createHmac } from 'node:crypto';
@@ -11,7 +12,7 @@ import { canaisJoe } from './atendimento.ts';
 import type { FotoParaEnviar } from './joe.ts';
 import { mutateState } from './state.ts';
 
-export interface Inbound { wamid: string; from: string; name: string; text: string; at: string; /** foto que o cliente mandou (id da mídia na Meta) */ midia?: string }
+export interface Inbound { wamid: string; from: string; name: string; text: string; at: string; /** foto que o cliente mandou (id da mídia na Meta) */ midia?: string; /** áudio que o cliente mandou (id da mídia na Meta) */ audio?: string }
 
 /** Cliente que chegou por anúncio (Click-to-WhatsApp): a Meta manda o "referral" com o título do anúncio. */
 function anuncio(m: Record<string, unknown>): string {
@@ -39,7 +40,12 @@ export function parseWebhook(body: unknown): Inbound[] {
         else if (type === 'interactive') {
           const it = m.interactive as { button_reply?: { title?: string }; list_reply?: { title?: string } };
           text = it?.button_reply?.title ?? it?.list_reply?.title ?? '';
-        } else if (type === 'audio') text = '(o cliente mandou um áudio — o Joe ainda não escuta áudios; peça gentilmente para escrever)';
+        } else if (type === 'audio') {
+          const au = m.audio as { id?: string } | undefined;
+          const ts = Number(m.timestamp);
+          out.push({ wamid: String(m.id ?? uid('wa_')), from, name, text: anuncio(m) + '(o cliente mandou um áudio)', at: Number.isFinite(ts) && ts > 0 ? nowISO(new Date(ts * 1000)) : nowISO(), audio: au?.id ? String(au.id) : undefined });
+          continue;
+        }
         else if (type === 'image') {
           const img = m.image as { caption?: string; id?: string } | undefined;
           text = anuncio(m) + (img?.caption ? String(img.caption) : '(o cliente mandou uma foto)');
@@ -192,7 +198,20 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
       return null;
     }
     const id = convId as string | null;
-    if (m.midia && id) {
+    if (m.audio && id) {
+      // áudio: baixa, transcreve e só então o Joe responde (já entendendo o que o cliente falou)
+      void (async () => {
+        const key = await baixarMidia(m.audio!);
+        const row = key ? db.prepare('SELECT mime, bytes FROM blobs WHERE key = ?').get(key) as { mime: string; bytes: Uint8Array } | undefined : undefined;
+        const texto = row ? await transcrever(deps, row.bytes, row.mime) : null;
+        mutateState(db, (d) => {
+          const c = findConversation(d, id);
+          if (!c) return false;
+          upsertConversation(d, { ...c, messages: c.messages.map((x) => (x.id === msgId ? { ...x, text: texto ? `${x.text.replace('(o cliente mandou um áudio)', '')}🎤 (áudio) ${texto}` : x.text.replace('(o cliente mandou um áudio)', AVISO_SEM_AUDIO) } : x)) });
+        });
+        if (reply) atendimento.schedule(id);
+      })();
+    } else if (m.midia && id) {
       // primeiro baixa a foto (o Joe precisa ver), depois responde
       void baixarMidia(m.midia).then((key) => {
         if (key) mutateState(db, (d) => {

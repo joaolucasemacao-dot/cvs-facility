@@ -20,7 +20,7 @@ export interface Config {
   /** serviço de voz Kokoro (Python) — o Connector faz a ponte, o app nunca chama localhost em produção */
   voz: { url: string; token: string };
   /** gerador de imagens opcional da Jesse (Google Gemini) */
-  gemini: { key: string; base: string; modelo: string };
+  gemini: { key: string; base: string; modelo: string; /** modelo que transcreve os áudios dos clientes */ modeloAudio: string };
   timezone: string;
   /** espaço de um cliente da revenda: só estes agentes funcionam (vazio/ausente = todos) */
   agentes?: string[];
@@ -68,6 +68,7 @@ export function loadConfig(): Config {
       key: env('GEMINI_API_KEY'),
       base: env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com').replace(/\/$/, ''),
       modelo: env('GEMINI_MODELO_IMAGEM', 'gemini-3.1-flash-image-preview'),
+      modeloAudio: env('GEMINI_MODELO_AUDIO', 'gemini-2.5-flash'),
     },
     timezone: env('TZ', 'America/Sao_Paulo'),
   };

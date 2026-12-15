@@ -91,4 +91,4 @@ Todas podem ser coladas em Conexões:
   - No iPhone, só com o app instalado na Tela de Início (iOS 16.4+).
   - As chaves VAPID são criadas sozinhas, uma por espaço.
 - **Anúncios:** mensagem vinda de anúncio (Click-to-WhatsApp e Instagram) chega ao Joe com o título do anúncio.
-- **Limitação:** o Joe ainda não ouve áudios de clientes no WhatsApp. Ele pede, com educação, para escreverem.
+- **Áudios dos clientes** (WhatsApp e Direct): o servidor transcreve com o Gemini (chave do Google em Conexões › Gerador de imagens; modelo em `GEMINI_MODELO_AUDIO`, padrão `gemini-2.5-flash`). Sem a chave, ou se falhar, o Joe pede com educação para a pessoa escrever.

@@ -14,7 +14,7 @@ test('gerador de imagens: sem chave avisa; com chave pede sem texto, devolve a i
     assert.equal((await (await sem.api('/api/status')).json()).features.imagem, false);
   } finally { await sem.close(); }
 
-  const s = await start({ gemini: { key: 'AIzaChaveDeTesteComMaisDe20', base: BASE, modelo: 'gemini-3.1-flash-image-preview' } }, (c) => {
+  const s = await start({ gemini: { key: 'AIzaChaveDeTesteComMaisDe20', base: BASE, modelo: 'gemini-3.1-flash-image-preview', modeloAudio: 'gemini-2.5-flash' } }, (c) => {
     if (c.url === `${BASE}/v1beta/models/gemini-3.1-flash-image-preview:generateContent`) {
       return json({ candidates: [{ content: { parts: [{ text: 'aqui está' }, { inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } }] } }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 1290 } });
     }

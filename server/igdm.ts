@@ -1,3 +1,4 @@
+import { AVISO_SEM_AUDIO, transcrever } from './transcricao.ts';
 import { notificar } from './push.ts';
 // Joe no Instagram: responde o Direct (DM) e os comentários dos posts, com o app fechado.
 // Tudo conforme a documentação oficial da Meta (Instagram Platform):
@@ -18,7 +19,7 @@ import { joeComentario, type FotoParaEnviar } from './joe.ts';
 import { mutateState, readState } from './state.ts';
 import { verifySignature } from './whatsapp.ts';
 
-export interface DmIn { mid: string; igsid: string; text: string; at: string; fotos: string[] }
+export interface DmIn { mid: string; igsid: string; text: string; at: string; fotos: string[]; audios?: string[] }
 export interface ComentarioIn { commentId: string; fromId: string; username: string; text: string; mediaId: string; parentId: string; contaId: string }
 
 const tsIso = (t: unknown) => {
@@ -43,15 +44,16 @@ export function parseInstagram(body: unknown): { dms: DmIn[]; comentarios: Comen
       if (msg) {
         if (msg.is_echo || msg.is_deleted || msg.is_self) continue;
         const fotos = (msg.attachments ?? []).filter((a) => a.type === 'image' && a.payload?.url).map((a) => String(a.payload!.url));
+        const audios = (msg.attachments ?? []).filter((a) => a.type === 'audio' && a.payload?.url).map((a) => String(a.payload!.url));
         const outros = (msg.attachments ?? []).filter((a) => a.type !== 'image').map((a) => a.type);
         let text = String(msg.text ?? '').trim();
         if (!text && fotos.length) text = '(o cliente mandou uma foto)';
-        if (!text && outros.length) text = outros.some((t) => t === 'audio') ? '(o cliente mandou um áudio — o Joe ainda não escuta áudios; peça gentilmente para escrever)' : `(o cliente compartilhou ${outros.some((t) => /reel|post|share|media/.test(String(t))) ? 'um post' : 'um arquivo'})`;
+        if (!text && outros.length) text = outros.some((t) => t === 'audio') ? '(o cliente mandou um áudio)' : `(o cliente compartilhou ${outros.some((t) => /reel|post|share|media/.test(String(t))) ? 'um post' : 'um arquivo'})`;
         if (!text && msg.is_unsupported) text = '(o cliente mandou algo que o Instagram não repassa; peça para escrever)';
         if (!text) continue;
         const ad = (msg as { referral?: { ads_context_data?: { ad_title?: string } } }).referral?.ads_context_data?.ad_title;
         if ((msg as { referral?: unknown }).referral) text = `(o cliente chegou por um anúncio${ad ? `: "${String(ad).slice(0, 120)}"` : ''}) ${text}`;
-        dms.push({ mid: String(msg.mid ?? uid('igm_')), igsid: sender, text, at: tsIso(ev.timestamp), fotos });
+        dms.push({ mid: String(msg.mid ?? uid('igm_')), igsid: sender, text, at: tsIso(ev.timestamp), fotos, ...(audios.length ? { audios } : {}) });
       } else if (postback?.title) {
         dms.push({ mid: String(postback.mid ?? uid('igm_')), igsid: sender, text: String(postback.title), at: tsIso(ev.timestamp), fotos: [] });
       }
@@ -174,6 +176,15 @@ export function registerInstagramDm(router: Router, deps: Deps, atendimento: Ate
     const p = existente ? null : await perfil(m.igsid);
     const fotos: string[] = [];
     for (const url of m.fotos.slice(0, 3)) { const k = await baixarFoto(url); if (k) fotos.push(k); }
+    // áudio no Direct: transcreve para o Joe entender (sem a chave do Google, ele pede para escrever)
+    if (m.audios?.length) {
+      let texto: string | null = null;
+      try {
+        const r = /^https:\/\//.test(m.audios[0]) ? await fetch(m.audios[0]) : null;
+        if (r?.ok) texto = await transcrever(deps, new Uint8Array(await r.arrayBuffer()), r.headers.get('content-type') || 'audio/mp4');
+      } catch { texto = null; }
+      m = { ...m, text: texto ? `🎤 (áudio) ${texto}` : m.text.replace('(o cliente mandou um áudio)', AVISO_SEM_AUDIO) };
+    }
     let convId: string | null = null;
     let reply = false;
     const st = mutateState(db, (d) => {

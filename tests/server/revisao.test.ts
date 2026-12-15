@@ -170,3 +170,28 @@ test('cliente NÃO consegue trocar para um modelo mais caro: o servidor sempre u
     assert.doesNotMatch(vistos[0].beta, /server-side-fallback/);
   } finally { await s.close(); }
 });
+
+test('áudio do cliente no WhatsApp: o servidor transcreve e o Joe responde ao que foi falado; sem a chave do Google, pede para escrever', async () => {
+  for (const comGoogle of [true, false]) {
+    const doJoe: string[] = [];
+    const s = await start({ ...cfg(), gemini: { key: comGoogle ? 'AIzaChaveDoGoogleDeTeste123' : '', base: 'https://gemini.test', modelo: 'img', modeloAudio: 'gemini-2.5-flash' } }, (c) => {
+      if (c.url === `${GRAPH}/MID-AUDIO`) return json({ url: 'https://lookaside.test/audio', mime_type: 'audio/ogg; codecs=opus' });
+      if (c.url === 'https://lookaside.test/audio') return new Response(Buffer.alloc(3000, 1), { headers: { 'content-type': 'audio/ogg' } });
+      if (c.url === 'https://gemini.test/v1beta/models/gemini-2.5-flash:generateContent') {
+        const b = JSON.parse(c.body);
+        assert.equal(b.contents[0].parts[1].inline_data.mime_type, 'audio/ogg');
+        return json({ candidates: [{ content: { parts: [{ text: 'Oi, vocês abrem domingo?' }] } }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 8 } });
+      }
+      if (c.url === 'https://api.anthropic.test/v1/messages') { doJoe.push(JSON.stringify(JSON.parse(c.body).messages)); return msg([{ type: 'text', text: 'Abrimos sim!' }], 'end_turn'); }
+      if (c.url === `${GRAPH}/1111/messages`) return json({ messages: [{ id: 'x' }] });
+    });
+    try {
+      await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { company: { tradeName: 'Loja' }, settings: {}, training: {}, conversations: [], events: [], activity: [] } }) });
+      const body = JSON.stringify({ entry: [{ changes: [{ value: { contacts: [{ wa_id: '5511955554444', profile: { name: 'Rui' } }], messages: [{ from: '5511955554444', id: 'w-audio', timestamp: String(Math.floor(Date.now() / 1000)), type: 'audio', audio: { id: 'MID-AUDIO', mime_type: 'audio/ogg; codecs=opus' } }] } }] }] });
+      await fetch(`${s.url}/webhooks/whatsapp`, { method: 'POST', body, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'seg').update(body).digest('hex') } });
+      await until(() => doJoe.length === 1);
+      if (comGoogle) assert.match(doJoe[0], /🎤 \(áudio\) Oi, vocês abrem domingo\?/);
+      else assert.match(doJoe[0], /não consegui ouvir; peça gentilmente para escrever/);
+    } finally { await s.close(); }
+  }
+});

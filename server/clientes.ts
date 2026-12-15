@@ -58,7 +58,11 @@ export function configDoCliente(principal: Config, l: Linha): Config {
       get url() { return principal.voz.url; }, set url(_v: string) { /* revenda */ },
       get token() { return principal.voz.token; }, set token(_v: string) { /* revenda */ },
     },
-    gemini: { key: '', base: principal.gemini.base, modelo: principal.gemini.modelo },
+    // a chave do Google é a da revenda (transcrever os áudios dos clientes do Joe); a Jesse só usa se estiver no plano
+    gemini: {
+      get key() { return principal.gemini.key; }, set key(_v: string) { /* revenda */ },
+      base: principal.gemini.base, modelo: principal.gemini.modelo, modeloAudio: principal.gemini.modeloAudio,
+    },
     timezone: principal.timezone,
     agentes,
     cliente: { id: l.id, nome: l.nome },
@@ -225,6 +229,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     if (!m[2]) { res.writeHead(301, { Location: `/c/${l.id}/` }); res.end(); return true; } // sem a barra, os arquivos do app não carregam
     // entrar com usuário e senha (o app instalado guarda o acesso; nada de senha no link)
     if (m[2] === '/api/entrar' && req.method === 'POST') {
+      for (const [k, v] of tentativas) if (Date.now() - v.desde > 15 * 60_000) tentativas.delete(k); // limpa tentativas antigas
       const t = tentativas.get(l.id);
       if (t && Date.now() - t.desde < 15 * 60_000 && t.n >= 10) { send(res, 429, { erro: true, mensagem: 'Muitas tentativas erradas. Espere 15 minutos e tente de novo.' }); return true; }
       let b: { usuario?: string; senha?: string } = {};
