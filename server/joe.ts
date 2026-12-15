@@ -221,7 +221,7 @@ export function lerFotoDb(deps: Deps) {
 }
 
 /** Gera a resposta do Joe para a conversa (texto vazio = nada a dizer) e as fotos a enviar antes dela. */
-export async function joeReply(deps: Deps, convId: string): Promise<RespostaJoe> {
+export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boolean } = {}): Promise<RespostaJoe> {
   const { config } = deps;
   const vazio: RespostaJoe = { text: '', imagens: [] };
   const st = readState(deps.db);
@@ -229,7 +229,9 @@ export async function joeReply(deps: Deps, convId: string): Promise<RespostaJoe>
   const v = view(st.data);
   const conv = v.conversations.find((c) => c.id === convId);
   if (!conv) return vazio;
-  const messages = toApiMessages(conv, lerFotoDb(deps));
+  // retomada: o cliente parou de responder; o Joe manda UMA mensagem curta (ou nada, se não fizer sentido)
+  const nota = opts.retomar ? [{ id: 'retomada', from: 'cliente' as const, at: nowISO(), text: '[aviso do sistema, não é o cliente: ele não respondeu à sua última mensagem há algumas horas. Escreva UMA mensagem curta e gentil retomando a conversa, sem repetir a anterior e sem pressionar. Se não fizer sentido retomar (ele já se despediu, recusou ou o assunto acabou), responda exatamente SEM_RETOMADA]' }] : [];
+  const messages = toApiMessages({ ...conv, messages: [...conv.messages, ...nota] }, lerFotoDb(deps));
   if (!messages.length) return vazio;
   const imagens: FotoParaEnviar[] = [];
   const contato = conv.channel === 'instagram' ? `Instagram ${conv.igUser ? `@${conv.igUser}` : '(sem @)'}` : `WhatsApp ${conv.phone || 'não informado'}`;
@@ -271,7 +273,9 @@ export async function joeReply(deps: Deps, convId: string): Promise<RespostaJoe>
     history.push({ role: 'assistant', content: res.content as BetaContentBlockParam[] });
     const uses = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'tool_use' }> => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) {
-      return { text: res.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim(), imagens };
+      const texto = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
+      if (opts.retomar && /SEM_RETOMADA/.test(texto)) return vazio;
+      return { text: texto, imagens };
     }
     const results: BetaContentBlockParam[] = [];
     for (const u of uses) {

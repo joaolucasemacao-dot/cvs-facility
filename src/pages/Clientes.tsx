@@ -12,7 +12,7 @@ import { custoUS } from '../lib/consumo';
 
 interface Cliente {
   id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
-  instalar: string; usuario: string; senha: string;
+  instalar: string; usuario: string; senha: string; limiteReais: number; gastoReais: number;
   canais: { whatsapp: boolean; instagram: boolean };
   consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
 }
@@ -115,7 +115,8 @@ export function ClientesPage() {
                 </div>
                 <div className="col" style={{ alignItems: 'flex-end', gap: 2 }}>
                   <b>{brl(gastoMes(c) * cotacao())}</b>
-                  <span className="xsmall muted">gasto de IA no mês · {c.consumo.chamadas} respostas · {c.conversas} conversas</span>
+                  <span className="xsmall muted">gasto de IA no mês{c.limiteReais > 0 ? ` (limite ${brl(c.limiteReais)})` : ''} · {c.consumo.chamadas} respostas · {c.conversas} conversas</span>
+                  {c.limiteReais > 0 && <div className="manual-barra" style={{ width: 220, margin: '6px 0 0' }} aria-label={`${Math.round((c.gastoReais / c.limiteReais) * 100)}% do limite`}><span style={{ width: `${Math.min(100, (c.gastoReais / c.limiteReais) * 100)}%`, background: c.gastoReais >= c.limiteReais ? 'var(--bad, #c2410c)' : c.gastoReais >= c.limiteReais * 0.8 ? '#e3a008' : 'var(--good)' }} /></div>}
                 </div>
               </div>
               {c.ativo && (
@@ -133,7 +134,7 @@ export function ClientesPage() {
                 </div>
               )}
               <div className="row mt12" style={{ gap: 6, flexWrap: 'wrap' }}>
-                <button className="btn ghost sm" onClick={() => setEditar({ ...c })}><Users size={14} /> Agentes</button>
+                <button className="btn ghost sm" onClick={() => setEditar({ ...c })}><Users size={14} /> Agentes e limite</button>
                 {c.ativo && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Gerar uma senha nova? A senha antiga para de funcionar e os aparelhos do cliente pedem para entrar de novo (os dados dele continuam).')) { await cApi(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); toast.ok('Senha nova gerada. Envie para o cliente.'); } }}><RefreshCw size={14} /> Senha nova</button>}
                 <button className="btn ghost sm" onClick={async () => { if (c.ativo ? await confirmDialog(`Suspender ${c.nome}? O app dele para de funcionar até você reativar (os dados ficam guardados).`) : true) await salvar(c, { ativo: !c.ativo }); }}><Power size={14} /> {c.ativo ? 'Suspender' : 'Reativar'}</button>
               </div>
@@ -150,9 +151,11 @@ export function ClientesPage() {
         <p className="xsmall muted mt12">O cliente usa a sua chave do Claude (o gasto aparece aqui). Ele conecta o próprio WhatsApp e Instagram. Os dados dele ficam separados dos seus.</p>
       </Modal>
 
-      <Modal open={!!editar} onClose={() => setEditar(null)} title={`Agentes de ${editar?.nome ?? ''}`}
-        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); await salvar(editar, { agentes: editar.agentes }); setEditar(null); }}>Salvar</button></>}>
+      <Modal open={!!editar} onClose={() => setEditar(null)} title={`Agentes e limite de ${editar?.nome ?? ''}`}
+        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); if (!(editar.limiteReais >= 0)) return toast.err('Limite inválido.'); await salvar(editar, { agentes: editar.agentes, limiteReais: editar.limiteReais, cotacao: cotacao() } as never); setEditar(null); }}>Salvar</button></>}>
         {editar && <EscolherAgentes valor={editar.agentes} onChange={(v) => setEditar({ ...editar, agentes: v })} />}
+        {editar && <Field label="Limite de gasto de IA por mês (R$) — 0 = sem limite"><input className="input" inputMode="decimal" value={String(editar.limiteReais || '')} placeholder="Ex.: 80" onChange={(e) => setEditar({ ...editar, limiteReais: Number(e.target.value.replace(',', '.')) || 0 })} /></Field>}
+        {editar && <p className="xsmall muted">Você recebe um aviso no celular quando ele chegar a 80% e a 100%. O Joe nunca para de atender por causa do limite.</p>}
       </Modal>
 
       <Modal open={!!qr} onClose={() => setQr(null)} title={`Link de ${qr?.nome ?? ''}`}

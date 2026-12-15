@@ -195,3 +195,62 @@ test('áudio do cliente no WhatsApp: o servidor transcreve e o Joe responde ao q
     } finally { await s.close(); }
   }
 });
+
+test('Joe retoma UMA vez quem parou de responder (horário comercial, dentro das 24 h); não insiste nem de madrugada', async () => {
+  const enviados: string[] = [];
+  const pediu: string[] = [];
+  let resposta = 'Oi, Ana! Ficou alguma dúvida sobre a avaliação?';
+  const s = await start(cfg(), (c) => {
+    if (c.url === 'https://api.anthropic.test/v1/messages') { pediu.push(JSON.stringify(JSON.parse(c.body).messages.at(-1))); return msg([{ type: 'text', text: resposta }], 'end_turn'); }
+    if (c.url === `${GRAPH}/1111/messages`) { enviados.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'x' }] }); }
+  });
+  try {
+    const hoje = new Date(); hoje.setHours(14, 0, 0, 0);
+    const t = (h: number) => { const d = new Date(hoje.getTime() - h * 3600_000); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`; };
+    const conv = (id: string, stage: string, hCli: number, hAg: number) => ({ id, contactName: 'Ana', phone: '5511911112222', stage, summary: '', interest: '', autopilot: true, unread: 0, updatedAt: t(hAg), needsHuman: false, channel: 'whatsapp',
+      messages: [{ id: id + 'c', from: 'cliente', text: 'Quanto custa?', at: t(hCli) }, { id: id + 'a', from: 'agente', text: 'A avaliação é grátis! Quer marcar?', at: t(hAg) }] });
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { company: { tradeName: 'Clínica' }, settings: {}, training: {}, events: [], activity: [],
+      conversations: [conv('parada', 'qualificado', 6, 5.9), conv('recente', 'qualificado', 1.5, 1), conv('marcada', 'reuniao', 6, 5.9), conv('antiga', 'novo', 30, 29)] } }) });
+    assert.equal(await s.app.atendimento.retomarParados(new Date(hoje.getTime() + 7 * 3600_000)), 0, '21h: não manda');
+    assert.equal(await s.app.atendimento.retomarParados(hoje), 1, 'só a conversa parada há horas, ainda em negociação e dentro das 24 h');
+    await until(() => enviados.length === 1);
+    assert.equal(enviados[0], 'Oi, Ana! Ficou alguma dúvida sobre a avaliação?');
+    assert.match(pediu[0], /aviso do sistema, não é o cliente/);
+    assert.equal(await s.app.atendimento.retomarParados(hoje), 0, 'uma vez só');
+    // desligado pelo dono: não retoma
+    const st = (await (await s.api('/api/sync')).json()) as { version: number; data: Record<string, unknown> };
+    const convs = (st.data.conversations as { id: string; retomadaEm?: string }[]).map((c) => (c.id === 'recente' ? { ...c } : c));
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: st.version, data: { ...st.data, conversations: convs, canaisJoe: { retomar: false } } }) });
+    assert.equal(await s.app.atendimento.retomarParados(new Date(hoje.getTime() + 3 * 3600_000)), 0);
+    // quando não faz sentido retomar, o Joe não manda nada
+    resposta = 'SEM_RETOMADA';
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: st.version + 1, data: { ...st.data, conversations: convs, canaisJoe: { retomar: true } } }) });
+    await s.app.atendimento.retomarParados(new Date(hoje.getTime() + 3 * 3600_000));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(enviados.length, 1);
+  } finally { await s.close(); }
+});
+
+test('limite de gasto por cliente: a revenda recebe aviso no celular em 100% (uma vez) e o Joe continua atendendo', async () => {
+  const pushes: string[] = [];
+  const s = await start(cfg(), (c) => {
+    if (c.url.startsWith('https://push.test/')) { pushes.push(c.url); return new Response('', { status: 201 }); }
+    if (c.url === 'https://api.anthropic.test/v1/messages') return msg([{ type: 'text', text: 'ok' }], 'end_turn');
+  });
+  try {
+    await s.api('/api/push/inscrever', { method: 'POST', body: JSON.stringify({ inscricao: inscricao('https://push.test/revenda') }) });
+    const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Loja Limite', agentes: ['joe'] }) })).json() as { id: string; usuario: string; senha: string };
+    assert.equal((await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ limiteReais: -1 }) })).status, 400);
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ limiteReais: 0.00001, cotacao: 5.5 }) });
+    const { token } = await (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', body: JSON.stringify({ usuario: c.usuario, senha: c.senha }) })).json() as { token: string };
+    const ia = () => fetch(`${s.url}/c/${c.id}/api/ai/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'x-cvs-agente': 'joe', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 5, messages: [{ role: 'user', content: 'oi' }] }) });
+    await ia();
+    s.app.tarefas(); s.app.tarefas();
+    await until(() => pushes.length >= 1);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(pushes.length, 1, 'avisa uma vez só');
+    assert.equal((await ia()).status, 200, 'o Joe continua funcionando acima do limite');
+    const lista = await (await s.api('/api/clientes')).json() as { clientes: { limiteReais: number; gastoReais: number }[] };
+    assert.equal(lista.clientes[0].limiteReais, 0.00001);
+  } finally { await s.close(); }
+});

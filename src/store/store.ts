@@ -188,7 +188,7 @@ const initialData = () => ({
   invoices: [] as Invoice[],
   produtos: [] as Produto[],
   comentarios: [] as ComentarioIG[],
-  canaisJoe: { whatsapp: true, instagramDm: true, comentarios: true, respostaPrivada: true } as CanaisJoe,
+  canaisJoe: { whatsapp: true, instagramDm: true, comentarios: true, respostaPrivada: true, retomar: true } as CanaisJoe,
 });
 
 

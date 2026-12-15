@@ -1,3 +1,4 @@
+import { custoUS } from '../src/lib/precos.ts';
 // Clientes da revenda: cada cliente ganha um espaço próprio no MESMO servidor, em /c/<id>/,
 // com banco de dados separado (nada se mistura), só os agentes que a revenda liberou e a chave
 // do Claude da revenda (o cliente usa, mas não vê nem troca). O cliente instala o app pelo link.
@@ -15,7 +16,7 @@ import type { Fetch } from './app.ts';
 export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
 
-interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null }
+interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null }
 
 // senha fácil de ditar por telefone: sem letras/números que confundem (0/O, 1/l/I)
 const ALFA = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -77,13 +78,16 @@ export function agenteDaRota(path: string, agenteIa: string): string | null {
   return null;
 }
 
-export function registrarClientes(router: Router, principal: Config, db: DB, fetch: Fetch, criar: (c: Config, db: DB, fetch: Fetch) => AppCliente, log: (k: string, t: string) => void) {
+export function registrarClientes(router: Router, principal: Config, db: DB, fetch: Fetch, criar: (c: Config, db: DB, fetch: Fetch) => AppCliente, log: (k: string, t: string) => void, avisar: (titulo: string, corpo: string) => void = () => undefined) {
   db.exec(`CREATE TABLE IF NOT EXISTS clientes (
     id TEXT PRIMARY KEY, nome TEXT NOT NULL, agentes TEXT NOT NULL, versao INTEGER NOT NULL DEFAULT 1,
     ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)`);
   const cols = (db.prepare('PRAGMA table_info(clientes)').all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes('usuario')) db.exec('ALTER TABLE clientes ADD COLUMN usuario TEXT; ALTER TABLE clientes ADD COLUMN senha_hash TEXT; ALTER TABLE clientes ADD COLUMN senha_cifrada TEXT;');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS clientes_usuario ON clientes (usuario)');
+  if (!cols.includes('limite_reais')) db.exec('ALTER TABLE clientes ADD COLUMN limite_reais REAL; ALTER TABLE clientes ADD COLUMN cotacao REAL; ALTER TABLE clientes ADD COLUMN alerta TEXT;');
+  /** gasto de IA do cliente no mês, em US$ (preços da API) */
+  const gastoUS = (cdb: DB) => { try { const mes = new Date().toISOString().slice(0, 7); return (cdb.prepare('SELECT modelo, entrada, saida, cache_lido, cache_criado FROM consumo WHERE dia LIKE ?').all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[]).reduce((a, r) => a + custoUS(r), 0); } catch { return 0; } };
   const tentativas = new Map<string, { n: number; desde: number }>();
   /** define usuário (se ainda não tem) e uma senha nova; guarda a senha cifrada para o painel poder mostrar de novo */
   function darAcesso(id: string, nome: string): void {
@@ -150,7 +154,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     return {
       id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas,
       // o que a revenda manda para o cliente: o link para baixar/abrir o app, o usuário e a senha
-      instalar: `${base(req)}/c/${l.id}/`, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
+      instalar: `${base(req)}/c/${l.id}/`, limiteReais: l.limite_reais ?? 0, gastoReais: app ? Math.round(gastoUS(app.db) * (l.cotacao || 5.5) * 100) / 100 : 0, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
     };
   }
 
@@ -181,7 +185,13 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('PUT', '/api/clientes/:id', async ({ req, res, params }) => {
     const l = linha(params.id);
     if (!l) throw new HttpError(404, 'Cliente não encontrado.');
-    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean; limiteReais?: number; cotacao?: number }>(req);
+    if (b.limiteReais !== undefined) {
+      const v = Number(b.limiteReais);
+      if (!Number.isFinite(v) || v < 0 || v > 100000) throw new HttpError(400, 'Limite inválido (use um valor em reais, ou 0 para sem limite).');
+      const cot = Number(b.cotacao) > 0 && Number(b.cotacao) < 50 ? Number(b.cotacao) : (l.cotacao ?? 5.5);
+      db.prepare('UPDATE clientes SET limite_reais = ?, cotacao = ?, alerta = NULL WHERE id = ?').run(v, cot, l.id);
+    }
     const nome = b.nome !== undefined ? String(b.nome).trim().slice(0, 80) || l.nome : l.nome;
     const agentes = b.agentes !== undefined ? JSON.stringify(validarAgentes(b.agentes)) : l.agentes;
     const ativo = b.ativo === undefined ? l.ativo : b.ativo ? 1 : 0;
@@ -255,7 +265,25 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   return {
     encaminhar,
     /** tarefas de fundo (publicações agendadas, limpeza) de cada espaço aberto */
-    tarefas: () => { for (const [id, a] of abertos) if (linha(id)?.ativo) a.tarefas(); }, // suspenso: nada roda (nem posts agendados, nem avisos)
+    tarefas: () => {
+      for (const [id, a] of abertos) {
+        const l = linha(id);
+        if (!l?.ativo) continue; // suspenso: nada roda (nem posts agendados, nem avisos)
+        a.tarefas();
+        // limite de gasto: avisa a revenda em 80% e em 100% (uma vez por mês cada). O Joe continua atendendo.
+        if (l.limite_reais && l.limite_reais > 0) {
+          const gasto = gastoUS(a.db) * (l.cotacao || 5.5);
+          const nivel = gasto >= l.limite_reais ? 100 : gasto >= l.limite_reais * 0.8 ? 80 : 0;
+          const marca = `${new Date().toISOString().slice(0, 7)}:${nivel}`;
+          if (nivel && (l.alerta ?? '') < marca) {
+            db.prepare('UPDATE clientes SET alerta = ? WHERE id = ?').run(marca, id);
+            const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            avisar(nivel === 100 ? `💸 ${l.nome} passou do limite de IA` : `⚠️ ${l.nome} usou 80% do limite de IA`, `Gasto no mês: ${brl(gasto)} de ${brl(l.limite_reais)}. O Joe continua atendendo; ajuste o plano se precisar.`);
+            log('clientes', `${l.nome}: ${nivel}% do limite de IA do mês.`);
+          }
+        }
+      }
+    },
     abrirTodos: () => { for (const l of db.prepare('SELECT * FROM clientes WHERE ativo = 1').all() as unknown as Linha[]) abrir(l); },
   };
 }

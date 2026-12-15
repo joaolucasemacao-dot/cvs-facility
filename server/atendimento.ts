@@ -39,7 +39,7 @@ export function criarAtendimento(deps: Deps) {
     });
   }
 
-  async function respond(convId: string) {
+  async function respond(convId: string, opts: { retomar?: boolean } = {}) {
     const cur = running.get(convId);
     if (cur) { cur.again = true; return; }
     const state = { again: false };
@@ -50,13 +50,14 @@ export function criarAtendimento(deps: Deps) {
         let r = { text: '', imagens: [] as FotoParaEnviar[] };
         let falhou = false;
         for (let tentativa = 0; tentativa < 3; tentativa++) {
-          try { r = await joeReply(deps, convId); falhou = false; break; }
+          try { r = await joeReply(deps, convId, opts); falhou = false; break; }
           catch (e) {
             falhou = true;
             log('joe', `Joe: tentativa ${tentativa + 1} falhou (${(e as Error).message}).`);
             if (tentativa < 2) await new Promise((ok) => setTimeout(ok, retryMs * (tentativa + 1)));
           }
         }
+        if (falhou && opts.retomar) break; // retomada que falhou: fica para a próxima, sem mensagem de desculpas
         if (falhou) {
           r = { text: 'Oi! Recebi sua mensagem e já vou te responder direitinho. Só um instante, por favor. 😊', imagens: [] };
           mutateState(db, (d) => {
@@ -106,7 +107,33 @@ export function criarAtendimento(deps: Deps) {
     timers.set(convId, setTimeout(() => { timers.delete(convId); void respond(convId); }, debounceMs));
   }
 
+  /** Retoma, uma vez, quem parou de responder: última mensagem foi do Joe há 4 h ou mais, o cliente falou há menos de 22 h
+   *  (a janela de 24 h do WhatsApp), em horário comercial (9h às 20h) e só em conversas ainda em negociação. */
+  async function retomarParados(agora = new Date()): Promise<number> {
+    if (!config.anthropic.key || !canaisJoe(deps).retomar) return 0;
+    if (agora.getHours() < 9 || agora.getHours() >= 20) return 0;
+    const H = 3600_000;
+    let n = 0;
+    for (const conv of view(readState(db).data ?? {}).conversations) {
+      if ((conv.channel !== 'whatsapp' && conv.channel !== 'instagram') || !conv.autopilot || conv.needsHuman) continue;
+      if (conv.stage !== 'novo' && conv.stage !== 'qualificado') continue;
+      if (running.has(conv.id) || timers.has(conv.id)) continue;
+      const msgs = conv.messages.filter((m) => m.from !== 'sistema');
+      const ultima = msgs[msgs.length - 1];
+      const doCliente = [...msgs].reverse().find((m) => m.from === 'cliente');
+      if (!ultima || ultima.from !== 'agente' || !doCliente) continue;
+      const tAgente = agora.getTime() - Date.parse(ultima.at), tCliente = agora.getTime() - Date.parse(doCliente.at);
+      if (!(tAgente >= 4 * H && tCliente <= 22 * H)) continue;
+      if (conv.retomadaEm && conv.retomadaEm >= doCliente.at) continue; // já retomou depois da última fala do cliente
+      mutateState(db, (d) => { const c = findConversation(d, conv.id); if (!c) return false; upsertConversation(d, { ...c, retomadaEm: nowISO(), updatedAt: c.updatedAt }); });
+      n++;
+      void respond(conv.id, { retomar: true });
+    }
+    return n;
+  }
+
   return {
+    retomarParados,
     registrarCanal: (nome: Conversation['channel'], canal: Canal) => { canais.set(nome, canal); },
     canal: (nome: string) => canais.get(nome),
     respond,
@@ -116,6 +143,6 @@ export function criarAtendimento(deps: Deps) {
 
 /** Os canais em que o dono deixou o Joe atender sozinho (padrão: todos ligados). */
 export function canaisJoe(deps: Deps) {
-  const c = ((readState(deps.db).data ?? {}).canaisJoe ?? {}) as Partial<Record<'whatsapp' | 'instagramDm' | 'comentarios' | 'respostaPrivada', boolean>>;
-  return { whatsapp: c.whatsapp !== false, instagramDm: c.instagramDm !== false, comentarios: c.comentarios !== false, respostaPrivada: c.respostaPrivada !== false };
+  const c = ((readState(deps.db).data ?? {}).canaisJoe ?? {}) as Partial<Record<'whatsapp' | 'instagramDm' | 'comentarios' | 'respostaPrivada' | 'retomar', boolean>>;
+  return { whatsapp: c.whatsapp !== false, instagramDm: c.instagramDm !== false, comentarios: c.comentarios !== false, respostaPrivada: c.respostaPrivada !== false, retomar: c.retomar !== false };
 }

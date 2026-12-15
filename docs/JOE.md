@@ -92,3 +92,5 @@ Todas podem ser coladas em Conexões:
   - As chaves VAPID são criadas sozinhas, uma por espaço.
 - **Anúncios:** mensagem vinda de anúncio (Click-to-WhatsApp e Instagram) chega ao Joe com o título do anúncio.
 - **Áudios dos clientes** (WhatsApp e Direct): o servidor transcreve com o Gemini (chave do Google em Conexões › Gerador de imagens; modelo em `GEMINI_MODELO_AUDIO`, padrão `gemini-2.5-flash`). Sem a chave, ou se falhar, o Joe pede com educação para a pessoa escrever.
+- **Retomada:** quem para de responder no meio da negociação recebe UMA mensagem gentil do Joe depois de 4 h, só das 9h às 20h e dentro das 24 h do WhatsApp. Se não fizer sentido retomar, o Joe não manda nada. Pode ser desligado em Joe › Comentários › Onde o Joe atende sozinho.
+- **Limite de gasto por cliente** (painel Clientes › Agentes e limite): a revenda recebe aviso no celular em 80% e em 100% do mês. O Joe nunca para de atender por causa do limite.

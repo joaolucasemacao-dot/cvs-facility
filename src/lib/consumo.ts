@@ -1,17 +1,11 @@
 import { chave } from './espaco';
+import { PRECOS, custoUS } from './precos';
+export { PRECOS, custoUS };
 // Consumo de IA: tokens por dia e custo estimado (preços oficiais por milhão de tokens).
 // Chamadas feitas direto deste aparelho ficam aqui; as do servidor (Joe no WhatsApp e a ponte /api/ai) vêm de /api/consumo.
 import { cApi, connectorConf } from '../services/connector';
 
 /** US$ por milhão de tokens: entrada, saída, leitura de cache. Escrita de cache = 1,25 × entrada. */
-export const PRECOS: Record<string, { nome: string; entrada: number; saida: number; cache: number }> = {
-  'claude-opus-5-5': { nome: 'Claude Opus 5.5', entrada: 4, saida: 20, cache: 0.2 },
-  'claude-sonnet-5-5': { nome: 'Claude Sonnet 5.5', entrada: 2, saida: 10, cache: 0.1 },
-  'claude-haiku-5-5': { nome: 'Claude Haiku 5.5', entrada: 0.1, saida: 0.5, cache: 0.01 },
-};
-// imagens do Google: o preço por imagem é informado no painel do dono (não é cobrado por token aqui)
-const SEM_PRECO = { nome: 'Google (imagens)', entrada: 0, saida: 0, cache: 0 };
-const precoDe = (modelo: string) => (/gemini/.test(modelo) ? SEM_PRECO : PRECOS[Object.keys(PRECOS).find((k) => modelo.startsWith(k)) ?? (/haiku/.test(modelo) ? 'claude-haiku-5-5' : /sonnet/.test(modelo) ? 'claude-sonnet-5-5' : 'claude-opus-5-5')]);
 
 export interface LinhaConsumo { dia: string; origem: string; modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number; chamadas: number }
 export interface Uso { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }
@@ -37,10 +31,6 @@ export function registrarConsumoLocal(origem: string, modelo: string, u: Uso | n
   } catch { /* sem armazenamento: segue sem anotar */ }
 }
 
-export function custoUS(l: Pick<LinhaConsumo, 'modelo' | 'entrada' | 'saida' | 'cache_lido' | 'cache_criado'>): number {
-  const p = precoDe(l.modelo);
-  return (l.entrada * p.entrada + l.saida * p.saida + l.cache_lido * p.cache + l.cache_criado * p.entrada * 1.25) / 1e6;
-}
 
 /** Tudo junto: este aparelho + servidor. */
 export async function lerConsumo(): Promise<{ linhas: LinhaConsumo[]; servidor: boolean }> {

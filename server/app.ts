@@ -1,3 +1,4 @@
+import { notificar } from './push.ts';
 import { registerPrivacidade } from './privacidade.ts';
 import { registerPush, resumoDoDia } from './push.ts';
 // Monta o servidor: rotas de cada parte + arquivos do app.
@@ -135,7 +136,8 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
   type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
-    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, db: cdb, config: c, tarefas: a.tarefas }; }, deps.log);
+    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, db: cdb, config: c, tarefas: a.tarefas }; }, deps.log,
+    (t, corpo) => { void notificar(deps, t, corpo, '#/clientes'); });
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -175,6 +177,6 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     }
   }
 
-  const tarefas = () => { void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); clientes?.tarefas(); };
+  const tarefas = () => { void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados(); clientes?.tarefas(); };
   return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas };
 }

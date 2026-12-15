@@ -132,6 +132,8 @@ export interface Conversation {
   /** Instagram: identificador da pessoa (IGSID) e @ dela */
   igsid?: string;
   igUser?: string;
+  /** quando o Joe retomou a conversa de quem parou de responder (uma vez por silêncio) */
+  retomadaEm?: string;
 }
 
 // ---------- Catálogo (o Joe mostra e envia as fotos) ----------
@@ -177,6 +179,8 @@ export interface CanaisJoe {
   comentarios: boolean;
   /** além de responder o comentário, chama a pessoa no Direct quando ela pergunta preço/compra */
   respostaPrivada: boolean;
+  /** retomar, uma vez, quem parou de responder (dentro das 24 h do WhatsApp, em horário comercial) */
+  retomar?: boolean;
 }
 
 // ---------- Lex ----------
