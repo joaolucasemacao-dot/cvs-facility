@@ -50,6 +50,7 @@ export function registerImagem(router: Router, { config, fetch, log, db }: Deps)
       const msg = (typeof d.error === 'string' ? d.error : d.error?.message) ?? `erro ${r.status}`;
       log('imagem', `Muse recusou (${r.status}): ${msg}`);
       if (r.status === 401 || r.status === 403) throw new HttpError(400, 'A chave do Muse foi recusada. Confira em Conexões › Muse.');
+      if (r.status === 402) throw new HttpError(402, 'Falta ativar a cobrança do Muse: entre em dev.meta.ai › Billing e cadastre um cartão.');
       if (r.status === 429 || r.status >= 500) throw new MuseFora(msg);
       throw new HttpError(r.status === 400 || r.status === 422 ? 422 : 502, `O Muse não aceitou o pedido (${msg}). Reformule e tente de novo.`);
     }

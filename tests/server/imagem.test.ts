@@ -106,4 +106,12 @@ test('Muse (Meta): gera com /images/generations, usa as fotos de referência em 
     assert.equal(r.status, 400);
     assert.match((await r.json()).mensagem, /chave do Muse/);
   } finally { await s2.close(); }
+
+  // conta sem cobrança ativa (resposta real da Meta: 402): diz o que fazer
+  const s3 = await start({ muse: { key: 'LLM_1234567890_chaveSemCobranca', base: MUSE, modelo: 'muse-image-1.0' } }, (c) => (c.url.startsWith(MUSE) ? json({ error: { message: 'Billing verification failed.' } }, 402) : undefined));
+  try {
+    const r = await s3.api('/api/imagem/gerar', { method: 'POST', body: JSON.stringify({ prompt: 'pizza artesanal na mesa de madeira' }) });
+    assert.equal(r.status, 402);
+    assert.match((await r.json()).mensagem, /cobrança do Muse.*Billing/);
+  } finally { await s3.close(); }
 });

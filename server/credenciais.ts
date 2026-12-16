@@ -96,7 +96,7 @@ function validar(k: Chave, v: string): string | null {
     try { const o = JSON.parse(v); if (!o || typeof o !== 'object' || Array.isArray(o)) return 'precisa ser um objeto JSON, ex.: {"regime_especial_tributacao": 0}'; } catch { return 'JSON inválido. Exemplo: {"regime_especial_tributacao": 0}'; }
   }
   if (k === 'GEMINI_API_KEY' && !/^[A-Za-z0-9_-]{20,200}$/.test(v)) return 'a chave do Google tem só letras, números, - e _ (copie de novo)';
-  if (k === 'MUSE_API_KEY' && !/^\S{20,600}$/.test(v)) return 'a chave do Muse começa com LLM| e não tem espaços (copie de novo)';
+  if (k === 'MUSE_API_KEY' && !/^\S{20,600}$/.test(v)) return 'a chave do Muse começa com LLM e não tem espaços (copie de novo)';
   return null;
 }
 
