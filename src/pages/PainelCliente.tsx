@@ -12,8 +12,10 @@ import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
 import { chave } from '../lib/espaco';
 import { timeAgo } from '../lib/dates';
+import { soltarConfete } from '../components/Confete';
 
 const VISTO = chave('cvs-visto-fechamentos');
+
 const hojeYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const nomes = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
 
@@ -36,10 +38,12 @@ export function PainelCliente() {
   // ao abrir: avisa quantos o Joe fechou desde a última visita, e marca como visto
   useEffect(() => {
     window.scrollTo(0, 0); // começa sempre do topo, com a mensagem do Joe à vista
+    if (novos.length) soltarConfete();
     if (novos.length) toast.ok(`O Joe fechou ${novos.length} cliente${novos.length > 1 ? 's' : ''} enquanto você estava fora 🎉`);
     const t = setTimeout(() => { try { localStorage.setItem(VISTO, nowISO()); } catch { /* sem espaço */ } }, 3000);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   return (
     <div className="page painel-cliente">
@@ -66,9 +70,9 @@ export function PainelCliente() {
       </div>
 
       <div className="pc-numeros">
-        <div><span className="pc-n">{fechadosHoje}</span><span>fechados hoje</span></div>
-        <div><span className="pc-n">{fechadosMes}</span><span>fechados no mês</span></div>
-        <div><span className="pc-n">{conversasHoje}</span><span>conversas hoje</span></div>
+        <div><span className="pc-emoji">🎉</span><span className="pc-n">{fechadosHoje}</span><span>fechados hoje</span></div>
+        <div><span className="pc-emoji">📈</span><span className="pc-n">{fechadosMes}</span><span>fechados no mês</span></div>
+        <div><span className="pc-emoji">💬</span><span className="pc-n">{conversasHoje}</span><span>conversas hoje</span></div>
       </div>
 
       {pedem.length > 0 && (
@@ -94,3 +98,4 @@ export function PainelCliente() {
     </div>
   );
 }
+

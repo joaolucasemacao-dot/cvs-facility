@@ -18,6 +18,7 @@ import { nowISO } from '../lib/util';
 import { useHost } from '../lib/host';
 import { InstalarApp } from '../components/InstalarApp';
 import { VozDoJoe } from '../components/VozDoJoe';
+import { soltarConfete } from '../components/Confete';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 
 const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Seus agentes', 'Cérebro', 'Começar'];
@@ -48,6 +49,8 @@ export function Onboarding() {
     finally { setMontando(false); }
   };
   // chegou ao fim com a explicação gravada e ainda sem configuração: monta sozinho
+  // cliente da revenda: chegou ao fim da configuração = festa
+  useEffect(() => { if (step === 5 && planoCliente() && configurado) soltarConfete(); }, [step, configurado]);
   useEffect(() => { if (step === 5 && exp && !configurado && !proposta && !montando) void montar(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   const salvo = (feito: string[]) => { setConfigurado(true); setProposta(null); setExample(false); toast.ok(feito.slice(0, 3).join(' ')); };
 

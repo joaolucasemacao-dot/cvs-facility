@@ -1,13 +1,19 @@
-// "Primeiros passos" no início: o que falta para o Joe trabalhar sozinho, em ordem, com o atalho de cada um.
-import { ChevronRight, Rocket } from 'lucide-react';
+// "Para o Joe começar" no início do cliente: o que falta, em ordem, com o próximo passo em destaque.
+// Passo concluído = aviso de parabéns (uma vez só, guardado no aparelho).
+import { useEffect } from 'react';
+import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 import { useApp } from '../store/store';
 import { planoCliente } from '../agents/registry';
 import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
 import { instalado } from './InstalarApp';
+import { AgentAvatar } from './AgentAvatar';
+import { toast } from './ui';
+import { chave } from '../lib/espaco';
 import { cls } from '../lib/util';
 
-interface Passo { titulo: string; dica: string; ok: boolean; ir: () => void; opcional?: boolean }
+interface Missao { id: string; emoji: string; titulo: string; dica: string; ok: boolean; ir: () => void; opcional?: boolean }
+const GUARDADO = chave('cvs-missoes-feitas');
 
 export function PrimeirosPassos() {
   const treinado = useApp((s) => (s.training.joe ?? []).some((t) => t.active));
@@ -15,31 +21,66 @@ export function PrimeirosPassos() {
   const produtos = useApp((s) => s.produtos.length);
   useApp((s) => s.integrations.connector?.info?.checkedAt); // atualiza quando o servidor responde
   const plano = planoCliente();
-  if (!plano || !plano.includes('joe')) return null; // só no app do cliente da revenda
   const f = connectorFeatures();
   const notif = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   const ir = (h: string) => () => { window.location.hash = h; };
-  const passos: Passo[] = [
-    { titulo: 'Ensine o Joe sobre a sua empresa', dica: 'Fale por áudio: o que vende, preços, horários e o jeito de atender.', ok: treinado, ir: ir('#/agente/joe') },
-    { titulo: 'Converse com o Joe como se fosse um cliente', dica: 'Em Joe › Testar o Joe. Ajuste o que não ficar do seu jeito.', ok: testou, ir: ir('#/agente/joe') },
-    { titulo: 'Conecte o seu WhatsApp Business', dica: 'Passo a passo com onde achar cada chave.', ok: !!f?.whatsapp, ir: () => irParaConexao('whatsapp') },
-    { titulo: 'Cadastre seus produtos com fotos', dica: 'O Joe manda a foto certa quando o cliente pedir.', ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true },
-    { titulo: 'Ative os avisos no celular', dica: 'Saiba na hora quando o Joe marcar uma reunião.', ok: notif, ir: ir('#/'), opcional: true },
-    { titulo: 'Instale o app', dica: 'Fica na tela inicial, como qualquer aplicativo.', ok: instalado(), ir: ir('#/'), opcional: true },
+  const missoes: Missao[] = [
+    { id: 'ensinar', emoji: '🎙️', titulo: 'Ensine o Joe', dica: 'Um áudio contando como a sua empresa funciona.', ok: treinado, ir: ir('#/agente/joe') },
+    { id: 'testar', emoji: '💬', titulo: 'Teste o Joe', dica: 'Converse com ele como se fosse um cliente.', ok: testou, ir: ir('#/agente/joe') },
+    { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: 'Siga o passo a passo e o Joe começa a atender.', ok: !!f?.whatsapp, ir: () => irParaConexao('whatsapp') },
+    { id: 'produtos', emoji: '🛍️', titulo: 'Mostre seus produtos', dica: 'Cadastre fotos: o Joe manda a certa para o cliente.', ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true },
+    { id: 'avisos', emoji: '🔔', titulo: 'Ligue os avisos', dica: 'Saiba na hora quando o Joe fechar alguém.', ok: notif, ir: ir('#/'), opcional: true },
+    { id: 'instalar', emoji: '📱', titulo: 'Instale o app', dica: 'Fica na tela do celular, como qualquer aplicativo.', ok: instalado(), ir: ir('#/'), opcional: true },
   ];
-  const feitos = passos.filter((p) => p.ok).length;
-  if (passos.filter((p) => !p.opcional).every((p) => p.ok) && feitos === passos.length) return null;
+  const feitas = missoes.filter((m) => m.ok);
+  const proxima = missoes.find((m) => !m.ok);
+  const chaveFeitas = feitas.map((m) => m.id).join(',');
+
+  // comemora missão nova (não na primeira vez que a tela abre)
+  useEffect(() => {
+    if (!plano?.includes('joe')) return;
+    const antes = localStorage.getItem(GUARDADO);
+    try { localStorage.setItem(GUARDADO, chaveFeitas); } catch { /* sem espaço */ }
+    if (antes === null) return;
+    const novas = feitas.filter((m) => !antes.split(',').includes(m.id));
+    if (novas.length) {
+      toast.ok(`✅ Pronto: ${novas[0].titulo}!`);
+    }
+  }, [chaveFeitas]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!plano || !plano.includes('joe')) return null; // só no app do cliente da revenda
+  if (!proxima) return null; // tudo feito: o início fica limpo
+
+  const obrigatorias = missoes.filter((m) => !m.opcional);
+  const faltam = obrigatorias.filter((m) => !m.ok).length;
   return (
-    <section className="passos-card" aria-label="Primeiros passos">
-      <div className="row between"><b className="row" style={{ gap: 8 }}><Rocket size={18} /> Primeiros passos</b><span className="xsmall muted">{feitos} de {passos.length}</span></div>
-      <div className="manual-barra" style={{ margin: '10px 0 0' }} aria-hidden="true"><span style={{ width: `${(feitos / passos.length) * 100}%`, background: 'var(--good)' }} /></div>
-      <div className="passos-lista">
-        {passos.map((p, i) => (
-          <a key={p.titulo} href="#/" className={cls('passo-linha', p.ok && 'ok')} onClick={(e) => { e.preventDefault(); p.ir(); }}>
-            <span className="bola">{p.ok ? '✓' : i + 1}</span>
-            <div className="grow" style={{ minWidth: 0 }}><b className="small">{p.titulo}{p.opcional && <span className="xsmall muted"> · opcional</span>}</b><div className="xsmall muted">{p.dica}</div></div>
-            {!p.ok && <ChevronRight size={16} className="muted" />}
-          </a>
+    <section className="missoes" aria-label="Para o Joe começar">
+      <div className="missoes-topo">
+        <AgentAvatar id="joe" size={46} />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="missoes-nivel">{faltam ? `Faltam ${faltam} ${faltam === 1 ? 'passo' : 'passos'} para eu começar` : 'Já estou trabalhando! Só uns extras:'}</div>
+          <div className="missoes-xp" role="progressbar" aria-valuemin={0} aria-valuemax={missoes.length} aria-valuenow={feitas.length} aria-label="Quanto já está pronto"><span style={{ width: `${(feitas.length / missoes.length) * 100}%` }} /></div>
+          <div className="xsmall muted">{feitas.length} de {missoes.length} prontos</div>
+        </div>
+      </div>
+
+      <button className="missao-agora" onClick={proxima.ir}>
+        <span className="missao-emoji grande">{proxima.emoji}</span>
+        <span className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
+          <span className="missao-rotulo">Próximo passo{proxima.opcional ? ' · opcional' : ''}</span>
+          <b>{proxima.titulo}</b>
+          <span className="small">{proxima.dica}</span>
+        </span>
+        <span className="missao-play"><ArrowRight size={20} /></span>
+      </button>
+
+      <div className="missoes-lista">
+        {missoes.filter((m) => m !== proxima).map((m) => (
+          <button key={m.id} className={cls('missao', m.ok && 'ok')} onClick={m.ir} disabled={m.ok}>
+            <span className="missao-emoji">{m.ok ? <Check size={16} /> : m.emoji}</span>
+            <span className="grow" style={{ textAlign: 'left', minWidth: 0 }}><b className="small">{m.titulo}</b>{m.opcional && !m.ok && <span className="xsmall muted"> · opcional</span>}</span>
+            {m.ok ? <span className="missao-xp ganho">feito</span> : <ChevronRight size={15} className="muted" />}
+          </button>
         ))}
       </div>
     </section>
