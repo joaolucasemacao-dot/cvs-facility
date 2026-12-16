@@ -440,7 +440,7 @@ h2.onboard-title { font-size: 28px; }
 .chip-btn:hover { filter: brightness(0.96); }
 .chip-btn:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; }
 .req-box { border-radius: 18px; padding: 14px 16px; border: 1.5px solid var(--line); }
-.req-box.falta { background: #fff7f7; border-color: #fecaca; }
+.req-box.falta { background: #fffbeb; border-color: #fde68a; }
 .req-box.ok { background: var(--good-soft); border-color: transparent; }
 .req-box ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
 .req-box li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
@@ -647,3 +647,14 @@ h2.onboard-title { font-size: 28px; }
 .pc-numeros>div:nth-child(3){background:linear-gradient(160deg,#faf5ff,#fff);border-color:#ede9fe}
 .pc-lista{box-shadow:0 6px 18px rgba(0,0,0,.04)}
 .pc-item b{color:var(--ink)}
+
+/* cliente: conectar o WhatsApp */
+.conectar-hero{border-radius:26px;padding:24px 20px;text-align:center;background:linear-gradient(165deg,#ecfdf3 0%,#ffffff 70%);border:1px solid #d1fadf;box-shadow:0 12px 32px rgba(22,163,74,.10);display:flex;flex-direction:column;align-items:center;gap:10px}
+.conectar-hero h2{font-size:22px;margin:0}
+.conectar-hero p{margin:0;color:var(--text2,#4b5563);max-width:440px}
+.conectar-icone{width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:32px;background:#fff;box-shadow:0 6px 16px rgba(0,0,0,.06)}
+.conectar-etapas{list-style:none;padding:0;margin:6px 0 4px;display:grid;gap:8px;width:100%;max-width:360px;text-align:left}
+.conectar-etapas li{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-weight:600;font-size:14px}
+.conectar-etapas span{width:26px;height:26px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.conectar-btn{min-width:220px;justify-content:center;padding:14px 22px;font-size:16px;margin-top:4px}
+.conectar-hero.ok{background:linear-gradient(165deg,#f0fdf4,#fff)}

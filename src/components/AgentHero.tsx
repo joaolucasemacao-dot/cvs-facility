@@ -36,7 +36,7 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
           ))}
         </div>
       )}
-      <div className="row wrap mt16" style={{ gap: 10, position: 'relative', zIndex: 1 }}>{children}<AgentChatButton agent={id} /></div>
+      <div className="row wrap mt16" style={{ gap: 10, position: 'relative', zIndex: 1 }}>{children}{!planoCliente() && <AgentChatButton agent={id} />}</div>
     </section>
   );
 }

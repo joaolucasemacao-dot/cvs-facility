@@ -171,7 +171,7 @@ export function JoePage() {
 
   return (
     <AgentScope agent="joe" className="page">
-      <AgentHero id="joe" stats={[
+      <AgentHero id="joe" stats={planoCliente() ? undefined : [
         { label: 'conversas', value: conversations.length },
         { label: 'qualificados', value: conversations.filter((c) => c.stage === 'qualificado').length },
         { label: 'reuniões marcadas', value: fromJoe },
@@ -181,7 +181,7 @@ export function JoePage() {
         {!whatsappReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('whatsapp'); }}>Conectar WhatsApp</a>}
         {!planoCliente() && !connectorFeatures()?.instagramDm && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
       </AgentHero>
-      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, ...(planoCliente() ? [] : [{ id: 'comentarios' as const, label: 'Comentários', count: comentPend }]), { id: 'funil', label: 'Funil de vendas' }, ...(semLex ? [{ id: 'agenda' as const, label: 'Agenda' }] : []), { id: 'treinar', label: planoCliente() ? 'Ensinar o Joe' : 'Treinar por áudio' }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, ...(planoCliente() ? [] : [{ id: 'comentarios' as const, label: 'Comentários', count: comentPend }]), { id: 'funil', label: planoCliente() ? 'Clientes' : 'Funil de vendas' }, ...(semLex ? [{ id: 'agenda' as const, label: 'Agenda' }] : []), { id: 'treinar', label: planoCliente() ? 'Ensinar o Joe' : 'Treinar por áudio' }]} />
       <div className="mt16">
         {tab === 'conversas' && (
           <div className="grid joe-grid">

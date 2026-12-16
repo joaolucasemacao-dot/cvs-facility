@@ -106,12 +106,13 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 }
 
 function Requisitos({ def, s }: { def: IntegrationDef; s: Situacao }) {
-  const reqs = def.requisitos(s);
+  // cliente da revenda: servidor e cérebro já vêm prontos — não mostra (só confunde)
+  const reqs = def.requisitos(s).filter((r) => !planoCliente() || !/^Servidor da empresa|^Chave API do cérebro/.test(r.label));
   if (!reqs.length) return <div className="banner good"><CheckCircle2 size={18} /><span className="small">{def.worksWithout}</span></div>;
   const tudo = reqs.every((r) => r.ok);
   return (
     <div className={cls('req-box', tudo ? 'ok' : 'falta')}>
-      <b className="small">{tudo ? 'Tudo pronto — está funcionando' : 'O que falta para funcionar'}</b>
+      <b className="small">{tudo ? 'Tudo pronto — está funcionando' : planoCliente() ? `Falta${reqs.filter((r) => !r.ok).length > 1 ? 'm' : ''} ${reqs.filter((r) => !r.ok).length} ${reqs.filter((r) => !r.ok).length > 1 ? 'códigos' : 'código'} para colar` : 'O que falta para funcionar'}</b>
       <ul>
         {reqs.map((r) => (
           <li key={r.label}>{r.ok ? <CheckCircle2 size={17} className="ic-ok" /> : <XCircle size={17} className="ic-falta" />}<span>{r.label}</span>{!r.ok && <span className="chip bad">falta</span>}</li>
@@ -417,12 +418,16 @@ export function Integrations() {
   const prontos = porAgente.filter((x) => !x.falta.length).length;
 
   const grupo = (g: IntegrationDef['grupo']) => INTEGRATIONS.filter((d) => d.grupo === g && d.id !== 'claude' && (!plano || (d.id !== 'connector' && d.id !== 'instagram' && d.agents.some((a) => plano.includes(a)))));
+  // cliente: o WhatsApp tem o seu cartão grande no topo; aqui só as outras contas (se houver)
+  const outrasContas = grupo('agente').filter((d) => d.id !== 'whatsapp');
 
   return (
     <div className="page">
-      <div className="topbar"><div><h1>Conexões</h1><div className="sub">{planoCliente()?.length === 1 ? 'Conecte o WhatsApp: siga o passo a passo, cole' : 'Veja o que falta para cada agente, cole'} a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</div></div></div>
+      <div className="topbar"><div><h1>Conexões</h1><div className="sub">{plano ? 'Tudo o que o Joe precisa para atender sozinho.' : <>Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</>}</div></div></div>
 
-      <section className="card">
+      {plano?.includes('joe') && <ConectarWhatsappCliente s={s} abrir={abrir} />}
+
+      {!plano && <section className="card">
         <div className="card-title"><h3>{planoCliente()?.length === 1 ? `O que falta para o ${AGENTS[planoCliente()![0]].name}` : 'O que falta para cada agente'}</h3><span className={cls('chip', prontos === porAgente.length ? 'good' : '')}>{planoCliente()?.length === 1 ? (prontos ? 'pronto' : 'falta pouco') : `${prontos} de ${porAgente.length} prontos`}</span></div>
         <div className="falta-lista">
           {porAgente.map(({ a, falta }) => {
@@ -446,7 +451,7 @@ export function Integrations() {
             );
           })}
         </div>
-      </section>
+      </section>}
 
       {!plano && <><details className="card mapa-card mt16" open={prontos === 0 && !s.servidor}>
         <summary><KeyRound size={18} /> <b className="grow">Mapa das chaves: qual é cada uma, onde conseguir e onde colar</b><ChevronDown size={18} className="chev" /></summary>
@@ -471,9 +476,8 @@ export function Integrations() {
       <div className="grid g2">{grupo('essencial').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div>
 
       </>}
-      {plano && <div className="banner good mt16"><CheckCircle2 size={18} /><span className="small">O cérebro (Claude) e o servidor já vêm incluídos no seu plano. Você só conecta as suas contas abaixo.</span></div>}
-      <h2 className="secao-titulo">{plano ? 'Suas contas' : 'Passo 3 · As contas de cada agente'}</h2>
-      <div className="grid g2">{grupo('agente').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div>
+      {(!plano || outrasContas.length > 0) && <><h2 className="secao-titulo">{plano ? 'Outras contas' : 'Passo 3 · As contas de cada agente'}</h2>
+      <div className="grid g2">{(plano ? outrasContas : grupo('agente')).map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}
 
       {grupo('extra').length > 0 && <><h2 className="secao-titulo">Extras</h2>
       <div className="grid g2">{grupo('extra').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}
@@ -495,5 +499,26 @@ export function Integrations() {
         </Drawer>
       )}
     </div>
+  );
+}
+
+/** Cliente da revenda: um cartão grande e claro para conectar o WhatsApp (ou mostrar que já está conectado). */
+function ConectarWhatsappCliente({ s, abrir }: { s: Situacao; abrir: (id: IntegrationId) => void }) {
+  const def = integrationById('whatsapp');
+  const ok = def.requisitos(s).length > 0 && faltando(def, s).length === 0;
+  return (
+    <section className={cls('conectar-hero', ok && 'ok')}>
+      <div className="conectar-icone" aria-hidden>{ok ? '✅' : '📲'}</div>
+      <h2>{ok ? 'WhatsApp conectado' : 'Conecte o WhatsApp do seu negócio'}</h2>
+      <p>{ok ? 'O Joe já está atendendo os seus clientes 24 horas por dia, mesmo com o app fechado.' : 'Leva uns 15 minutos. Você não precisa entender de tecnologia: o passo a passo mostra cada tela.'}</p>
+      {!ok && (
+        <ol className="conectar-etapas">
+          <li><span>1</span>Criar um app grátis na Meta</li>
+          <li><span>2</span>Copiar 3 códigos de lá</li>
+          <li><span>3</span>Colar aqui e tocar em ativar</li>
+        </ol>
+      )}
+      <button className={cls('btn', ok ? 'ghost' : 'primary', 'conectar-btn')} onClick={() => abrir('whatsapp')}>{ok ? 'Ver a conexão' : 'Começar agora'}</button>
+    </section>
   );
 }
