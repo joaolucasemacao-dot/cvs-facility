@@ -7,7 +7,9 @@ export const PRECOS: Record<string, { nome: string; entrada: number; saida: numb
 };
 // imagens do Google: o preço por imagem é informado no painel do dono (não é cobrado por token aqui)
 const SEM_PRECO = { nome: 'Google (imagens)', entrada: 0, saida: 0, cache: 0 };
-const precoDe = (modelo: string) => (/gemini/.test(modelo) ? SEM_PRECO : PRECOS[Object.keys(PRECOS).find((k) => modelo.startsWith(k)) ?? (/haiku/.test(modelo) ? 'claude-haiku-5-5' : /sonnet/.test(modelo) ? 'claude-sonnet-5-5' : 'claude-opus-5-5')]);
+// Muse Image (Meta): US$ 0,01 por imagem — anotado como 1 "token" de saída por imagem
+const MUSE = { nome: 'Meta Muse (imagens)', entrada: 0, saida: 0.01 * 1e6, cache: 0 };
+const precoDe = (modelo: string) => (/^muse-image/.test(modelo) ? MUSE : /gemini/.test(modelo) ? SEM_PRECO : PRECOS[Object.keys(PRECOS).find((k) => modelo.startsWith(k)) ?? (/haiku/.test(modelo) ? 'claude-haiku-5-5' : /sonnet/.test(modelo) ? 'claude-sonnet-5-5' : 'claude-opus-5-5')]);
 
 export function custoUS(l: LinhaPreco): number {
   const p = precoDe(l.modelo);

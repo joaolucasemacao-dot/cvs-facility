@@ -74,7 +74,8 @@ async function calcular(e: EmpresaDono, custoImagemUS: number): Promise<Calculo>
   let imagens = 0;
   for (const l of doMes) {
     const ag = agenteDaOrigem(l.origem);
-    const c = ag === 'mac-imagem' ? l.chamadas * custoImagemUS : custoUS(l);
+    // Muse tem preço fixo por imagem (US$ 0,01); Google: o valor por imagem informado aqui
+    const c = ag === 'mac-imagem' && !/^muse-image/.test(l.modelo) ? l.chamadas * custoImagemUS : custoUS(l);
     if (ag === 'mac-imagem') imagens += l.chamadas;
     porAgente[ag] = (porAgente[ag] ?? 0) + c;
   }

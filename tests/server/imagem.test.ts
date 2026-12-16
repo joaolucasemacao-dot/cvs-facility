@@ -53,3 +53,57 @@ test('a ponte /api/ai anota o consumo por agente', async () => {
     assert.equal(c.linhas[0].origem, 'app:mac');
   } finally { await s.close(); }
 });
+
+test('Muse (Meta): gera com /images/generations, usa as fotos de referência em /images/edits, cobra US$ 0,01 por imagem e cai para o Google se o Muse estiver fora', async () => {
+  const MUSE = 'https://muse.test/v1';
+  let fora = false;
+  const s = await start({
+    muse: { key: 'LLM|chave-de-teste-1234567890', base: MUSE, modelo: 'muse-image-1.0' },
+    gemini: { key: 'AIzaChaveDeTesteComMaisDe20', base: BASE, modelo: 'gemini-3.1-flash-image-preview', modeloAudio: 'gemini-2.5-flash' },
+  }, (c) => {
+    if (c.url.startsWith(MUSE)) return fora ? json({ error: { message: 'indisponível' } }, 503) : json({ created: 1, data: [{ b64_json: 'iVBORmuse=' }], output_format: 'png' });
+    if (c.url.startsWith(BASE)) return json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORgoogle=' } }] } }] });
+    return undefined;
+  });
+  try {
+    const st = (await (await s.api('/api/status')).json()).features;
+    assert.equal(st.imagem, true); assert.equal(st.muse, true);
+    // só texto → generations
+    let r = await s.api('/api/imagem/gerar', { method: 'POST', body: JSON.stringify({ prompt: 'pizza artesanal na mesa de madeira, luz natural', aspecto: '4:5' }) });
+    assert.equal(r.status, 200);
+    let d = await r.json();
+    assert.deepEqual([d.mime, d.data, d.gerador], ['image/png', 'iVBORmuse=', 'muse']);
+    let call = s.calls.filter((c) => c.url.startsWith(MUSE)).at(-1)!;
+    assert.equal(call.url, `${MUSE}/images/generations`);
+    assert.equal(call.headers.authorization, 'Bearer LLM|chave-de-teste-1234567890');
+    let body = JSON.parse(call.body);
+    assert.deepEqual([body.model, body.size, body.n, body.output_format, body.response_format, body.images], ['muse-image-1.0', '1229x1536', 1, 'png', 'b64_json', undefined]);
+    // com a foto do produto → edits (JSON com data URL)
+    r = await s.api('/api/imagem/gerar', { method: 'POST', body: JSON.stringify({ prompt: 'a pizza da foto numa mesa de festa', aspecto: '9:16', referencias: [{ mime: 'image/jpeg', data: '/9j/AA==' }] }) });
+    assert.equal(r.status, 200);
+    call = s.calls.filter((c) => c.url.startsWith(MUSE)).at(-1)!;
+    assert.equal(call.url, `${MUSE}/images/edits`);
+    body = JSON.parse(call.body);
+    assert.deepEqual(body.images, [{ image_url: 'data:image/jpeg;base64,/9j/AA==' }]);
+    assert.equal(body.size, '864x1536');
+    assert.equal(s.calls.filter((c) => c.url.startsWith(BASE)).length, 0, 'com o Muse ligado o Google não é usado');
+    // consumo: 2 imagens do Muse = US$ 0,02
+    const c = await (await s.api('/api/consumo')).json();
+    const linha = c.linhas.find((l: { origem: string; modelo: string }) => l.origem === 'jesse-imagem' && l.modelo === 'muse-image-1.0');
+    assert.equal(linha.chamadas, 2);
+    // Muse fora do ar → Google nesta imagem
+    fora = true;
+    r = await s.api('/api/imagem/gerar', { method: 'POST', body: JSON.stringify({ prompt: 'pizza artesanal na mesa de madeira, luz natural' }) });
+    assert.equal(r.status, 200);
+    d = await r.json();
+    assert.deepEqual([d.data, d.gerador], ['iVBORgoogle=', 'google']);
+  } finally { await s.close(); }
+
+  // chave recusada: mensagem clara, sem cair para o Google
+  const s2 = await start({ muse: { key: 'LLM|chave-errada-1234567890', base: MUSE, modelo: 'muse-image-1.0' } }, (c) => (c.url.startsWith(MUSE) ? json({ error: { message: 'invalid key' } }, 401) : undefined));
+  try {
+    const r = await s2.api('/api/imagem/gerar', { method: 'POST', body: JSON.stringify({ prompt: 'pizza artesanal na mesa de madeira' }) });
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).mensagem, /chave do Muse/);
+  } finally { await s2.close(); }
+});

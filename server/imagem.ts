@@ -1,4 +1,5 @@
-// Gerador de imagens opcional da Jesse (Google Gemini). A chave fica só aqui no servidor.
+// Gerador de imagens opcional da Jesse: Muse Image (Meta Model API) quando tem a chave, senão Google Gemini.
+// Se o Muse estiver fora do ar e houver chave do Google, a Jesse usa o Google naquela imagem. As chaves ficam só aqui no servidor.
 // A Jesse pede sempre a imagem SEM texto: a tipografia é desenhada depois pelo app, para sair correta em português.
 import type { Deps } from './app.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
@@ -16,19 +17,74 @@ interface Resposta {
   error?: { message?: string };
 }
 
+interface RespostaMuse { data?: { b64_json?: string }[]; output_format?: string; error?: { message?: string } | string }
+
+/** "4:5" → "1229x1536": o Muse usa só a proporção do tamanho (lado maior 1536). */
+export function tamanhoMuse(aspecto: string): string {
+  const [a, b] = aspecto.split(':').map(Number);
+  const m = Math.max(a, b);
+  return `${Math.round((1536 * a) / m)}x${Math.round((1536 * b) / m)}`;
+}
+
+class MuseFora extends Error {}
+
 export function registerImagem(router: Router, { config, fetch, log, db }: Deps) {
+  /** Muse Image: /images/generations (só texto) ou /images/edits (com fotos de referência, em JSON). */
+  async function gerarComMuse(prompt: string, aspecto: string, refs: { mime: string; data: string }[]) {
+    const m = config.muse!;
+    const corpo: Record<string, unknown> = { model: m.modelo, prompt, n: 1, size: tamanhoMuse(aspecto), output_format: 'png', response_format: 'b64_json' };
+    if (refs.length) corpo.images = refs.map((r) => ({ image_url: `data:${r.mime};base64,${r.data}` }));
+    let r: Response;
+    try {
+      r = await fetch(`${m.base}/images/${refs.length ? 'edits' : 'generations'}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${m.key}` },
+        body: JSON.stringify(corpo),
+      });
+    } catch (e) {
+      log('imagem', `Sem conexão com o Muse: ${(e as Error).message}`);
+      throw new MuseFora('sem conexão');
+    }
+    const d = (await r.json().catch(() => ({}))) as RespostaMuse;
+    if (!r.ok) {
+      const msg = (typeof d.error === 'string' ? d.error : d.error?.message) ?? `erro ${r.status}`;
+      log('imagem', `Muse recusou (${r.status}): ${msg}`);
+      if (r.status === 401 || r.status === 403) throw new HttpError(400, 'A chave do Muse foi recusada. Confira em Conexões › Muse.');
+      if (r.status === 429 || r.status >= 500) throw new MuseFora(msg);
+      throw new HttpError(r.status === 400 || r.status === 422 ? 422 : 502, `O Muse não aceitou o pedido (${msg}). Reformule e tente de novo.`);
+    }
+    const data = d.data?.[0]?.b64_json;
+    if (!data) throw new MuseFora('respondeu sem imagem');
+    const fmt = d.output_format === 'jpeg' || d.output_format === 'webp' ? d.output_format : 'png';
+    registrarConsumo(db, 'jesse-imagem', m.modelo, { input_tokens: 0, output_tokens: 1 });
+    return { mime: `image/${fmt}`, data };
+  }
+
   router.add('POST', '/api/imagem/gerar', async ({ req, res }) => {
-    if (!config.gemini.key) throw new HttpError(503, 'O gerador de imagens não está ligado (falta a chave do Google em Conexões › Gerador de imagens).');
+    const temMuse = Boolean(config.muse?.key);
+    if (!temMuse && !config.gemini.key) throw new HttpError(503, 'O gerador de imagens não está ligado (cole a chave do Muse ou do Google em Conexões › Gerador de imagens).');
     const b = await readJson<Pedido>(req, 24 * 1024 * 1024);
     const prompt = typeof b.prompt === 'string' ? b.prompt.trim() : '';
     if (prompt.length < 10 || prompt.length > 6000) throw new HttpError(400, 'Descreva a imagem (entre 10 e 6000 caracteres).');
     const aspecto = typeof b.aspecto === 'string' && ASPECTOS.has(b.aspecto) ? b.aspecto : '4:5';
     const refs = Array.isArray(b.referencias) ? b.referencias.slice(0, 4) : [];
     const partes: Record<string, unknown>[] = [{ text: prompt }];
+    const validas: { mime: string; data: string }[] = [];
     for (const r of refs) {
       if (!r || typeof r.data !== 'string' || !MIMES.has(String(r.mime))) throw new HttpError(400, 'Referência inválida (use JPG, PNG ou WEBP).');
       if (r.data.length > 8 * 1024 * 1024) throw new HttpError(400, 'Referência grande demais.');
       partes.push({ inline_data: { mime_type: r.mime, data: r.data } });
+      validas.push({ mime: String(r.mime), data: r.data });
+    }
+    if (temMuse) {
+      try {
+        send(res, 200, { ...(await gerarComMuse(prompt, aspecto, validas)), aspecto, gerador: 'muse' });
+        return;
+      } catch (e) {
+        if (!(e instanceof MuseFora)) throw e;
+        if (!config.gemini.key) throw new HttpError(502, 'O Muse está fora do ar agora. Tente de novo em alguns minutos.');
+        log('imagem', 'Muse fora do ar: usando o Google nesta imagem.');
+      }
     }
     let r: Response;
     try {
@@ -59,6 +115,6 @@ export function registerImagem(router: Router, { config, fetch, log, db }: Deps)
     registrarConsumo(db, 'jesse-imagem', config.gemini.modelo, {
       input_tokens: d.usageMetadata?.promptTokenCount ?? 0, output_tokens: d.usageMetadata?.candidatesTokenCount ?? 0,
     });
-    send(res, 200, { mime, data, aspecto });
+    send(res, 200, { mime, data, aspecto, gerador: 'google' });
   });
 }

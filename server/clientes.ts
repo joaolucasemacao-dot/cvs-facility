@@ -64,6 +64,10 @@ export function configDoCliente(principal: Config, l: Linha): Config {
       get key() { return principal.gemini.key; }, set key(_v: string) { /* revenda */ },
       base: principal.gemini.base, modelo: principal.gemini.modelo, modeloAudio: principal.gemini.modeloAudio,
     },
+    muse: {
+      get key() { return principal.muse?.key ?? ''; }, set key(_v: string) { /* revenda */ },
+      base: principal.muse?.base ?? 'https://api.meta.ai/v1', modelo: principal.muse?.modelo ?? 'muse-image-1.0',
+    },
     timezone: principal.timezone,
     agentes,
     cliente: { id: l.id, nome: l.nome },

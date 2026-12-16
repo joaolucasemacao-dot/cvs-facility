@@ -85,7 +85,8 @@ const tem = (s: Situacao, k: string) => {
   if (k.startsWith('WHATSAPP_')) return k === 'WHATSAPP_APP_SECRET' ? f.whatsappWebhook : f.whatsapp;
   if (k.startsWith('INSTAGRAM_')) return f.instagram;
   if (k === 'FOCUS_TOKEN') return f.nfse;
-  if (k === 'GEMINI_API_KEY') return !!f.imagem;
+  if (k === 'GEMINI_API_KEY') return !!f.imagem && !f.muse;
+  if (k === 'MUSE_API_KEY') return !!f.muse;
   return false;
 };
 const servidorReq = (s: Situacao): Requisito => ({ label: 'Servidor da empresa (Passo 2)', ok: s.servidor });
@@ -205,9 +206,34 @@ export const INTEGRATIONS: IntegrationDef[] = [
     test: () => serverTest('/api/instagram/test', (d) => `Instagram funcionando: @${String(d.usuario ?? '')}`),
   },
   {
+    id: 'muse',
+    name: 'Muse — imagens da Meta para a Jesse (recomendado)',
+    short: 'A Jesse cria imagens profissionais com o Muse, a inteligência de imagens da Meta. Usa as fotos dos seus produtos como referência. Cerca de US$ 0,01 por imagem.',
+    agents: ['mac'],
+    grupo: 'extra',
+    needsConnector: true,
+    worksWithout: 'Sem conectar: a Jesse usa o gerador do Google (se tiver a chave), as suas fotos ou faz uma arte tipográfica nas cores da marca.',
+    manual: 'Como ligar o Muse',
+    fields: [
+      { key: 'key', ondeAchar: 'dev.meta.ai › entrar › API keys › Create API key', label: 'Chave da API do Muse (Meta Model API)', placeholder: 'LLM|…', secret: true, required: true, servidor: 'MUSE_API_KEY', help: 'Fica guardada só no servidor, criptografada.' },
+    ],
+    steps: [
+      { title: 'Entre no site de desenvolvedores da Meta', text: 'Abra dev.meta.ai e toque em Login. Entre com a mesma conta da Meta que você usa no Facebook/Instagram da empresa.', ui: 'Login', url: 'https://dev.meta.ai' },
+      { title: 'Crie a chave da API', text: 'No painel, abra a parte de chaves (API keys) e crie uma chave nova. Copie a chave inteira: ela começa com LLM| — copie também essa parte.', ui: 'Create API key' },
+      { title: 'Ative a cobrança', text: 'O Muse é pago por imagem (cerca de US$ 0,01 cada, uns centavos de real). Cadastre um cartão na parte de cobrança (Billing) do painel. O custo aparece sozinho no Painel do dono.', ui: 'Billing' },
+      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: 'A chave vai para o servidor (nunca fica no celular). Pronto: quando você pedir uma arte, a Jesse cria a imagem com o Muse e escreve o texto por cima com a tipografia certa. Se o Muse cair, ela usa o Google (se você tiver ligado).', ui: 'Enviar e ativar' },
+    ],
+    requisitos: (s) => [servidorReq(s), { label: 'Chave do Muse (Meta)', ok: tem(s, 'MUSE_API_KEY') }],
+    test: async () => {
+      const r = await serverTest('/api/status', (d) => ((d.features as ConnectorInfo['features'])?.muse ? 'Muse ligado: a Jesse cria as imagens com a Meta.' : ''));
+      if (r.ok && !r.message) return { ok: false, message: 'Falta a chave do Muse no servidor.' };
+      return r;
+    },
+  },
+  {
     id: 'imagens',
-    name: 'Gerador de imagens da Jesse (opcional)',
-    short: 'Sem foto, a Jesse cria a imagem (sem texto) e escreve por cima com a tipografia certa.',
+    name: 'Gerador de imagens do Google (opcional, reserva)',
+    short: 'Outra opção de gerador de imagens. Se você ligou o Muse, este fica de reserva: a Jesse só usa quando o Muse estiver fora do ar.',
     agents: ['mac'],
     grupo: 'extra',
     needsConnector: true,

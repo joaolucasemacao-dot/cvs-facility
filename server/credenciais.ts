@@ -23,6 +23,7 @@ export const CHAVES = [
   'VOZ_TOKEN',
   'PUBLIC_URL',
   'GEMINI_API_KEY',
+  'MUSE_API_KEY',
   'FOCUS_CAMPOS_EXTRAS',
 ] as const;
 export type Chave = (typeof CHAVES)[number];
@@ -47,6 +48,7 @@ function ler(c: Config, k: Chave): string {
     case 'VOZ_TOKEN': return c.voz.token;
     case 'PUBLIC_URL': return c.publicUrl;
     case 'GEMINI_API_KEY': return c.gemini.key;
+    case 'MUSE_API_KEY': return c.muse?.key ?? '';
     case 'FOCUS_CAMPOS_EXTRAS': return Object.keys(c.focus.extra).length ? JSON.stringify(c.focus.extra) : '';
   }
 }
@@ -68,6 +70,7 @@ function gravar(c: Config, k: Chave, v: string) {
     case 'VOZ_TOKEN': c.voz.token = v; break;
     case 'PUBLIC_URL': c.publicUrl = v.replace(/\/+$/, ''); break;
     case 'GEMINI_API_KEY': c.gemini.key = v; break;
+    case 'MUSE_API_KEY': if (c.muse) c.muse.key = v; else c.muse = { key: v, base: 'https://api.meta.ai/v1', modelo: 'muse-image-1.0' }; break;
     case 'FOCUS_CAMPOS_EXTRAS': try { const o = v ? JSON.parse(v) : {}; c.focus.extra = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { c.focus.extra = {}; } break;
   }
 }
@@ -77,7 +80,7 @@ export function chavePermitidaAoCliente(c: Config, k: Chave): boolean {
   const ag = c.agentes ?? [];
   if (k.startsWith('WHATSAPP_') || k.startsWith('INSTAGRAM_')) return ag.includes('joe') || ag.includes('mac') || ag.includes('sherlock');
   if (k.startsWith('FOCUS_')) return ag.includes('hamilton');
-  if (k === 'GEMINI_API_KEY') return ag.includes('mac');
+  if (k === 'GEMINI_API_KEY' || k === 'MUSE_API_KEY') return ag.includes('mac');
   return false; // chave do Claude, voz e endereço público: da revenda
 }
 
@@ -93,6 +96,7 @@ function validar(k: Chave, v: string): string | null {
     try { const o = JSON.parse(v); if (!o || typeof o !== 'object' || Array.isArray(o)) return 'precisa ser um objeto JSON, ex.: {"regime_especial_tributacao": 0}'; } catch { return 'JSON inválido. Exemplo: {"regime_especial_tributacao": 0}'; }
   }
   if (k === 'GEMINI_API_KEY' && !/^[A-Za-z0-9_-]{20,200}$/.test(v)) return 'a chave do Google tem só letras, números, - e _ (copie de novo)';
+  if (k === 'MUSE_API_KEY' && !/^\S{20,600}$/.test(v)) return 'a chave do Muse começa com LLM| e não tem espaços (copie de novo)';
   return null;
 }
 

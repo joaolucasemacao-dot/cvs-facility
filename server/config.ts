@@ -21,6 +21,8 @@ export interface Config {
   voz: { url: string; token: string };
   /** gerador de imagens opcional da Jesse (Google Gemini) */
   gemini: { key: string; base: string; modelo: string; /** modelo que transcreve os áudios dos clientes */ modeloAudio: string };
+  /** Muse Image (Meta Model API): gerador de imagens principal da Jesse quando tem chave */
+  muse?: { key: string; base: string; modelo: string };
   timezone: string;
   /** espaço de um cliente da revenda: só estes agentes funcionam (vazio/ausente = todos) */
   agentes?: string[];
@@ -70,6 +72,11 @@ export function loadConfig(): Config {
       modelo: env('GEMINI_MODELO_IMAGEM', 'gemini-3.1-flash-image-preview'),
       modeloAudio: env('GEMINI_MODELO_AUDIO', 'gemini-2.5-flash'),
     },
+    muse: {
+      key: env('MUSE_API_KEY') || env('MODEL_API_KEY'),
+      base: env('MUSE_BASE_URL', 'https://api.meta.ai/v1').replace(/\/$/, ''),
+      modelo: env('MUSE_MODELO', 'muse-image-1.0'),
+    },
     timezone: env('TZ', 'America/Sao_Paulo'),
   };
 }
@@ -115,6 +122,8 @@ export function features(c: Config) {
     nfseAmbiente: c.focus.env,
     agenda: Boolean(c.publicUrl),
     voz: Boolean(c.voz.url),
-    imagem: Boolean(c.gemini.key),
+    imagem: Boolean(c.gemini.key || c.muse?.key),
+    /** a Jesse cria as imagens com o Muse (Meta) */
+    muse: Boolean(c.muse?.key),
   };
 }
