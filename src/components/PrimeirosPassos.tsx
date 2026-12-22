@@ -59,7 +59,7 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
       <div className="missoes-topo">
         <AgentAvatar id="joe" size={46} />
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="missoes-nivel">{faltam ? `Faltam ${faltam} ${faltam === 1 ? 'passo' : 'passos'} para eu começar` : 'Já estou trabalhando! Só uns extras:'}</div>
+          <div className="missoes-nivel">{faltam ? `${faltam === 1 ? 'Falta 1 passo' : `Faltam ${faltam} passos`} para eu ${whats ? 'atender ainda melhor' : 'começar'}` : 'Já estou trabalhando! Só uns extras:'}</div>
           <div className="missoes-xp" role="progressbar" aria-valuemin={0} aria-valuemax={missoes.length} aria-valuenow={feitas.length} aria-label="Quanto já está pronto"><span style={{ width: `${(feitas.length / missoes.length) * 100}%` }} /></div>
           <div className="xsmall muted">{feitas.length} de {missoes.length} prontos</div>
         </div>

@@ -84,7 +84,7 @@ export function Onboarding() {
   const finish = () => {
     if (example && !cliente) loadExampleData();
     setSettings({ onboarded: true });
-    toast.ok(example && !cliente ? 'Pronto! Carregamos a Clínica Vitta de exemplo para você explorar.' : 'Pronto! Sua equipe está esperando.');
+    toast.ok(example && !cliente ? 'Pronto! Carregamos a Clínica Vitta de exemplo para você explorar.' : cliente ? 'Pronto! O Joe está esperando.' : 'Pronto! Sua equipe está esperando.');
   };
 
   return (
