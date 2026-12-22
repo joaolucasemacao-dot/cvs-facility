@@ -15,7 +15,8 @@ import { cls } from '../lib/util';
 interface Missao { id: string; emoji: string; titulo: string; dica: string; ok: boolean; ir: () => void; opcional?: boolean }
 const GUARDADO = chave('cvs-missoes-feitas');
 
-export function PrimeirosPassos() {
+/** whats: o WhatsApp está mesmo atendendo (conectado e com mensagem chegando), não só com as chaves coladas. */
+export function PrimeirosPassos({ whats }: { whats?: boolean }) {
   const treinado = useApp((s) => (s.training.joe ?? []).some((t) => t.active));
   const testou = useApp((s) => s.conversations.some((c) => c.channel === 'simulacao' && c.messages.filter((m) => m.from === 'agente').length > 0));
   const produtos = useApp((s) => s.produtos.length);
@@ -27,7 +28,7 @@ export function PrimeirosPassos() {
   const missoes: Missao[] = [
     { id: 'ensinar', emoji: '🎙️', titulo: 'Ensine o Joe', dica: 'Um áudio contando como a sua empresa funciona.', ok: treinado, ir: ir('#/agente/joe') },
     { id: 'testar', emoji: '💬', titulo: 'Teste o Joe', dica: 'Converse com ele como se fosse um cliente.', ok: testou, ir: ir('#/agente/joe') },
-    { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: 'Siga o passo a passo e o Joe começa a atender.', ok: !!f?.whatsapp, ir: () => irParaConexao('whatsapp') },
+    { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: 'Siga o passo a passo e o Joe começa a atender.', ok: whats ?? !!f?.whatsapp, ir: () => irParaConexao('whatsapp') },
     { id: 'produtos', emoji: '🛍️', titulo: 'Mostre seus produtos', dica: 'Cadastre fotos: o Joe manda a certa para o cliente.', ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true },
     { id: 'avisos', emoji: '🔔', titulo: 'Ligue os avisos', dica: 'Saiba na hora quando o Joe fechar alguém.', ok: notif, ir: ir('#/'), opcional: true },
     { id: 'instalar', emoji: '📱', titulo: 'Instale o app', dica: 'Fica na tela do celular, como qualquer aplicativo.', ok: instalado(), ir: ir('#/'), opcional: true },

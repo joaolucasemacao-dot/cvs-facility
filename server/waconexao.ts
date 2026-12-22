@@ -23,6 +23,10 @@ interface Permissoes { app_id?: string; application?: string; is_valid?: boolean
 interface NumeroMeta { id: string; display_phone_number?: string; verified_name?: string; quality_rating?: string; code_verification_status?: string; status?: string; health_status?: Saude }
 interface Saude { can_send_message?: string; entities?: { entity_type: string; id: string; can_send_message?: string; errors?: { error_code?: number; error_description?: string; possible_solution?: string }[]; additional_info?: string[] }[] }
 
+const TOKEN_OK = /^[A-Za-z0-9_-]{40,}$/, SEGREDO_OK = /^[a-f0-9]{32}$/i;
+const TOKEN_RUIM: Etapa = { id: 'token', titulo: 'Token', estado: 'erro', texto: 'Isso não parece um token da Meta. Ele é um texto comprido, só com letras e números, que começa com EAA.' };
+const SEGREDO_RUIM: Etapa = { id: 'segredo', titulo: 'Chave secreta', estado: 'erro', texto: 'A chave secreta tem 32 letras e números. Toque em Mostrar na Meta e copie de novo.' };
+
 const ehTeste = (n: string) => /^1555/.test(n.replace(/\D/g, ''));
 const dataBR = (ms: number) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const mesDe = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -49,7 +53,7 @@ export function registerConexao(router: Router, deps: Deps, salvarChaves: (pares
     if (repetido) return;
     por('alerta', JSON.stringify({ tipo, titulo, texto, em: new Date().toISOString() } satisfies Alerta));
     log('whatsapp', `Aviso da conta (${tipo}): ${texto}`);
-    void notificar(deps, `⚠️ ${titulo}`, texto, '#/conexoes');
+    void notificar(deps, `⚠️ ${titulo}`, texto, '#/integracoes');
   }
   function alerta(): Alerta | null { try { return JSON.parse(ler('alerta')) as Alerta; } catch { return null; } }
   const TITULOS: Record<string, string> = {
@@ -92,7 +96,7 @@ export function registerConexao(router: Router, deps: Deps, salvarChaves: (pares
     if (evento === 'ACCOUNT_VIOLATION') return alertar('restricao', 'A Meta apontou uma regra quebrada', `Motivo informado: ${String((v.violation_info as { violation_type?: string })?.violation_type ?? 'não informado')}. Veja como resolver em business.facebook.com/business-support-home.`);
     if (evento === 'ACCOUNT_RESTRICTION') return alertar('restricao', TITULOS.restricao, 'A Meta limitou os envios por um tempo. Veja o motivo e peça revisão em business.facebook.com/business-support-home.');
     if (evento === 'DISABLED_UPDATE') {
-      if ((v.ban_info as { waba_ban_state?: string })?.waba_ban_state === 'REINSTATE') { por('alerta', ''); void notificar(deps, '✅ WhatsApp liberado', 'A Meta liberou a sua conta de novo.', '#/conexoes'); return; }
+      if ((v.ban_info as { waba_ban_state?: string })?.waba_ban_state === 'REINSTATE') { por('alerta', ''); void notificar(deps, '✅ WhatsApp liberado', 'A Meta liberou a sua conta de novo.', '#/integracoes'); return; }
       return alertar('restricao', TITULOS.restricao, 'A Meta avisou que esta conta foi ou será desativada. Peça revisão agora em business.facebook.com/business-support-home.');
     }
     if (evento === 'ACCOUNT_OFFBOARDED') return alertar('registro', TITULOS.registro, 'O número foi ativado em outro aparelho. Toque em Conectar de novo para o Joe voltar a atender.');
@@ -182,17 +186,35 @@ export function registerConexao(router: Router, deps: Deps, salvarChaves: (pares
     return { etapa: { ...base, estado: 'ok', texto: 'Ligado. Toda mensagem que chegar vem direto para o Joe.' } };
   }
 
+  // ---------- rascunho: o que já foi colado fica guardado (cifrado) mesmo se o celular fechar o app no meio ----------
+  const rascunho = (k: 'token' | 'segredo') => { const v = ler(`rascunho_${k}`); return v ? decifrar(segredo, v) ?? '' : ''; };
+  async function guardarRascunho(b: { token?: string; appSecret?: string }): Promise<{ etapa: Etapa }> {
+    const token = String(b.token ?? '').replace(/\s+/g, ''), chaveApp = String(b.appSecret ?? '').replace(/\s+/g, '');
+    if (chaveApp) {
+      if (!SEGREDO_OK.test(chaveApp)) return { etapa: SEGREDO_RUIM };
+      por('rascunho_segredo', cifrar(segredo, chaveApp));
+      return { etapa: { id: 'segredo', titulo: 'Chave secreta', estado: 'ok', texto: 'Guardada.' } };
+    }
+    if (!TOKEN_OK.test(token)) return { etapa: TOKEN_RUIM };
+    const r = await permissoes(token, token);
+    let etapa: Etapa = { id: 'token', titulo: 'Token', estado: 'ok', texto: 'Guardado. Vou conferir junto com a chave secreta.' };
+    if (r.ok && r.data.data) etapa = etapaToken(r.data.data, true);
+    else if (!r.ok && r.erro.code === 190) etapa = etapaToken({ is_valid: false }, true);
+    if (etapa.estado !== 'erro') por('rascunho_token', cifrar(segredo, token));
+    return { etapa };
+  }
+
   // ---------- conectar ----------
   async function conectar(b: { token?: string; appSecret?: string; appId?: string; phoneId?: string; pin?: string; trocar?: boolean }) {
     const limpo = (v: unknown) => String(v ?? '').replace(/\s+/g, '');
-    const token = limpo(b.token) || config.whatsapp.token;
-    const appSecret = limpo(b.appSecret) || config.whatsapp.appSecret;
+    const token = limpo(b.token) || rascunho('token') || config.whatsapp.token;
+    const appSecret = limpo(b.appSecret) || rascunho('segredo') || config.whatsapp.appSecret;
     const etapas: Etapa[] = [];
     const fim = (extra: { precisa?: Precisa; numeros?: Numero[]; [k: string]: unknown } = {}) => ({ ok: !extra.precisa && !etapas.some((e) => e.estado === 'erro'), etapas, ...extra });
     if (!token) throw new HttpError(400, 'Cole o token do WhatsApp.');
     if (!appSecret) throw new HttpError(400, 'Cole a chave secreta do app.');
-    if (!/^[A-Za-z0-9_-]{40,}$/.test(token)) { etapas.push({ id: 'token', titulo: 'Token', estado: 'erro', texto: 'Isso não parece um token da Meta. Ele é um texto comprido, só com letras e números, que começa com EAA.' }); return fim(); }
-    if (!/^[a-f0-9]{32}$/i.test(appSecret)) { etapas.push({ id: 'segredo', titulo: 'Chave secreta', estado: 'erro', texto: 'A chave secreta tem 32 letras e números. Toque em Mostrar na Meta e copie de novo.' }); return fim(); }
+    if (!TOKEN_OK.test(token)) { etapas.push(TOKEN_RUIM); return fim(); }
+    if (!SEGREDO_OK.test(appSecret)) { etapas.push(SEGREDO_RUIM); return fim(); }
 
     // 1) token
     let appId = limpo(b.appId);
@@ -272,6 +294,7 @@ export function registerConexao(router: Router, deps: Deps, salvarChaves: (pares
     // 5) guarda as chaves (criptografadas) e liga o aviso de mensagens
     if (config.whatsapp.phoneId !== phoneId) por('recebida', '');
     salvarChaves([['WHATSAPP_TOKEN', token], ['WHATSAPP_APP_SECRET', appSecret], ['WHATSAPP_PHONE_NUMBER_ID', phoneId]]);
+    por('rascunho_token', ''); por('rascunho_segredo', '');
     por('app', appId); por('waba', waba); por('numero', tel); por('nome', n.data.verified_name ?? '');
     const av = await ligarAviso(token, appSecret, appId, waba, !!b.trocar);
     etapas.push(av.etapa);
@@ -323,9 +346,11 @@ export function registerConexao(router: Router, deps: Deps, salvarChaves: (pares
   const situacao = () => ({
     ligado: !!(config.whatsapp.token && config.whatsapp.phoneId), completo: !!(config.whatsapp.token && config.whatsapp.phoneId && config.whatsapp.appSecret),
     numero: ler('numero'), nome: ler('nome'), recebidaEm: ler('recebida') || null, respondidaEm: ler('respondida') || null, mes: doMes(), alerta: alerta(),
+    rascunho: { token: !!ler('rascunho_token'), segredo: !!ler('rascunho_segredo') },
   });
 
   router.add('POST', '/api/whatsapp/conectar', async ({ req, res }) => send(res, 200, await conectar(await readJson(req, 32 * 1024))));
+  router.add('POST', '/api/whatsapp/rascunho', async ({ req, res }) => send(res, 200, await guardarRascunho(await readJson(req, 32 * 1024))));
   router.add('GET', '/api/whatsapp/diagnostico', async ({ res }) => send(res, 200, { ...await diagnostico(), situacao: situacao() }));
   router.add('GET', '/api/whatsapp/situacao', ({ res }) => send(res, 200, situacao()));
   router.add('POST', '/api/whatsapp/alerta/ok', ({ res }) => { por('alerta', ''); send(res, 200, { ok: true }); });

@@ -658,3 +658,104 @@ h2.onboard-title { font-size: 28px; }
 .conectar-etapas span{width:26px;height:26px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
 .conectar-btn{min-width:220px;justify-content:center;padding:14px 22px;font-size:16px;margin-top:4px}
 .conectar-hero.ok{background:linear-gradient(165deg,#f0fdf4,#fff)}
+
+/* ===== conectar o WhatsApp: caminho com paradas ===== */
+.wa-trilha{display:flex;flex-direction:column;gap:16px;max-width:640px;margin:0 auto;width:100%;scroll-margin-top:76px}
+.wa-caminho{list-style:none;display:flex;margin:0;padding:6px 2px;align-items:center;justify-content:space-between;position:relative}
+.wa-caminho li{position:relative;flex:1;display:flex;justify-content:center}
+.wa-caminho li:not(:first-child)::before{content:'';position:absolute;right:50%;left:-50%;top:50%;height:5px;margin-top:-2.5px;border-radius:9px;background:repeating-linear-gradient(90deg,#d5dbe3 0 6px,transparent 6px 12px)}
+.wa-caminho li.feita::before,.wa-caminho li.aqui::before{background:linear-gradient(90deg,#22c55e,#16a34a)}
+.wa-caminho button{position:relative;z-index:1;width:34px;height:34px;border-radius:50%;border:3px solid #e2e7ee;background:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.wa-caminho button:disabled{cursor:default}
+.wa-caminho .wa-emo{font-size:15px;filter:grayscale(1);opacity:.55}
+.wa-caminho li.feita button{background:#16a34a;border-color:#16a34a;color:#fff}
+.wa-caminho li.aqui button{width:50px;height:50px;border-color:#16a34a;box-shadow:0 8px 20px rgba(22,163,74,.3);animation:waChega .5s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes waChega{from{transform:translateX(-26px) scale(.7);opacity:.3}}
+.wa-cartao{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:22px 20px;box-shadow:0 14px 36px rgba(16,24,40,.07);display:flex;flex-direction:column;gap:14px;animation:vozIn .35s ease both}
+.wa-cartao h2{font-size:23px;line-height:1.2}
+.wa-cab{display:flex;align-items:center;gap:12px}
+.wa-emojao{width:56px;height:56px;border-radius:18px;background:linear-gradient(150deg,#dcfce7,#f0fdf4);display:flex;align-items:center;justify-content:center;font-size:29px}
+.wa-conta{font-weight:700;color:#166534;font-size:14px}
+.wa-porque{color:var(--text-2)}
+.wa-passinhos{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.wa-passinhos li{display:flex;gap:12px;align-items:flex-start}
+.wa-passinhos .n{width:26px;height:26px;border-radius:50%;background:#0e1116;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;margin-top:-1px}
+.wa-passinhos code,.wa-dica code{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:12.5px;overflow-wrap:anywhere}
+.wa-ver{display:block;margin-top:5px;font-size:13px;color:#1e40af;background:#eff6ff;border-radius:10px;padding:5px 10px}
+.wa-ir{justify-content:center;text-decoration:none}
+.wa-pe{display:flex;justify-content:space-between;gap:10px;margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.wa-segue{padding:13px 20px}
+.btn.primary.wa-segue,.btn.primary.wa-ligar{background:#15803d}
+.wa-ligar{width:100%;justify-content:center;padding:16px;font-size:17px}
+.wa-escolhas{display:grid;gap:10px}
+.wa-escolha{display:flex;gap:14px;align-items:center;text-align:left;border:2px solid var(--line);background:#fff;border-radius:20px;padding:14px;cursor:pointer;font:inherit;transition:transform .12s,border-color .12s}
+.wa-escolha:active{transform:scale(.98)}
+.wa-escolha>span{font-size:28px}
+.wa-escolha small{display:block;color:var(--text-2);font-size:13.5px;margin-top:2px}
+.wa-escolha.sim{border-color:#16a34a;background:#f0fdf4}
+.wa-dica{border-radius:16px;padding:12px 14px;background:#f4f6f9;font-size:14.5px;line-height:1.5}
+.wa-dica.bom{background:#e8f7ee;color:#14532d}
+.wa-dica.aviso{background:#fff6dd;color:#6b4a00}
+.wa-mais summary{cursor:pointer;font-size:14px;color:var(--text-2);font-weight:600}
+.wa-mais p{margin-top:8px}
+.wa-colar{display:flex;flex-direction:column;gap:7px;background:#f8f9fb;border:1px dashed var(--line-strong);border-radius:18px;padding:14px}
+.wa-luzes{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.wa-luzes li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:#f4f6f9;animation:vozIn .35s ease both}
+.wa-luzes li.ok{background:#edf9f1}.wa-luzes li.erro{background:#fdecec}.wa-luzes li.atencao{background:#fff6dd}
+.wa-luzes .small{overflow-wrap:anywhere}
+.wa-links{display:grid;gap:8px}
+.wa-links button{display:flex;align-items:center;gap:10px;justify-content:space-between;text-align:left;border:1px solid var(--line);background:#fff;border-radius:14px;padding:11px 14px;font:inherit;cursor:pointer;min-width:0}
+.wa-links span{min-width:0}.wa-links small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-links svg{flex:none}
+.wa-semaforo{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 0}
+.wa-semaforo>div{width:124px;height:112px;border-radius:26px;background:#f1f3f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:14px;color:var(--text-2);transition:all .4s;text-align:center}
+.wa-semaforo>div span{font-size:34px}
+.wa-semaforo>div.on{background:#dcfce7;color:#14532d;transform:scale(1.04);box-shadow:0 10px 26px rgba(22,163,74,.22)}
+.wa-semaforo>i{width:34px;height:6px;border-radius:9px;background:#e2e7ee}.wa-semaforo>i.on{background:#16a34a}
+.wa-espera{display:flex;gap:10px;align-items:center;justify-content:center;color:var(--text-2);font-weight:600}
+.wa-central{display:flex;flex-direction:column;gap:14px;max-width:640px;margin:0 auto;width:100%}
+.wa-heroi{display:flex;align-items:center;gap:14px;border-radius:26px;padding:18px;background:linear-gradient(140deg,#15803d,#22a355);color:#fff;box-shadow:0 14px 34px rgba(22,163,74,.28)}
+.wa-heroi h2{font-size:21px}.wa-heroi p{opacity:.92;font-size:14.5px}
+.wa-heroi .pc-ponto{background:#bbf7d0;box-shadow:0 0 0 5px rgba(187,247,208,.3)}
+.wa-heroi.ruim{background:linear-gradient(140deg,#92400e,#b45309);box-shadow:0 14px 34px rgba(180,83,9,.25)}
+.wa-caixa{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.wa-caixa.esq{align-items:stretch}
+.wa-num{font-size:20px}
+.wa-medidor{height:14px;border-radius:99px;background:#e9edf2;overflow:hidden}
+.wa-medidor span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4ade80,#16a34a);transition:width .8s}
+.wa-medidor.cheio span{background:linear-gradient(90deg,#fbbf24,#d97706)}
+.wa-protege{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14.5px;color:var(--text-2)}
+.chat-liga{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+@media (min-width:921px){.chat-liga{display:none}}
+@media (prefers-reduced-motion:reduce){.wa-cartao,.wa-luzes li,.wa-caminho li.aqui button{animation:none}}
+
+/* no celular, a conversa aberta ocupa a tela toda (sem o cartão grande do agente em cima) */
+@media (max-width:920px){.conversa-aberta>.hero,.conversa-aberta>.tabs,.conversa-aberta>.seg{display:none}.conversa-aberta>.mt16{margin-top:0}}
+
+/* boas-vindas do cliente: o Joe se apresenta */
+.onboard.do-cliente{background:radial-gradient(700px 420px at 15% -5%,#c9f5d8 0,transparent 65%),radial-gradient(640px 420px at 110% 20%,#fff1c2 0,transparent 60%),radial-gradient(700px 480px at 50% 115%,#d5e8ff 0,transparent 60%),#f6fbf7;--ink:#15803d}
+.do-cliente .onboard-title{font-family:var(--font);font-weight:800;letter-spacing:-.03em;color:#0e1116}
+.do-cliente .btn.primary{background:#15803d}
+.do-cliente .mic-grande:not(.on){background:radial-gradient(circle at 50% 30%,#2fc76b,#15803d);box-shadow:0 16px 40px rgba(22,163,74,.38)}
+.ola-joe{display:flex;flex-direction:column;align-items:center;gap:16px}
+.ola-joe>.avatar,.ola-joe>:first-child{animation:olaPula .7s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes olaPula{from{transform:translateY(26px) scale(.7);opacity:0}}
+.ola-balao{position:relative;background:#e8f7ee;border-radius:22px;padding:14px 18px;display:flex;flex-direction:column;gap:3px;text-align:center;max-width:380px;animation:vozIn .5s .25s ease both}
+.ola-balao::before{content:'';position:absolute;top:-8px;left:50%;width:18px;height:18px;background:#e8f7ee;transform:translateX(-50%) rotate(45deg);border-radius:4px}
+.ola-balao>b{font-size:21px}
+.ola-passos{list-style:none;margin:0;padding:0;display:grid;gap:10px;width:100%;max-width:420px}
+.ola-passos li{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:18px;padding:11px 14px;background:#fff}
+.ola-passos li>span{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:23px;flex:none}
+.ola-passos li:nth-child(1)>span{background:#fff1cc}.ola-passos li:nth-child(2)>span{background:#efe6ff}.ola-passos li:nth-child(3)>span{background:#dcfce7}
+.ola-passos small{display:block;color:var(--text-2);font-size:13.5px}
+.ola-btn{width:100%;max-width:420px;justify-content:center;padding:16px;font-size:17px}
+@media (prefers-reduced-motion:reduce){.ola-joe>:first-child,.ola-balao{animation:none}}
+
+.joe-chat,.conversa{min-width:0}
+.chat-acoes{overflow-x:auto;scrollbar-width:none}.chat-acoes::-webkit-scrollbar{display:none}.chat-acoes .chip{flex:none}
+@media (max-width:920px){
+  .conversa-aberta{padding-bottom:0}
+  .conversa-aberta .conversa{display:flex;flex-direction:column;height:calc(100dvh - 172px - env(safe-area-inset-top,0px) - var(--safe-bottom))}
+  .conversa-aberta .conversa .chat{flex:1;min-height:0!important;max-height:none}
+}
+@media (max-width:640px){.do-cliente .ola-joe{gap:12px;margin-top:4px}.do-cliente .ola-joe .avatar{max-width:104px;max-height:104px}.ola-passos{gap:8px}.ola-passos li{padding:8px 12px}}

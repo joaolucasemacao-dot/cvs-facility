@@ -9,6 +9,7 @@ import { cls, nowISO } from '../lib/util';
 import { cApi, connectorConf, refreshConnector } from '../services/connector';
 import { onConnectorConnected, onConnectorDisconnected } from '../services/sync';
 import { useAiOn } from '../lib/ai';
+import { ConectarWhatsapp } from '../components/ConectarWhatsapp';
 import { useHost } from '../lib/host';
 import { chave } from '../lib/espaco';
 import type { IntegrationId } from '../store/types';
@@ -49,7 +50,7 @@ const corDe = (def: IntegrationDef) => (def.agents.length >= 7 ? '#111827' : AGE
 const MAPA: { id: IntegrationId; chave: string; para: string; onde: string; url?: string; custo: string }[] = [
   { id: 'claude', chave: 'Chave API do cérebro (Claude)', para: 'Os 7 agentes pensarem e conversarem', onde: 'platform.claude.com › API Keys › Create Key', url: 'https://platform.claude.com/settings/keys', custo: 'Pago por uso (créditos). Dentro do Claude não precisa: usa o seu plano.' },
   { id: 'connector', chave: 'Endereço e senha do servidor', para: 'Sincronizar aparelhos e ligar WhatsApp, Instagram, notas e agenda 24 h', onde: 'Render › seu serviço › Environment › CONNECTOR_TOKEN', url: 'https://dashboard.render.com/', custo: 'Plano do Render (mensal).' },
-  { id: 'whatsapp', chave: 'Token, ID do número e chave secreta do WhatsApp', para: 'Joe atender no WhatsApp oficial', onde: 'developers.facebook.com (app da empresa) + Gerenciador de Negócios', url: 'https://developers.facebook.com/apps', custo: 'Responder o cliente é grátis por 24 h; a Meta cobra mensagens que a empresa inicia.' },
+  { id: 'whatsapp', chave: 'Token e chave secreta do WhatsApp', para: 'Joe atender no WhatsApp oficial', onde: 'developers.facebook.com (app da empresa) + Gerenciador de Negócios', url: 'https://developers.facebook.com/apps', custo: 'As primeiras 1.000 respostas do mês são grátis; depois a Meta cobra alguns centavos por resposta.' },
   { id: 'instagram', chave: 'Token e ID da conta do Instagram', para: 'Jesse publicar sozinha no horário', onde: 'Graph API Explorer da Meta', url: 'https://developers.facebook.com/tools/explorer/', custo: 'Grátis.' },
   { id: 'imagens', chave: 'Chave do Google (Gemini) — opcional', para: 'Jesse criar imagens quando não houver foto', onde: 'aistudio.google.com › Get API key', url: 'https://aistudio.google.com/apikey', custo: 'Pago por imagem gerada (preço na página do Google).' },
   { id: 'nfse', chave: 'Token da Focus NFe', para: 'Hamilton emitir notas com valor fiscal', onde: 'Painel da Focus NFe › sua empresa › Tokens', url: 'https://focusnfe.com.br/', custo: 'Plano da Focus NFe.' },
@@ -393,6 +394,8 @@ export function Integrations() {
   const [open, setOpen] = useState<IntegrationId | null>(null);
   /** a chave API fica na própria tela (Passo 1); as outras abrem o painel lateral */
   const abrir = useCallback((id: IntegrationId) => {
+    // cliente da revenda: o WhatsApp é a própria tela, não abre painel
+    if (id === 'whatsapp' && planoCliente()) { setOpen(null); window.scrollTo(0, 0); return; }
     if (id !== 'claude') { setOpen(id); return; }
     setOpen(null);
     setTimeout(() => {
@@ -425,7 +428,7 @@ export function Integrations() {
     <div className="page">
       <div className="topbar"><div><h1>Conexões</h1><div className="sub">{plano ? 'Tudo o que o Joe precisa para atender sozinho.' : <>Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</>}</div></div></div>
 
-      {plano?.includes('joe') && <ConectarWhatsappCliente s={s} abrir={abrir} />}
+      {plano?.includes('joe') && <div id="whats"><ConectarWhatsapp paginas={cred?.paginas ?? null} onMudou={recarregar} /></div>}
 
       {!plano && <section className="card">
         <div className="card-title"><h3>{planoCliente()?.length === 1 ? `O que falta para o ${AGENTS[planoCliente()![0]].name}` : 'O que falta para cada agente'}</h3><span className={cls('chip', prontos === porAgente.length ? 'good' : '')}>{planoCliente()?.length === 1 ? (prontos ? 'pronto' : 'falta pouco') : `${prontos} de ${porAgente.length} prontos`}</span></div>
@@ -479,7 +482,7 @@ export function Integrations() {
       {(!plano || outrasContas.length > 0) && <><h2 className="secao-titulo">{plano ? 'Outras contas' : 'Passo 3 · As contas de cada agente'}</h2>
       <div className="grid g2">{(plano ? outrasContas : grupo('agente')).map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}
 
-      {grupo('extra').length > 0 && <><h2 className="secao-titulo">Extras</h2>
+      {!plano && grupo('extra').length > 0 && <><h2 className="secao-titulo">Extras</h2>
       <div className="grid g2">{grupo('extra').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}
 
       {def && def.id !== 'claude' && (
@@ -491,9 +494,10 @@ export function Integrations() {
             </div>
             <h2 className="mt16" style={{ fontSize: 22 }}>{def.name}</h2>
             <p className="small text2 mt8">{def.short}</p>
-            <div className="mt16"><Requisitos def={def} s={s} /></div>
+            {def.id === 'whatsapp' && s.servidor && <div className="mt16"><ConectarWhatsapp paginas={cred?.paginas ?? null} onMudou={recarregar} /></div>}
+            {(def.id !== 'whatsapp' || !s.servidor) && <><div className="mt16"><Requisitos def={def} s={s} /></div>
             {!def.semChave && <div className="mt16"><ConexaoForm def={def} s={s} cred={cred} recarregar={recarregar} abrir={abrir} /></div>}
-            <div className="mt16"><Manual def={def} aberto={!!def.semChave || faltando(def, s).length > 0} /></div>
+            <div className="mt16"><Manual def={def} aberto={!!def.semChave || faltando(def, s).length > 0} /></div></>}
             {!def.semChave && <p className="xsmall muted mt12"><b>Enquanto isso:</b> {def.worksWithout}</p>}
           </div>
         </Drawer>
@@ -502,23 +506,3 @@ export function Integrations() {
   );
 }
 
-/** Cliente da revenda: um cartão grande e claro para conectar o WhatsApp (ou mostrar que já está conectado). */
-function ConectarWhatsappCliente({ s, abrir }: { s: Situacao; abrir: (id: IntegrationId) => void }) {
-  const def = integrationById('whatsapp');
-  const ok = def.requisitos(s).length > 0 && faltando(def, s).length === 0;
-  return (
-    <section className={cls('conectar-hero', ok && 'ok')}>
-      <div className="conectar-icone" aria-hidden>{ok ? '✅' : '📲'}</div>
-      <h2>{ok ? 'WhatsApp conectado' : 'Conecte o WhatsApp do seu negócio'}</h2>
-      <p>{ok ? 'O Joe já está atendendo os seus clientes 24 horas por dia, mesmo com o app fechado.' : 'Leva uns 15 minutos. Você não precisa entender de tecnologia: o passo a passo mostra cada tela.'}</p>
-      {!ok && (
-        <ol className="conectar-etapas">
-          <li><span>1</span>Criar um app grátis na Meta</li>
-          <li><span>2</span>Copiar 3 códigos de lá</li>
-          <li><span>3</span>Colar aqui e tocar em ativar</li>
-        </ol>
-      )}
-      <button className={cls('btn', ok ? 'ghost' : 'primary', 'conectar-btn')} onClick={() => abrir('whatsapp')}>{ok ? 'Ver a conexão' : 'Começar agora'}</button>
-    </section>
-  );
-}

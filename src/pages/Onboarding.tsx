@@ -88,7 +88,7 @@ export function Onboarding() {
   };
 
   return (
-    <div className="onboard">
+    <div className={cliente ? 'onboard do-cliente' : 'onboard'}>
       <div className="onboard-card">
         <div className="row between">
           <Logo size={84} />
@@ -97,10 +97,23 @@ export function Onboarding() {
           </div>
         </div>
 
-        {step === 0 && (
+        {step === 0 && cliente && (
+          <div className="mt24 ola-joe">
+            <AgentAvatar id="joe" size={132} />
+            <div className="ola-balao"><b>Oi! Eu sou o Joe. 👋</b><span>Vou atender o WhatsApp {cliente.cliente ? <>da empresa <b>{cliente.cliente}</b></> : 'da sua empresa'}, de dia e de noite.</span></div>
+            <ol className="ola-passos">
+              <li><span>🏪</span><div><b>O nome da empresa</b><small>Só isso, e é opcional.</small></div></li>
+              <li><span>🎙️</span><div><b>Um áudio seu</b><small>Você conta como funciona, eu aprendo.</small></div></li>
+              <li><span>📲</span><div><b>O seu WhatsApp</b><small>Um caminho guiado, uma parada por vez.</small></div></li>
+            </ol>
+            <button className="btn primary ola-btn" onClick={() => setStep(1)}>Começar <ArrowRight size={18} /></button>
+          </div>
+        )}
+
+        {step === 0 && !cliente && (
           <div className="mt24">
-            <h1 className="onboard-title">{cliente ? `Bem-vindo${cliente.cliente ? `, ${cliente.cliente}` : ''}!` : 'Conheça sua nova equipe.'}</h1>
-            <p className="text2 mt8">{cliente ? `${agentList().map((a) => a.name).join(', ')} já está pronto para trabalhar para você. São só 3 passos: o nome da empresa, um áudio ensinando o Joe e conectar o seu WhatsApp.` : 'Sete funcionários virtuais, cada um cuidando de uma área da sua empresa. Você comanda por voz ou texto — e aprova tudo o que importa.'}</p>
+            <h1 className="onboard-title">Conheça sua nova equipe.</h1>
+            <p className="text2 mt8">Sete funcionários virtuais, cada um cuidando de uma área da sua empresa. Você comanda por voz ou texto — e aprova tudo o que importa.</p>
             <div className="grid g2 mt16" style={{ gap: 10 }}>
               {agentList().map((a) => (
                 <div key={a.id} className="row" style={{ gap: 10, padding: 10, borderRadius: 18, background: a.soft }}>
@@ -110,7 +123,7 @@ export function Onboarding() {
               ))}
             </div>
             <div className="row between mt24 wrap" style={{ gap: 10 }}>
-              {!cliente ? <button className="btn ghost" onClick={() => setJoining(true)}><Server size={16} /> Já uso em outro aparelho</button> : <span />}
+              <button className="btn ghost" onClick={() => setJoining(true)}><Server size={16} /> Já uso em outro aparelho</button>
               <button className="btn primary" onClick={() => setStep(1)}>Começar <ArrowRight size={16} /></button>
             </div>
           </div>
@@ -204,7 +217,7 @@ export function Onboarding() {
               : <div className="banner mt16"><Sparkles size={18} /><span className="small grow">Sua explicação foi gravada. Agora a equipe monta a configuração para você conferir.</span><button className="btn primary sm" onClick={() => void montar()}>Montar agora</button></div>
             )}
             {configurado && <div className="banner good mt16"><Check size={18} /><span className="small">{planoCliente() ? 'O Joe já aprendeu com a sua explicação.' : 'Equipe configurada com a sua explicação.'}</span></div>}
-            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><AtivarNotificacoes /><p className="small text2">Último passo: em <b>Conexões</b>, conecte o seu <b>WhatsApp</b>. O passo a passo está lá, com onde achar cada chave.</p></div> : <>
+            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><AtivarNotificacoes /><p className="small text2">📲 Depois é só ligar o seu <b>WhatsApp</b>. Eu te levo pelo caminho, uma parada por vez.</p></div> : <>
             <p className="text2 mt16 small">Quer explorar com dados de exemplo antes de usar os seus? Dá para apagar tudo depois em Ajustes.</p>
             <label className="card tight row mt16" style={{ gap: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} style={{ width: 20, height: 20 }} />

@@ -44,14 +44,15 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
   const [escolher, setEscolher] = useState(false);
   const canalNome = conv.channel === 'simulacao' ? 'Simulação' : conv.channel === 'instagram' ? 'Direct do Instagram' : 'WhatsApp';
   const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [conv.messages.length, thinking]);
+  // rola só a caixa da conversa (rolar a página inteira empurrava a tela para o lado no celular)
+  useEffect(() => { const c = endRef.current?.parentElement; c?.scrollTo({ top: c.scrollHeight, behavior: 'smooth' }); }, [conv.messages.length, thinking]);
 
   const askJoe = async () => {
     setThinking(true);
     try {
       const r = await joeRespond(conv.id);
       if (!r.sent && (r.text || r.fotos.length)) { setSuggestion(r.text); setSugFotos(r.fotos); }
-      if (r.sent && r.text) {
+      if (r.sent && r.text && !planoCliente()) { // no app do cliente o tocador cobriria a conversa: fica só o botão de ouvir
         const ultima = useApp.getState().conversations.find((c) => c.id === conv.id)?.messages.filter((m) => m.from === 'agente').at(-1);
         void falar('joe', r.text, ultima?.id ?? `joe-${Date.now()}`, { auto: true });
       }
@@ -77,13 +78,13 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
   };
 
   return (
-    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+    <div className="card conversa" style={{ padding: 0, overflow: 'hidden' }}>
       <div className="row" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)', gap: 12 }}>
         <button className="icon-btn plain hide-desktop" onClick={onBack} aria-label="Voltar"><ArrowLeft size={18} /></button>
         <Person name={conv.contactName} />
-        <div className="grow">
+        <div className="grow" style={{ minWidth: 0 }}>
           <b>{conv.contactName}</b>
-          <div className="xsmall muted">{conv.channel === 'instagram' ? (conv.igUser ? `@${conv.igUser}` : 'Instagram') : conv.phone ? formatPhoneBR(conv.phone) : 'sem número'} · {canalNome}</div>
+          <div className="xsmall muted">{conv.channel === 'instagram' ? (conv.igUser ? `@${conv.igUser}` : 'Instagram') : conv.phone ? formatPhoneBR(conv.phone) : conv.waUser ? 'número escondido pelo cliente' : 'sem número'} · {canalNome}</div>
         </div>
         {stageChip(conv.stage)}
         <div className="row hide-mobile" style={{ gap: 6 }} title="Quando ligado, o Joe responde sozinho">
@@ -92,6 +93,8 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
         </div>
         <button className="icon-btn sm plain" onClick={async () => { if (await confirmDialog('Apagar esta conversa?')) { remove(conv.id); onBack(); } }} aria-label="Apagar"><Trash2 size={15} /></button>
       </div>
+      <div className="chat-liga"><span>{conv.autopilot ? 'O Joe responde sozinho' : 'Joe desligado: quem responde é você'}</span><Switch on={conv.autopilot} label="O Joe responde sozinho nesta conversa" onChange={(v) => upsert({ ...conv, autopilot: v, needsHuman: v ? false : conv.needsHuman })} /></div>
+      {conv.parouEm && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> <span className="grow">Este cliente pediu para não receber mais mensagens. O Joe só responde se ele chamar.</span></div>}
       {conv.needsHuman && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> <span className="grow">O Joe pediu um responsável nesta conversa (ex.: desconto). Ele continua atendendo; responda como você se quiser.</span><button className="btn ghost sm" onClick={() => upsert({ ...conv, needsHuman: false })}>Resolvido</button></div>}
       {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} /> Reunião na agenda da Lex: {events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
       <div className="chat" style={{ borderRadius: 0, minHeight: 380 }}>
@@ -116,7 +119,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
         </div>
       )}
       <div style={{ padding: 12, borderTop: '1px solid var(--line)' }}>
-        <div className="row" style={{ gap: 6, marginBottom: 8 }}>
+        <div className="row chat-acoes" style={{ gap: 6, marginBottom: 8 }}>
           {conv.channel === 'simulacao' && <button className={cls('chip', as === 'cliente' && 'agent')} onClick={() => setAs('cliente')}><UserRound size={12} /> Escrever como cliente</button>}
           <button className={cls('chip', as === 'humano' && 'agent')} onClick={() => setAs('humano')}><Hand size={12} /> Responder como você</button>
           <button className="chip" onClick={askJoe} disabled={thinking}><Bot size={12} /> Pedir resposta ao Joe</button>
@@ -170,7 +173,7 @@ export function JoePage() {
   };
 
   return (
-    <AgentScope agent="joe" className="page">
+    <AgentScope agent="joe" className={cls('page', tab === 'conversas' && open && 'conversa-aberta')}>
       <AgentHero id="joe" stats={planoCliente() ? undefined : [
         { label: 'conversas', value: conversations.length },
         { label: 'qualificados', value: conversations.filter((c) => c.stage === 'qualificado').length },

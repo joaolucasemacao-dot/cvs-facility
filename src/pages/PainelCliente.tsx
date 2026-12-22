@@ -1,13 +1,13 @@
-import { nowISO } from '../lib/util';
 // Início do cliente da revenda: tranquilo e direto. Recado do Joe com quem ele fechou desde a última visita,
 // números do dia e do mês, e os recados (fechamentos e pedidos de ajuda).
 import { useEffect, useMemo, useState } from 'react';
+import { nowISO } from '../lib/util';
+import { useWhats } from '../components/useWhats';
 import { MessageCircle, PartyPopper, Plug } from 'lucide-react';
 import { useApp } from '../store/store';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
-import { toast } from '../components/ui';
 import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
 import { chave } from '../lib/espaco';
@@ -32,14 +32,17 @@ export function PainelCliente() {
   const fechadosMes = fechamentos.filter((a) => a.at.startsWith(mes)).length;
   const conversasHoje = conversas.filter((c) => c.channel !== 'simulacao' && c.messages.some((m) => m.from === 'cliente' && m.at.startsWith(hoje))).length;
   const pedem = conversas.filter((c) => c.needsHuman);
-  const whats = !!connectorFeatures()?.whatsapp;
+  const { sit } = useWhats();
+  const comChaves = sit ? sit.completo : !!connectorFeatures()?.whatsapp;
+  // "atendendo" só depois que uma mensagem de verdade chegou: chave colada não é prova de que funciona
+  const whats = comChaves && (!sit || !!sit.recebidaEm);
+  const alerta = sit?.alerta ?? null;
   const nome = company.tradeName || company.name;
 
   // ao abrir: avisa quantos o Joe fechou desde a última visita, e marca como visto
   useEffect(() => {
     window.scrollTo(0, 0); // começa sempre do topo, com a mensagem do Joe à vista
     if (novos.length) soltarConfete();
-    if (novos.length) toast.ok(`O Joe fechou ${novos.length} cliente${novos.length > 1 ? 's' : ''} enquanto você estava fora 🎉`);
     const t = setTimeout(() => { try { localStorage.setItem(VISTO, nowISO()); } catch { /* sem espaço */ } }, 3000);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,9 +53,11 @@ export function PainelCliente() {
       <div className="pc-topo">
         <div>
           <h1 className="pc-ola">Olá{nome ? `, ${nome}` : ''} 👋</h1>
-          {whats
+          {alerta
+            ? <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {alerta.titulo}</button>
+            : whats
             ? <span className="pc-status ok"><span className="pc-ponto" /> O Joe está atendendo o seu WhatsApp</span>
-            : <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> Conecte o WhatsApp para o Joe começar</button>}
+            : <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {comChaves ? 'Falta só o teste: mande um "oi"' : 'Conecte o WhatsApp para o Joe começar'}</button>}
         </div>
       </div>
 
@@ -65,7 +70,7 @@ export function PainelCliente() {
               ? <><b>Hoje já fechei {fechadosHoje} cliente{fechadosHoje > 1 ? 's' : ''}. 💪</b><span>Sigo atendendo por aqui.</span></>
               : whats
                 ? <><b>Tudo certo por aqui.</b><span>Estou atendendo o seu WhatsApp e te aviso quando fechar alguém.</span></>
-                : <><b>Estou pronto para começar!</b><span>Falta só conectar o seu WhatsApp.</span></>}
+                : <><b>Estou pronto para começar!</b><span>{comChaves ? 'O WhatsApp já está ligado. Falta mandar um "oi" para testar.' : 'Falta só conectar o seu WhatsApp.'}</span></>}
         </div>
       </div>
 
@@ -79,7 +84,7 @@ export function PainelCliente() {
         <a className="pc-alerta" href="#/agente/joe"><MessageCircle size={18} /> <span className="grow">{pedem.length === 1 ? `${pedem[0].contactName} precisa de você` : `${pedem.length} conversas precisam de você`}</span><b>Ver</b></a>
       )}
 
-      <PrimeirosPassos />
+      <PrimeirosPassos whats={whats} />
 
       <section className="pc-lista">
         <h2><PartyPopper size={18} /> Clientes que o Joe fechou</h2>

@@ -46,7 +46,7 @@ O estúdio novo da Jesse custa cerca do dobro por peça que o post antigo (são 
 ## Outros custos fixos
 
 - Servidor (Render, plano sempre ligado): mensalidade do Render.
-- WhatsApp: responder o cliente em até 24 h é grátis; a Meta cobra as mensagens que a empresa inicia.
+- WhatsApp (regra da Meta desde 01/10/2026): cada número tem 1.000 respostas grátis por mês. Da 1.001ª em diante, a Meta cobra por resposta entregue (US$ 0,0068 para clientes no Brasil na tabela de julho/2026; confira a tabela atual), direto no cartão da conta da Meta da empresa. Sem cartão, ela para de entregar depois das 1.000. Receber mensagem é grátis.
 - Notas fiscais: plano da Focus NFe.
 - Dentro do Claude (link do artifact): cada pessoa usa o próprio plano do Claude — sem custo de API para você, mas sem WhatsApp 24 h.
 

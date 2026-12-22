@@ -110,7 +110,7 @@ export function aplicarConfiguracao(p: PropostaConfig, e: Escolhas, duracaoSeg: 
   const feito: string[] = [];
   const company: Partial<Company> = { sobre: p.resumo.trim() || undefined };
   if (p.segmento && !s.company.segment) company.segment = p.segmento;
-  if (e.horario && p.horario.abre && p.horario.fecha) { company.openHour = p.horario.abre; company.closeHour = p.horario.fecha; feito.push(`Horário: ${p.horario.abre}–${p.horario.fecha}`); }
+  if (e.horario && p.horario.abre && p.horario.fecha) { company.openHour = p.horario.abre; company.closeHour = p.horario.fecha; feito.push(`Horário: ${p.horario.abre}–${p.horario.fecha}.`); }
   if (e.horario && p.horario.dias?.length) company.workDays = p.horario.dias;
   s.patch({ company: { ...s.company, ...company } });
   feito.push(planoCliente()?.length === 1 ? `O ${AGENTS[planoCliente()![0]].name} já sabe como a sua empresa funciona.` : 'Todos os agentes já sabem como a empresa funciona.');
