@@ -1,5 +1,7 @@
 // Tela de entrada do cliente da revenda: usuário e senha que a revenda passou. Depois de entrar, o aparelho fica conectado.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { AGENTS, AGENT_ORDER, type AgentId } from '../agents/registry';
+import { AgentAvatar } from '../components/AgentAvatar';
 import { LogIn } from 'lucide-react';
 import { useApp } from '../store/store';
 import { Logo, Spinner, toast } from '../components/ui';
@@ -14,6 +16,8 @@ export function EntrarCliente() {
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [busy, setBusy] = useState(false);
+  const [time, setTime] = useState<{ agentes: AgentId[]; nome: string } | null>(null);
+  useEffect(() => { fetch(`${base()}/api/convite`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.agentes) setTime({ nome: String(d.nome ?? ''), agentes: AGENT_ORDER.filter((a) => d.agentes.includes(a)) }); }).catch(() => undefined); }, []);
   const entrar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!usuario.trim() || !senha.trim()) return toast.err('Preencha o usuário e a senha.');
@@ -30,10 +34,10 @@ export function EntrarCliente() {
     } finally { setBusy(false); }
   };
   return (
-    <div className="onboard">
+    <div className="onboard do-cliente">
       <form className="onboard-card entrar" onSubmit={entrar}>
-        <div className="row" style={{ gap: 14 }}><Logo size={64} /><img src="agents/joe.webp" alt="Joe" width={64} height={64} style={{ borderRadius: '50%' }} /></div>
-        <h1 className="onboard-title mt16">Entrar</h1>
+        <div className="row" style={{ gap: 14 }}><Logo size={64} /><div className="pilha">{(time?.agentes ?? []).slice(0, 7).map((a) => <span key={a} title={AGENTS[a].name}><AgentAvatar id={a} size={(time?.agentes.length ?? 1) > 3 ? 40 : 58} /></span>)}</div></div>
+        <h1 className="onboard-title mt16">{time?.nome ? `Olá, ${time.nome}!` : 'Entrar'}</h1>
         <p className="text2 small mt8">Use o usuário e a senha que você recebeu junto com o link.</p>
         <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Usuário</span>
           <input className="input" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="ex.: pizzariadoze" /></label>

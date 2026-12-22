@@ -79,6 +79,14 @@ export function MapaDasChaves({ abrir }: { abrir?: (id: IntegrationId) => void }
 type Chaves = NonNullable<Situacao['chaves']>;
 interface Credenciais { paginas?: { privacidade: string; termos: string; exclusao: string } | null; chaves: Chaves; webhookWhatsapp: string | null; webhookInstagram?: string | null; verificacaoInstagram?: string | null }
 
+/** No app do cliente, o Instagram serve só para a Jesse publicar (o Joe atende apenas no WhatsApp): sai tudo o que é do Direct. */
+function doCliente(d: IntegrationDef): IntegrationDef {
+  if (!planoCliente() || d.id !== 'instagram') return d;
+  return { ...d, agents: ['mac'], short: 'A Jesse publica os posts e stories no horário que você autorizar.', worksWithout: 'A Jesse cria as artes e as legendas, e você publica com o botão Compartilhar.',
+    fields: d.fields.filter((f) => f.key !== 'appSecret'), steps: d.steps.slice(0, 5).map((p, i) => (i === 1 ? { ...p, text: 'Em developers.facebook.com, abra o seu app (ou crie um) › Adicionar produto › Instagram › "Configuração da API com login do Instagram". Peça as permissões instagram_business_basic e instagram_business_content_publish.' } : i === 3 ? { ...p, title: 'Copie o ID da conta', text: 'O ID (só números) aparece ao lado da conta na mesma tela: cole em "ID da conta".', ui: 'ID da conta' } : p)),
+    requisitos: (s) => d.requisitos(s).filter((r) => !/Joe/.test(r.label)) };
+}
+
 /** Tudo o que a tela precisa saber para dizer "pronto" ou "falta". */
 function useSituacao() {
   const cerebro = useAiOn();
@@ -330,7 +338,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
         </div>
       )}
 
-      {def.id === 'instagram' && s.servidor && cred && (
+      {def.id === 'instagram' && !planoCliente() && s.servidor && cred && (
         <div className="col" style={{ gap: 8 }}>
           <b className="small">Para o passo 6 do manual: o Joe no Direct e nos comentários (copie e cole na Meta)</b>
           {cred.webhookInstagram ? <CopyRow label="Endereço do webhook (URL de retorno)" value={cred.webhookInstagram} /> : <p className="xsmall muted">O servidor ainda não sabe o próprio endereço (PUBLIC_URL).</p>}
@@ -410,23 +418,23 @@ export function Integrations() {
     window.addEventListener('cvs-abrir-conexao', abrirPedido);
     return () => window.removeEventListener('cvs-abrir-conexao', abrirPedido);
   }, [abrir]);
-  const def = open ? integrationById(open) : null;
+  const def = open ? doCliente(integrationById(open)) : null;
   const claude = integrationById('claude');
 
   const plano = planoCliente(); // cliente da revenda: só os agentes dele e só as contas dos canais (cérebro e servidor já vêm incluídos)
   const porAgente = useMemo(() => (plano ?? AGENT_ORDER).map((a) => ({
     a,
-    falta: PRECISA[a].filter((id) => !plano || (id !== 'claude' && id !== 'connector' && id !== 'instagram')).map((id) => integrationById(id)).filter((d) => faltando(d, s).length > 0),
+    falta: PRECISA[a].filter((id) => !plano || (id !== 'claude' && id !== 'connector')).map((id) => integrationById(id)).filter((d) => faltando(doCliente(d), s).length > 0),
   })), [s.cerebro, s.servidor, s.features, s.chaves]); // eslint-disable-line react-hooks/exhaustive-deps
   const prontos = porAgente.filter((x) => !x.falta.length).length;
 
-  const grupo = (g: IntegrationDef['grupo']) => INTEGRATIONS.filter((d) => d.grupo === g && d.id !== 'claude' && (!plano || (d.id !== 'connector' && d.id !== 'instagram' && d.agents.some((a) => plano.includes(a)))));
+  const grupo = (g: IntegrationDef['grupo']) => INTEGRATIONS.filter((d) => d.grupo === g && d.id !== 'claude' && (!plano || (d.id !== 'connector' && (d.id !== 'instagram' || plano.includes('mac')) && d.agents.some((a) => plano.includes(a)))));
   // cliente: o WhatsApp tem o seu cartão grande no topo; aqui só as outras contas (se houver)
   const outrasContas = grupo('agente').filter((d) => d.id !== 'whatsapp');
 
   return (
     <div className="page">
-      <div className="topbar"><div><h1>Conexões</h1><div className="sub">{plano ? 'Tudo o que o Joe precisa para atender sozinho.' : <>Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</>}</div></div></div>
+      <div className="topbar"><div><h1>Conexões</h1><div className="sub">{plano ? (plano.length === 1 && plano[0] === 'joe' ? 'Tudo o que o Joe precisa para atender sozinho.' : 'As contas que a sua equipe usa para trabalhar sozinha.') : <>Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</>}</div></div></div>
 
       {plano?.includes('joe') && <div id="whats"><ConectarWhatsapp paginas={cred?.paginas ?? null} onMudou={recarregar} /></div>}
 
@@ -479,8 +487,8 @@ export function Integrations() {
       <div className="grid g2">{grupo('essencial').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div>
 
       </>}
-      {(!plano || outrasContas.length > 0) && <><h2 className="secao-titulo">{plano ? 'Outras contas' : 'Passo 3 · As contas de cada agente'}</h2>
-      <div className="grid g2">{(plano ? outrasContas : grupo('agente')).map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}
+      {(!plano || outrasContas.length > 0) && <><h2 className="secao-titulo">{plano ? (plano.includes('joe') ? 'Outras contas' : 'Suas contas') : 'Passo 3 · As contas de cada agente'}</h2>
+      <div className="grid g2">{(plano ? outrasContas.map(doCliente) : grupo('agente')).map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}
 
       {!plano && grupo('extra').length > 0 && <><h2 className="secao-titulo">Extras</h2>
       <div className="grid g2">{grupo('extra').map((d) => <ConexaoCard key={d.id} def={d} s={s} onOpen={() => abrir(d.id)} />)}</div></>}

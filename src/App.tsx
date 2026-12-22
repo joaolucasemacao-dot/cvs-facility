@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 import { useApp } from './store/store';
-import { planoCliente } from './agents/registry';
+import { planoCliente, temNoPlano, type AgentId } from './agents/registry';
 import { useHashRoute } from './components/router';
 import { Shell } from './components/Shell';
 import { ConfirmHost, Toasts } from './components/ui';
@@ -10,9 +10,11 @@ import { Home } from './pages/Home';
 import { Team } from './pages/Team';
 import { Approvals } from './pages/Approvals';
 import { Onboarding } from './pages/Onboarding';
+import { EntrarPainel } from './pages/EntrarPainel';
 import { EntrarCliente } from './pages/EntrarCliente';
 import { ESPACO } from './lib/espaco';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
+const Ensinar = lazy(() => import('./pages/Ensinar').then((m) => ({ default: m.Ensinar })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
 const ClientesPage = lazy(() => import('./pages/Clientes').then((m) => ({ default: m.ClientesPage })));
@@ -28,6 +30,7 @@ const HamiltonPage = lazy(() => import('./pages/agents/Hamilton').then((m) => ({
 
 function Page({ route }: { route: string }) {
   if (route.startsWith('/agente/')) {
+    if (!temNoPlano(route.split('/')[2] as AgentId)) return <Home />; // o cliente só abre o que contratou
     switch (route.split('/')[2]) {
       case 'joe': return <JoePage />;
       case 'mac': return <MacPage />;
@@ -42,9 +45,11 @@ function Page({ route }: { route: string }) {
     case '/agentes': return <Team />;
     case '/aprovacoes': return <Approvals />;
     case '/integracoes': return <Integrations />;
+    case '/ensinar': return <Ensinar />;
     case '/manual': return <Manual />;
     case '/ajustes': return <SettingsPage />;
     case '/dono': return planoCliente() ? <Home /> : <DonoPage />;
+    case '/painel':
     case '/clientes': return planoCliente() ? <Home /> : <ClientesPage />;
     case '/privacidade': return <Privacy />;
     default: return <Home />;
@@ -58,6 +63,9 @@ export default function App() {
   const conectado = useApp((s) => s.integrations.connector?.status === 'conectado');
   // espaço de cliente da revenda sem acesso neste aparelho: entra com usuário e senha
   if (ESPACO && !conectado) return (<><EntrarCliente /><Toasts /><ConfirmHost /></>);
+  // painel da revenda aberto no endereço do próprio servidor: #/painel (pede a senha) ou #/painel/<chave> (entra direto)
+  const painel = route.match(/^\/painel(?:\/([\w-]{24,128}))?$/);
+  if (!ESPACO && painel && (!conectado || painel[1])) return (<><EntrarPainel key={painel[1] ?? 'senha'} chave={painel[1]} /><Toasts /><ConfirmHost /></>);
   if (!onboarded) return (<><Onboarding /><Toasts /><ConfirmHost /></>);
   return (
     <>

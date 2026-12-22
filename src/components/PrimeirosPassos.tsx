@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 import { useApp } from '../store/store';
-import { planoCliente } from '../agents/registry';
+import { AGENTS, nomesCom, planoCliente } from '../agents/registry';
 import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
 import { instalado } from './InstalarApp';
@@ -17,7 +17,8 @@ const GUARDADO = chave('cvs-missoes-feitas');
 
 /** whats: o WhatsApp está mesmo atendendo (conectado e com mensagem chegando), não só com as chaves coladas. */
 export function PrimeirosPassos({ whats }: { whats?: boolean }) {
-  const treinado = useApp((s) => (s.training.joe ?? []).some((t) => t.active));
+  const treinado = useApp((s) => (planoCliente() ?? ['joe' as const]).some((a) => (s.training[a] ?? []).some((t) => t.active)));
+  const artes = useApp((s) => s.posts.length);
   const testou = useApp((s) => s.conversations.some((c) => c.channel === 'simulacao' && c.messages.filter((m) => m.from === 'agente').length > 0));
   const produtos = useApp((s) => s.produtos.length);
   useApp((s) => s.integrations.connector?.info?.checkedAt); // atualiza quando o servidor responde
@@ -25,12 +26,16 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
   const f = connectorFeatures();
   const notif = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   const ir = (h: string) => () => { window.location.hash = h; };
+  const joe = !plano || plano.includes('joe'), jesse = !!plano?.includes('mac'), varios = (plano?.length ?? 1) > 1;
+  const eu = varios || !joe ? 'nós' : 'eu';
   const missoes: Missao[] = [
-    { id: 'ensinar', emoji: '🎙️', titulo: 'Ensine o Joe', dica: 'Um áudio contando como a sua empresa funciona.', ok: treinado, ir: ir('#/agente/joe') },
-    { id: 'testar', emoji: '💬', titulo: 'Teste o Joe', dica: 'Converse com ele como se fosse um cliente.', ok: testou, ir: ir('#/agente/joe') },
-    { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: 'Siga o passo a passo e o Joe começa a atender.', ok: whats ?? !!f?.whatsapp, ir: () => irParaConexao('whatsapp') },
-    { id: 'produtos', emoji: '🛍️', titulo: 'Mostre seus produtos', dica: 'Cadastre fotos: o Joe manda a certa para o cliente.', ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true },
-    { id: 'avisos', emoji: '🔔', titulo: 'Ligue os avisos', dica: 'Saiba na hora quando o Joe fechar alguém.', ok: notif, ir: ir('#/'), opcional: true },
+    { id: 'ensinar', emoji: '🎙️', titulo: varios ? 'Ensine a sua equipe' : `Ensine ${nomesCom(plano ?? ['joe'])}`, dica: 'Um áudio contando como a sua empresa funciona.', ok: treinado, ir: ir('#/ensinar') },
+    ...(!joe ? [] : [{ id: 'testar', emoji: '💬', titulo: 'Teste o Joe', dica: 'Converse com ele como se fosse um cliente.', ok: testou, ir: ir('#/agente/joe') },
+    { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: 'Siga o passo a passo e o Joe começa a atender.', ok: whats ?? !!f?.whatsapp, ir: () => irParaConexao('whatsapp') }]),
+    ...(jesse ? [{ id: 'arte', emoji: '🎨', titulo: 'Peça a primeira arte', dica: 'Diga para a Jesse o que quer divulgar.', ok: artes > 0, ir: ir('#/agente/mac') },
+      { id: 'instagram', emoji: '📸', titulo: 'Conecte o Instagram', dica: 'Para a Jesse publicar sozinha no horário certo.', ok: !!f?.instagram, ir: () => irParaConexao('instagram'), opcional: true }] : []),
+    ...(!joe ? [] : [{ id: 'produtos', emoji: '🛍️', titulo: 'Mostre seus produtos', dica: 'Cadastre fotos: o Joe manda a certa para o cliente.', ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true }]),
+    { id: 'avisos', emoji: '🔔', titulo: 'Ligue os avisos', dica: joe ? 'Saiba na hora quando o Joe fechar alguém.' : 'Saiba na hora quando algo precisar de você.', ok: notif, ir: ir('#/'), opcional: true },
     { id: 'instalar', emoji: '📱', titulo: 'Instale o app', dica: 'Fica na tela do celular, como qualquer aplicativo.', ok: instalado(), ir: ir('#/'), opcional: true },
   ];
   const feitas = missoes.filter((m) => m.ok);
@@ -39,7 +44,7 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
 
   // comemora missão nova (não na primeira vez que a tela abre)
   useEffect(() => {
-    if (!plano?.includes('joe')) return;
+    if (!plano) return;
     const antes = localStorage.getItem(GUARDADO);
     try { localStorage.setItem(GUARDADO, chaveFeitas); } catch { /* sem espaço */ }
     if (antes === null) return;
@@ -49,17 +54,17 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
     }
   }, [chaveFeitas]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!plano || !plano.includes('joe')) return null; // só no app do cliente da revenda
+  if (!plano) return null; // só no app do cliente da revenda
   if (!proxima) return null; // tudo feito: o início fica limpo
 
   const obrigatorias = missoes.filter((m) => !m.opcional);
   const faltam = obrigatorias.filter((m) => !m.ok).length;
   return (
-    <section className="missoes" aria-label="Para o Joe começar">
+    <section className="missoes" aria-label="Para começar">
       <div className="missoes-topo">
-        <AgentAvatar id="joe" size={46} />
+        <div className="pilha">{plano.slice(0, 3).map((a) => <span key={a} title={AGENTS[a].name}><AgentAvatar id={a} size={46} /></span>)}</div>
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="missoes-nivel">{faltam ? `${faltam === 1 ? 'Falta 1 passo' : `Faltam ${faltam} passos`} para eu ${whats ? 'atender ainda melhor' : 'começar'}` : 'Já estou trabalhando! Só uns extras:'}</div>
+          <div className="missoes-nivel">{faltam ? `${faltam === 1 ? 'Falta 1 passo' : `Faltam ${faltam} passos`} ${eu === 'eu' ? `para eu ${whats ? 'atender ainda melhor' : 'começar'}` : varios ? 'para a sua equipe render mais' : 'para começar'}` : eu === 'eu' ? 'Já estou trabalhando! Só uns extras:' : 'Tudo funcionando! Só uns extras:'}</div>
           <div className="missoes-xp" role="progressbar" aria-valuemin={0} aria-valuemax={missoes.length} aria-valuenow={feitas.length} aria-label="Quanto já está pronto"><span style={{ width: `${(feitas.length / missoes.length) * 100}%` }} /></div>
           <div className="xsmall muted">{feitas.length} de {missoes.length} prontos</div>
         </div>

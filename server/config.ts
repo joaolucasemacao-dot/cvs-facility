@@ -24,6 +24,8 @@ export interface Config {
   /** Muse Image (Meta Model API): gerador de imagens principal da Jesse quando tem chave */
   muse?: { key: string; base: string; modelo: string };
   timezone: string;
+  /** servidor de demonstração (plano grátis, sem disco): cria clientes de exemplo e deixa o painel restaurar os que sumiram */
+  demo?: boolean;
   /** espaço de um cliente da revenda: só estes agentes funcionam (vazio/ausente = todos) */
   agentes?: string[];
   cliente?: { id: string; nome: string };
@@ -78,6 +80,7 @@ export function loadConfig(): Config {
       modelo: env('MUSE_MODELO', 'muse-image-1.0'),
     },
     timezone: env('TZ', 'America/Sao_Paulo'),
+    demo: env('DEMO') === '1',
   };
 }
 

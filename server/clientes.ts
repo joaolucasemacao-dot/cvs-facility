@@ -94,15 +94,15 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   const gastoUS = (cdb: DB) => { try { const mes = new Date().toISOString().slice(0, 7); return (cdb.prepare('SELECT modelo, entrada, saida, cache_lido, cache_criado FROM consumo WHERE dia LIKE ?').all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[]).reduce((a, r) => a + custoUS(r), 0); } catch { return 0; } };
   const tentativas = new Map<string, { n: number; desde: number }>();
   /** define usuário (se ainda não tem) e uma senha nova; guarda a senha cifrada para o painel poder mostrar de novo */
-  function darAcesso(id: string, nome: string): void {
+  function darAcesso(id: string, nome: string, escolhido?: string, senhaPronta?: string): void {
     const l = linha(id)!;
-    let usuario = l.usuario;
+    let usuario = l.usuario || escolhido;
     if (!usuario) {
       const base = usuarioDe(nome);
       usuario = base;
       for (let i = 2; db.prepare('SELECT 1 FROM clientes WHERE usuario = ?').get(usuario); i++) usuario = `${base}${i}`;
     }
-    const senha = novaSenha();
+    const senha = senhaPronta || novaSenha();
     db.prepare('UPDATE clientes SET usuario = ?, senha_hash = ?, senha_cifrada = ? WHERE id = ?').run(usuario, hashSenha(senha), cifrar(principal.token, senha), id);
   }
   const abertos = new Map<string, AppCliente>();
@@ -162,6 +162,39 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     };
   }
 
+  /** usuário escolhido pela revenda (opcional): minúsculo, sem espaço nem acento, e sem repetir */
+  const validarUsuario = (v: unknown): string | undefined => {
+    const u = String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    if (!u) return undefined;
+    if (!/^[a-z0-9][a-z0-9._-]{2,23}$/.test(u)) throw new HttpError(400, 'O usuário precisa ter de 3 a 24 letras ou números, sem espaço.');
+    if (db.prepare('SELECT 1 FROM clientes WHERE usuario = ?').get(u)) throw new HttpError(409, `Já existe um cliente com o usuário "${u}". Escolha outro.`);
+    return u;
+  };
+
+  // demonstração: o plano grátis apaga tudo quando o servidor dorme. Os exemplos voltam sempre com o mesmo link, usuário e senha.
+  const inserir = (id: string, nome: string, agentes: string[], usuario: string, senha: string) => {
+    if (linha(id) || db.prepare('SELECT 1 FROM clientes WHERE usuario = ?').get(usuario)) return false;
+    db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
+    darAcesso(id, nome, usuario, senha);
+    return true;
+  };
+  if (principal.demo) {
+    const fixo = (k: string) => createHmac('sha256', principal.token).update(`demo|${k}`).digest();
+    const senhaFixa = (k: string) => [...fixo(`senha|${k}`).subarray(0, 8)].map((b, i) => (i === 4 ? '-' : '') + ALFA[b % ALFA.length]).join('');
+    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) inserir(fixo(k).toString('hex').slice(0, 12), nome, ag, k, senhaFixa(k));
+    // o painel guarda no aparelho da revenda o que foi criado e devolve aqui quando o servidor acorda vazio
+    router.add('POST', '/api/clientes/restaurar', async ({ req, res }) => {
+      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string }[] }>(req);
+      let n = 0;
+      for (const c of (Array.isArray(b.clientes) ? b.clientes : []).slice(0, 50)) {
+        const id = String(c.id ?? ''), usuario = String(c.usuario ?? ''), senha = String(c.senha ?? '');
+        if (!/^[0-9a-f]{12}$/.test(id) || !/^[a-z0-9][a-z0-9._-]{0,23}$/.test(usuario) || senha.length < 8) continue;
+        if (inserir(id, String(c.nome ?? 'Cliente').slice(0, 80), validarAgentes(c.agentes), usuario, senha)) n++;
+      }
+      send(res, 200, { restaurados: n });
+    });
+  }
+
   const validarAgentes = (v: unknown): string[] => {
     const a = Array.isArray(v) ? [...new Set(v.map(String))].filter((x) => (AGENTES as readonly string[]).includes(x)) : [];
     if (!a.length) throw new HttpError(400, 'Escolha pelo menos um agente.');
@@ -171,17 +204,18 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('GET', '/api/clientes', ({ req, res }) => {
     for (const r of db.prepare('SELECT id, nome FROM clientes WHERE usuario IS NULL').all() as { id: string; nome: string }[]) darAcesso(r.id, r.nome); // clientes antigos ganham usuário e senha
     const rows = db.prepare('SELECT * FROM clientes ORDER BY criado_em DESC').all() as unknown as Linha[];
-    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl });
+    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo });
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {
-    const b = await readJson<{ nome?: string; agentes?: unknown }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; usuario?: string }>(req);
     const nome = String(b.nome ?? '').trim().slice(0, 80);
     if (!nome) throw new HttpError(400, 'Dê um nome ao cliente.');
     const agentes = validarAgentes(b.agentes);
+    const usuario = validarUsuario(b.usuario);
     const id = randomBytes(6).toString('hex'); // 12 caracteres: o endereço do cliente
     db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
-    darAcesso(id, nome);
+    darAcesso(id, nome, usuario);
     log('clientes', `Cliente criado: ${nome} (${agentes.join(', ')}).`);
     send(res, 200, resumo(req, linha(id)!));
   });
@@ -241,6 +275,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       return true;
     }
     if (!m[2]) { res.writeHead(301, { Location: `/c/${l.id}/` }); res.end(); return true; } // sem a barra, os arquivos do app não carregam
+    // a tela de entrada mostra a cara dos agentes contratados (só isso é público, e só para quem tem o link)
+    if (m[2] === '/api/convite' && req.method === 'GET') { send(res, 200, { agentes: JSON.parse(l.agentes), nome: l.nome }); return true; }
     // entrar com usuário e senha (o app instalado guarda o acesso; nada de senha no link)
     if (m[2] === '/api/entrar' && req.method === 'POST') {
       for (const [k, v] of tentativas) if (Date.now() - v.desde > 15 * 60_000) tentativas.delete(k); // limpa tentativas antigas

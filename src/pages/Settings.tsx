@@ -325,10 +325,11 @@ export function SettingsPage() {
 
   return (
     <div className="page">
-      <div className="topbar"><div><h1>Ajustes</h1><div className="sub">Dados da empresa, cérebro dos agentes e seus dados.</div></div></div>
+      <div className="topbar"><div><h1>Ajustes</h1><div className="sub">{planoCliente() ? 'Os dados da sua empresa.' : 'Dados da empresa, cérebro dos agentes e seus dados.'}</div></div></div>
       <div className="stack">
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Building2 size={18} /> Empresa</h3><span className="hint">Usado por todos os agentes e nas notas fiscais</span></div><CompanyForm /></div>
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Fotos do seu negócio</h3><span className="hint">A escolhida vira a capa do painel</span></div><BusinessPhotos /></div>
+        {planoCliente() && <a href="#/ensinar" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><Mic size={20} /><span className="grow"><b className="small">Ensinar de novo</b><span className="xsmall text2" style={{ display: 'block' }}>Mudou preço, horário ou serviço? Conte por áudio.</span></span></a>}
         {!planoCliente() && (<>
         <div className="card">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Brain size={18} /> Cérebro dos agentes</h3><a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }} className="small bold" style={{ textDecoration: 'none' }}>Conectar chave</a></div>
@@ -363,7 +364,7 @@ export function SettingsPage() {
             <button className="btn ghost" onClick={exportData}><Download size={16} /> Exportar cópia de segurança</button>
             <button className="btn ghost" onClick={() => file.current?.click()}><Upload size={16} /> Importar cópia</button>
             <input ref={file} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importData(f); e.target.value = ''; }} />
-            <button className="btn ghost" onClick={async () => { if (await confirmDialog('Carregar dados de exemplo (Clínica Vitta)? Eles serão somados aos atuais.')) { loadExampleData(); toast.ok('Exemplo carregado.'); } }}>Carregar exemplo</button>
+            {!planoCliente() && <button className="btn ghost" onClick={async () => { if (await confirmDialog('Carregar dados de exemplo (Clínica Vitta)? Eles serão somados aos atuais.')) { loadExampleData(); toast.ok('Exemplo carregado.'); } }}>Carregar exemplo</button>}
             <button className="btn danger" onClick={async () => { if (await confirmDialog('Apagar TODOS os dados deste aparelho? Essa ação não pode ser desfeita.')) { await clearBlobs(); resetAll(); toast.ok('Tudo apagado.'); } }}><Trash2 size={16} /> Apagar tudo</button>
           </div>
           <p className="xsmall muted mt12">Fotos, áudios e documentos ficam no armazenamento interno do app neste aparelho. A cópia de segurança leva os cadastros e lançamentos.</p>

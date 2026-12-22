@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
-import { AGENTS, agentList, planoCliente, type AgentId } from '../agents/registry';
+import { AGENTS, agentList, planoCliente, type AgentId, temNoPlano } from '../agents/registry';
 import { syncNow, useSync } from '../services/sync';
 import { setVoz, useVozConfig } from '../lib/voz';
 import { useAiOn } from '../lib/ai';
@@ -13,7 +13,8 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
   const pending = useApp((s) => s.approvals.filter((a) => a.status === 'pendente').length);
   const company = useApp((s) => s.company);
   const aiOn = useAiOn();
-  const agentRoute = route.startsWith('/agente/') ? (route.split('/')[2] as AgentId) : null;
+  const pedido = route.startsWith('/agente/') ? (route.split('/')[2] as AgentId) : null;
+  const agentRoute = pedido && AGENTS[pedido] && temNoPlano(pedido) ? pedido : null; // agente fora do plano (ou que não existe): vale o início
 
   const navItem = (href: string, label: string, icon: ReactNode, extra?: ReactNode) => (
     <a href={`#${href}`} className={cls('nav-item', (route === href || (href !== '/' && route.startsWith(href))) && 'active')}>

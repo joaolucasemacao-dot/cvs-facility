@@ -190,3 +190,13 @@ export const planoCliente = () => liberados;
 /** Agente que assina um pedido à IA: o preferido, ou um que o cliente contratou (o servidor bloqueia os outros). */
 export const agenteDoPlano = (pref: AgentId): AgentId => (!liberados || liberados.includes(pref) ? pref : liberados[0]);
 export const agentList = () => (liberados ?? AGENT_ORDER).map((id) => AGENTS[id]);
+
+/** artigo de cada agente ("o Joe", "a Jesse") */
+export const artigo = (a: AgentId) => (a === 'mac' || a === 'op' ? 'a' : 'o');
+/** "o Joe e a Jesse" */
+export const nomesCom = (ids: AgentId[], comArtigo = true) => {
+  const n = ids.map((a) => (comArtigo ? `${artigo(a)} ${AGENTS[a].name}` : AGENTS[a].name));
+  return n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`;
+};
+/** no app do cliente: tem este agente no plano? (fora dele, sempre tem) */
+export const temNoPlano = (a: AgentId) => { const p = planoCliente(); return !p || p.includes(a); };

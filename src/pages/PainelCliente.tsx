@@ -5,6 +5,7 @@ import { nowISO } from '../lib/util';
 import { useWhats } from '../components/useWhats';
 import { MessageCircle, PartyPopper, Plug } from 'lucide-react';
 import { useApp } from '../store/store';
+import { AGENTS, AGENT_ORDER, nomesCom, planoCliente } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
@@ -31,6 +32,11 @@ export function PainelCliente() {
   const fechadosHoje = fechamentos.filter((a) => a.at.startsWith(hoje)).length;
   const fechadosMes = fechamentos.filter((a) => a.at.startsWith(mes)).length;
   const conversasHoje = conversas.filter((c) => c.channel !== 'simulacao' && c.messages.some((m) => m.from === 'cliente' && m.at.startsWith(hoje))).length;
+  const plano = AGENT_ORDER.filter((a) => planoCliente()?.includes(a));
+  const joe = plano.includes('joe'), jesse = plano.includes('mac');
+  const posts = useApp((s) => s.posts);
+  const paraAprovar = posts.filter((p) => p.status === 'rascunho').length;
+  const artesMes = posts.filter((p) => p.createdAt.startsWith(mes)).length;
   const pedem = conversas.filter((c) => c.needsHuman);
   const { sit } = useWhats();
   const comChaves = sit ? sit.completo : !!connectorFeatures()?.whatsapp;
@@ -53,17 +59,20 @@ export function PainelCliente() {
       <div className="pc-topo">
         <div>
           <h1 className="pc-ola">Olá{nome ? `, ${nome}` : ''} 👋</h1>
-          {alerta
+          {joe && (<>
+            {alerta
             ? <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {alerta.titulo}</button>
             : whats
             ? <span className="pc-status ok"><span className="pc-ponto" /> O Joe está atendendo o seu WhatsApp</span>
             : <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {comChaves ? 'Falta só o teste: mande um "oi"' : 'Conecte o WhatsApp para o Joe começar'}</button>}
+          </>)}
         </div>
       </div>
 
       <div className="pc-recado">
-        <AgentAvatar id="joe" size={52} />
+        <AgentAvatar id={joe ? 'joe' : plano[0] ?? 'joe'} size={52} />
         <div className="pc-balao">
+          {!joe ? <><b>{paraAprovar ? `${paraAprovar === 1 ? '1 arte espera' : `${paraAprovar} artes esperam`} a sua aprovação.` : 'Tudo certo por aqui.'}</b><span>{plano.length > 1 ? `${nomesCom(plano, false)} estão à sua disposição.` : 'É só me chamar quando precisar.'}</span></> : <>
           {novos.length
             ? <><b>Enquanto você estava fora, fechei {novos.length} cliente{novos.length > 1 ? 's' : ''}! 🎉</b><span>{nomes(novos.slice(0, 5).map((a) => a.nome || 'um cliente'))}{novos.length > 5 ? ` e mais ${novos.length - 5}` : ''}.</span></>
             : fechadosHoje
@@ -71,14 +80,27 @@ export function PainelCliente() {
               : whats
                 ? <><b>Tudo certo por aqui.</b><span>Estou atendendo o seu WhatsApp e te aviso quando fechar alguém.</span></>
                 : <><b>Estou pronto para começar!</b><span>{comChaves ? 'O WhatsApp já está ligado. Falta mandar um "oi" para testar.' : 'Falta só conectar o seu WhatsApp.'}</span></>}
+          </>}
         </div>
       </div>
 
-      <div className="pc-numeros">
+      {plano.length > 1 && (
+        <section className="pc-equipe" aria-label="Sua equipe">
+          {plano.map((a) => (
+            <a key={a} href={`#/agente/${a}`} style={{ background: `linear-gradient(150deg, ${AGENTS[a].soft}, #fff)`, borderColor: `color-mix(in srgb, ${AGENTS[a].color} 28%, transparent)` }}>
+              <AgentAvatar id={a} size={50} />
+              <span><b>{AGENTS[a].name}</b><small>{a === 'joe' ? (whats ? 'atendendo agora' : 'esperando o WhatsApp') : a === 'mac' ? (paraAprovar ? `${paraAprovar} para aprovar` : 'pronta para criar') : AGENTS[a].role}</small></span>
+            </a>
+          ))}
+        </section>
+      )}
+
+      {!joe && jesse && <div className="pc-numeros"><div><span className="pc-emoji">🎨</span><span className="pc-n">{artesMes}</span><span>artes no mês</span></div><div><span className="pc-emoji">👀</span><span className="pc-n">{paraAprovar}</span><span>para aprovar</span></div><div><span className="pc-emoji">📸</span><span className="pc-n">{posts.filter((p) => p.status === 'publicado').length}</span><span>publicadas</span></div></div>}
+      {joe && <div className="pc-numeros">
         <div><span className="pc-emoji">🎉</span><span className="pc-n">{fechadosHoje}</span><span>fechados hoje</span></div>
         <div><span className="pc-emoji">📈</span><span className="pc-n">{fechadosMes}</span><span>fechados no mês</span></div>
         <div><span className="pc-emoji">💬</span><span className="pc-n">{conversasHoje}</span><span>conversas hoje</span></div>
-      </div>
+      </div>}
 
       {pedem.length > 0 && (
         <a className="pc-alerta" href="#/agente/joe"><MessageCircle size={18} /> <span className="grow">{pedem.length === 1 ? `${pedem[0].contactName} precisa de você` : `${pedem.length} conversas precisam de você`}</span><b>Ver</b></a>
@@ -86,7 +108,9 @@ export function PainelCliente() {
 
       <PrimeirosPassos whats={whats} />
 
-      <section className="pc-lista">
+      {jesse && paraAprovar > 0 && joe && <a className="pc-alerta jesse" href="#/agente/mac"><span aria-hidden>🎨</span> <span className="grow">{paraAprovar === 1 ? 'Uma arte da Jesse espera' : `${paraAprovar} artes da Jesse esperam`} a sua aprovação</span><b>Ver</b></a>}
+
+      {joe && <section className="pc-lista">
         <h2><PartyPopper size={18} /> Clientes que o Joe fechou</h2>
         {!fechamentos.length
           ? <p className="small muted">Quando o Joe fechar com alguém, aparece aqui com o nome e o que foi combinado.</p>
@@ -97,7 +121,7 @@ export function PainelCliente() {
               <span className="xsmall muted">{timeAgo(a.at)}</span>
             </div>
           ))}
-      </section>
+      </section>}
 
       <AtivarNotificacoes />
     </div>

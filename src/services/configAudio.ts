@@ -55,11 +55,18 @@ interface RespostaIA {
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Sem IA: separa a fala por assunto e acha horário e gastos fixos com regras. */
+/** no app do cliente, a proposta só fala dos agentes que ele contratou (e gastos fixos só com o Milton) */
+function soDoPlano(p: PropostaConfig): PropostaConfig {
+  const plano = planoCliente();
+  if (!plano) return p;
+  return { ...p, agentes: Object.fromEntries(Object.entries(p.agentes).filter(([a]) => plano.includes(a as AgenteConfig))), despesas: plano.includes('finn') ? p.despesas : [] };
+}
+
 export function propostaBasica(t: string): PropostaConfig {
   const despesas = demoExtract(t).filter((x) => x.tipo === 'despesa' && x.recorrencia === 'mensal');
   const marca = separarPorAgente(t).mac ?? '';
   const evitar = (t.match(/nunca (mostrar|postar|falar|dizer)[^.]*\./i)?.[0] ?? '').trim();
-  return {
+  return soDoPlano({
     resumo: t.replace(/\s+/g, ' ').trim().slice(0, 1500),
     segmento: '',
     horario: horarioFalado(t),
@@ -68,7 +75,7 @@ export function propostaBasica(t: string): PropostaConfig {
     marca: { tom: '', publico: '', evitar: evitar || (marca.includes('nunca') ? marca.replace('O que o dono explicou: ', '') : '') },
     pendencias: [],
     usouIA: false,
-  };
+  });
 }
 
 export async function proporConfiguracao(transcricao: string): Promise<PropostaConfig> {
@@ -80,7 +87,7 @@ export async function proporConfiguracao(transcricao: string): Promise<PropostaC
   const plano = planoCliente();
   for (const a of AGENTES_CONFIG) { if (plano && !plano.includes(a)) continue; const v = typeof r[a] === 'string' ? r[a].trim() : ''; if (v) agentes[a] = v.slice(0, 3000); }
   const dias = Array.isArray(r.dias_semana) ? [...new Set(r.dias_semana.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [];
-  return {
+  return soDoPlano({
     resumo: (r.resumo || base.resumo).trim().slice(0, 1500),
     segmento: (r.segmento || '').trim().slice(0, 80),
     horario: {
@@ -99,7 +106,7 @@ export async function proporConfiguracao(transcricao: string): Promise<PropostaC
     marca: { tom: (r.tom_da_marca || '').slice(0, 200), publico: (r.publico || '').slice(0, 200), evitar: (r.nunca_mostrar_ou_dizer || '').slice(0, 400) },
     pendencias: (Array.isArray(r.pendencias) ? r.pendencias : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 10),
     usouIA: true,
-  };
+  });
 }
 
 export interface Escolhas { agentes: Partial<Record<AgenteConfig, boolean>>; despesas: boolean[]; horario: boolean }

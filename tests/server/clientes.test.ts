@@ -174,3 +174,39 @@ test('só o dono da revenda gerencia clientes (equipe não)', async () => {
     assert.equal(r.status, 403);
   } finally { await s.close(); }
 });
+
+test('painel: usuário escolhido pela revenda, sem repetir nem aceitar nome inválido, e convite público só com os agentes', async () => {
+  const s = await start(cfgBase());
+  try {
+    const criar = (usuario: string) => s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Loja da Ana', agentes: ['joe', 'mac'], usuario }) });
+    const c = await (await criar('Ana.Loja')).json() as { id: string; usuario: string; senha: string };
+    assert.equal(c.usuario, 'ana.loja');
+    assert.equal((await criar('ana.loja')).status, 409, 'usuário repetido');
+    assert.equal((await criar('a b')).status, 400, 'com espaço');
+    assert.equal((await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: c.usuario, senha: c.senha }) })).status, 200);
+    assert.deepEqual(await (await fetch(`${s.url}/c/${c.id}/api/convite`)).json(), { agentes: ['joe', 'mac'], nome: 'Loja da Ana' });
+    assert.equal((await s.api('/api/clientes/restaurar', { method: 'POST', body: '{}' })).status, 405, 'restaurar só existe na demonstração');
+  } finally { await s.close(); }
+});
+
+test('demonstração: exemplos com link e senha que não mudam, e o painel recria os clientes que o servidor grátis esqueceu', async () => {
+  type L = { clientes: { id: string; nome: string; agentes: string[]; usuario: string; senha: string }[]; demo: boolean };
+  const abrir = () => start({ ...cfgBase(), demo: true });
+  const a = await abrir();
+  let criado: L['clientes'][0]; let antes: L;
+  try {
+    criado = await (await a.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Pet Feliz', agentes: ['joe', 'mac'] }) })).json() as L['clientes'][0];
+    antes = await (await a.api('/api/clientes')).json() as L;
+    assert.equal(antes.demo, true);
+  } finally { await a.close(); }
+  const b = await abrir(); // disco novo, como no plano grátis depois de dormir
+  try {
+    const zerado = await (await b.api('/api/clientes')).json() as L;
+    assert.equal(zerado.clientes.length, 2);
+    for (const c of zerado.clientes) { const x = antes.clientes.find((y) => y.id === c.id)!; assert.deepEqual([c.usuario, c.senha], [x.usuario, x.senha]); assert.match(c.senha, /^[a-z2-9]{4}-[a-z2-9]{4}$/); }
+    const r = await (await b.api('/api/clientes/restaurar', { method: 'POST', body: JSON.stringify({ clientes: [...antes.clientes, { id: '../x', usuario: 'x', senha: '12345678' }] }) })).json() as { restaurados: number };
+    assert.equal(r.restaurados, 1);
+    assert.equal((await fetch(`${b.url}/c/${criado.id}/api/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: criado.usuario, senha: criado.senha }) })).status, 200, 'mesmo link, usuário e senha');
+    assert.equal((await fetch(`${b.url}/api/clientes/restaurar`, { method: 'POST', body: '{}' })).status, 401, 'sem a senha do painel não restaura');
+  } finally { await b.close(); }
+});
