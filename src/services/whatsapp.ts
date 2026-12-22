@@ -4,10 +4,10 @@ import { cApi, connectorFeatures } from './connector';
 
 export const whatsappReady = () => !!connectorFeatures()?.whatsapp;
 
-export async function sendWhatsApp(phone: string, text: string): Promise<{ ok: boolean; message: string }> {
+export async function sendWhatsApp(phone: string, text: string, convId?: string): Promise<{ ok: boolean; message: string }> {
   if (!whatsappReady()) return { ok: false, message: 'WhatsApp não está ligado no servidor (Conexões › WhatsApp).' };
   try {
-    await cApi('/api/whatsapp/send', { method: 'POST', body: JSON.stringify({ to: phone, text }) });
+    await cApi('/api/whatsapp/send', { method: 'POST', body: JSON.stringify({ to: phone, text, convId }) });
     return { ok: true, message: 'Enviado.' };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };

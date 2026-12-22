@@ -1,7 +1,7 @@
-import { AVISO_SEM_AUDIO, transcrever } from './transcricao.ts';
 // WhatsApp Business (API oficial da Meta): recebe mensagens por webhook e responde pelo servidor.
 // Assim o Joe atende mesmo com o app fechado.
 import { createHmac } from 'node:crypto';
+import { AVISO_SEM_AUDIO, transcrever } from './transcricao.ts';
 import type { Conversation } from '../src/store/types';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
@@ -10,9 +10,15 @@ import { HttpError, readJson, readRaw, safeEqual, send, type Router } from './ht
 import type { Atendimento } from './atendimento.ts';
 import { canaisJoe } from './atendimento.ts';
 import type { FotoParaEnviar } from './joe.ts';
-import { mutateState } from './state.ts';
+import { mutateState, readState } from './state.ts';
+import { notificar } from './push.ts';
+import { chamarMeta, friendlyWaError, partesDoTexto, pediuParaParar } from './wameta.ts';
+import { registerConexao } from './waconexao.ts';
+import type { Chave } from './credenciais.ts';
 
-export interface Inbound { wamid: string; from: string; name: string; text: string; at: string; /** foto que o cliente mandou (id da mídia na Meta) */ midia?: string; /** áudio que o cliente mandou (id da mídia na Meta) */ audio?: string }
+export { friendlyWaError };
+
+export interface Inbound { wamid: string; /** telefone (vazio quando a pessoa usa nome de usuário e esconde o número) */ from: string; /** código da pessoa na Meta (BSUID): vem sempre, mesmo sem telefone */ user?: string; name: string; text: string; at: string; /** foto que o cliente mandou (id da mídia na Meta) */ midia?: string; /** áudio que o cliente mandou (id da mídia na Meta) */ audio?: string }
 
 /** Cliente que chegou por anúncio (Click-to-WhatsApp): a Meta manda o "referral" com o título do anúncio. */
 function anuncio(m: Record<string, unknown>): string {
@@ -23,43 +29,52 @@ function anuncio(m: Record<string, unknown>): string {
 }
 
 /** Extrai as mensagens do formato de webhook da Meta (ignora confirmações de entrega/leitura). */
-export function parseWebhook(body: unknown): Inbound[] {
+export function parseWebhook(body: unknown, phoneId = ''): Inbound[] {
   const out: Inbound[] = [];
   const entries = (body as { entry?: unknown[] })?.entry ?? [];
   for (const entry of entries as { changes?: { value?: Record<string, unknown> }[] }[]) {
     for (const change of entry.changes ?? []) {
       const value = change.value ?? {};
-      const contacts = (value.contacts ?? []) as { wa_id?: string; profile?: { name?: string } }[];
+      // a mesma conta pode ter outros números: o Joe só atende o número que foi conectado
+      const para = String((value.metadata as { phone_number_id?: string } | undefined)?.phone_number_id ?? '');
+      if (phoneId && para && para !== phoneId) continue;
+      const contacts = (value.contacts ?? []) as { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[];
       for (const m of (value.messages ?? []) as Record<string, unknown>[]) {
-        const from = String(m.from ?? '');
-        const name = contacts.find((c) => c.wa_id === from)?.profile?.name ?? '';
+        if (m.group_id) continue; // grupo: o Joe só fala em conversa individual
+        const from = String(m.from ?? ''), user = String(m.from_user_id ?? '');
+        if (!from && !user) continue;
+        const contato = contacts.find((c) => (from && c.wa_id === from) || (user && c.user_id === user));
+        const name = contato?.profile?.name || (contato?.profile?.username ? `@${contato.profile.username}` : '');
         const type = String(m.type ?? '');
+        const ts = Number(m.timestamp);
+        const base = { wamid: String(m.id ?? uid('wa_')), from, ...(user ? { user } : {}), name, at: Number.isFinite(ts) && ts > 0 ? nowISO(new Date(ts * 1000)) : nowISO() };
+        const media = (m[type] ?? {}) as { id?: string; caption?: string };
         let text = '';
+        let extra: Pick<Inbound, 'midia' | 'audio'> = {};
         if (type === 'text') text = String((m.text as { body?: string })?.body ?? '');
         else if (type === 'button') text = String((m.button as { text?: string })?.text ?? '');
         else if (type === 'interactive') {
           const it = m.interactive as { button_reply?: { title?: string }; list_reply?: { title?: string } };
-          text = it?.button_reply?.title ?? it?.list_reply?.title ?? '';
+          text = it?.button_reply?.title ?? it?.list_reply?.title ?? '(o cliente respondeu um formulário)';
         } else if (type === 'audio') {
-          const au = m.audio as { id?: string } | undefined;
-          const ts = Number(m.timestamp);
-          out.push({ wamid: String(m.id ?? uid('wa_')), from, name, text: anuncio(m) + '(o cliente mandou um áudio)', at: Number.isFinite(ts) && ts > 0 ? nowISO(new Date(ts * 1000)) : nowISO(), audio: au?.id ? String(au.id) : undefined });
-          continue;
-        }
-        else if (type === 'image') {
-          const img = m.image as { caption?: string; id?: string } | undefined;
-          text = anuncio(m) + (img?.caption ? String(img.caption) : '(o cliente mandou uma foto)');
-          const ts = Number(m.timestamp);
-          out.push({ wamid: String(m.id ?? uid('wa_')), from, name, text, at: Number.isFinite(ts) && ts > 0 ? nowISO(new Date(ts * 1000)) : nowISO(), midia: img?.id ? String(img.id) : undefined });
-          continue;
+          text = '(o cliente mandou um áudio)';
+          extra = { audio: media.id ? String(media.id) : undefined };
+        } else if (type === 'image') {
+          text = media.caption ? String(media.caption) : '(o cliente mandou uma foto)';
+          extra = { midia: media.id ? String(media.id) : undefined };
         } else if (type === 'document' || type === 'video' || type === 'sticker') {
-          const cap = (m[type] as { caption?: string })?.caption;
-          text = `(o cliente mandou ${type === 'document' ? 'um documento' : type === 'video' ? 'um vídeo' : 'uma figurinha'}${cap ? `: "${cap}"` : ''})`;
+          text = `(o cliente mandou ${type === 'document' ? 'um documento' : type === 'video' ? 'um vídeo' : 'uma figurinha'}${media.caption ? `: "${media.caption}"` : ''})`;
         } else if (type === 'location') text = '(o cliente mandou uma localização)';
-        else continue;
-        text = anuncio(m) + text;
-        const ts = Number(m.timestamp);
-        out.push({ wamid: String(m.id ?? uid('wa_')), from, name, text, at: Number.isFinite(ts) && ts > 0 ? nowISO(new Date(ts * 1000)) : nowISO() });
+        else if (type === 'contacts') {
+          const c = ((m.contacts ?? []) as { name?: { formatted_name?: string }; phones?: { phone?: string }[] }[])[0];
+          text = `(o cliente mandou um contato${c?.name?.formatted_name ? `: ${c.name.formatted_name}` : ''}${c?.phones?.[0]?.phone ? ` ${c.phones[0].phone}` : ''})`;
+        } else if (type === 'order') {
+          const n = ((m.order as { product_items?: unknown[] })?.product_items ?? []).length;
+          text = `(o cliente mandou um pedido pelo carrinho do WhatsApp${n ? ` com ${n} ${n === 1 ? 'item' : 'itens'}` : ''}; confirme com ele o que deseja)`;
+        } else if (type === 'unsupported') text = '(o cliente mandou algo que o WhatsApp não deixa abrir aqui; peça para ele escrever)';
+        else continue; // reação, mensagem apagada, aviso do sistema: não pede resposta
+        if (!text.trim()) continue;
+        out.push({ ...base, text: anuncio(m) + text, ...extra });
       }
     }
   }
@@ -72,37 +87,51 @@ export function verifySignature(raw: Buffer, header: string | undefined, appSecr
   return safeEqual(header, expected);
 }
 
-export function friendlyWaError(data: { error?: { code?: number; message?: string; error_data?: { details?: string } } }, status: number): string {
-  const e = data.error;
-  if (e?.code === 131047 || e?.code === 470) return 'Passaram 24 horas desde a última mensagem do cliente: o WhatsApp só permite responder com um modelo aprovado (template).';
-  if (e?.code === 190) return 'O token do WhatsApp expirou ou é inválido. Gere um token permanente no Business Manager.';
-  if (e?.code === 131030) return 'Este número não está na lista de destinatários de teste do app da Meta.';
-  return e?.error_data?.details || e?.message || `Erro do WhatsApp (${status}).`;
-}
-
-export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendimento) {
+export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendimento, salvarChaves: (pares: [Chave, string][]) => void) {
   const { config, db, fetch, log } = deps;
   db.exec('CREATE TABLE IF NOT EXISTS wa_media (key TEXT PRIMARY KEY, media_id TEXT NOT NULL, at TEXT NOT NULL)');
+  // mensagens que chegaram antes de o app mandar os dados da empresa: ficam guardadas e são atendidas depois
+  db.exec('CREATE TABLE IF NOT EXISTS wa_fila (wamid TEXT PRIMARY KEY, dados TEXT NOT NULL, at TEXT NOT NULL)');
+  const conexao = registerConexao(router, deps, salvarChaves);
   const pronto = () => !!(config.whatsapp.token && config.whatsapp.phoneId);
   const auth = () => ({ Authorization: `Bearer ${config.whatsapp.token}` });
 
-  async function postMessage(payload: Record<string, unknown>): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
+  type Destino = Pick<Conversation, 'phone' | 'waUser'> & { id?: string };
+  /** Telefone quando existe; senão, o código da pessoa (quem usa nome de usuário no WhatsApp pode esconder o número). */
+  const destino = (c: Destino) => (c.phone ? { to: normPhone(c.phone) } : { recipient: c.waUser ?? '' });
+
+  async function postMessage(c: Destino, payload: Record<string, unknown>): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
     if (!pronto()) return { ok: false, message: 'WhatsApp não configurado no servidor.' };
-    try {
-      const r = await fetch(`${config.graphBase}/${config.whatsapp.phoneId}/messages`, {
-        method: 'POST',
-        headers: { ...auth(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...payload }),
-      });
-      const data = await r.json().catch(() => ({})) as { messages?: { id: string }[] };
-      if (!r.ok) return { ok: false, message: friendlyWaError(data as never, r.status) };
-      return { ok: true, id: data.messages?.[0]?.id ?? '' };
-    } catch (e) {
-      return { ok: false, message: `Sem conexão com o WhatsApp (${(e as Error).message}).` };
-    }
+    if (!c.phone && !c.waUser) return { ok: false, message: 'Esta conversa não tem um número de WhatsApp.' };
+    const r = await chamarMeta<{ messages?: { id: string }[] }>(fetch, `${config.graphBase}/${config.whatsapp.phoneId}/messages`, config.whatsapp.token, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, tentativas: 3,
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...destino(c), ...payload }),
+    });
+    if (!r.ok) { conexao.erroDeEnvio(r.erro.code, r.mensagem); return { ok: false, message: r.mensagem }; }
+    const id = r.data.messages?.[0]?.id ?? '';
+    conexao.registrarEnvio(id, c.id);
+    conexao.respondeu();
+    return { ok: true, id };
   }
 
-  const sendText = (to: string, text: string) => postMessage({ to: normPhone(to), type: 'text', text: { preview_url: false, body: text } });
+  async function sendText(c: Destino, text: string) {
+    let r: Awaited<ReturnType<typeof postMessage>> = { ok: false, message: 'Mensagem vazia.' };
+    for (const body of partesDoTexto(text)) {
+      r = await postMessage(c, { type: 'text', text: { preview_url: false, body } });
+      if (!r.ok) return r;
+    }
+    return r;
+  }
+
+  /** Marca como lida e mostra "digitando…" para o cliente enquanto o Joe pensa. É só um capricho: se falhar, segue. */
+  function digitando(conv: Conversation) {
+    const ultima = [...conv.messages].reverse().find((m) => m.from === 'cliente' && m.id.startsWith('wa_wamid'));
+    if (!ultima || !pronto()) return;
+    void chamarMeta(fetch, `${config.graphBase}/${config.whatsapp.phoneId}/messages`, config.whatsapp.token, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, limiteMs: 8000,
+      body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: ultima.id.slice(3), typing_indicator: { type: 'text' } }),
+    });
+  }
 
   /**
    * Foto do catálogo: sobe o arquivo para a Meta (POST /{phone-id}/media) e envia pelo id, como recomenda a
@@ -120,7 +149,7 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
       fd.append('messaging_product', 'whatsapp');
       fd.append('type', row.mime);
       fd.append('file', new Blob([Buffer.from(row.bytes)], { type: row.mime }), row.mime === 'image/png' ? 'foto.png' : row.mime === 'image/webp' ? 'foto.webp' : 'foto.jpg');
-      const r = await fetch(`${config.graphBase}/${config.whatsapp.phoneId}/media`, { method: 'POST', headers: auth(), body: fd });
+      const r = await fetch(`${config.graphBase}/${config.whatsapp.phoneId}/media`, { method: 'POST', headers: auth(), body: fd, signal: AbortSignal.timeout(40_000) });
       const data = await r.json().catch(() => ({})) as { id?: string };
       if (!r.ok || !data.id) return { ok: false, message: friendlyWaError(data as never, r.status) };
       db.prepare('INSERT INTO wa_media (key, media_id, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET media_id = excluded.media_id, at = excluded.at').run(key, data.id, new Date().toISOString());
@@ -130,33 +159,35 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
     }
   }
 
-  async function sendImage(to: string, foto: FotoParaEnviar) {
+  async function sendImage(to: Destino, foto: FotoParaEnviar) {
     const up = await uploadMedia(foto.key);
     if (!up.ok) return up;
-    const r = await postMessage({ to: normPhone(to), type: 'image', image: { id: up.id, ...(foto.legenda ? { caption: foto.legenda.slice(0, 1024) } : {}) } });
+    const r = await postMessage(to, { type: 'image', image: { id: up.id, ...(foto.legenda ? { caption: foto.legenda.slice(0, 1024) } : {}) } });
     // id expirado/removido pela Meta: sobe de novo uma vez
     if (!r.ok && /media|mídia|expired|expirad/i.test(r.message)) {
       db.prepare('DELETE FROM wa_media WHERE key = ?').run(foto.key);
       const up2 = await uploadMedia(foto.key);
       if (!up2.ok) return up2;
-      return postMessage({ to: normPhone(to), type: 'image', image: { id: up2.id, ...(foto.legenda ? { caption: foto.legenda.slice(0, 1024) } : {}) } });
+      return postMessage(to, { type: 'image', image: { id: up2.id, ...(foto.legenda ? { caption: foto.legenda.slice(0, 1024) } : {}) } });
     }
     return r;
   }
 
   atendimento.registrarCanal('whatsapp', {
     pronto,
-    enviarTexto: (conv, text) => sendText(conv.phone, text),
-    enviarFoto: (conv, foto) => sendImage(conv.phone, foto),
+    enviarTexto: (conv, text) => sendText(conv, text),
+    enviarFoto: (conv, foto) => sendImage(conv, foto),
+    digitando,
+    cautela: conexao.cautela,
   });
 
   /** Baixa a foto que o cliente mandou (GET /{media-id} → url → download com o token) e guarda no servidor. */
   async function baixarMidia(mediaId: string): Promise<string | null> {
     try {
-      const meta = await fetch(`${config.graphBase}/${encodeURIComponent(mediaId)}`, { headers: auth() });
+      const meta = await fetch(`${config.graphBase}/${encodeURIComponent(mediaId)}`, { headers: auth(), signal: AbortSignal.timeout(20_000) });
       const info = await meta.json().catch(() => ({})) as { url?: string; mime_type?: string };
       if (!meta.ok || !info.url) return null;
-      const r = await fetch(info.url, { headers: auth() });
+      const r = await fetch(info.url, { headers: auth(), signal: AbortSignal.timeout(40_000) });
       if (!r.ok) return null;
       const bytes = Buffer.from(await r.arrayBuffer());
       if (!bytes.length || bytes.length > 16 * 1024 * 1024) return null;
@@ -172,32 +203,54 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
 
   /** Guarda a mensagem na conversa certa e, se o Joe estiver no automático, agenda a resposta. */
   function ingest(m: Inbound): string | null {
+    if (!readState(db).data) {
+      db.prepare('INSERT OR IGNORE INTO wa_fila (wamid, dados, at) VALUES (?, ?, ?)').run(m.wamid, JSON.stringify(m), new Date().toISOString());
+      log('whatsapp', 'Mensagem guardada: ela será atendida assim que o app terminar a configuração da empresa.');
+      return null;
+    }
     const seen = db.prepare('INSERT OR IGNORE INTO wa_seen (wamid, at) VALUES (?, ?)').run(m.wamid, nowISO());
     if (Number(seen.changes) === 0) return null; // a Meta reenviou: já processada
+    const parar = pediuParaParar(m.text);
     let convId: string | null = null;
     let reply = false;
     const msgId = `wa_${m.wamid}`;
     const st = mutateState(db, (d) => {
       const v = view(d);
-      let conv: Conversation | undefined = v.conversations.find((c) => c.channel === 'whatsapp' && samePhone(c.phone, m.from));
+      let conv: Conversation | undefined = v.conversations.find((c) => c.channel === 'whatsapp' && ((m.user && c.waUser === m.user) || samePhone(c.phone, m.from)));
       if (!conv) {
         conv = {
-          id: uid('cv_'), contactName: m.name || `+${m.from}`, phone: m.from, messages: [], stage: 'novo', summary: '', interest: '',
+          id: uid('cv_'), contactName: m.name || (m.from ? `+${m.from}` : 'Cliente do WhatsApp'), phone: m.from, messages: [], stage: 'novo', summary: '', interest: '',
           autopilot: true, unread: 0, updatedAt: m.at, needsHuman: false, channel: 'whatsapp',
         };
         addActivity(d, 'joe', `Novo contato no WhatsApp: ${conv.contactName}.`, '#/agente/joe');
       }
-      conv = { ...conv, messages: [...conv.messages, { id: msgId, from: 'cliente', text: m.text, at: m.at }], unread: (conv.unread || 0) + 1, updatedAt: nowISO() };
+      // pediu para parar: o Joe confirma uma vez e fica quieto por 1 hora; e nunca mais puxa conversa com essa pessoa
+      const quieto = !parar && !!conv.parouEm && Date.now() - Date.parse(conv.parouEm) < 3600_000;
+      conv = {
+        ...conv, phone: conv.phone || m.from, ...(m.user ? { waUser: m.user } : {}), ...(parar ? { parouEm: nowISO() } : {}),
+        messages: [...conv.messages, { id: msgId, from: 'cliente', text: m.text, at: m.at }], unread: (conv.unread || 0) + 1, updatedAt: nowISO(),
+      };
+      if (parar) addActivity(d, 'joe', `${conv.contactName} pediu para não receber mais mensagens. O Joe não vai mais puxar conversa.`, '#/agente/joe');
       upsertConversation(d, conv);
       convId = conv.id;
       // o pedido de ajuda (needsHuman) é só um alerta: quem para o Joe é o dono, desligando o piloto automático
-      reply = conv.autopilot && canaisJoe(deps).whatsapp;
+      reply = conv.autopilot && canaisJoe(deps).whatsapp && !parar && !quieto;
     });
-    if (!st) {
-      log('whatsapp', `Mensagem de ${m.from} recebida, mas o app ainda não sincronizou os dados da empresa com o servidor.`);
-      return null;
-    }
+    if (!st) return null;
     const id = convId as string | null;
+    if (parar && id) {
+      const conv = findConversation(readState(db).data ?? {}, id);
+      if (conv?.autopilot) void (async () => {
+        const texto = 'Tudo bem, não vou mais te chamar. Se precisar de alguma coisa, é só mandar mensagem por aqui. 😊';
+        const r = await sendText(conv, texto);
+        mutateState(db, (d) => {
+          const c = findConversation(d, id);
+          if (!c) return false;
+          upsertConversation(d, { ...c, messages: [...c.messages, { id: uid('m_'), from: 'agente', text: texto, at: nowISO() }, ...(r.ok ? [] : [{ id: uid('m_'), from: 'sistema' as const, text: `Não enviado pelo WhatsApp: ${r.message}`, at: nowISO() }])] });
+        });
+      })();
+      return id;
+    }
     if (m.audio && id) {
       // áudio: baixa, transcreve e só então o Joe responde (já entendendo o que o cliente falou)
       void (async () => {
@@ -225,6 +278,51 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
     return id;
   }
 
+  /** Tudo o que a Meta manda: mensagens, avisos de entrega e avisos da conta. Um item com problema não derruba os outros. */
+  function receber(body: unknown) {
+    const seguro = (fn: () => void) => { try { fn(); } catch (e) { log('erro', `Aviso do WhatsApp não processado: ${(e as Error).message}`); } };
+    const lista = parseWebhook(body, config.whatsapp.phoneId);
+    if (lista.length) conexao.recebeu();
+    for (const m of lista) seguro(() => ingest(m));
+    for (const e of ((body as { entry?: { changes?: { field?: string; value?: Record<string, unknown> }[] }[] })?.entry ?? [])) {
+      for (const c of e.changes ?? []) {
+        if (c.field === 'account_update' || c.field === 'phone_number_quality_update') seguro(() => conexao.avisoDaMeta(c.field!, c.value ?? {}));
+        for (const s of (c.value?.statuses ?? []) as Parameters<typeof conexao.statusDeEnvio>[0][]) seguro(() => naoEntregue(s));
+      }
+    }
+  }
+
+  /** A Meta aceitou a mensagem, mas depois avisou que não entregou: mostra o motivo na conversa e avisa o dono. */
+  function naoEntregue(s: Parameters<typeof conexao.statusDeEnvio>[0]) {
+    const f = conexao.statusDeEnvio(s);
+    if (!f) return;
+    const motivo = friendlyWaError({ error: { ...s.errors?.[0], code: f.code } }, 0);
+    log('whatsapp', `Mensagem não entregue (${f.code ?? 'sem código'}): ${motivo}`);
+    conexao.erroDeEnvio(f.code, motivo);
+    if (!f.conv) return;
+    let nome = '';
+    mutateState(db, (d) => {
+      const c = findConversation(d, f.conv);
+      if (!c) return false;
+      nome = c.contactName;
+      upsertConversation(d, { ...c, needsHuman: true, messages: [...c.messages, { id: uid('m_'), from: 'sistema', text: `A última mensagem não foi entregue: ${motivo}`, at: nowISO() }] });
+    });
+    if (nome) void notificar(deps, 'Mensagem não entregue', `${nome}: ${motivo}`);
+  }
+
+  /** Atende o que chegou antes de a empresa estar configurada (até 23 h: depois disso a Meta não deixa responder). */
+  function esvaziarFila() {
+    const linhas = db.prepare('SELECT wamid, dados, at FROM wa_fila ORDER BY at LIMIT 200').all() as { wamid: string; dados: string; at: string }[];
+    if (!linhas.length || !readState(db).data) return 0;
+    let n = 0;
+    for (const l of linhas) {
+      db.prepare('DELETE FROM wa_fila WHERE wamid = ?').run(l.wamid);
+      if (Date.now() - Date.parse(l.at) > 23 * 3600_000) continue;
+      try { if (ingest(JSON.parse(l.dados) as Inbound)) n++; } catch (e) { log('erro', `Mensagem guardada não processada: ${(e as Error).message}`); }
+    }
+    return n;
+  }
+
   router.add('GET', '/webhooks/whatsapp', ({ res, url }) => {
     const mode = url.searchParams.get('hub.mode');
     const token = url.searchParams.get('hub.verify_token') ?? '';
@@ -241,18 +339,20 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
     const sig = req.headers['x-hub-signature-256'];
     if (!verifySignature(raw, Array.isArray(sig) ? sig[0] : sig, config.whatsapp.appSecret)) {
       log('whatsapp', 'Webhook recusado: assinatura inválida (confira WHATSAPP_APP_SECRET).');
+      if (config.whatsapp.appSecret && config.whatsapp.phoneId && sig && raw.includes(config.whatsapp.phoneId)) conexao.chaveErrada();
       throw new HttpError(401, 'Assinatura inválida.');
     }
     send(res, 200, { ok: true }); // a Meta exige resposta rápida; o resto roda em seguida
     let body: unknown;
     try { body = JSON.parse(raw.toString('utf8')); } catch { return; }
-    for (const m of parseWebhook(body)) ingest(m);
+    receber(body);
   }, { auth: false });
 
   router.add('POST', '/api/whatsapp/send', async ({ req, res }) => {
-    const b = await readJson<{ to?: string; text?: string }>(req);
-    if (!b.to || !b.text?.trim()) throw new HttpError(400, 'Informe o número e a mensagem.');
-    const r = await sendText(b.to, b.text.trim().slice(0, 4096));
+    const b = await readJson<{ to?: string; convId?: string; text?: string }>(req);
+    const conv = b.convId ? findConversation(readState(db).data ?? {}, b.convId) : undefined;
+    if ((!b.to && !conv) || !b.text?.trim()) throw new HttpError(400, 'Informe o número e a mensagem.');
+    const r = await sendText(conv ?? { phone: b.to! }, b.text.trim().slice(0, 16_000));
     if (!r.ok) throw new HttpError(502, r.message);
     send(res, 200, r);
   });
@@ -265,13 +365,11 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
 
   router.add('GET', '/api/whatsapp/test', async ({ res }) => {
     if (!config.whatsapp.token || !config.whatsapp.phoneId) throw new HttpError(503, 'WhatsApp não configurado no servidor.');
-    const r = await fetch(`${config.graphBase}/${config.whatsapp.phoneId}?fields=display_phone_number,verified_name`, {
-      headers: { Authorization: `Bearer ${config.whatsapp.token}` },
-    }).catch((e: Error) => { throw new HttpError(502, `Sem conexão com a Meta (${e.message}).`); });
-    const data = await r.json().catch(() => ({})) as Record<string, unknown>;
-    if (!r.ok) throw new HttpError(502, friendlyWaError(data as never, r.status));
+    const r = await chamarMeta<{ display_phone_number?: string; verified_name?: string }>(fetch, `${config.graphBase}/${config.whatsapp.phoneId}?fields=display_phone_number,verified_name`, config.whatsapp.token);
+    if (!r.ok) throw new HttpError(502, r.mensagem);
+    const data = r.data;
     send(res, 200, { ok: true, numero: data.display_phone_number, nome: data.verified_name });
   });
 
-  return { ingest, respond: atendimento.respond, sendImage };
+  return { ingest, receber, respond: atendimento.respond, sendImage, esvaziarFila, conexao };
 }

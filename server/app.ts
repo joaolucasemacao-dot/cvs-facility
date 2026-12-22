@@ -105,13 +105,13 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   // --- partes ---
   prepararUsuarios(db);
   registerUsuarios(router, db, deps.log);
-  registerCredenciais(router, config, db, deps.log);
+  const credenciais = registerCredenciais(router, config, db, deps.log);
   prepararConsumo(db);
   registerConsumo(router, db);
   registerImagem(router, deps);
   registerNfse(router, deps);
   const atendimento = criarAtendimento(deps);
-  const whatsapp = registerWhatsApp(router, deps, atendimento);
+  const whatsapp = registerWhatsApp(router, deps, atendimento, credenciais.salvar);
   const instagram = registerInstagram(router, deps);
   const instagramDm = registerInstagramDm(router, deps, atendimento);
   // o dono manda uma foto do catálogo numa conversa real (o app já gravou a mensagem; aqui só envia)
@@ -177,6 +177,10 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     }
   }
 
-  const tarefas = () => { void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados(); clientes?.tarefas(); };
+  const tarefas = () => {
+    void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
+    whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
+    clientes?.tarefas();
+  };
   return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas };
 }

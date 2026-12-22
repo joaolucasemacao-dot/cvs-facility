@@ -1,7 +1,7 @@
-import { notificar } from './push.ts';
 // Joe no servidor: responde o WhatsApp mesmo com o app fechado, usando o mesmo prompt,
 // os mesmos treinamentos e a mesma agenda da Lex (documento sincronizado).
 import Anthropic from '@anthropic-ai/sdk';
+import { notificar } from './push.ts';
 import { registrarConsumo, type Uso } from './consumo.ts';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { CalendarEvent, Conversation, LeadStage, Produto } from '../src/store/types';
@@ -274,7 +274,12 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
       output_config: { effort: 'medium' },
     });
     registrarConsumo(deps.db, conv.channel === 'instagram' ? 'joe-instagram' : 'joe-whatsapp', res.model, res.usage as Uso);
-    if (res.stop_reason === 'refusal') return vazio;
+    if (res.stop_reason === 'refusal') {
+      // a IA não quis tratar do assunto: o cliente não fica no vácuo, e uma pessoa da equipe assume
+      if (opts.retomar) return vazio;
+      runTool(deps, convId, 'chamar_responsavel', { motivo: 'assunto que o Joe não pode responder' });
+      return { text: 'Esse assunto eu prefiro passar para uma pessoa da nossa equipe, tá? Já avisei e logo te respondem por aqui.', imagens };
+    }
     history.push({ role: 'assistant', content: res.content as BetaContentBlockParam[] });
     const uses = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'tool_use' }> => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) {
@@ -293,7 +298,8 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
     }
     history.push({ role: 'user', content: results });
   }
-  return { text: '', imagens };
+  if (imagens.length) return { text: '', imagens };
+  throw new Error('a resposta não terminou depois de 8 passos');
 }
 
 

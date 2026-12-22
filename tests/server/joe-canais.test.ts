@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { json, start, until } from './helpers.ts';
+import { digitando, json, start, until } from './helpers.ts';
 import { parseWebhook } from '../../server/whatsapp.ts';
 import { parseInstagram, partesDm } from '../../server/igdm.ts';
 import { catalogoTexto } from '../../server/joe.ts';
@@ -100,6 +100,7 @@ test('WhatsApp: cliente pede foto → Joe escolhe a foto certa, sobe para a Meta
       assert.equal(c.headers.authorization, 'Bearer wa-token');
       return json({ id: 'MEDIA-77' });
     }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) {
       enviados.push(JSON.parse(c.body));
       return json({ messages: [{ id: 'wamid.OUT' + enviados.length }] });
@@ -139,6 +140,7 @@ test('WhatsApp: produto sem foto ou inexistente → Joe não promete foto (nada 
       assert.match(r2.content, /não encontrado no catálogo/);
       return message([{ type: 'text', text: 'Vou pedir para a equipe te mandar a foto!' }], 'end_turn');
     }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) { enviados.push(JSON.parse(c.body)); return json({ messages: [{ id: 'x' }] }); }
   });
   try {
@@ -166,6 +168,7 @@ test('WhatsApp: cliente manda uma foto → servidor baixa pela API de mídia e o
       viu = true;
       return message([{ type: 'text', text: 'Tenho sim! É o Kit Clareamento Caseiro.' }], 'end_turn');
     }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) { sent.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'x' }] }); }
   });
   try {

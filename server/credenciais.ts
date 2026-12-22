@@ -189,6 +189,11 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
       else pares.push([k as Chave, v]);
     }
     if (erros.length) throw new HttpError(400, `Confira: ${erros.join('; ')}.`);
+    salvar(pares);
+    send(res, 200, resumo());
+  });
+
+  function salvar(pares: [Chave, string][]) {
     const agora = new Date().toISOString();
     for (const [k, v] of pares) {
       if (v) db.prepare('INSERT INTO credenciais (chave, valor, updated_at) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, updated_at = excluded.updated_at').run(k, cifrar(config.cofre ?? config.token, v), agora);
@@ -196,6 +201,6 @@ export function registerCredenciais(router: Router, config: Config, db: DB, log:
     }
     aplicar();
     log('sistema', `Chaves atualizadas pelo app: ${pares.map(([k, v]) => `${k}${v ? '' : ' (apagada)'}`).join(', ')}.`);
-    send(res, 200, resumo());
-  });
+  }
+  return { salvar };
 }

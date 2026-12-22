@@ -136,6 +136,10 @@ export interface Conversation {
   /** Instagram: identificador da pessoa (IGSID) e @ dela */
   igsid?: string;
   igUser?: string;
+  /** WhatsApp: código da pessoa na Meta (BSUID). Quem usa nome de usuário pode não mostrar o telefone. */
+  waUser?: string;
+  /** o cliente pediu para não receber mais mensagens (o Joe não puxa mais conversa) */
+  parouEm?: string;
   /** quando o Joe retomou a conversa de quem parou de responder (uma vez por silêncio) */
   retomadaEm?: string;
 }

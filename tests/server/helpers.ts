@@ -48,6 +48,9 @@ export async function start(over: Partial<Config> = {}, handler: FakeHandler = (
   return { url, api, close, calls, app, db, config };
 }
 
+/** Pedido de "lida + digitando…" ao WhatsApp (não é mensagem para o cliente). */
+export const digitando = (c: Call) => c.url.endsWith('/messages') && c.url.includes('graph') && c.body.includes('"status":"read"');
+
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function until(fn: () => boolean | Promise<boolean>, ms = 3000) {

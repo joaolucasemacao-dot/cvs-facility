@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { json, start, until, TOKEN } from './helpers.ts';
+import { digitando, json, start, until, TOKEN } from './helpers.ts';
 
 process.env.TZ = 'America/Sao_Paulo';
 process.env.NODE_ENV = 'test';
@@ -119,6 +119,7 @@ test('Joe do cliente atende o WhatsApp DELE, com a chave do Claude da revenda', 
   let chaveUsada = '';
   const s = await start(cfgBase(), (c) => {
     if (c.url === 'https://api.anthropic.test/v1/messages') { chaveUsada = c.headers['x-api-key'] ?? (c.headers.authorization ?? '').replace('Bearer ', ''); return message([{ type: 'text', text: 'Oi! Aqui é o Joe da Pizzaria do Zé. Como posso ajudar?' }], 'end_turn'); }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/555/messages`) { enviados.push({ url: c.url, auth: c.headers.authorization, body: JSON.parse(c.body) }); return json({ messages: [{ id: 'w' }] }); }
   });
   try {

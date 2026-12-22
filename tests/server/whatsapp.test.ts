@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { json, start, until } from './helpers.ts';
+import { digitando, json, start, until } from './helpers.ts';
 import { parseWebhook, verifySignature } from '../../server/whatsapp.ts';
 import { readState } from '../../server/state.ts';
 import { samePhone } from '../../server/docops.ts';
@@ -92,6 +92,7 @@ test('cliente manda mensagem → Joe consulta a Lex, marca e responde com o app 
       assert.equal(res.agendado, true);
       return message([{ type: 'text', text: 'Prontinho, Ana! Sua avaliação está marcada.' }], 'end_turn');
     }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) {
       assert.equal(c.headers.authorization, 'Bearer wa-token');
       const b = JSON.parse(c.body);
@@ -125,6 +126,7 @@ test('cliente manda mensagem → Joe consulta a Lex, marca e responde com o app 
 test('conversa assumida pelo dono: Joe não responde; falha de envio fica registrada', async () => {
   const s = await start(cfg, (c) => {
     if (c.url.startsWith('https://api.anthropic.test')) return message([{ type: 'text', text: 'Olá!' }], 'end_turn');
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) return json({ error: { code: 131047, message: 'Re-engagement message' } }, 400);
   });
   try {
@@ -156,6 +158,7 @@ test('Joe no Haiku: modelo escolhido vai na chamada, sem o "fallback" que o Haik
       corpos.push(JSON.parse(c.body));
       return message([{ type: 'text', text: 'Oi! Atendemos das 8h às 18h.' }], 'end_turn');
     }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) { sent.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'wamid.H' }] }); }
   });
   try {
@@ -188,6 +191,7 @@ test('desconto: Joe chama um responsável e CONTINUA no piloto automático (e re
       }
       return message([{ type: 'text', text: 'Temos quinta às 10h ou sexta às 15h.' }], 'end_turn');
     }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) { sent.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'wamid.X' + sent.length }] }); }
   });
   try {
@@ -209,6 +213,7 @@ test('se a inteligência falhar, o Joe tenta de novo e nunca deixa o cliente sem
   const sent: string[] = [];
   const s = await start(cfg, (c) => {
     if (c.url.startsWith('https://api.anthropic.test/v1/messages')) { n++; return json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529); }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) { sent.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'wamid.F' }] }); }
   });
   try {

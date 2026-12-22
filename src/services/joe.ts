@@ -377,8 +377,8 @@ export async function deliver(conv: Conversation, m: ChatMessage) {
     catch (e) { falha(`Foto não enviada: ${e instanceof Error ? e.message : String(e)}`); }
     return;
   }
-  if (fresh.channel === 'whatsapp' && fresh.phone) {
-    const r = await sendWhatsApp(fresh.phone, m.text);
+  if (fresh.channel === 'whatsapp' && (fresh.phone || fresh.waUser)) {
+    const r = await sendWhatsApp(fresh.phone, m.text, fresh.id);
     if (!r.ok) falha(`Não enviado pelo WhatsApp: ${r.message}`);
   } else if (fresh.channel === 'instagram' && fresh.igsid) {
     try { await cApi('/api/instagram/dm/send', { method: 'POST', body: JSON.stringify({ igsid: fresh.igsid, text: m.text }) }); }

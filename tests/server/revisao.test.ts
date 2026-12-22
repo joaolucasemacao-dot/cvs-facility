@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createECDH, createHmac, randomBytes } from 'node:crypto';
-import { json, start, until } from './helpers.ts';
+import { digitando, json, start, until } from './helpers.ts';
 import { parseWebhook } from '../../server/whatsapp.ts';
 import { parseInstagram } from '../../server/igdm.ts';
 import { resumoDoDia } from '../../server/push.ts';
@@ -71,6 +71,7 @@ test('notificações: reunião marcada e pedido de ajuda chegam no celular (Web 
       if (step === 1) return msg([{ type: 'tool_use', id: 't1', name: 'agendar_reuniao', input: { nome_cliente: 'Ana', data: dia, hora: '10:00', duracao_min: 60, assunto: 'Avaliação', observacoes: '' } }, { type: 'tool_use', id: 't2', name: 'chamar_responsavel', input: { motivo: 'pediu desconto' } }], 'tool_use');
       return msg([{ type: 'text', text: 'Marcado!' }], 'end_turn');
     }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) return json({ messages: [{ id: 'x' }] });
   });
   try {
@@ -187,6 +188,7 @@ test('áudio do cliente no WhatsApp: o servidor transcreve e o Joe responde ao q
         return json({ candidates: [{ content: { parts: [{ text: 'Oi, vocês abrem domingo?' }] } }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 8 } });
       }
       if (c.url === 'https://api.anthropic.test/v1/messages') { doJoe.push(JSON.stringify(JSON.parse(c.body).messages)); return msg([{ type: 'text', text: 'Abrimos sim!' }], 'end_turn'); }
+      if (digitando(c)) return json({ success: true });
       if (c.url === `${GRAPH}/1111/messages`) return json({ messages: [{ id: 'x' }] });
     });
     try {
@@ -206,6 +208,7 @@ test('Joe retoma UMA vez quem parou de responder (horário comercial, dentro das
   let resposta = 'Oi, Ana! Ficou alguma dúvida sobre a avaliação?';
   const s = await start(cfg(), (c) => {
     if (c.url === 'https://api.anthropic.test/v1/messages') { pediu.push(JSON.stringify(JSON.parse(c.body).messages.at(-1))); return msg([{ type: 'text', text: resposta }], 'end_turn'); }
+    if (digitando(c)) return json({ success: true });
     if (c.url === `${GRAPH}/1111/messages`) { enviados.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'x' }] }); }
   });
   try {
