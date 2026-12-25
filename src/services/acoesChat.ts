@@ -8,7 +8,8 @@ import { bool, enm, int, nullable, num, obj, str, type ToolHandler } from '../li
 import { addDays, toYMD } from '../lib/dates';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, demoExtract, toTransaction } from './finn';
 import { tasksFromSpeech } from './op';
-import { round2 } from '../lib/util';
+import { plural, round2 } from '../lib/util';
+import { pedeSoPrompt, promptBasico, quantasPediu } from '../lib/limites';
 
 export type TipoAcao = 'tarefa' | 'evento' | 'lancamento' | 'cobranca' | 'post' | 'vaga' | 'nota';
 export interface AcaoChat { tipo: TipoAcao; id: string; rotulo: string; desfeito?: boolean }
@@ -32,7 +33,8 @@ export function desfazer(a: AcaoChat) {
 }
 
 /** Ferramentas da IA para o agente (as ações já feitas são anotadas em `feitas`). */
-export function ferramentasDo(agent: AgentId, feitas: AcaoChat[]): ToolHandler[] {
+export function ferramentasDo(agent: AgentId, feitas: AcaoChat[], maxPecas = 1): ToolHandler[] {
+  let pecasNestePedido = 0;
   const s = () => getApp();
   switch (agent) {
     case 'op': return [
@@ -101,14 +103,17 @@ export function ferramentasDo(agent: AgentId, feitas: AcaoChat[]): ToolHandler[]
       const formatos = ['feed45', 'feed11', 'story', 'carrossel', 'tiktok', 'youtube', 'linkedin', 'pinterest', 'outdoor', 'flyer', 'revista'];
       return [
         {
-          def: { name: 'criar_pecas', description: 'Cria artes (com análise, direção de arte e revisão). Usa as fotos do negócio, o gerador de imagens ou uma peça tipográfica. Ficam esperando a aprovação do cliente.', input_schema: obj({ pedido: str('o pedido do cliente, com todos os detalhes que ele deu'), quantidade: int('1 a 3'), formato: enm(['auto', ...formatos]) }) as never },
+          def: { name: 'criar_pecas', description: 'Cria artes (com análise, direção de arte e revisão). Usa as fotos do negócio, o gerador de imagens ou uma peça tipográfica. Ficam esperando a aprovação do cliente.', input_schema: obj({ pedido: str('o pedido com as palavras do cliente: assunto, preço e prazo que ele deu. Não acrescente estilo, regra nem restrição'), quantidade: int('1. Só use 2 ou 3 se o cliente disser a quantidade'), formato: enm(['auto', ...formatos]) }) as never },
           run: async (i) => {
             const { criarPecas, versaoAtual } = await import('../jesse/estudio');
-            const qtd = Math.min(3, Math.max(1, Number(i.quantidade) || 1));
+            // o app garante o limite: a quantidade que o cliente pediu, e nada além disso
+            if (pecasNestePedido >= maxPecas) return { ok: false, motivo: 'Já criei o que foi pedido. Conte o resultado e pare por aqui.' };
+            const qtd = Math.min(maxPecas - pecasNestePedido, Math.max(1, Number(i.quantidade) || 1));
+            pecasNestePedido += qtd;
             const r = await criarPecas({ pedido: String(i.pedido ?? ''), fotos: [], qtd, formato: formatos.includes(String(i.formato)) ? (i.formato as never) : undefined });
             for (const p of r.posts.filter((x) => x.format === 'feed' || r.posts.every((y) => y.format === 'story'))) feitas.push({ tipo: 'post', id: p.id, rotulo: `Arte: ${p.headline}` });
             const v = r.posts[0] ? versaoAtual(r.posts[0]) : undefined;
-            return { ok: true, ids: r.posts.map((p) => p.id), resumo: r.resumo, revisao: v?.revisao ? { passou: !v.revisao.graves.length, graves: v.revisao.graves, inspecao_visual: v.revisao.inspecaoVisual } : null, avisos: r.avisos, situacao: 'esperando aprovação do cliente (nada foi publicado)' };
+            return { ok: true, ids: r.posts.map((p) => p.id), resumo: r.resumo, escrito_na_arte: v ? [v.plano.titulo, v.plano.apoio, v.plano.selo].filter(Boolean) : [], revisao: v?.revisao ? { passou: !v.revisao.graves.length, graves: v.revisao.graves, inspecao_visual: v.revisao.inspecaoVisual } : null, avisos: r.avisos, situacao: 'esperando aprovação do cliente (nada foi publicado)' };
           },
         },
         {
@@ -302,22 +307,26 @@ export async function acaoDemo(agent: AgentId, texto: string, feitas: AcaoChat[]
     }
     if (/pendenc|pendent|falta|atencao/.test(norm)) {
       const r = await tools[2].run({}) as { vendas_sem_nota: number; aguardando_sua_aprovacao: number; para_corrigir: number; transmitindo: number };
-      return `${r.vendas_sem_nota} venda(s) sem nota, ${r.aguardando_sua_aprovacao} aguardando sua aprovação, ${r.para_corrigir} para corrigir e ${r.transmitindo} transmitindo.`;
+      const p = [[r.vendas_sem_nota, 'venda(s) sem nota'], [r.aguardando_sua_aprovacao, 'nota(s) para você aprovar'], [r.para_corrigir, 'nota(s) para corrigir'], [r.transmitindo, 'nota(s) em envio']].filter(([q]) => q).map(([q, x]) => plural(`${q} ${x}`));
+      return p.length ? `Tem ${p.join(', ').replace(/, ([^,]*)$/, ' e $1')}.` : 'Nenhuma pendência. Tudo em ordem.';
     }
     return null;
   }
   if (agent === 'mac') {
-    const tools = ferramentasDo('mac', feitas);
+    if (pedeSoPrompt(t)) return promptBasico(t, getApp().company.segment) || 'Prompt de quê? Me diga o que deve aparecer na imagem.';
+    if (/\b(legendas?|hashtags?|ideias?)\b/i.test(t) && !/\b(cri[ae]|fa[zç]a?|fazer)\s+(um|uma|o|a|\d|dois|duas|tr[eê]s)\s+(posts?|artes?|imagem|imagens|stor\w+|banner|flyer)\b/i.test(t)) return 'Texto novo eu só escrevo com a inteligência ligada. Mas posso criar a arte do post.';
+    const quantas = quantasPediu(t);
+    const tools = ferramentasDo('mac', feitas, quantas);
     const tem = getApp().posts.length > 0;
-    if (tem && /\b(outra vers[aã]o|outra op[cç][aã]o|outro jeito)/i.test(t)) { await tools[2].run({ post_id: '' }); return 'Fiz outra versão com a mesma mensagem. Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?'; }
+    if (tem && /\b(outra vers[aã]o|outra op[cç][aã]o|outro jeito)/i.test(t)) { await tools[2].run({ post_id: '' }); return 'Fiz outra versão. Gostou ou quer ajustar?'; }
     if (tem && /\b(aprov|gostei|ficou [oó]tim|pode ser essa)/i.test(t) && !/\b(publi|posta)/i.test(t)) { await tools[3].run({ post_id: '' }); return 'Arte aprovada. Quando quiser publicar, é só me autorizar.'; }
     if (tem && /\b(muda|troca|tira|coloca|deixa|aumenta|diminui|ajusta|mais claro|mais escuro|fundo|t[ií]tulo)/i.test(t) && !/\b(cria|crie|faz|faça|novo post|nova arte)/i.test(t)) {
       const r = await tools[1].run({ post_id: '', ajuste: t }) as { resposta: string };
-      return `${r.resposta} Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?`;
+      return `${r.resposta} Gostou ou quer ajustar?`;
     }
-    if (!/\b(post|posta|story|stories|instagram|divulg|arte|anuncio|anúncio|banner|flyer|capa|thumbnail|miniatura|campanha)/i.test(t)) return null;
-    await tools[0].run({ pedido: t, quantidade: 1, formato: 'auto' });
-    return 'Criei a arte e ela está esperando a sua aprovação. Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?';
+    if (!/\b(post|posta|story|stories|instagram|divulg|arte|imagem|imagens|anuncio|anúncio|banner|flyer|capa|thumbnail|miniatura|campanha)/i.test(t)) return null;
+    await tools[0].run({ pedido: t, quantidade: quantas, formato: 'auto' });
+    return quantas > 1 ? `Criei ${quantas} artes. Qual você prefere?` : 'Criei a arte. Gostou ou quer ajustar?';
   }
   return null;
 }

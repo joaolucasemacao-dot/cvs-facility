@@ -6,7 +6,7 @@ import { useApp } from '../../store/store';
 import type { ComentarioIG, Produto } from '../../store/types';
 import { Empty, Field, Modal, Switch, toast, confirmDialog } from '../../components/ui';
 import { blobUrl, deleteBlob, getBlob } from '../../lib/blobs';
-import { cls, money, parseMoneyInput } from '../../lib/util';
+import { cls, money, parseMoneyInput, plural } from '../../lib/util';
 import { timeAgo } from '../../lib/dates';
 import { aiReady } from '../../lib/ai';
 import { cApi, connectorFeatures } from '../../services/connector';
@@ -121,7 +121,7 @@ export function Catalogo() {
           {produtos.length > 0 && <button className="btn agent" onClick={() => setEditando(novoProduto())}><Plus size={16} /> Novo produto</button>}
         </div>
         {produtos.length > 3 && <input className="input mt16" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto…" />}
-        {semFoto > 0 && <div className="banner mt16"><Camera size={16} /> {semFoto}{n(" produto(s) sem foto: se o cliente pedir, o Joe avisa que vai pedir para a equipe enviar.")}</div>}
+        {semFoto > 0 && <div className="banner mt16"><Camera size={16} /> {n(plural(`${semFoto} produto(s) sem foto: se o cliente pedir, o Joe avisa que vai pedir para a equipe enviar.`))}</div>}
       </div>
       {!produtos.length ? (
         <Empty icon={<Package size={24} />} title="Nenhum produto ainda" text={n("Comece pelos mais vendidos. Uma foto boa de cada já ajuda muito o Joe a vender.")} action={<button className="btn agent" onClick={() => setEditando(novoProduto())}>Cadastrar o primeiro</button>} />

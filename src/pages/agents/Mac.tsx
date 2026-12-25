@@ -22,6 +22,8 @@ import { BIBLIOTECA } from '../../jesse/biblioteca';
 import { NOMES_CRITERIOS, alterarPost, aprovarArte, coresDominantes, criarPecas, exportarFormato, outraVersao, usarVersao, versaoAtual, type ResultadoJesse } from '../../jesse/estudio';
 import { downscaleForAI } from '../../lib/postStudio';
 import { MAC_PROMPT } from '../../agents/prompts';
+import { conversar } from '../../services/agentchat';
+import { pedeSoPrompt } from '../../lib/limites';
 
 function useBlobUrl(key?: string) {
   const [url, setUrl] = useState<string>();
@@ -91,13 +93,13 @@ export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onC
     if (!ajuste.trim()) { toast.err('Escreva ou fale o que quer mudar.'); return; }
     salvarTextos();
     const r = await alterarPost(useApp.getState().posts.find((p) => p.id === live.id) ?? live, ajuste.trim(), setBusy);
-    setFala(`${r.resposta} Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?`);
+    setFala(`${r.resposta} Gostou ou quer ajustar?`);
     setAjuste(''); setVer(null);
   });
   const novaVersao = () => rodar('Criando outra versão…', async () => {
     salvarTextos();
     await outraVersao(useApp.getState().posts.find((p) => p.id === live.id) ?? live, setBusy);
-    setFala('Fiz outra composição com a mesma mensagem. Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?');
+    setFala('Fiz outra versão. Gostou ou quer ajustar?');
     setVer(null);
   });
   const aprovar = () => {
@@ -155,7 +157,7 @@ export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onC
         <div className="col" style={{ gap: 14 }}>
           <div className="jesse-fala">
             <b className="small">{n("Jesse")}</b>
-            <p className="small">{fala || (live.status === 'rascunho' ? 'Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?' : live.status === 'aprovado' ? 'Arte aprovada. A publicação só acontece quando você autorizar.' : live.status === 'agendado' ? 'Publicação autorizada e enviada ao Instagram. Eu mostro aqui quando ele confirmar.' : 'Publicado no Instagram (confirmado pelo próprio Instagram).')}</p>
+            <p className="small">{fala || (live.status === 'rascunho' ? 'Gostou ou quer ajustar?' : live.status === 'aprovado' ? 'Arte aprovada. A publicação só acontece quando você autorizar.' : live.status === 'agendado' ? 'Publicação autorizada e enviada ao Instagram. Eu mostro aqui quando ele confirmar.' : 'Publicado no Instagram (confirmado pelo próprio Instagram).')}</p>
             {live.erroPublicacao && <p className="xsmall" style={{ color: 'var(--bad)' }}>Última tentativa de publicar: {live.erroPublicacao}</p>}
           </div>
           {mostrada && (
@@ -393,7 +395,17 @@ export function MacPage() {
     return () => window.removeEventListener('hashchange', abrir);
   }, []);
 
+  const [prompt, setPrompt] = useState('');
+  const querPrompt = !fotos.length && pedeSoPrompt(pedido);
   const criar = async (qtd = 1) => {
+    setPrompt('');
+    // "me dá um prompt…": entrega o texto do prompt, não uma arte
+    if (querPrompt) {
+      setStep('Escrevendo o prompt…');
+      try { setPrompt((await conversar('mac', pedido.trim(), [])).texto); } catch (e) { toast.err(friendlyError(e)); }
+      setStep(null);
+      return;
+    }
     if (!fotos.length && !pedido.trim()) return toast.err('Diga o que você quer (ex.: "post de clareamento dental para a clínica") ou mande fotos.');
     let r: ResultadoJesse;
     try {
@@ -403,10 +415,8 @@ export function MacPage() {
     for (const a of r.avisos) toast.info(a);
     const principal = r.posts.find((p) => p.format === 'feed') ?? r.posts[0];
     const v = principal ? versaoAtual(principal) : undefined;
-    const f = v ? FORMATOS[v.plano.formato as FormatoId]?.nome : '';
-    const pecas = r.posts.length;
-    const revisada = v?.revisao ? (v.revisao.graves.length ? `A revisão apontou: ${v.revisao.graves[0]}` : v.revisao.inspecaoVisual ? `Passou na revisão visual (nota ${String(v.revisao.media).replace('.', ',')}).` : 'Passou na revisão técnica (sem IA, ninguém olhou a imagem por você).') : '';
-    const msg = `${r.resumo || 'Pronto.'} Criei ${pecas} arquivo${pecas > 1 ? 's' : ''}${f ? ` (${f}${r.posts.some((p) => p.format === 'story') && principal?.format === 'feed' ? ' + story 9:16' : ''})` : ''}${r.usouGerador ? ', com imagem gerada sem texto' : ''}. ${revisada} Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?`;
+    const problema = v?.revisao?.graves[0];
+    const msg = `${r.resumo || 'Pronto.'}${problema ? ` Atenção: ${problema}` : ''} Gostou ou quer ajustar?`;
     setFotos([]); setRefs([]); setPedido(''); setFormato('');
     const opcoes = r.posts.filter((p) => p.format === principal?.format).length;
     if (opcoes > 1) { toast.ok(`Pronto! São ${opcoes} opções. Toque na que você mais gostou.`); window.scrollTo({ top: 0 }); setTimeout(() => document.querySelector('.arte-card')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350); }
@@ -444,12 +454,18 @@ export function MacPage() {
               </div>
               {!pedido && <div className="row wrap" style={{ gap: 6 }}>{IDEIAS.map((x) => <button type="button" key={x.t} className="chip" onClick={() => setPedido(x.t)}>{x.e} {x.t}</button>)}</div>}
               <div className="js-formatos" role="radiogroup" aria-label="Formato">
-                {([['', 'Post + story', 'pf'], ['feed11', 'Quadrado', 'pq'], ['story', 'Só story', 'ps']] as const).map(([id, nome, forma]) => <button type="button" key={id} role="radio" aria-checked={formato === id} className={cls(formato === id && 'sim')} onClick={() => setFormato(id as FormatoId | '')}><i className={forma} aria-hidden /><span>{nome}</span></button>)}
+                {([['', 'Post', 'pf'], ['feed11', 'Quadrado', 'pq'], ['story', 'Story', 'ps']] as const).map(([id, nome, forma]) => <button type="button" key={id} role="radio" aria-checked={formato === id} className={cls(formato === id && 'sim')} onClick={() => setFormato(id as FormatoId | '')}><i className={forma} aria-hidden /><span>{nome}</span></button>)}
               </div>
-              <button className="btn agent lg" disabled={!!step || (!fotos.length && !pedido.trim())} onClick={() => void criar(fotos.length ? 1 : 3)}>
-                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : 'Criar 3 opções para eu escolher'}</>}
+              <button className="btn agent lg" disabled={!!step || (!fotos.length && !pedido.trim())} onClick={() => void criar(1)}>
+                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : querPrompt ? 'Escrever o prompt' : 'Criar a arte'}</>}
               </button>
-              {!fotos.length && <button className="btn ghost sm" disabled={!!step || !pedido.trim()} onClick={() => void criar(1)}>Criar só uma</button>}
+              {!fotos.length && !querPrompt && <button className="btn ghost sm" disabled={!!step || !pedido.trim()} onClick={() => void criar(3)}>Quero 3 opções para escolher</button>}
+              {prompt && (
+                <div className="card soft col" style={{ gap: 10 }} data-prompt>
+                  <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap', userSelect: 'text' }}>{prompt}</p>
+                  <button type="button" className="btn agent sm" onClick={() => navigator.clipboard.writeText(prompt).then(() => toast.ok('Prompt copiado.'), () => toast.err('Não consegui copiar. Segure o dedo no texto para selecionar.'))}>Copiar prompt</button>
+                </div>
+              )}
               <p className="xsmall muted">Nada é publicado sem você aprovar.{!aiReady() && ' Modo básico: a inteligência ainda não foi ligada, então os textos são mais simples e as fotos não são analisadas.'}</p>
               <details className="js-mais">
                 <summary>Outros formatos (YouTube, flyer, LinkedIn…)</summary>

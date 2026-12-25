@@ -12,7 +12,7 @@ import { exportICS, planMyDay, tasksFromSpeech, weekDays, type ExtractedTask } f
 import { takePendingCommand } from '../../services/command';
 import { AGENTS } from '../../agents/registry';
 import { friendlyError } from '../../lib/ai';
-import { cls, waLink } from '../../lib/util';
+import { cls, plural, waLink } from '../../lib/util';
 import { fmtDate, fromYMD, relativeDay, toYMD, WEEKDAYS_SHORT } from '../../lib/dates';
 
 function EventModal({ open, onClose, date }: { open: boolean; onClose: () => void; date: string }) {
@@ -85,7 +85,7 @@ export function OpPage() {
 
   const saveExtracted = () => {
     (extracted ?? []).forEach((t) => addTask({ title: t.titulo, due: t.prazo ?? undefined, priority: t.prioridade, owner: t.responsavel || undefined, status: 'todo', agent: 'op' }));
-    log('op', nm(`Lex criou ${extracted?.length} tarefa(s) a partir da sua fala.`), '#/agente/op');
+    log('op', nm(plural(`Lex criou ${extracted?.length ?? 0} tarefa(s) a partir da sua fala.`)), '#/agente/op');
     toast.ok('Tarefas criadas.');
     setExtracted(null);
   };

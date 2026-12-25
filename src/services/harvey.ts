@@ -55,7 +55,7 @@ export async function reviewDocument(doc: LegalDoc): Promise<string> {
   else throw new Error('Para análise, envie PDF, imagem ou texto.');
   return ask({
     agent: 'harvey', master: HARVEY_PROMPT, effort: 'high',
-    messages: [{ role: 'user', content: [block, { type: 'text', text: `Revise o documento "${doc.name}" (categoria ${doc.category}). Responda com: 1) resumo em 2 linhas, 2) riscos para a minha empresa (alto/médio/baixo), 3) cláusulas faltando, 4) sugestões de redação, 5) prazos e datas importantes.` }] }],
+    messages: [{ role: 'user', content: [block, { type: 'text', text: `Revise o documento "${doc.name}" (categoria ${doc.category}). Responda em até 150 palavras, com uma linha para cada ponto: o que é o documento; até 3 riscos para a minha empresa, com o nível (alto, médio ou baixo); até 3 coisas que faltam; prazos e datas, se houver. Sem sugerir redação, a não ser que eu peça.` }] }],
   });
 }
 

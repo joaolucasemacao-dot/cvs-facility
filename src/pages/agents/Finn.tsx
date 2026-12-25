@@ -46,8 +46,8 @@ function StatementImport({ onDone }: { onDone: () => void }) {
   const save = () => {
     const chosen = (rows ?? []).filter((r) => r.keep && !r.dup);
     addTransactions(chosen.map((r) => ({ type: r.type, description: r.description, category: r.category, amount: r.amount, date: r.date, recurrence: 'unica' as const, status: 'pago' as const, source: 'extrato' as const, importId: r.importId })));
-    log('finn', n(`Milton importou ${chosen.length} lançamento(s) do extrato ${fileName}.`), '#/agente/finn');
-    toast.ok(`${chosen.length} lançamento(s) importado(s).`);
+    log('finn', n(plural(`Milton importou ${chosen.length} lançamento(s) do extrato.`)), '#/agente/finn');
+    toast.ok(plural(`${chosen.length} lançamento(s) importado(s).`));
     setRows(null);
     onDone();
   };
@@ -109,7 +109,7 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
     const ok = (items ?? []).filter((i) => i.keep && i.valor > 0);
     if (!ok.length) return toast.err('Nada selecionado com valor.');
     addTransactions(ok.map(toTransaction));
-    log('finn', n(`Milton registrou ${ok.length} lançamento(s) a partir do seu áudio.`), '#/agente/finn');
+    log('finn', n(plural(`Milton registrou ${ok.length} lançamento(s) a partir do seu áudio.`)), '#/agente/finn');
     toast.ok(`${ok.length} lançamento(s) salvos.`);
     setItems(null);
     setText('');

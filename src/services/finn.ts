@@ -4,7 +4,7 @@ import type { Transaction, TxCategory } from '../store/types';
 import { FINN_PROMPT } from '../agents/prompts';
 import { aiReady, arr, ask, bool, enm, int, num, nullable, obj, str, structured } from '../lib/ai';
 import { fromYMD, toYMD, MONTHS_SHORT } from '../lib/dates';
-import { money, round2 } from '../lib/util';
+import { money, plural, round2 } from '../lib/util';
 import { ocorridoAteHoje } from '../lib/caixa';
 export { ocorridoAteHoje };
 
@@ -155,12 +155,12 @@ export async function financialAdvice(): Promise<string> {
     const tips: string[] = [];
     tips.push(cur.profit >= 0 ? `Você está no azul este mês: lucro de ${money(cur.profit)} (margem de ${margin}%).` : `Atenção: este mês as despesas superam as receitas em ${money(-cur.profit)}.`);
     if (top[0]) tips.push(`Sua maior despesa é ${top[0][0]} (${money(top[0][1])}). Vale revisar contrato e preço.`);
-    if (ch.overdueCount) tips.push(`Há ${ch.overdueCount} cobrança(s) atrasada(s) somando ${money(ch.overdueValue)}. Cobre hoje — use o botão de WhatsApp.`);
+    if (ch.overdueCount) tips.push(plural(`Há ${ch.overdueCount} cobrança(s) atrasada(s) somando ${money(ch.overdueValue)}. Cobre hoje pelo botão de WhatsApp.`));
     const neg = series.filter((s) => s.projected && s.profit < 0);
     if (neg.length) tips.push(`A projeção indica prejuízo em ${neg.map((s) => s.label).join(', ')}. Planeje reserva ou corte agora.`);
     else tips.push('A projeção dos próximos 3 meses está positiva. Considere guardar parte do lucro como reserva.');
     return tips.join('\n\n');
   }
-  const r = await ask({ agent: 'finn', master: FINN_PROMPT, messages: [{ role: 'user', content: `Analise a saúde financeira com estes números e me diga o que fazer esta semana. Seja breve (até 6 frases), em texto corrido, sem markdown, sem listas e sem emojis — sua resposta também será lida em voz alta.\n${facts}` }], effort: 'medium' });
+  const r = await ask({ agent: 'finn', master: FINN_PROMPT, messages: [{ role: 'user', content: `Analise a saúde financeira com estes números e me diga o que fazer esta semana. Até 4 frases curtas, com uma só ação, em texto corrido, sem markdown, sem listas e sem emojis — sua resposta também será lida em voz alta.\n${facts}` }], effort: 'medium' });
   return r.replace(/[*_#`]+/g, '').replace(/^\s*[-•]\s+/gm, '').trim();
 }

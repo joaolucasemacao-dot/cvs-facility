@@ -23,7 +23,7 @@ export async function tasksFromSpeech(text: string): Promise<ExtractedTask[]> {
           titulo = titulo
             .replace(/^(ei,?\s*)?(op|lex)[,:]?\s+/i, '')
             .replace(/^(hoje|amanhã|amanha|depois de amanhã|(na |nesta |essa |esta |próxima |proxima )?(segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)(-feira)?|(no )?dia \d{1,2}(\/\d{1,2})?|semana que vem|mês que vem)[,]?\s+/i, '')
-            .replace(/^(anota (que|aí que)?|lembra(r)? (de|que)|não esquecer de|nao esquecer de)\s*/i, '')
+            .replace(/^(anota( que| aí que| aí)?|(me )?lembr(a|e|ar) (de |que )?|não esquecer de|nao esquecer de)\s*/i, '')
             .replace(/^(eu\s+)?(preciso|tenho que|temos que|devo|vou)\s+/i, '')
             .trim();
         }
@@ -60,7 +60,7 @@ export async function planMyDay(): Promise<string> {
     return lines.join('\n\n');
   }
   const facts = `Agenda de hoje: ${ev.map((e) => `${e.start.slice(11, 16)} (${e.durationMin} min) ${e.title}`).join('; ') || 'vazia'}\nTarefas abertas: ${open.map((t) => `${t.title} [${t.priority}${t.due ? `, prazo ${t.due}` : ''}]`).join('; ') || 'nenhuma'}`;
-  return ask({ agent: 'op', master: OP_PROMPT, messages: [{ role: 'user', content: `Monte meu plano do dia, curto e prático.\n${facts}` }], effort: 'low' });
+  return ask({ agent: 'op', master: OP_PROMPT, messages: [{ role: 'user', content: `Monte meu plano do dia em até 5 linhas curtas, sem introdução.\n${facts}` }], effort: 'low' });
 }
 
 const icsDate = (d: Date) =>

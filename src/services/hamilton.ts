@@ -7,7 +7,7 @@ import type { FiscalCustomer, FiscalService, Invoice, PendingSale, ValidationIss
 import {
   isValidCNAE, isValidCNPJ, isValidDocument, isValidEmail, isValidIBGE, isValidNationalServiceCode,
 } from '../lib/validators';
-import { nowISO, round2, uid, money } from '../lib/util';
+import { nowISO, plural, round2, uid, money } from '../lib/util';
 import { addDays, toYMD } from '../lib/dates';
 import { HAMILTON_PROMPT } from '../agents/prompts';
 import { aiReady, enm, nullable, num, obj, str, structured } from '../lib/ai';
@@ -358,7 +358,7 @@ export async function processBatch(invoiceIds: string[], opts: { ownerApproved?:
       });
     }
     result.awaiting = valid.length;
-    log('hamilton', `${valid.length} nota(s) validada(s) e aguardando sua aprovação.`, '#/aprovacoes');
+    log('hamilton', plural(`${valid.length} nota(s) validada(s) e aguardando sua aprovação.`), '#/aprovacoes');
     return result;
   }
 

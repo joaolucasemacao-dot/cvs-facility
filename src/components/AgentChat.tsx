@@ -1,6 +1,6 @@
 import { n } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, MessagesSquare, Send, Undo2 } from 'lucide-react';
+import { CheckCircle2, Copy, MessagesSquare, Send, Undo2 } from 'lucide-react';
 import { AGENTS, type AgentId } from '../agents/registry';
 import { useApp } from '../store/store';
 import { PODE_FAZER, adicionarAoChat, conversar, marcarDesfeita } from '../services/agentchat';
@@ -9,6 +9,8 @@ import { falar } from '../lib/voz';
 import { VOZES_AGENTES } from '../lib/vozesAgentes';
 import { friendlyError } from '../lib/ai';
 import { cls } from '../lib/util';
+
+const copiar = async (t: string) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
 import { MicButton } from './Voice';
 import { SpeakButton } from './SpeakButton';
 import { Modal, toast } from './ui';
@@ -111,7 +113,7 @@ export function AgentChat({ agent, inicial }: { agent: AgentId; inicial?: string
                 ))}
               </div>
             )}
-            {m.role === 'assistant' && <div className="row end" style={{ marginTop: 4 }}><SpeakButton agent={agent} text={m.text} id={m.id} /></div>}
+            {m.role === 'assistant' && <div className="row end" style={{ marginTop: 4 }}><button type="button" className="icon-btn sm plain" style={{ width: 28, height: 28 }} aria-label="Copiar" title="Copiar" onClick={async () => ((await copiar(m.text)) ? toast.ok('Copiado.') : toast.err('Não consegui copiar. Segure o dedo no texto para selecionar.'))}><Copy size={14} /></button><SpeakButton agent={agent} text={m.text} id={m.id} /></div>}
           </div>
         ))}
         {busy && <div className="bubble in" style={{ opacity: 0.75 }}><span className="spinner" style={{ width: 12, height: 12 }} /> {a.name} está {artigo(agent) === 'a' ? 'pensando' : 'pensando'}…</div>}

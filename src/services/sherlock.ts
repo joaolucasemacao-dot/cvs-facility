@@ -28,7 +28,7 @@ export async function writeJob(title: string, notes: string): Promise<{ descript
   const r = await structured<{ descricao: string; requisitos: string }>({
     agent: 'sherlock', master: SHERLOCK_PROMPT, effort: 'medium',
     content: `Escreva a vaga de "${title}". Observações do dono: ${notes || 'nenhuma'}. Texto pronto para publicar.`,
-    schema: obj({ descricao: str('Descrição completa da vaga, com quebras de linha'), requisitos: str('Requisitos obrigatórios e desejáveis') }),
+    schema: obj({ descricao: str('Texto da vaga, até 120 palavras, com quebras de linha'), requisitos: str('Até 5 requisitos, um por linha') }),
   });
   if (!r?.descricao?.trim()) throw new Error(n('O Sherlock não conseguiu escrever a vaga agora. Tente de novo.'));
   return { description: r.descricao.trim(), requirements: String(r.requisitos ?? '').trim() };
@@ -47,7 +47,7 @@ export async function screenCandidate(c: Candidate, job: Job): Promise<{ score: 
     content: `Vaga: ${job.title}\nDescrição: ${job.description}\nRequisitos: ${job.requirements}\n\nCandidato: ${c.name}\nCurrículo:\n"""${c.resume}"""`,
     schema: obj({ nota: int('0 a 100'), pontos_fortes: arr(str()), lacunas: arr(str()), perguntas: arr(str('pergunta para a entrevista')) }),
   });
-  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') as string[] : []);
+  const list = (v: unknown) => (Array.isArray(v) ? (v.filter((x) => typeof x === 'string') as string[]).slice(0, 3) : []);
   if (typeof r?.nota !== 'number' || Number.isNaN(r.nota)) throw new Error(n('O Sherlock não conseguiu avaliar este currículo agora. Tente de novo.'));
   const summary = `Pontos fortes: ${list(r.pontos_fortes).join('; ') || '—'}\nLacunas: ${list(r.lacunas).join('; ') || 'nenhuma relevante'}\nPerguntas para a entrevista:\n${list(r.perguntas).map((p, i) => `${i + 1}. ${p}`).join('\n')}`;
   return { score: Math.max(0, Math.min(100, Math.round(r.nota))), summary };
@@ -55,7 +55,7 @@ export async function screenCandidate(c: Candidate, job: Job): Promise<{ score: 
 
 export async function draftTeamMessage(goal: string): Promise<string> {
   if (!aiReady()) return goal;
-  return ask({ agent: 'sherlock', master: SHERLOCK_PROMPT, effort: 'low', messages: [{ role: 'user', content: `Escreva uma mensagem de WhatsApp para funcionário(s) com este objetivo: ${goal}\nCurta, respeitosa, clara. Responda só com a mensagem.` }] });
+  return ask({ agent: 'sherlock', master: SHERLOCK_PROMPT, effort: 'low', messages: [{ role: 'user', content: `Escreva uma mensagem de WhatsApp para funcionário(s) com este objetivo: ${goal}\nAté 4 frases curtas, com respeito. Responda só com a mensagem.` }] });
 }
 
 /** Mensagem aprovada → abre o WhatsApp de cada destinatário com o texto pronto. */

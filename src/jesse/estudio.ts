@@ -5,7 +5,8 @@
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { getApp } from '../store/store';
 import type { Brand, PlanoArte, Post, PostLook, RevisaoArte, VersaoPost } from '../store/types';
-import { MAC_PROMPT } from '../agents/prompts';
+import { enxugar, pedePostEStory } from '../lib/limites';
+import { MAC_PECA_PROMPT, MAC_PROMPT } from '../agents/prompts';
 import { AGENTS } from '../agents/registry';
 import { aiReady, arr, bool, enm, num, obj, str, structured } from '../lib/ai';
 import { downscaleForAI, loadBitmap } from '../lib/postStudio';
@@ -179,12 +180,12 @@ const CAMPOS_PLANO = {
   chamada: str('Chamada curta com verbo (ex.: Agende sua avaliação) ou vazio'),
   selo: str('Selo curtíssimo só se o cliente informou (ex.: "Até sexta") ou vazio'),
   iluminacao: str(), enquadramento: str(),
-  legenda: str('Legenda completa: gancho, corpo e chamada'),
-  hashtags: arr(str()),
+  legenda: str('Até 3 frases curtas, no máximo 300 caracteres'),
+  hashtags: arr(str('3 a 5 no total')),
   alt_text: str(),
   story_texto: str('Até 6 palavras'),
   melhor_horario: str('HH:MM'),
-  prompt_imagem: str('Prompt em INGLÊS para o gerador de imagens (60 a 120 palavras), SEM TEXTO NA IMAGEM: assunto concreto do pedido, cenário real no Brasil, tipo de foto (comercial/editorial), lente e abertura, luz (direção e qualidade), paleta coerente com a marca, composição com UM assunto principal e espaço livre onde vai o texto, e realismo (pele, mãos, dentes naturais, sem aparência de 3D)'),
+  prompt_imagem: str('Prompt em INGLÊS para o gerador de imagens (40 a 70 palavras, um parágrafo), SEM TEXTO NA IMAGEM: assunto concreto do pedido, cenário real no Brasil, tipo de foto (comercial/editorial), lente e abertura, luz (direção e qualidade), paleta coerente com a marca, composição com UM assunto principal e espaço livre onde vai o texto, e realismo (pele, mãos, dentes naturais, sem aparência de 3D)'),
   usar_foto_do_negocio: bool('Só quando a primeira imagem for uma FOTO DO NEGÓCIO: true se ela combina com o pedido e com a marca; false se mostra outra coisa, outra marca, personagens/ilustração que não têm a ver'),
   imagem_que_falta: str('Se o pedido pede uma imagem específica que não temos (ex.: "foto do Joe na recepção da clínica"), descreva em poucas palavras; senão vazio'),
 };
@@ -248,7 +249,7 @@ function planoDemo(rot: Roteamento, formato: FormatoId, pedido: string, variacao
     },
     textos: {
 legenda: legendaBasica({ titulo, apoio, selo: c.selo, segmento: rot.segmento?.id ?? null, empresa: nome, endereco: company.address ?? '', variacao, objetivo: rot.objetivo, chamada }),
-      hashtags: [...new Set(tags)].slice(0, 8), alt: `Arte da ${nome}: ${titulo}.`, story: titulo.split(' ').slice(0, 6).join(' '),
+      hashtags: [...new Set(tags)].slice(0, 5), alt: `Arte da ${nome}: ${titulo}.`, story: titulo.split(' ').slice(0, 6).join(' '),
       horario: ['12:00', '18:30', '19:30'][variacao % 3], resumo: `Fiz a arte de "${titulo}"${c.selo ? ` com o selo ${c.selo}` : ''} para ${FORMATOS[formato].nome}.`, promptImagem: '',
     },
   };
@@ -282,8 +283,8 @@ function revisarPlanoIA(r: Partial<PlanoIA>, base: ReturnType<typeof planoDemo>,
       conceito: txt(r.conceito, base.plano.conceito, 200), iluminacao: vazio(r.iluminacao, 120), enquadramento: vazio(r.enquadramento, 120),
     },
     textos: {
-      legenda: txt(r.legenda, base.textos.legenda, 2200),
-      hashtags: Array.isArray(r.hashtags) && r.hashtags.length ? r.hashtags.filter((h) => typeof h === 'string').map((h) => (h.startsWith('#') ? h : `#${h}`)).slice(0, 20) : base.textos.hashtags,
+      legenda: enxugar(txt(r.legenda, base.textos.legenda, 2200), 420),
+      hashtags: Array.isArray(r.hashtags) && r.hashtags.length ? r.hashtags.filter((h) => typeof h === 'string').map((h) => (h.startsWith('#') ? h : `#${h}`)).slice(0, 5) : base.textos.hashtags,
       alt: txt(r.alt_text, base.textos.alt, 300), story: txt(r.story_texto, base.textos.story, 60),
       horario: typeof r.melhor_horario === 'string' && /^\d{2}:\d{2}$/.test(r.melhor_horario) ? r.melhor_horario : base.textos.horario,
       resumo: txt(r.resumo_cliente, base.textos.resumo, 240), promptImagem: vazio(r.prompt_imagem, 2000),
@@ -398,7 +399,7 @@ export interface PedidoJesse {
   formato?: FormatoId;
   /** quantas peças sem foto (1 a 3) */
   qtd?: number;
-  /** também criar a versão story de cada peça de feed */
+  /** também criar a versão story (só quando a pessoa pede post E story) */
   comStory?: boolean;
 }
 
@@ -431,9 +432,10 @@ export async function criarPecas(p0: PedidoJesse, onStep?: (s: string) => void):
     }
   }
   const refs = p.referencias ?? [];
+  const comStory = p.comStory ?? ((!p.formato || p.formato.startsWith('feed')) && pedePostEStory(p.pedido));
   onStep?.('Entendendo o pedido…');
   const rot = rotear({
-    pedido: p.pedido, segmentoEmpresa: company.segment, publicoMarca: brand.audience, formato: p.formato,
+    pedido: p.pedido, segmentoEmpresa: company.segment, publicoMarca: brand.audience, formato: p.formato ?? (comStory ? 'feed45' : undefined),
     temFotos: p.fotos.length > 0, temReferencia: refs.length > 0 || !!brand.referencias?.length, temLogo: !!brand.logoKey, direcaoMarca: brand.direcao,
   });
   const formato = rot.formato;
@@ -483,7 +485,7 @@ export async function criarPecas(p0: PedidoJesse, onStep?: (s: string) => void):
           refs.length ? `As ${refs.length} imagem(ns) seguinte(s) são REFERÊNCIAS de inspiração: entenda a linguagem visual (luz, cor, composição) sem copiar.` : '',
           qtd > 1 ? `Peça ${i + 1} de ${qtd}: varie o ângulo e a composição entre as peças.` : '',
         ].filter(Boolean).join('\n') });
-        const r = await structured<PlanoIA>({ agent: 'mac', master: MAC_PROMPT, extra: extraDirecao(rot, formato), content, schema: foto || fotoNeg ? SCHEMA_PLANO_FOTO : SCHEMA_PLANO, effort: 'medium' });
+        const r = await structured<PlanoIA>({ agent: 'mac', master: MAC_PECA_PROMPT, extra: extraDirecao(rot, formato), content, schema: foto || fotoNeg ? SCHEMA_PLANO_FOTO : SCHEMA_PLANO, effort: 'medium' });
         negocioAprovada = !!fotoNeg && r.usar_foto_do_negocio === true;
         const rev = revisarPlanoIA(r, base, !!foto || usarGerador || negocioAprovada);
         if (fotoNeg && !negocioAprovada) avisos.push('A foto do negócio salva em Ajustes não combinava com este pedido, então fiz uma peça só com texto e as cores da marca.');
@@ -523,7 +525,7 @@ export async function criarPecas(p0: PedidoJesse, onStep?: (s: string) => void):
       skills: rot.skills.map((s) => s.id), segmento: rot.segmento?.id,
     };
     posts.push(post);
-    if (!ehStory && p.comStory !== false) {
+    if (!ehStory && comStory) {
       onStep?.('Adaptando para o story (9:16)…');
       const planoStory: PlanoArte = { ...v.plano, formato: 'story', titulo: textos.story || v.plano.titulo, chamada: v.plano.chamada };
       const vs = await produzirVersao(planoStory, { pedido: p.pedido, legenda: '', visual: false });
