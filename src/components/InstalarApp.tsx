@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Share, Check, Copy } from 'lucide-react';
 import { linkDoApp } from '../lib/espaco';
+import { useHost } from '../lib/host';
 import { toast } from './ui';
 
 type PromptEvt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -17,6 +18,7 @@ const safari = () => /version\/[\d.]+.*safari/i.test(navigator.userAgent) && !/c
 export function InstalarApp() {
   const [pode, setPode] = useState(!!guardado);
   const [feito, setFeito] = useState(instalado());
+  const dentroDoClaude = useHost((h) => !!h.sample);
   useEffect(() => {
     const on = (e: Event) => { e.preventDefault(); guardado = e as PromptEvt; setPode(true); };
     const ok = () => setFeito(true);
@@ -24,7 +26,7 @@ export function InstalarApp() {
     window.addEventListener('appinstalled', ok);
     return () => { window.removeEventListener('beforeinstallprompt', on); window.removeEventListener('appinstalled', ok); };
   }, []);
-  if (feito) return null;
+  if (feito || dentroDoClaude) return null; // na demonstração dentro do Claude não há o que instalar
   const link = linkDoApp();
   const copiar = async () => { try { await navigator.clipboard.writeText(link); toast.ok('Link copiado. Agora abra o navegador e cole.'); } catch { toast.info('Segure o dedo no link para copiar.'); } };
   const noSafari = ios() && !safari();
