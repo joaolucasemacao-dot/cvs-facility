@@ -378,13 +378,14 @@ function StatusLinha({ def, s }: { def: IntegrationDef; s: Situacao }) {
   if (def.semChave) return <span className="chip good"><CheckCircle2 size={12} /> Já funciona</span>;
   const f = faltando(def, s);
   if (!f.length) return <span className="chip good"><CheckCircle2 size={12} /> Funcionando</span>;
+  if (planoCliente()) return <span className="chip warn"><KeyRound size={12} /> Falta conectar</span>;
   return <span className="chip bad"><XCircle size={12} /> Falta: {f[0].label.replace(/ \(.*\)$/, '')}{f.length > 1 ? ` +${f.length - 1}` : ''}</span>;
 }
 
 function ConexaoCard({ def, s, onOpen }: { def: IntegrationDef; s: Situacao; onOpen: () => void }) {
   const f = faltando(def, s);
   return (
-    <button type="button" className={cls('card conexao-card', !def.semChave && f.length > 0 && 'com-falta')} onClick={onOpen}>
+    <button type="button" className={cls('card conexao-card', !planoCliente() && !def.semChave && f.length > 0 && 'com-falta')} onClick={onOpen}>
       <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
         <div className="row" style={{ gap: 4 }}>{def.agents.filter((a) => !planoCliente() || planoCliente()!.includes(a)).slice(0, 7).map((a) => <AgentAvatar key={a} id={a} size={def.agents.length > 3 ? 24 : 32} />)}</div>
         <StatusLinha def={def} s={s} />
@@ -393,7 +394,7 @@ function ConexaoCard({ def, s, onOpen }: { def: IntegrationDef; s: Situacao; onO
         <b style={{ fontSize: 16 }}>{def.name}</b>
         <p className="small text2" style={{ marginTop: 4 }}>{def.short}</p>
       </div>
-      <span className="small bold row" style={{ gap: 6 }}>{def.semChave ? <><BookOpen size={15} /> Ver como usar</> : f.length ? <><KeyRound size={15} /> Colocar a chave e ver o manual</> : <><BookOpen size={15} /> Ver detalhes</>}</span>
+      <span className="small bold row" style={{ gap: 6 }}>{def.semChave ? <><BookOpen size={15} /> Ver como usar</> : f.length ? <><KeyRound size={15} /> {planoCliente() ? 'Conectar, com passo a passo' : 'Colocar a chave e ver o manual'}</> : <><BookOpen size={15} /> Ver detalhes</>}</span>
     </button>
   );
 }

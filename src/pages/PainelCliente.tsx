@@ -91,7 +91,7 @@ export function PainelCliente() {
           {plano.map((a) => (
             <a key={a} href={`#/agente/${a}`} style={{ background: `linear-gradient(150deg, ${AGENTS[a].soft}, #fff)`, borderColor: `color-mix(in srgb, ${AGENTS[a].color} 28%, transparent)` }}>
               <AgentAvatar id={a} size={50} />
-              <span><b>{AGENTS[a].name}</b><small>{a === 'joe' ? (whats ? 'atendendo agora' : 'esperando o WhatsApp') : a === 'mac' ? (paraAprovar ? `${paraAprovar} para aprovar` : 'pronta para criar') : AGENTS[a].role}</small></span>
+              <span><b>{AGENTS[a].name}</b><small>{a === 'joe' ? (whats ? 'atendendo agora' : 'esperando o WhatsApp') : a === 'mac' ? (paraAprovar ? `${paraAprovar} para aprovar` : gen('mac', 'pronto para criar', 'pronta para criar')) : AGENTS[a].role}</small></span>
             </a>
           ))}
         </section>

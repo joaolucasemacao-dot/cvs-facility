@@ -6,7 +6,8 @@ export interface BarDatum { label: string; a: number; b: number; projected?: boo
 /** Barras agrupadas (receitas x despesas) com eixo único, hover e projeção hachurada. */
 export function CashflowChart({ data, aLabel = 'Receitas', bLabel = 'Despesas' }: { data: BarDatum[]; aLabel?: string; bLabel?: string }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 640, H = 240, padL = 52, padB = 28, padT = 12;
+  const cel = typeof matchMedia === 'function' && matchMedia('(max-width:640px)').matches; // no celular desenha menor, para a letra não encolher
+  const W = cel ? 340 : 640, H = cel ? 210 : 240, padL = cel ? 48 : 52, padB = 28, padT = 12;
   const max = Math.max(1, ...data.flatMap((d) => [d.a, d.b])) * 1.1;
   const step = (W - padL) / data.length;
   const bw = Math.min(18, step / 3.2);
@@ -30,7 +31,8 @@ export function CashflowChart({ data, aLabel = 'Receitas', bLabel = 'Despesas' }
         <span><i style={{ background: 'var(--expense)' }} />{bLabel}</span>
         <span><i style={{ background: 'repeating-linear-gradient(45deg,#9aa3af 0 2px,transparent 2px 5px)', border: '1px solid #9aa3af' }} />Projeção</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Fluxo de caixa mensal">
+      {data.every((d) => !d.a && !d.b) && <p className="small muted" style={{ margin: '6px 0 0' }}>Assim que houver receitas ou despesas, o gráfico aparece aqui.</p>}
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Fluxo de caixa mensal" style={data.every((d) => !d.a && !d.b) ? { display: 'none' } : undefined}>
         <defs>
           {['#b7860b', '#4f6bd8'].map((c) => (
             <pattern key={c} id={`hatch-${c.slice(1)}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -41,7 +43,7 @@ export function CashflowChart({ data, aLabel = 'Receitas', bLabel = 'Despesas' }
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="#eceef2" />
-            <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontSize="10.5" fill="#8a93a1">{moneyShort(t).replace('R$ ', '')}</text>
+            <text x={padL - 8} y={y(t) + 4} textAnchor="end" fontSize="10.5" fill="#8a93a1">{moneyShort(t).replace(/R\$\s/, '').replace(',00', '')}</text>
           </g>
         ))}
         {data.map((d, i) => {

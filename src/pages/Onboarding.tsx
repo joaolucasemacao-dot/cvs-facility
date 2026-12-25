@@ -117,7 +117,7 @@ export function Onboarding() {
 
         {step === 0 && cliente && (
           <div className="mt24 ola-joe">
-            <div className={time.length > 1 ? 'pilha grande' : ''}>{time.map((x) => <span key={x}><AgentAvatar id={x} size={time.length === 1 ? 132 : time.length <= 3 ? 104 : 60} /></span>)}</div>
+            <div className={time.length > 1 ? 'pilha grande' : ''}>{time.map((x) => <span key={x}><AgentAvatar id={x} size={time.length === 1 ? 132 : time.length <= 3 ? 104 : time.length <= 5 ? 60 : 52} /></span>)}</div>
             <div className="ola-balao"><b>{time.length > 1 ? 'Oi! Somos a sua equipe. 👋' : `Oi! Eu sou ${nomesCom(time)}. 👋`}</b><span>{time.length > 1 ? <>{maiuscula(nomesCom(time))} já estão prontos para trabalhar{cliente.cliente ? <> na <b>{cliente.cliente}</b></> : ' na sua empresa'}.</> : time[0] === 'joe' ? <>Vou atender o WhatsApp {cliente.cliente ? <>da empresa <b>{cliente.cliente}</b></> : 'da sua empresa'}, de dia e de noite.</> : AGENTS[time[0]].tagline}</span></div>
             {time.length > 1 && <ul className="ola-time">{time.map((x) => <li key={x} style={{ background: AGENTS[x].soft }}><AgentAvatar id={x} size={34} /><span><b>{AGENTS[x].name}</b> {FAZ[x]}</span></li>)}</ul>}
             <ol className="ola-passos">
@@ -142,7 +142,7 @@ export function Onboarding() {
                 </div>
               ))}
             </div>
-            <div className="row between mt24 wrap" style={{ gap: 10 }}>
+            <div className="row between mt24 wrap rodape" style={{ gap: 10 }}>
               <button className="btn ghost" onClick={() => setJoining(true)}><Server size={16} /> Já uso em outro aparelho</button>
               <button className="btn primary" onClick={() => setStep(1)}>Começar <ArrowRight size={16} /></button>
             </div>
@@ -156,7 +156,7 @@ export function Onboarding() {
             <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Nome da empresa</span><input className="input" value={company.tradeName} onChange={(e) => useApp.getState().setCompany({ tradeName: e.target.value })} placeholder="Ex.: Pizzaria do Zé" /></label>
             {time.includes('joe') && <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Nome de quem vai atender <span className="muted">(se quiser mudar)</span></span><input className="input" value={nomeAt} maxLength={24} onChange={(e) => setNomeAt(e.target.value)} placeholder="Ex.: Ana" /></label>}
             {time.includes('joe') && limparNome(nomeAt) && limparNome(nomeAt) !== 'Joe' && <div className="row mt8" style={{ gap: 6 }}>{(['a', 'o'] as const).map((g) => <button type="button" key={g} className={cls('chip', genAt === g && 'agent')} onClick={() => setGenAt(g)}>{g} {limparNome(nomeAt)}</button>)}</div>}
-            <div className="row between mt24">
+            <div className="row between mt24 wrap rodape">
               <button className="btn ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /> Voltar</button>
               <button className="btn primary" onClick={() => { if (time.includes('joe')) void salvarNome('joe', nomeAt, limparNome(nomeAt) === 'Joe' ? 'o' : genAt, false); setStep(2); }}>{company.tradeName ? 'Continuar' : 'Pular'} <ArrowRight size={16} /></button>
             </div>
@@ -171,7 +171,7 @@ export function Onboarding() {
             <h3 className="mt24" style={{ fontSize: 16 }}>Fotos do seu negócio</h3>
             <p className="small text2 mt8" style={{ marginBottom: 12 }}>Coloque até 3 fotos (fachada, recepção, equipe). Toque na estrela para escolher a capa do seu painel. Dá para fazer depois em Ajustes.</p>
             <BusinessPhotos compacto />
-            <div className="row between mt24">
+            <div className="row between mt24 wrap rodape">
               <button className="btn ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /> Voltar</button>
               <button className="btn primary" onClick={() => setStep(2)}>{company.tradeName || company.name ? 'Continuar' : 'Pular por agora'} <ArrowRight size={16} /></button>
             </div>
@@ -220,9 +220,9 @@ export function Onboarding() {
             </ol>
             <input className="input mt12" type="password" autoComplete="off" placeholder="sk-ant-..." value={key} onChange={(e) => setKey(e.target.value)} />
             </>}
-            <div className="row between mt24 wrap" style={{ gap: 10 }}>
+            <div className="row between mt24 wrap rodape" style={{ gap: 10 }}>
               <button className="btn ghost" onClick={() => setStep(3)}><ArrowLeft size={16} /> Voltar</button>
-              {!plan && <div className="row" style={{ gap: 10 }}>
+              {!plan && <div className="row wrap" style={{ gap: 10 }}>
                 <button className="btn ghost" onClick={() => setStep(5)}>Usar modo demonstração</button>
                 <button className="btn primary" disabled={!key.trim().startsWith('sk-') || testing} onClick={connect}>{testing ? <Spinner /> : <Check size={16} />} Conectar</button>
               </div>}
@@ -245,7 +245,7 @@ export function Onboarding() {
               <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} style={{ width: 20, height: 20 }} />
               <div><b className="small">Carregar a "Clínica Vitta" de exemplo</b><div className="xsmall text2">Clientes, vendas, agenda, finanças, conversas e vagas fictícias.</div></div>
             </label></>}
-            <div className="row between mt24">
+            <div className="row between mt24 wrap rodape">
               <button className="btn ghost" onClick={() => setStep(pularCerebro ? 2 : 4)}><ArrowLeft size={16} /> Voltar</button>
               <button className="btn primary" disabled={!!proposta || montando} onClick={finish}>Entrar no app <ArrowRight size={16} /></button>
             </div>

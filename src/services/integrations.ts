@@ -183,8 +183,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     worksWithout: n('Sem conectar: a Jesse cria as artes e as legendas e você publica com o botão Compartilhar; o Direct e os comentários você responde no Instagram.'),
     manual: 'Como conseguir as chaves do Instagram',
     fields: [
-      { key: 'token', ondeAchar: 'developers.facebook.com › seu app › Instagram › Configuração da API com login do Instagram › Gerar token', label: 'Token de acesso do Instagram', placeholder: 'IGAA… (ou EAAG…)', secret: true, required: true, servidor: 'INSTAGRAM_TOKEN', help: 'Passo 3 do manual. O token do login do Instagram começa com IG; o de Página do Facebook, com EAA. Os dois funcionam.' },
-      { key: 'userId', ondeAchar: 'Mesma tela do token: aparece o ID ao lado da conta (ou Graph API Explorer › me?fields=user_id)', label: 'ID da conta do Instagram', placeholder: 'ex.: 17841400000000000', required: true, servidor: 'INSTAGRAM_USER_ID', help: 'Só números. Passo 4 do manual.' },
+      { key: 'token', ondeAchar: 'developers.facebook.com › seu app › Instagram › Configuração da API com login do Instagram › Gerar token', label: 'Token de acesso do Instagram', placeholder: 'IGAA…', secret: true, required: true, servidor: 'INSTAGRAM_TOKEN', help: 'Passo 3 do manual. O token do login do Instagram começa com IG; o de Página do Facebook, com EAA. Os dois funcionam.' },
+      { key: 'userId', ondeAchar: 'Mesma tela do token: aparece o ID ao lado da conta (ou Graph API Explorer › me?fields=user_id)', label: 'ID da conta do Instagram', placeholder: 'ex.: 178414…', required: true, servidor: 'INSTAGRAM_USER_ID', help: 'Só números. Passo 4 do manual.' },
       { key: 'appSecret', ondeAchar: 'developers.facebook.com › seu app › Instagram › Configuração da API com login do Instagram › Chave secreta do app do Instagram', label: n('Chave secreta do app do Instagram (para o Joe no Direct e comentários)'), placeholder: 'ex.: 9c1b…', secret: true, servidor: 'INSTAGRAM_APP_SECRET', help: 'Opcional: se ficar vazio, o servidor usa a chave secreta do WhatsApp (serve quando é o mesmo app da Meta, com login do Facebook).' },
     ],
     steps: [
@@ -316,14 +316,14 @@ export const INTEGRATIONS: IntegrationDef[] = [
     short: 'Os agentes falam as respostas com vozes naturais em português.',
     agents: ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton'],
     grupo: 'extra',
-    worksWithout: 'Já funciona: as vozes rodam no próprio aparelho (baixa cerca de 110 MB uma vez). O serviço de voz no servidor é opcional, para aparelhos mais fracos.',
+    worksWithout: 'Já funciona: no computador as vozes rodam no próprio aparelho (baixa cerca de 110 MB uma vez); no celular, usa a voz do celular. O serviço de voz no servidor é opcional, para aparelhos mais fracos.',
     manual: 'Vozes: como funcionam e o serviço opcional',
     fields: [
       { key: 'url', ondeAchar: 'huggingface.co › seu Space › … › Embed this Space › Direct URL', label: 'Endereço do serviço de voz', placeholder: 'https://seu-nome-cvs-voz.hf.space', servidor: 'VOZ_URL', required: true, help: 'Só para o app publicado. No computador, basta o iniciar-voz.bat.' },
       { key: 'token', label: 'Senha do serviço de voz (VOZ_TOKEN)', secret: true, servidor: 'VOZ_TOKEN' },
     ],
     steps: [
-      { title: 'Normalmente você não precisa fazer nada', text: 'As vozes dos agentes rodam no próprio celular ou computador. Na primeira vez o app baixa cerca de 110 MB (em segundo plano) e depois fala sem internet de voz e sem custo. Acompanhe em Ajustes › Vozes e áudio.', ui: 'Vozes e áudio' },
+      { title: 'Normalmente você não precisa fazer nada', text: 'No computador, as vozes rodam no próprio aparelho: na primeira vez o app baixa cerca de 110 MB em segundo plano. No celular, ele usa a voz que o celular já tem, para não pesar. Acompanhe em Ajustes › Vozes e áudio.', ui: 'Vozes e áudio' },
       { title: 'Opcional, no computador: serviço local', text: 'Para gerar a voz mais rápido no computador, instale o Python 3.10+ (marque "Add python.exe to PATH") e dê dois cliques em iniciar-voz.bat, na pasta "voz" do projeto.', ui: 'iniciar-voz.bat', url: 'https://www.python.org/downloads/' },
       { title: 'No app publicado: crie o serviço de voz grátis', text: 'Crie um Space no Hugging Face (SDK Docker, CPU basic) com a pasta "voz" e uma senha em VOZ_TOKEN. Passo a passo em voz/README.md.', ui: 'New Space', url: 'https://huggingface.co/new-space' },
       { title: 'Cole o endereço e a senha acima', text: 'Toque em Enviar e ativar: o servidor passa a buscar a voz no seu Space.', ui: 'Enviar e ativar' },

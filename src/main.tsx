@@ -15,8 +15,16 @@ import './styles.css';
 // altura que a pessoa vê de verdade (muda com o teclado e com as barras do navegador)
 const vv = window.visualViewport;
 if (vv) {
-  const medir = () => { const e = document.documentElement.style; e.setProperty('--alto', `${Math.round(vv.height)}px`); e.setProperty('--topo-tela', `${Math.max(0, Math.round(vv.offsetTop))}px`); };
-  medir(); vv.addEventListener('resize', medir); vv.addEventListener('scroll', medir);
+  let ultimo = '', marcado = 0;
+  const medir = () => {
+    marcado = 0;
+    const alto = `${Math.round(vv.height)}px`, topo = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+    if (ultimo === alto + topo) return; // rolar a tela dispara isto sem parar: só redesenha quando muda mesmo
+    ultimo = alto + topo;
+    const e = document.documentElement.style; e.setProperty('--alto', alto); e.setProperty('--topo-tela', topo);
+  };
+  const pedir = () => { marcado ||= requestAnimationFrame(medir); };
+  medir(); vv.addEventListener('resize', pedir); vv.addEventListener('scroll', pedir);
 }
 guardarSelo(); // demonstração: o link do cliente traz o que o servidor precisa para lembrar dele
 // funciona offline e instala como app; em ambientes que bloqueiam service worker, segue sem ele
@@ -29,7 +37,7 @@ recoverInterrupted();
 const host = initHost(); // dentro do Claude: plano do Claude como cérebro, ditado e downloads
 // servidor da empresa: atualiza o que está ligado, liga a sincronização e confere notas pendentes
 const servidor = refreshConnector().finally(() => { startSync(); void reconcileProcessing(); });
-// vozes no próprio aparelho: começa a preparar em segundo plano (baixa só na primeira vez)
+// vozes naturais, só no computador: começa a preparar em segundo plano (baixa só na primeira vez)
 void Promise.allSettled([host, servidor]).then(() => setTimeout(() => { void prepararVozesSeNecessario(); }, 2500));
 setInterval(() => { void reconcileProcessing(); }, 60_000);
 

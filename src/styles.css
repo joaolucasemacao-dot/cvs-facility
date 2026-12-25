@@ -685,6 +685,7 @@ h2.onboard-title { font-size: 28px; }
 .wa-ir{justify-content:center;text-decoration:none}
 .wa-pe{display:flex;justify-content:space-between;gap:10px;margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
 .wa-segue{padding:13px 20px}
+@media (max-width:480px){.wa-colar>.row{flex-wrap:wrap}.wa-colar .input{flex:1 1 100%}.wa-colar .btn{flex:1}.wa-pe .btn{padding:12px 11px;font-size:14px;gap:5px}.rodape>.btn,.rodape>.row{flex:1 1 auto;justify-content:center}.rodape>.row>.btn{flex:1 1 auto}}
 .btn.primary.wa-segue,.btn.primary.wa-ligar{background:#15803d}
 .wa-ligar{width:100%;justify-content:center;padding:16px;font-size:17px}
 .wa-escolhas{display:grid;gap:10px}
@@ -832,7 +833,7 @@ h2.onboard-title { font-size: 28px; }
 .ja-ficha .ok svg{color:#15803d}.ja-ficha svg{flex:none}
 .ja-ficha textarea{margin:0 12px 12px;width:calc(100% - 24px)}
 .ja-faq>div{display:flex;gap:10px;align-items:flex-start;background:#edf9f1;border-radius:14px;padding:10px 14px;margin-top:8px}
-.corrigir{border:0;background:rgba(255,255,255,.7);color:#14532d;border-radius:99px;font:inherit;font-size:12px;font-weight:700;padding:3px 9px;cursor:pointer;margin-right:4px}
+.corrigir{border:0;background:rgba(255,255,255,.7);color:#14532d;border-radius:99px;font:inherit;font-size:12px;font-weight:700;padding:3px 11px;min-height:32px;cursor:pointer;margin-right:4px}
 .chat-ideias{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.chat-ideias::-webkit-scrollbar{display:none}.chat-ideias .chip{flex:none;cursor:pointer}
 .sem-ia{background:#fff7e0;color:#7a4d00;font-size:13px;padding:7px 14px;line-height:1.45}.sem-ia summary{cursor:pointer}.sem-ia p{margin:6px 0 2px}
 @media (max-width:620px){.ja-opcoes{grid-template-columns:1fr}.ja-opcoes button{display:grid;grid-template-columns:34px 1fr;align-items:center;column-gap:8px}.ja-opcoes span{grid-row:span 2}}
@@ -898,3 +899,38 @@ h2.onboard-title { font-size: 28px; }
 @media (max-width:640px){.hero-numeros{align-items:start}.hero-numeros .num{font-size:20px!important}.hero-botoes .btn{font-size:14px;padding-left:9px;padding-right:9px;height:42px}}
 @media (max-width:640px) and (max-height:620px){.hero-topo p{-webkit-line-clamp:1}.topbar{margin-bottom:14px}}
 .input[type=time]{min-width:142px}
+
+.voz-teclado{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:14px;background:#e9f9ef;color:#14532d;font-size:13.5px;line-height:1.4;text-align:left}
+.voz-teclado>span:first-child{font-size:18px;line-height:1.1}
+/* celular: desfocar o fundo custa caro a cada rolagem */
+@media (max-width:900px),(pointer:coarse){.mobile-top{backdrop-filter:none;background:#f5f6f8}.overlay{backdrop-filter:none}}
+
+/* ---- acertos de tela (celular primeiro) ---- */
+.so-cel{display:none}
+@media (max-width:640px){.hero p.so-pc{display:none}.hero p.so-cel{display:block}.hero-topo p.so-cel{display:block!important;-webkit-line-clamp:unset;overflow:visible}
+  .hero-numeros.quatro{grid-template-columns:1fr 1fr}
+  .banner{flex-wrap:wrap}.banner>.grow{flex:1 1 0;min-width:0}.banner>svg{align-self:flex-start;margin-top:2px}.banner>.btn{flex-basis:100%;justify-content:center}
+  .comando{flex-wrap:wrap}.comando>.input{flex:1 1 100%}.comando>.btn{flex:1;justify-content:center}
+  .busca-larga{width:100%!important}
+  .kanban{grid-template-columns:minmax(0,1fr);overflow:visible}.kanban-col{min-height:0}.kanban-col:not(:has(.kcard)){padding-bottom:4px}
+}
+.banner>.grow,.chip{min-width:0}
+.card .chip{max-width:100%}
+.card button.chip{white-space:normal;text-align:left}
+.card-title h3.row{flex-wrap:nowrap;align-items:flex-start}.card-title h3.row>svg{flex:none;margin-top:3px}
+.prontidao-topo{width:100%;gap:8px;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}.prontidao-topo>svg{flex:none}
+.logo-vaga{width:96px;height:96px;flex:none;display:grid;place-items:center;background:#f3f3f3}
+.horario-joe{gap:10px 16px;flex-wrap:wrap}.horario-joe .dias{flex-basis:100%}
+@media (max-width:640px){.horario-joe>label{flex:1 1 130px}.horario-joe>label .input{flex:1;min-width:0;width:auto!important;padding:10px 12px}}
+.onboard.do-cliente .ola-joe{margin-top:14px}
+.onboard-card .row.between.wrap{gap:10px}
+
+.rola{overflow-x:auto}
+@media (max-width:640px){
+  .banner>span,.banner>div{flex:1 1 0;min-width:0}
+  .hero-numeros.dinheiro{grid-template-columns:minmax(0,1fr);gap:4px!important}.hero-numeros.dinheiro>div{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;gap:10px}
+  .linha-larga{flex-wrap:wrap;gap:8px}.linha-larga .btn.sm{padding-left:12px;padding-right:12px}.linha-larga>.grow{flex:1 1 calc(100% - 60px)}.linha-larga>.grow+*{margin-left:auto}
+  .mapa-linha{align-items:flex-start}.mapa-linha>.grow{flex:1 1 calc(100% - 50px)}.mapa-linha>.btn{flex:1 1 100%;justify-content:center}
+  .ola-balao>b{font-size:18px}
+}
+.mapa-linha .grow{overflow-wrap:anywhere}

@@ -1,6 +1,6 @@
 import { n } from '../lib/nomes';
 import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2, Sparkles } from 'lucide-react';
-import { agentList } from '../agents/registry';
+import { agentList, planoCliente, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { MapaDasChaves, StepIllustration } from './Integrations';
 
@@ -23,9 +23,11 @@ const Steps = ({ items, color = '#111318' }: { items: { t: string; ui?: string }
 );
 
 export function Manual() {
+  const plano = planoCliente();
+  const tem = (...ids: AgentId[]) => !plano || ids.some((i) => plano.includes(i)); // cliente: só o que ele contratou
   return (
     <div className="page">
-      <div className="topbar"><div><h1>Manual da CVS Facility</h1><div className="sub">Tudo o que você precisa para colocar sua equipe de agentes para trabalhar.</div></div></div>
+      <div className="topbar"><div><h1>Manual da CVS Facility</h1><div className="sub">Tudo o que você precisa saber para usar o app.</div></div></div>
       <div className="banner info" style={{ marginBottom: 16 }}><PlayCircle size={20} /><span className="small">A equipe CVS também envia vídeos explicando cada etapa. Este manual é o resumo para consultar a qualquer hora.</span></div>
       <div className="grid g2">
         <Section icon={<Smartphone size={18} />} title="Instalar no celular">
@@ -53,27 +55,27 @@ export function Manual() {
             { t: 'Pronto: a instrução vale na hora. Você pode pausar, editar ou apagar quando quiser.' },
           ]} color="#8B5CF6" />
         </Section>
-        <Section icon={<Inbox size={18} />} title="Aprovações — você no controle">
+        {tem('hamilton', 'sherlock') && <Section icon={<Inbox size={18} />} title="Aprovações — você no controle">
           <p className="small text2">Tudo que sai em seu nome passa pela tela de Aprovações: notas fiscais (nos modos Manual e Supervisionado), mensagens para funcionários e envios importantes. Toque em Aprovar ou Recusar.</p>
           <p className="small text2 mt8">{n("O Hamilton começa no modo ")}<b>Manual</b>. Depois de aprovar as notas de teste, libera o <b>Automático</b>, e passa a emitir sozinho com um comando.</p>
-        </Section>
-        <Section icon={<MessagesSquare size={18} />} title="Conversar com a equipe">
+        </Section>}
+        {!plano && <Section icon={<MessagesSquare size={18} />} title="Conversar com a equipe">
           <Steps items={[
             { t: n('Toque em "Falar com a equipe" (ou no microfone do celular) e fale como falaria com um funcionário: "Lex, marca reunião com o contador amanhã às 10h".') },
             { t: 'O app entende para quem é e abre a conversa com aquele agente. Ele responde falando e, quando sabe, já faz o pedido.' },
             { t: 'O que foi feito aparece num quadradinho verde com o botão "Desfazer" — nada fica sem você ver.' },
             { t: 'Na página de cada agente, o botão "Conversar com…" abre a mesma conversa.' },
           ]} color="#16A34A" />
-        </Section>
-        <Section icon={<Mic size={18} />} title="Explique como é a sua empresa (3 minutos)">
+        </Section>}
+        {!plano && <Section icon={<Mic size={18} />} title="Explique como é a sua empresa (3 minutos)">
           <Steps items={[
             { t: 'Logo depois dos dados da empresa, o app mostra só um microfone. Fale à vontade, pelo menos 3 minutos, como se explicasse para um funcionário novo.' },
             { t: 'Enquanto você fala, aparecem lembretes do que falta: serviços e preços, como o WhatsApp deve funcionar, gastos fixos, horários, Instagram, equipe.' },
             { t: n('No fim, a equipe monta a configuração e você confere: o resumo que todos leem, as instruções de cada agente, o horário e os gastos fixos que o Milton vai lançar.') },
             { t: n('Pulou ou mudou algo? Ajustes › "Explique como é a sua empresa". O Hamilton fica de fora: as regras dele você define depois.') },
           ]} color="#111827" />
-        </Section>
-        <Section icon={<Sparkles size={18} />} title={n("Jesse: artes do pedido à publicação")}>
+        </Section>}
+        {tem('mac') && <Section icon={<Sparkles size={18} />} title={n("Jesse: artes do pedido à publicação")}>
           <Steps items={[
             { t: n('Na Jesse › Criar, diga o que precisa ("post de clareamento dental para a clínica"). Se quiser, anexe fotos e uma referência de inspiração.') },
             { t: 'Ela escolhe o estilo, cria a arte, revisa (texto, contraste, realismo) e mostra para você, perguntando se gostou.' },
@@ -81,16 +83,16 @@ export function Manual() {
             { t: '"Aprovar arte" não publica. Para publicar, toque em "Publicar no Instagram" e confirme. Sem Instagram conectado, use "Salvar imagem" no formato que quiser (PNG ou JPEG).' },
             { t: n('Em Marca › Memória visual: logo, cores, fontes, estilo e referências. A Jesse consulta tudo antes de criar.') },
           ]} color="#8B5CF6" />
-        </Section>
+        </Section>}
         <Section icon={<Volume2 size={18} />} title="Vozes dos agentes">
-          <p className="small text2">{n("Cada agente tem a sua voz: Hamilton e Harvey graves, Joe comercial, Milton maduro, Sherlock leve, Jesse e Lex femininas. As vozes rodam no próprio aparelho: na primeira vez o app baixa cerca de 110 MB, depois fala sem custo.")}</p>
+          <p className="small text2">{n("Cada agente tem a sua voz. No computador, na primeira vez o app baixa cerca de 110 MB e depois fala sem custo. No celular, usa a voz do próprio celular, quando você toca em ouvir.")}</p>
           <p className="small text2 mt8">No player que aparece embaixo: ⏸ pausa, ■ para, ⌄ minimiza e ✕ fecha. Para silenciar tudo, use o alto-falante no topo ou Ajustes › Vozes e áudio.</p>
         </Section>
-        <div className="card span2">
+        {!planoCliente() && <div className="card span2">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Plug size={18} />Chaves das APIs — onde conseguir e onde colar</h3></div>
           <p className="small text2" style={{ marginBottom: 12 }}>Comece pela <b>chave API do cérebro</b> (os 7 agentes passam a pensar). Depois, se quiser o WhatsApp, o Instagram e as notas funcionando sozinhos 24 h, crie o <b>servidor</b> e cole as outras chaves. Em Conexões, cada agente mostra o que falta ("Falta: chave API") e cada campo diz exatamente onde achar a chave.</p>
           <MapaDasChaves />
-        </div>
+        </div>}
         <Section icon={<ShieldCheck size={18} />} title="Seus dados">
           <p className="small text2">Os dados da empresa, fotos, áudios e documentos ficam guardados neste aparelho (e no seu servidor, se você ligar a sincronização). Faça cópias de segurança em Ajustes › Exportar cópia. As chaves de WhatsApp, Instagram e notas vão só para o seu servidor, guardadas com criptografia — nunca ficam no celular.</p>
           <a href="#/privacidade" className="btn ghost sm mt12">Privacidade e LGPD</a>

@@ -17,7 +17,7 @@ import {
 import { takePendingCommand } from '../../services/command';
 import { getPapelNome, podeAlterar, podeEmitirNotas } from '../../services/connector';
 import { friendlyError } from '../../lib/ai';
-import { cls, downloadBlob, money, nowISO, onlyDigits, parseMoneyInput } from '../../lib/util';
+import { cls, downloadBlob, money, nowISO, onlyDigits, parseMoneyInput, plural } from '../../lib/util';
 import { fmtDate, fmtShort, toYMD } from '../../lib/dates';
 import { formatCEP, formatDocument, isValidCEP, isValidDocument, isValidEmail, UFS } from '../../lib/validators';
 
@@ -73,9 +73,9 @@ function ModePanel() {
         })}
       </div>
       <div className="mt16">
-        <div className="row between small"><span className="text2">Confiança: notas aprovadas por você e autorizadas</span><b className="num">{h.approvedCount} / {h.approvalsRequired}</b></div>
+        <div className="row between small"><span className="text2">Confiança: notas aprovadas por você e autorizadas</span><b className="num" style={{ whiteSpace: 'nowrap' }}>{h.approvedCount} / {h.approvalsRequired}</b></div>
         <div className="progress mt8"><i style={{ width: `${pct}%` }} /></div>
-        <p className="xsmall muted mt8">{unlocked ? 'Modo automático liberado. Você pode voltar ao manual quando quiser.' : `Aprove mais ${h.approvalsRequired - h.approvedCount} nota(s) para liberar o modo automático. Faça os testes em homologação.`}</p>
+        <p className="xsmall muted mt8">{unlocked ? 'Modo automático liberado. Você pode voltar ao manual quando quiser.' : plural(`Aprove mais ${h.approvalsRequired - h.approvedCount} nota(s) `) + `para liberar o modo automático. Faça os testes em homologação.`}</p>
       </div>
       <div className="divider" />
       <div className="row between wrap" style={{ gap: 10 }}>
@@ -357,7 +357,7 @@ function Prontidao() {
   const [aberto, setAberto] = useState(faltam > 0);
   return (
     <div className={cls('card', 'prontidao', faltam ? '' : 'ok')} style={{ marginBottom: 12 }}>
-      <button className="row plain" style={{ width: '100%', gap: 8, textAlign: 'left' }} onClick={() => setAberto((x) => !x)} aria-expanded={aberto}>
+      <button type="button" className="row prontidao-topo" onClick={() => setAberto((x) => !x)} aria-expanded={aberto}>
         {faltam ? <AlertTriangle size={18} color="#b45309" /> : <ShieldCheck size={18} color="var(--good)" />}
         <b className="grow">{faltam ? `Para emitir notas de verdade faltam ${faltam} ite${faltam > 1 ? 'ns' : 'm'}` : 'Pronto para emitir notas de verdade'}</b>
         <span className="xsmall muted">{aberto ? 'fechar' : 'ver'}</span>
@@ -437,7 +437,7 @@ export function HamiltonPage() {
         const c = findCustomerByName(cmd.avulsa.tomador_nome);
         setSaleModal({ open: true, prefill: { customerId: c?.id, amount: cmd.avulsa.valor, customerName: cmd.avulsa.tomador_nome } });
       } else if (cmd.acao === 'consultar') {
-        const txt = `${cmd.resposta}\nEste mês: ${summary.monthCount} nota(s) autorizada(s), ${money(summary.monthValue)}. Pendentes para faturar: ${pendingSales.length}. Aguardando aprovação: ${summary.awaiting}.`;
+        const txt = `${cmd.resposta}\nEste mês: ${plural(`${summary.monthCount} nota(s) autorizada(s)`)}, ${money(summary.monthValue)}. Pendentes para faturar: ${pendingSales.length}. Aguardando aprovação: ${summary.awaiting}.`;
         setAnswer(txt);
         void falar('hamilton', txt.replace(/\(s\)/g, 's'), `ham-${Date.now()}`, { auto: true });
       }
@@ -496,7 +496,7 @@ export function HamiltonPage() {
             {!podeEmitirNotas() && <div className="banner" style={{ marginBottom: 12 }}><Lock size={16} /><span className="small grow">Você entrou como <b>{getPapelNome()}</b>: pode ver e preparar, mas emitir e cancelar notas é só para o dono ou para quem cuida do fiscal.</span></div>}
             <div className="card">
               <div className="card-title"><h3>{nm("Dê um comando ao Hamilton")}</h3><span className="hint">Fale ou escreva</span></div>
-              <CommandBar placeholder={nm("Ex.: \"Hamilton, emite as notas de hoje\"")} onSubmit={onCommand} busy={busy} />
+              <CommandBar placeholder={nm("Ex.: emite as notas de hoje")} onSubmit={onCommand} busy={busy} />
               <div className="row wrap mt12" style={{ gap: 6 }}>
                 {['Emite as notas de hoje', 'Emite todas as pendentes', 'Faz uma nota de 250 reais para Mariana Alves Costa', 'Quantas notas emiti este mês?'].map((s) => (
                   <button key={s} className="chip" onClick={() => onCommand(s)} disabled={busy}>{s}</button>
@@ -551,7 +551,7 @@ export function HamiltonPage() {
           <div className="card">
             <div className="card-title">
               <h3>Notas fiscais</h3>
-              <div className="search" style={{ width: 260, maxWidth: '50%' }}><Search size={16} /><input className="input" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Cliente, CPF/CNPJ ou número" /></div>
+              <div className="search busca-larga" style={{ width: 260 }}><Search size={16} /><input className="input" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Cliente, CPF ou número" /></div>
             </div>
             <div className="row wrap" style={{ gap: 8, marginBottom: 12 }}>
               <select className="select" style={{ width: 'auto' }} value={fPeriodo} onChange={(e) => setFPeriodo(e.target.value as typeof fPeriodo)} aria-label="Período">
@@ -560,7 +560,7 @@ export function HamiltonPage() {
               <select className="select" style={{ width: 'auto' }} value={fStatus} onChange={(e) => setFStatus(e.target.value as typeof fStatus)} aria-label="Situação">
                 <option value="">Todas as situações</option><option value="autorizada">Autorizadas</option><option value="processando">Transmitindo</option><option value="aguardando_aprovacao">Aguardando você</option><option value="corrigir">Para corrigir / rejeitadas</option><option value="cancelada">Canceladas</option><option value="simulada">Simulações</option>
               </select>
-              <span className="xsmall muted" style={{ alignSelf: 'center' }}>{filteredInvoices.length} nota(s)</span>
+              <span className="xsmall muted" style={{ alignSelf: 'center' }}>{plural(`${filteredInvoices.length} nota(s)`)}</span>
             </div>
             {!filteredInvoices.length ? <Empty icon={<FileText size={24} />} title="Nenhuma nota ainda" text={nm("Use a aba Emitir ou fale com o Hamilton.")} /> : (
               <div className="table-wrap">

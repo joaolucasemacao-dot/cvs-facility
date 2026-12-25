@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Square, Play, Pause, Trash2, Pencil, Check, Plus, Lightbulb } from 'lucide-react';
-import { useRecorder, canTranscribe, fmtDuration, type RecorderResult } from '../lib/speech';
-import { AGENTS, type AgentId } from '../agents/registry';
+import { useRecorder, falaServe, fmtDuration, type RecorderResult } from '../lib/speech';
+import { CELULAR } from '../lib/aparelho';
+import { AGENTS, artigo, type AgentId } from '../agents/registry';
 import { useApp } from '../store/store';
 import { putBlob, blobUrl, deleteBlob } from '../lib/blobs';
 import { cls } from '../lib/util';
@@ -61,7 +62,7 @@ export function CommandBar({ placeholder, onSubmit, busy, agent }: { placeholder
   };
   useEffect(() => { if (rec.error) toast.err(rec.error); }, [rec.error]);
   return (
-    <form className="row" onSubmit={(e) => { e.preventDefault(); send(); }} style={{ gap: 8 }}>
+    <form className="row comando" onSubmit={(e) => { e.preventDefault(); send(); }} style={{ gap: 8 }}>
       <input className="input grow" value={listening ? rec.live || 'Ouvindo…' : text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} readOnly={listening} aria-label={placeholder} />
       <button type="button" className={cls('icon-btn', listening ? '' : 'agent')} style={listening ? { background: 'var(--bad)', color: '#fff', borderColor: 'transparent', width: 46, height: 46 } : { width: 46, height: 46 }} onClick={toggle} aria-label="Falar comando">
         {listening ? <Square size={16} fill="currentColor" /> : <Mic size={20} />}
@@ -92,7 +93,8 @@ function AudioPlayer({ audioKey }: { audioKey?: string }) {
 export function AudioTrainer({ agent }: { agent: AgentId }) {
   const a = AGENTS[agent];
   const items = useApp((s) => s.training[agent]);
-  const hasDictation = useHost((h) => h.dictation);
+  useHost((h) => h.dictation);
+  const art = artigo(agent);
   const { addTraining, updateTraining, removeTraining, log } = useApp.getState();
   const [draft, setDraft] = useState<{ result: RecorderResult; title: string; transcript: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -126,12 +128,12 @@ export function AudioTrainer({ agent }: { agent: AgentId }) {
     <div className="grid g2">
       <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, textAlign: 'center' }}>
         <div>
-          <h3 style={{ fontSize: 18 }}>Fale com {a.name}</h3>
-          <p className="muted small mt8">Explique em áudio como {a.name} deve trabalhar. Fale como se estivesse treinando um funcionário novo.</p>
+          <h3 style={{ fontSize: 18 }}>Fale com {art} {a.name}</h3>
+          <p className="muted small mt8">Explique em áudio como {art} {a.name} deve trabalhar. Fale como se estivesse treinando um funcionário novo.</p>
         </div>
         <MicButton onResult={onResult} label={`Toque e diga: "${a.name}, você tem que…"`} />
-        {!canTranscribe && !hasDictation && (
-          <p className="xsmall muted">Seu navegador grava o áudio, mas não transcreve sozinho. Depois de gravar, digite o resumo do que falou.</p>
+        {!falaServe() && (
+          <p className="xsmall muted">{CELULAR ? 'Neste celular, toque em "Escrever em vez de falar" e use o 🎤 do teclado para ditar.' : 'Este navegador não transforma a fala em texto. Toque em "Escrever em vez de falar".'}</p>
         )}
         <button className="btn ghost sm" onClick={() => setDraft({ result: { blob: null, transcript: '', durationSec: 0 }, title: '', transcript: '' })}>
           <Plus size={16} /> Escrever em vez de falar
@@ -147,11 +149,11 @@ export function AudioTrainer({ agent }: { agent: AgentId }) {
 
       <div className="card">
         <div className="card-title">
-          <h3>O que {a.name} já aprendeu</h3>
-          <span className="chip agent">{items.filter((i) => i.active).length} ativas</span>
+          <h3>O que {art} {a.name} já aprendeu</h3>
+          <span className="chip agent">{((q) => `${q} ${q === 1 ? 'ativa' : 'ativas'}`)(items.filter((i) => i.active).length)}</span>
         </div>
         {!items.length ? (
-          <Empty icon={<Mic size={24} />} title="Nenhuma instrução ainda" text={`Grave o primeiro áudio para ${a.name} trabalhar do seu jeito.`} />
+          <Empty icon={<Mic size={24} />} title="Nenhuma instrução ainda" text={`Grave o primeiro áudio para ${art} ${a.name} trabalhar do seu jeito.`} />
         ) : (
           <div className="list">
             {items.map((t) => (

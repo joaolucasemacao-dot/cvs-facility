@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import type { AgentId } from '../agents/registry';
 import type { DoWorker, ParaWorker } from './vozNavegador.worker';
+import { CELULAR } from './aparelho';
 
 export interface EstadoNavegador { estado: 'inativo' | 'baixando' | 'pronto' | 'erro'; progresso: number; erro: string | null }
 export const useVozNavegador = create<EstadoNavegador>(() => ({ estado: 'inativo', progresso: 0, erro: null }));
@@ -17,8 +18,9 @@ export function vozesNoNavegadorInstaladas(): Promise<boolean> {
   return existe;
 }
 
-/** O aparelho dá conta? (WebAssembly e worker; não roda em modo "economia de dados") */
+/** O aparelho dá conta? (WebAssembly e worker; não roda em modo "economia de dados", nem no celular: os ~500 MB de memória travam a página) */
 export function aparelhoSuporta(): boolean {
+  if (CELULAR) return false;
   if (typeof WebAssembly !== 'object' || typeof Worker !== 'function' || typeof AudioContext !== 'function') return false;
   const c = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   return !c?.saveData;

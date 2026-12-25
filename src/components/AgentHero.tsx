@@ -18,7 +18,8 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
         <div className="grow">
           <div className="role">{a.role} · {a.area}</div>
           <h1>{a.name}</h1>
-          <p>{a.description}</p>
+          <p className="so-pc">{a.description}</p>
+          <p className="so-cel">{a.tagline}</p>
           <div className="row wrap mt12" style={{ gap: 8 }}>
             {!planoCliente() && <span className="chip hero-chip">{aiOn ? '● Inteligência completa' : '○ Modo demonstração'}</span>}
             {!planoCliente() && <span className="chip hero-chip">{trained} {trained === 1 ? 'instrução gravada' : 'instruções gravadas'}</span>}
@@ -27,7 +28,7 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
         </div>
       </div>
       {stats && (
-        <div className="row wrap mt16 hero-numeros" style={{ gap: 26, position: 'relative', zIndex: 1 }}>
+        <div className={`row wrap mt16 hero-numeros${stats.length === 4 ? ' quatro' : stats.every((s) => /R\$/.test(String(s.value))) ? ' dinheiro' : ''}`} style={{ gap: 26, position: 'relative', zIndex: 1 }}>
           {stats.map((s) => (
             <div key={s.label}>
               <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.03em' }} className="num">{s.value}</div>

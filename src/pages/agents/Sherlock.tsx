@@ -10,7 +10,7 @@ import { AgentScope, Empty, Field, Modal, Person, Tabs, toast, confirmDialog } f
 import { draftTeamMessage, JOB_PLATFORMS, screenCandidate, writeJob } from '../../services/sherlock';
 import { takePendingCommand } from '../../services/command';
 import { friendlyError } from '../../lib/ai';
-import { cls, waLink } from '../../lib/util';
+import { cls, waLink, plural } from '../../lib/util';
 import { fmtDate, toYMD } from '../../lib/dates';
 import { formatPhoneBR, isValidPhoneBR } from '../../lib/validators';
 
@@ -139,7 +139,7 @@ function TeamComms() {
       <div className="col" style={{ gap: 16 }}>
         <div className="card col" style={{ gap: 12 }}>
           <div className="card-title" style={{ marginBottom: 0 }}><h3>Comunicado ou cobrança</h3></div>
-          <div className="row"><input className="input grow" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder='Ex.: "lembrar que sábado tem mutirão às 8h"' /><MicButton size="sm" onResult={(r) => r.transcript && setGoal(r.transcript)} /></div>
+          <div className="row"><input className="input grow" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder='Ex.: mutirão no sábado' /><MicButton size="sm" onResult={(r) => r.transcript && setGoal(r.transcript)} /></div>
           <button className="btn soft" onClick={draft} disabled={busy || !goal.trim()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />}{nm(" Sherlock, escreve pra mim")}</button>
           <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensagem (use {nome} para personalizar)" />
           <button className="btn agent" disabled={!text.trim()} onClick={() => request(text, 'Enviar mensagem para a equipe')}><Send size={16} /> Pedir aprovação e enviar</button>
@@ -147,7 +147,7 @@ function TeamComms() {
         <div className="card col" style={{ gap: 10 }}>
           <div className="card-title" style={{ marginBottom: 0 }}><h3>Grupo da equipe no WhatsApp</h3></div>
           <p className="small text2">1) No WhatsApp, crie o grupo e copie o <b>link de convite</b>{nm(" (Dados do grupo → Convidar via link). 2) Cole aqui. 3) O Sherlock manda o convite para as pessoas selecionadas.")}</p>
-          <div className="row"><Link2 size={18} color="var(--agent)" /><input className="input grow" value={groupLink} onChange={(e) => setGroupLink(e.target.value)} placeholder="https://chat.whatsapp.com/…" /></div>
+          <div className="row"><Link2 size={18} color="var(--agent)" /><input className="input grow" value={groupLink} onChange={(e) => setGroupLink(e.target.value)} placeholder="Cole o link do grupo" /></div>
           <button className="btn ghost" disabled={!/^https:\/\/chat\.whatsapp\.com\/\w+/.test(groupLink.trim())} onClick={() => request(`Olá, {nome}! Criamos o grupo oficial da equipe para organizar avisos e escalas. Entre por aqui: ${groupLink.trim()}`, 'Convidar equipe para o grupo do WhatsApp')}>
             <MessageCircle size={16} /> Convidar selecionados
           </button>
@@ -202,7 +202,7 @@ export function SherlockPage() {
             {jobs.map((j) => (
               <div key={j.id} className="card">
                 <div className="row between"><b style={{ fontSize: 16 }}>{j.title}</b><select className="select" style={{ height: 34, width: 130 }} value={j.status} onChange={(e) => updateJob(j.id, { status: e.target.value as Job['status'] })}><option value="aberta">Aberta</option><option value="pausada">Pausada</option><option value="encerrada">Encerrada</option><option value="rascunho">Rascunho</option></select></div>
-                <div className="xsmall muted mt8">{j.type} · {j.salary || 'salário a combinar'} · {candidates.filter((c) => c.jobId === j.id).length} candidato(s)</div>
+                <div className="xsmall muted mt8">{j.type} · {j.salary || 'salário a combinar'} · {plural(`${candidates.filter((c) => c.jobId === j.id).length} candidato(s)`)}</div>
                 <p className="small text2 mt8" style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{j.description}</p>
                 <div className="row wrap mt12" style={{ gap: 6 }}>
                   {j.platforms.map((p) => <span key={p} className="chip">{JOB_PLATFORMS.find((x) => x.id === p)?.name}</span>)}
@@ -252,7 +252,7 @@ export function SherlockPage() {
             {!employees.length ? <Empty icon={<Users size={24} />} title="Ninguém cadastrado" /> : (
               <div className="list">
                 {employees.map((e) => (
-                  <div key={e.id} className="list-item" style={{ opacity: e.active ? 1 : 0.5 }}>
+                  <div key={e.id} className="list-item linha-larga" style={{ opacity: e.active ? 1 : 0.5 }}>
                     <Person name={e.name} />
                     <div className="grow"><div className="small bold">{e.name}</div><div className="xsmall muted">{e.role} · {e.contract} · desde {fmtDate(e.admission, { year: true })}{e.phone ? ` · ${formatPhoneBR(e.phone)}` : ''}</div></div>
                     {e.phone && <a className="icon-btn sm" href={waLink(e.phone, `Olá, ${e.name.split(' ')[0]}!`)} target="_blank" rel="noreferrer"><MessageCircle size={14} /></a>}

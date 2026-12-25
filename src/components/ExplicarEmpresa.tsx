@@ -2,7 +2,7 @@
 // Enquanto a pessoa fala, aparecem lembretes do que ainda falta contar.
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Pause, Check, PenLine, Sparkles } from 'lucide-react';
-import { useRecorder, canRecord, canTranscribe, fmtDuration } from '../lib/speech';
+import { useRecorder, falaServe, fmtDuration } from '../lib/speech';
 import { useHost } from '../lib/host';
 import { LEMBRETES, MINIMO_SEGUNDOS, lembreteDaVez } from '../lib/explicacao';
 import { cls } from '../lib/util';
@@ -10,7 +10,7 @@ import { toast } from './ui';
 
 export function ExplicarEmpresa({ onConcluir, onDepois }: { onConcluir: (transcricao: string, segundos: number) => void; onDepois?: () => void }) {
   const rec = useRecorder();
-  const ditado = useHost((h) => h.dictation);
+  useHost((h) => h.dictation);
   const [partes, setPartes] = useState<string[]>([]);
   const [segAnteriores, setSegAnteriores] = useState(0);
   const [escrever, setEscrever] = useState(false);
@@ -23,7 +23,7 @@ export function ExplicarEmpresa({ onConcluir, onDepois }: { onConcluir: (transcr
   const total = segAnteriores + (rec.recording ? rec.elapsed : 0);
   const falta = Math.max(0, MINIMO_SEGUNDOS - total);
   const { lembrete, cobertos } = lembreteDaVez(falado, total);
-  const semTranscricao = rec.recording && rec.elapsed >= 15 && !rec.live.trim();
+  const semTranscricao = rec.recording && rec.mudo && !rec.live.trim();
   const progresso = Math.min(1, total / MINIMO_SEGUNDOS);
 
   const alternar = async () => {
@@ -83,9 +83,9 @@ export function ExplicarEmpresa({ onConcluir, onDepois }: { onConcluir: (transcr
       </div>
       {falado && <p className="xsmall muted ao-vivo">…{falado.slice(-160)}</p>}
       {rec.error && <p className="xsmall" style={{ color: 'var(--bad)' }}>{rec.error}</p>}
-      {(semTranscricao || (!canTranscribe && !ditado && canRecord)) && <p className="xsmall" style={{ color: 'var(--bad)' }}>Este navegador grava, mas não está transformando a fala em texto. Use o Google Chrome, ou escreva.</p>}
+      {(semTranscricao || !falaServe()) && <p className="xsmall" style={{ color: 'var(--bad)' }}>{semTranscricao ? 'Não estou ouvindo nada. Confira a permissão do microfone.' : 'Aqui não dá para gravar. Toque em "Escrever": no celular, o 🎤 do teclado também dita.'}</p>}
       <button className="btn primary" disabled={total < MINIMO_SEGUNDOS} onClick={() => void concluir()}><Sparkles size={16} /> Montar a configuração</button>
-      <div className="row" style={{ gap: 14 }}>
+      <div className="row wrap" style={{ gap: 10, justifyContent: 'center' }}>
         <button className="btn ghost sm" onClick={async () => { if (rec.recording) await alternar(); setTexto(falado); setEscrever(true); }}><PenLine size={14} /> Escrever em vez de falar</button>
         {onDepois && <button className="btn ghost sm" onClick={async () => { if (rec.recording) await rec.stop(); onDepois(); }}>Fazer depois</button>}
       </div>

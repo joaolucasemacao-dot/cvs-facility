@@ -1,7 +1,7 @@
 import { n, gen } from '../../lib/nomes';
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bot, Hand, ImagePlus, MessageCirclePlus, Send, Sparkles, Trash2, UserRound, CalendarCheck } from 'lucide-react';
+import { ArrowLeft, Bot, Hand, ImagePlus, MessageCircle, MessageCirclePlus, Send, Sparkles, Trash2, UserRound, CalendarCheck } from 'lucide-react';
 import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
@@ -107,7 +107,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
           <b className="ellipsis" style={{ display: 'block' }}>{conv.contactName}</b>
           <div className="xsmall muted ellipsis">{conv.channel === 'instagram' ? (conv.igUser ? `@${conv.igUser}` : 'Instagram') : conv.phone ? formatPhoneBR(conv.phone) : conv.waUser ? 'número escondido pelo cliente' : 'sem número'} · {canalNome}</div>
         </div>
-        {stageChip(conv.stage)}
+        <span className="hide-mobile">{stageChip(conv.stage)}</span>
         <div className="row hide-mobile" style={{ gap: 6 }} title={n(`Quando ligado, o Joe responde ${gen('joe', 'sozinho', 'sozinha')}`)}>
           <span className="xsmall muted">{n(`Joe responde ${gen('joe', 'sozinho', 'sozinha')}`)}</span>
           <Switch on={conv.autopilot} onChange={(v) => upsert({ ...conv, autopilot: v, needsHuman: v ? false : conv.needsHuman })} />
@@ -234,7 +234,8 @@ export function JoePage() {
             {open && <div style={{ gridColumn: 'auto' }} className="joe-chat"><ChatView key={open.id} conv={open} onBack={() => setOpenId(null)} /></div>}
           </div>
         )}
-        {tab === 'funil' && (
+        {tab === 'funil' && !conversations.length && <div className="card"><Empty icon={<MessageCircle size={24} />} title="Nenhum cliente ainda" text={n('Quem conversar com o Joe aparece aqui, separado por etapa: novo, interessado, reunião marcada, fechado.')} /></div>}
+        {tab === 'funil' && conversations.length > 0 && (
           <div className="kanban" style={{ ['--cols' as string]: 5 }}>
             {STAGES.map((s) => {
               const list = conversations.filter((c) => c.stage === s.id);
@@ -260,10 +261,10 @@ export function JoePage() {
           const horario = (
             <div className="card mt8" style={{ marginBottom: 12 }}>
               <b className="small">{n("Horário de atendimento (o Joe só marca dentro dele)")}</b>
-              <div className="row mt8" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <label className="row xsmall" style={{ gap: 6 }}>Abre <input type="time" className="input" style={{ width: 120 }} defaultValue={c.openHour || '08:00'} onChange={(e) => e.target.value && useApp.getState().setCompany({ openHour: e.target.value })} aria-label="Abre às" /></label>
-                <label className="row xsmall" style={{ gap: 6 }}>Fecha <input type="time" className="input" style={{ width: 120 }} defaultValue={c.closeHour || '18:00'} onChange={(e) => e.target.value && useApp.getState().setCompany({ closeHour: e.target.value })} aria-label="Fecha às" /></label>
-                <div className="row" style={{ gap: 4 }}>{DIAS.map((d, i) => { const on = (c.workDays ?? [1, 2, 3, 4, 5]).includes(i); return <button key={d} className={cls('chip', on && 'agent')} onClick={() => { const w = c.workDays ?? [1, 2, 3, 4, 5]; useApp.getState().setCompany({ workDays: on ? w.filter((x) => x !== i) : [...w, i].sort() }); }}>{d}</button>; })}</div>
+              <div className="row mt8 horario-joe">
+                <label className="row small" style={{ gap: 8 }}>Abre <input type="time" className="input" style={{ width: 120 }} defaultValue={c.openHour || '08:00'} onChange={(e) => e.target.value && useApp.getState().setCompany({ openHour: e.target.value })} aria-label="Abre às" /></label>
+                <label className="row small" style={{ gap: 8 }}>Fecha <input type="time" className="input" style={{ width: 120 }} defaultValue={c.closeHour || '18:00'} onChange={(e) => e.target.value && useApp.getState().setCompany({ closeHour: e.target.value })} aria-label="Fecha às" /></label>
+                <div className="row wrap dias" style={{ gap: 6 }}>{DIAS.map((d, i) => { const on = (c.workDays ?? [1, 2, 3, 4, 5]).includes(i); return <button key={d} className={cls('chip', on && 'agent')} onClick={() => { const w = c.workDays ?? [1, 2, 3, 4, 5]; useApp.getState().setCompany({ workDays: on ? w.filter((x) => x !== i) : [...w, i].sort() }); }}>{d}</button>; })}</div>
               </div>
             </div>
           );

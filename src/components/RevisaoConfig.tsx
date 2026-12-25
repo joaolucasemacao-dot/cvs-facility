@@ -27,7 +27,7 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
       {(p.horario.abre || p.horario.dias?.length) && (
         <div className="row card tight" style={{ gap: 10 }}>
           <Switch on={e.horario} onChange={(v) => setE({ ...e, horario: v })} label="Usar horário" />
-          <span className="small grow">Horário: <b>{p.horario.abre && p.horario.fecha ? `${p.horario.abre} às ${p.horario.fecha}` : '—'}</b>{p.horario.dias?.length ? `, ${p.horario.dias.map((d) => DIAS[d]).join(', ')}` : ''}</span>
+          <span className="small grow">Horário: <b>{p.horario.abre && p.horario.fecha ? `${p.horario.abre} às ${p.horario.fecha}` : 'não falou'}</b>{p.horario.dias?.length ? `, ${p.horario.dias.map((d) => DIAS[d]).join(', ')}` : ''}</span>
         </div>
       )}
       {(p.nome || p.endereco || p.tom || p.emojis !== null || p.duracao > 0 || p.preco) ? <div className="card tight col" style={{ gap: 10 }}>

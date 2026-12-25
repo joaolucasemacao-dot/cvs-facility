@@ -227,7 +227,7 @@ function ParadaChave({ sit, onOk, onPronto }: { sit: SituacaoWhats; onOk: () => 
         { t: 'Mostre a chave secreta, copie e cole aqui.', ver: 'Chave secreta do app (App secret) › Mostrar' },
       ]} />
     </>}
-    {!r?.ok && <Colar campo="appSecret" rotulo="Cole a chave secreta" exemplo="32 letras e números" jaTem={sit.rascunho.segredo} onOk={onOk} />}
+    {!r?.ok && <Colar campo="appSecret" rotulo="Cole a chave secreta" exemplo="cole aqui" jaTem={sit.rascunho.segredo} onOk={onOk} />}
     {!r?.ok && <button className="btn primary wa-ligar" disabled={!temOsDois || ocupado} onClick={() => conectar()}>{ocupado ? <><Spinner /> {FALAS[Math.max(fala, 0)]}</> : r ? 'Tentar de novo' : nm('⚡ Ligar o Joe')}</button>}
     {!temOsDois && !ocupado && <p className="xsmall muted" style={{ textAlign: 'center' }}>{sit.rascunho.token ? 'O botão acende quando você colar a chave.' : 'Falta o token: volte uma parada.'}</p>}
     {r && <Luzes etapas={r.etapas} />}

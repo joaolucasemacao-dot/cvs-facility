@@ -16,7 +16,7 @@ import {
 import { takePendingCommand } from '../../services/command';
 import { parseStatement, type StatementLine } from '../../lib/statement';
 import { friendlyError } from '../../lib/ai';
-import { cls, money, parseMoneyInput, waLink } from '../../lib/util';
+import { cls, money, parseMoneyInput, waLink, plural } from '../../lib/util';
 import { fmtShort, toYMD } from '../../lib/dates';
 
 const REC_LABEL: Record<Transaction['recurrence'], string> = { unica: 'Única', mensal: 'Mensal', semanal: 'Semanal', anual: 'Anual' };
@@ -62,7 +62,7 @@ function StatementImport({ onDone }: { onDone: () => void }) {
         </div>
       ) : (
         <>
-          <div className="banner info"><CheckCircle2 size={18} /> {rows.length} lançamento(s) em {fileName}.{dups ? n(` ${dups} já estavam no Milton e foram desmarcados.`) : ''} Confira as categorias e salve.</div>
+          <div className="banner info"><CheckCircle2 size={18} /> {plural(`${rows.length} lançamento(s)`)} em {fileName}.{dups ? n(` ${dups} já estavam no Milton e foram desmarcados.`) : ''} Confira as categorias e salve.</div>
           <div className="table-wrap mt12">
             <table className="table stack-mobile">
               <thead><tr><th /><th>Data</th><th>Descrição</th><th>Categoria</th><th className="right">Valor</th></tr></thead>
@@ -237,7 +237,7 @@ export function FinnPage() {
         {!rows.length ? <Empty icon={<Wallet size={24} />} title="Nenhum lançamento" text={type === 'despesa' ? 'Explique suas despesas em áudio acima.' : n('Receitas também entram sozinhas quando o Hamilton emite notas em produção.')} /> : (
           <div className="list">
             {rows.map((t) => (
-              <div key={t.id} className="list-item">
+              <div key={t.id} className="list-item linha-larga">
                 <div className="grow">
                   <div className="small bold ellipsis">{t.description}</div>
                   <div className="xsmall muted">{t.category} · {REC_LABEL[t.recurrence]}{t.recurrence === 'unica' ? ` · ${fmtShort(t.date)}` : ` · desde ${fmtShort(t.date)}`}{t.source === 'audio' ? ' · por áudio' : t.source === 'hamilton' ? n(' · via Hamilton') : t.source === 'extrato' ? ' · extrato' : ''}</div>
@@ -285,8 +285,8 @@ export function FinnPage() {
                 <div className="card-title"><h3>Fluxo de caixa e projeção</h3><span className="hint">* próximos 3 meses projetados</span></div>
                 <CashflowChart data={series.map((s) => ({ label: s.label, a: s.income, b: s.expense, projected: s.projected }))} />
                 <details className="mt8"><summary className="xsmall muted" style={{ cursor: 'pointer' }}>Ver em tabela</summary>
-                  <table className="table mt8"><thead><tr><th>Mês</th><th className="right">Receitas</th><th className="right">Despesas</th><th className="right">Resultado</th></tr></thead>
-                    <tbody>{series.map((s) => <tr key={s.month}><td>{s.label}{s.projected ? ' (proj.)' : ''}</td><td className="right num">{money(s.income)}</td><td className="right num">{money(s.expense)}</td><td className="right num" style={{ color: s.profit < 0 ? 'var(--bad)' : undefined }}>{money(s.profit)}</td></tr>)}</tbody></table>
+                  <div className="rola"><table className="table mt8"><thead><tr><th>Mês</th><th className="right">Receitas</th><th className="right">Despesas</th><th className="right">Resultado</th></tr></thead>
+                    <tbody>{series.map((s) => <tr key={s.month}><td>{s.label}{s.projected ? ' (proj.)' : ''}</td><td className="right num">{money(s.income)}</td><td className="right num">{money(s.expense)}</td><td className="right num" style={{ color: s.profit < 0 ? 'var(--bad)' : undefined }}>{money(s.profit)}</td></tr>)}</tbody></table></div>
                 </details>
               </div>
               <div className="card">
@@ -316,7 +316,7 @@ export function FinnPage() {
                 {charges.map((c) => {
                   const text = `Olá, ${c.customer.split(' ')[0]}! Tudo bem? Aqui é da ${company.tradeName || company.name}. Passando para lembrar do pagamento de ${money(c.amount)} referente a ${c.description || 'nossos serviços'}, com vencimento em ${fmtShort(c.due)}. Qualquer dúvida estou à disposição!`;
                   return (
-                    <div key={c.id} className="list-item">
+                    <div key={c.id} className="list-item linha-larga">
                       <div className="grow"><div className="small bold">{c.customer}</div><div className="xsmall muted">{c.description} · vence {fmtShort(c.due)}</div></div>
                       <span className={cls('chip', c.status === 'paga' ? 'good' : c.status === 'atrasada' ? 'bad' : 'warn')}>{c.status === 'paga' ? 'Paga' : c.status === 'atrasada' ? 'Atrasada' : 'Em aberto'}</span>
                       <b className="num small">{money(c.amount)}</b>

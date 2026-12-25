@@ -3,8 +3,8 @@
 import { n, gen } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Mic, PenLine, Square } from 'lucide-react';
-import { useRecorder, fmtDuration, prepararFala } from '../lib/speech';
-import { useOuvido } from '../lib/ouvido';
+import { useRecorder, falaServe, fmtDuration, prepararFala } from '../lib/speech';
+import { CELULAR } from '../lib/aparelho';
 import { cls } from '../lib/util';
 import { nomesCom, planoCliente } from '../agents/registry';
 import { toast } from './ui';
@@ -34,12 +34,11 @@ export function VozDoJoe({ onConcluir, onDepois }: { onConcluir: (texto: string,
   const rec = useRecorder();
   const [partes, setPartes] = useState<string[]>([]);
   const [seg0, setSeg0] = useState(0);
-  const [escrever, setEscrever] = useState(false);
+  const [escrever, setEscrever] = useState(() => !falaServe()); // sem jeito de ouvir neste celular: começa pelo texto, com o 🎤 do teclado
   const [texto, setTexto] = useState('');
   const parar = useRef(rec.stop);
   parar.current = rec.stop;
   useEffect(() => { prepararFala(); return () => { void parar.current(); }; }, []);
-  const ouvido = useOuvido((o) => o.estado); // navegador sem ditado: o próprio app entende, com alguns segundos de atraso
 
   const falado = [...partes, rec.recording ? rec.live : ''].join(' ').replace(/\s+/g, ' ').trim();
   const total = seg0 + (rec.recording ? rec.elapsed : 0);
@@ -64,11 +63,12 @@ export function VozDoJoe({ onConcluir, onDepois }: { onConcluir: (texto: string,
   if (escrever) return (
     <div className="voz-joe">
       <h2 className="onboard-title">{tituloDoPlano()}</h2>
-      <p className="small text2">Escreva como explicaria para um funcionário novo. Use as perguntas abaixo como roteiro.</p>
+      <p className="small text2">Conte como explicaria para um funcionário novo. Use as perguntas abaixo como roteiro.</p>
+      {CELULAR && <p className="voz-teclado"><span aria-hidden>🎤</span> <span>Dá para <b>falar aqui também</b>: toque no campo e depois no microfone do teclado do seu celular.</span></p>}
       <ul className="voz-perguntas mt12">{PERGUNTAS.map((p) => <li key={p.id} className={cls(p.cobre.test(texto) && 'ok')}>{p.cobre.test(texto) ? <Check size={14} /> : <span className="pt" />}{p.texto}</li>)}</ul>
       <textarea className="textarea mt12" style={{ minHeight: 200 }} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: Somos a Pizzaria do Zé. A pizza grande custa R$ 69…" />
       <div className="row between mt16" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn ghost sm" onClick={() => setEscrever(false)}><Mic size={14} /> Prefiro falar</button>
+        {falaServe() ? <button className="btn ghost sm" onClick={() => setEscrever(false)}><Mic size={14} /> Prefiro gravar</button> : onDepois ? <button className="btn ghost sm" onClick={onDepois}>Fazer depois</button> : <span />}
         <button className="btn primary" disabled={texto.trim().length < 80} onClick={() => onConcluir(texto.trim(), 0)}><Check size={16} /> Pronto</button>
       </div>
     </div>
@@ -89,14 +89,14 @@ export function VozDoJoe({ onConcluir, onDepois }: { onConcluir: (texto: string,
         </div>
       ) : <div className="voz-pergunta ok"><b>Perfeito! Você respondeu tudo.</b><span className="xsmall muted">Pode concluir quando quiser.</span></div>)}
       {comecou && <div className="voz-chips">{PERGUNTAS.map((p) => <span key={p.id} className={cls('chip', feitas.includes(p.id) && 'good')}>{feitas.includes(p.id) && <Check size={12} />} {p.curto}</span>)}</div>}
-      {rec.recording && ouvido !== 'parado' && ouvido !== 'erro' && <p className="xsmall muted">🎙️ Está gravando. O texto aparece alguns segundos depois, ou quando você terminar.</p>}
+      {rec.recording && !rec.aoVivo && !rec.live && <p className="xsmall muted">🎙️ Está gravando. {CELULAR ? 'O texto aparece quando você terminar.' : 'O texto aparece alguns segundos depois, ou quando você terminar.'}</p>}
       {comecou && falado && <p className="xsmall muted voz-entendi">“{falado.length > 170 ? `…${falado.slice(-170)}` : falado}”</p>}
       {rec.error && <p className="xsmall" style={{ color: 'var(--bad)' }}>{rec.error}</p>}
-      {rec.recording && (ouvido === 'parado' || ouvido === 'erro') && rec.elapsed >= 12 && !rec.live.trim() && <p className="xsmall muted">Não estou ouvindo nada. Confira se o navegador tem permissão para o microfone.</p>}
+      {rec.recording && rec.mudo && !rec.live.trim() && <p className="xsmall muted">Não estou ouvindo nada. Confira se o navegador tem permissão para o microfone.</p>}
       <div className="col mt16" style={{ gap: 10, alignItems: 'center' }}>
         <button className="btn primary" disabled={!pode} onClick={() => void concluir()}><Check size={16} /> Pronto, pode montar</button>
         {!pode && comecou && <span className="xsmall muted">Fale mais um pouquinho ({fmtDuration(Math.max(0, MINIMO - total))}) ou responda mais perguntas.</span>}
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row wrap" style={{ gap: 8, justifyContent: 'center' }}>
           <button className="btn ghost sm" onClick={async () => { if (rec.recording) await alternar(); setTexto(falado); setEscrever(true); }}><PenLine size={14} /> Prefiro escrever</button>
           {onDepois && <button className="btn ghost sm" onClick={async () => { if (rec.recording) await rec.stop(); onDepois(); }}>Fazer depois</button>}
         </div>

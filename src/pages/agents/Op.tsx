@@ -161,7 +161,7 @@ export function OpPage() {
           <>
             <div className="card">
               <div className="card-title"><h3><Mic size={17} style={{ verticalAlign: -3 }} />{nm(" Fale suas tarefas para a Lex")}</h3></div>
-              <CommandBar placeholder='Ex.: "Amanhã preciso ligar pro fornecedor e sexta pagar o contador"' onSubmit={onVoice} busy={busy} />
+              <CommandBar placeholder='Ex.: ligar pro contador amanhã' onSubmit={onVoice} busy={busy} />
               {extracted && (
                 <div className="mt12">
                   <div className="list">
@@ -193,7 +193,7 @@ export function OpPage() {
                       <div key={t.id} className="kcard">
                         <div className="small bold" style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.title}</div>
                         <div className="row wrap mt8" style={{ gap: 4 }}>
-                          <span className={cls('chip', PRIO[t.priority])}>{t.priority}</span>
+                          <span className={cls('chip', PRIO[t.priority])}>{t.priority === 'media' ? 'média' : t.priority}</span>
                           {t.due && <span className={cls('chip', t.due < today && t.status !== 'done' && 'bad')}>{relativeDay(t.due)}</span>}
                           {t.owner && <span className="chip">{t.owner}</span>}
                         </div>

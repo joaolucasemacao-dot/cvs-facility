@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { AGENTS, type AgentId } from '../agents/registry';
-import { cls, uid } from '../lib/util';
+import { cls, uid, plural } from '../lib/util';
 
 // ---------- escopo de cor do agente ----------
 export function agentVars(id?: AgentId | null): CSSProperties {
@@ -29,7 +29,7 @@ const useToasts = create<{ items: ToastItem[]; push: (t: string, k: ToastKind) =
   items: [],
   push: (text, kind) => {
     const id = uid();
-    set((s) => ({ items: [...s.items, { id, text, kind }] }));
+    set((s) => ({ items: [...s.items, { id, text: plural(text), kind }] }));
     setTimeout(() => set((s) => ({ items: s.items.filter((x) => x.id !== id) })), kind === 'bad' ? 6000 : 3800);
   },
   drop: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),

@@ -79,11 +79,11 @@ function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose: () => 
     <Modal open onClose={cancelar} agent="joe" title={inicial.nome ? `Editar: ${inicial.nome}` : 'Novo produto'}
       footer={<><button className="btn ghost" onClick={cancelar}>Cancelar</button><button className="btn agent" onClick={salvar} disabled={subindo}>Salvar</button></>}>
       <div className="grid g2">
-        <Field label="Nome do produto ou serviço"><input className="input" value={p.nome} onChange={(e) => setP({ ...p, nome: e.target.value })} placeholder="Ex.: Kit Clareamento Caseiro" /></Field>
+        <Field label="Nome do produto ou serviço"><input className="input" value={p.nome} onChange={(e) => setP({ ...p, nome: e.target.value })} placeholder="Ex.: Kit Clareamento" /></Field>
         <Field label="Preço (vazio = sob consulta)"><input className="input" inputMode="decimal" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="Ex.: 389,90" /></Field>
       </div>
       <Field label={n("Descrição (o Joe usa para explicar)")}><textarea className="textarea" value={p.descricao} onChange={(e) => setP({ ...p, descricao: e.target.value })} placeholder="O que é, para quem serve, o que vem junto, prazo…" style={{ minHeight: 70 }} /></Field>
-      <Field label="Outros nomes que o cliente usa (separe por vírgula)"><input className="input" value={p.apelidos} onChange={(e) => setP({ ...p, apelidos: e.target.value })} placeholder="Ex.: clareamento em casa, kit de clarear" /></Field>
+      <Field label="Outros nomes que o cliente usa (separe por vírgula)"><input className="input" value={p.apelidos} onChange={(e) => setP({ ...p, apelidos: e.target.value })} placeholder="Ex.: kit de clarear" /></Field>
       <div className="row between mt16"><b className="small">Fotos ({p.fotos.length}/{MAX_FOTOS})</b>
         <button className="btn soft sm" disabled={subindo || p.fotos.length >= MAX_FOTOS} onClick={() => input.current?.click()}>{subindo ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <ImagePlus size={15} />} Adicionar fotos</button>
       </div>
@@ -117,8 +117,8 @@ export function Catalogo() {
     <div className="col" style={{ gap: 12 }}>
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <div className="grow" style={{ minWidth: 220 }}><b>{n("Catálogo do Joe")}</b><div className="xsmall muted">{n("Cadastre seus produtos e serviços com fotos. Quando o cliente pedir no WhatsApp ou no Direct (\"tem foto?\", \"como é?\"), o Joe escolhe a foto certa e envia. Ele nunca inventa preço: sem preço, diz que é sob consulta.")}</div></div>
-          <button className="btn agent" onClick={() => setEditando(novoProduto())}><Plus size={16} /> Novo produto</button>
+          <div className="grow" style={{ minWidth: 220 }}><b>{n("Catálogo do Joe")}</b><div className="xsmall muted">{n("Cadastre seus produtos e serviços com fotos. Quando o cliente pedir (\"tem foto?\", \"como é?\"), o Joe escolhe a foto certa e envia. Ele nunca inventa preço: sem preço, diz que é sob consulta.")}</div></div>
+          {produtos.length > 0 && <button className="btn agent" onClick={() => setEditando(novoProduto())}><Plus size={16} /> Novo produto</button>}
         </div>
         {produtos.length > 3 && <input className="input mt16" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto…" />}
         {semFoto > 0 && <div className="banner mt16"><Camera size={16} /> {semFoto}{n(" produto(s) sem foto: se o cliente pedir, o Joe avisa que vai pedir para a equipe enviar.")}</div>}
@@ -173,22 +173,22 @@ export function CanaisDoJoe() {
   const canais = useApp((s) => s.canaisJoe);
   const set = (p: Partial<typeof canais>) => useApp.setState((s) => ({ canaisJoe: { ...s.canaisJoe, ...p } }));
   const f = connectorFeatures();
-  const linha = (on: boolean, onChange: (v: boolean) => void, titulo: string, texto: string, ligado: boolean, conexao: 'whatsapp' | 'instagram') => (
+  const linha = (on: boolean, onChange: (v: boolean) => void, titulo: string, texto: string, ligado: boolean, conexao: 'whatsapp' | 'instagram', botao = true) => (
     <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
       <Switch on={on} onChange={onChange} />
       <div className="grow"><b className="small">{titulo}</b><div className="xsmall muted">{texto}</div>
-        {!ligado && <button className="btn ghost sm mt8" onClick={() => irParaConexao(conexao)}>Conectar {conexao === 'whatsapp' ? 'o WhatsApp' : 'o Instagram'}</button>}
+        {!ligado && botao && <button className="btn ghost sm mt8" onClick={() => irParaConexao(conexao)}>Conectar {conexao === 'whatsapp' ? 'o WhatsApp' : 'o Instagram'}</button>}
       </div>
     </div>
   );
   return (
     <div className="card col" style={{ gap: 14 }}>
       <b>{n("Onde o Joe atende sozinho")}</b>
-      {linha(canais.whatsapp, (v) => set({ whatsapp: v }), 'WhatsApp da empresa', n('Responde todas as conversas, manda fotos do catálogo e marca horário na agenda da Lex.'), !!f?.whatsapp, 'whatsapp')}
+      {linha(canais.whatsapp, (v) => set({ whatsapp: v }), 'WhatsApp da empresa', n(!planoCliente() || planoCliente()!.includes('op') ? 'Responde todas as conversas, manda fotos do catálogo e marca horário na agenda da Lex.' : 'Responde todas as conversas, manda fotos do catálogo e marca os horários.'), !!f?.whatsapp, 'whatsapp')}
       {!planoCliente() && linha(canais.instagramDm, (v) => set({ instagramDm: v }), 'Direct do Instagram', 'Responde as mensagens do Direct do mesmo jeito que no WhatsApp (inclusive com fotos).', !!f?.instagramDm, 'instagram')}
       {!planoCliente() && linha(canais.comentarios, (v) => set({ comentarios: v }), 'Comentários dos posts', 'Responde em público, curto e simpático. Ignora spam e avisa você se for reclamação.', !!f?.instagramDm, 'instagram')}
       {!planoCliente() && linha(canais.respostaPrivada, (v) => set({ respostaPrivada: v }), 'Chamar no Direct quem pergunta preço', 'Quem comenta "quanto custa?" recebe a resposta no Direct (a Meta permite uma mensagem por comentário, até 7 dias).', !!f?.instagramDm, 'instagram')}
-      {linha(canais.retomar !== false, (v) => set({ retomar: v }), 'Retomar quem parou de responder', n('Se o cliente some no meio da conversa, o Joe manda UMA mensagem gentil algumas horas depois (só em horário comercial).'), !!f?.whatsapp, 'whatsapp')}
+      {linha(canais.retomar !== false, (v) => set({ retomar: v }), 'Retomar quem parou de responder', n('Se o cliente some no meio da conversa, o Joe manda UMA mensagem gentil algumas horas depois (só em horário comercial).'), !!f?.whatsapp, 'whatsapp', false)}
       <p className="xsmall muted">{n("Em cada conversa você ainda pode desligar o \"Joe responde sozinho\" e assumir.")}</p>
     </div>
   );

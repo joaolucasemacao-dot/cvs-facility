@@ -68,3 +68,6 @@ export function fileToBase64(file: Blob): Promise<string> {
     r.readAsDataURL(file);
   });
 }
+
+/** "1 vaga(s) aberta(s)" → "1 vaga aberta"; "3 vaga(s)" → "3 vagas" */
+export const plural = (t: string) => t.replace(/(\d+)((?:\s[\p{L}]+\(s\))+)/gu, (_, q: string, resto: string) => q + resto.replace(/\(s\)/g, Number(q) === 1 ? '' : 's'));

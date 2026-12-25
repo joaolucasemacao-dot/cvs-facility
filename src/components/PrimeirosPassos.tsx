@@ -7,7 +7,6 @@ import { useApp } from '../store/store';
 import { AGENTS, nomesCom, planoCliente } from '../agents/registry';
 import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
-import { instalado } from './InstalarApp';
 import { AgentAvatar } from './AgentAvatar';
 import { toast } from './ui';
 import { chave } from '../lib/espaco';
@@ -25,7 +24,6 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
   useApp((s) => s.integrations.connector?.info?.checkedAt); // atualiza quando o servidor responde
   const plano = planoCliente();
   const f = connectorFeatures();
-  const notif = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   const ir = (h: string) => () => { window.location.hash = h; };
   const joe = !plano || plano.includes('joe'), jesse = !!plano?.includes('mac'), varios = (plano?.length ?? 1) > 1;
   const eu = varios || !joe ? 'nós' : 'eu';
@@ -36,8 +34,7 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
     ...(jesse ? [{ id: 'arte', emoji: '🎨', titulo: 'Peça a primeira arte', dica: n('Diga para a Jesse o que quer divulgar.'), ok: artes > 0, ir: ir('#/agente/mac') },
       { id: 'instagram', emoji: '📸', titulo: 'Conecte o Instagram', dica: n('Para a Jesse publicar sozinha no horário certo.'), ok: !!f?.instagram, ir: () => irParaConexao('instagram'), opcional: true }] : []),
     ...(!joe ? [] : [{ id: 'produtos', emoji: '🛍️', titulo: 'Mostre seus produtos', dica: n('Cadastre fotos: o Joe manda a certa para o cliente.'), ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true }]),
-    { id: 'avisos', emoji: '🔔', titulo: 'Ligue os avisos', dica: joe ? n('Saiba na hora quando o Joe fechar alguém.') : 'Saiba na hora quando algo precisar de você.', ok: notif, ir: ir('#/'), opcional: true },
-    { id: 'instalar', emoji: '📱', titulo: 'Instale o app', dica: 'Fica na tela do celular, como qualquer aplicativo.', ok: instalado(), ir: ir('#/'), opcional: true },
+    // instalar o app e ligar os avisos têm o próprio cartão no início
   ];
   const feitas = missoes.filter((m) => m.ok);
   const proxima = missoes.find((m) => !m.ok);
@@ -51,7 +48,7 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
     if (antes === null) return;
     const novas = feitas.filter((m) => !antes.split(',').includes(m.id));
     if (novas.length) {
-      toast.ok(`✅ Pronto: ${novas[0].titulo}!`);
+      toast.ok(`Pronto: ${novas[0].titulo}!`);
     }
   }, [chaveFeitas]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -291,10 +291,10 @@ function MarcaVisual() {
         <div className="col" style={{ gap: 10 }}>
           <span className="small bold">Logotipo oficial</span>
           <div className="row" style={{ gap: 12 }}>
-            <div className="thumb" style={{ width: 96, height: 96, background: '#f3f3f3' }}>{logoUrl ? <img src={logoUrl} alt="Logotipo" style={{ objectFit: 'contain' }} /> : <span className="xsmall muted">sem logo</span>}</div>
+            <div className="thumb logo-vaga">{logoUrl ? <img src={logoUrl} alt="Logotipo" style={{ objectFit: 'contain' }} /> : <span className="xsmall muted">sem logo</span>}</div>
             <div className="col" style={{ gap: 6 }}>
               <input ref={logoIn} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const k = await putBlob(f, 'lg_'); if (brand.logoKey) void deleteBlob(brand.logoKey); set({ logoKey: k }); toast.ok(n('Logo guardado. A Jesse coloca ele nas artes sem redesenhar.')); }} />
-              <button className="btn soft sm" onClick={() => logoIn.current?.click()}><Upload size={14} /> {brand.logoKey ? 'Trocar logo' : 'Enviar logo (PNG transparente)'}</button>
+              <button className="btn soft sm" onClick={() => logoIn.current?.click()}><Upload size={14} /> {brand.logoKey ? 'Trocar logo' : 'Enviar logo'}</button>
               {brand.logoKey && <button className="btn ghost sm" onClick={() => set({ logoKey: undefined })}>Tirar logo das artes</button>}
             </div>
           </div>
@@ -322,7 +322,7 @@ function MarcaVisual() {
               {BIBLIOTECA.filter((s) => s.categoria === 'direcao').map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
             </select>
           </Field>
-          <Field label="Estilo das fotos"><input className="input" value={brand.estiloFoto ?? ''} onChange={(e) => set({ estiloFoto: e.target.value })} placeholder="Ex.: luz natural, tons quentes, sem pose" /></Field>
+          <Field label="Estilo das fotos"><input className="input" value={brand.estiloFoto ?? ''} onChange={(e) => set({ estiloFoto: e.target.value })} placeholder="Ex.: luz natural, sem pose" /></Field>
         </div>
       </div>
       <div className="divider" />
@@ -503,7 +503,7 @@ export function MacPage() {
                   </select>
                 </Field>
                 <Field label="Tom de voz" className="span2"><input className="input" value={brand.tone} onChange={(e) => patch({ brand: { ...brand, tone: e.target.value } })} /></Field>
-                <Field label="Público ideal" className="span2"><input className="input" value={brand.audience} onChange={(e) => patch({ brand: { ...brand, audience: e.target.value } })} placeholder="Ex.: mulheres 25–45, bairro Jardins" /></Field>
+                <Field label="Público ideal" className="span2"><input className="input" value={brand.audience} onChange={(e) => patch({ brand: { ...brand, audience: e.target.value } })} placeholder="Ex.: mulheres de 25 a 45" /></Field>
                 <Field label="Nunca mostrar ou dizer" className="span2"><textarea className="textarea" value={brand.avoid} onChange={(e) => patch({ brand: { ...brand, avoid: e.target.value } })} placeholder="Ex.: rostos de pacientes sem autorização, preços" /></Field>
               </div>
             </div>

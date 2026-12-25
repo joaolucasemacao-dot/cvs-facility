@@ -11,7 +11,7 @@ import { AGENTS, agentList, planoCliente, type AgentId } from '../agents/registr
 import { AgentAvatar } from '../components/AgentAvatar';
 import { agentVars, Empty, Stat } from '../components/ui';
 import { greeting, timeAgo, toYMD, addDays, fmtTime, relativeDay } from '../lib/dates';
-import { money } from '../lib/util';
+import { money, plural } from '../lib/util';
 import { monthTotals, ym } from '../services/finn';
 import { ApprovalCard } from './Approvals';
 import { irParaConexao } from '../services/integrations';
@@ -22,13 +22,13 @@ function useAgentMetrics(): Record<AgentId, string> {
   const week = toYMD(addDays(new Date(), 7));
   const pendingSales = s.sales.filter((x) => !s.invoices.some((i) => i.id === x.invoiceId && (i.status === 'autorizada' || i.status === 'aguardando_aprovacao'))).length;
   return {
-    hamilton: `${pendingSales} venda(s) para faturar`,
-    joe: `${s.conversations.length} conversa(s) · ${s.conversations.filter((c) => c.needsHuman).length} pedem você`,
-    mac: `${s.posts.filter((p) => p.status === 'agendado' || p.status === 'aprovado').length} post(s) programado(s)`,
-    finn: `${s.charges.filter((c) => c.status !== 'paga' && c.due < today).length} cobrança(s) atrasada(s)`,
-    op: `${s.events.filter((e) => e.status === 'confirmado' && e.start.slice(0, 10) >= today && e.start.slice(0, 10) <= week).length} compromisso(s) em 7 dias`,
-    harvey: `${s.documents.length} documento(s) no cofre`,
-    sherlock: `${s.jobs.filter((j) => j.status === 'aberta').length} vaga(s) aberta(s) · ${s.employees.filter((e) => e.active).length} na equipe`,
+    hamilton: plural(`${pendingSales} venda(s) para faturar`),
+    joe: plural(`${s.conversations.length} conversa(s) · ${s.conversations.filter((c) => c.needsHuman).length} ${s.conversations.filter((c) => c.needsHuman).length === 1 ? 'pede' : 'pedem'} você`),
+    mac: plural(`${s.posts.filter((p) => p.status === 'agendado' || p.status === 'aprovado').length} post(s) programado(s)`),
+    finn: plural(`${s.charges.filter((c) => c.status !== 'paga' && c.due < today).length} cobrança(s) atrasada(s)`),
+    op: plural(`${s.events.filter((e) => e.status === 'confirmado' && e.start.slice(0, 10) >= today && e.start.slice(0, 10) <= week).length} compromisso(s) em 7 dias`),
+    harvey: plural(`${s.documents.length} documento(s) no cofre`),
+    sherlock: plural(`${s.jobs.filter((j) => j.status === 'aberta').length} vaga(s) aberta(s) · ${s.employees.filter((e) => e.active).length} na equipe`),
   };
 }
 
@@ -99,7 +99,7 @@ function HomeRevenda() {
         {tem('finn') && <Stat label="Receitas do mês" value={money(month.income)} delta={`Lucro ${money(month.profit)}`} tone={month.profit >= 0 ? 'good' : 'bad'} />}
         {tem('hamilton') && <Stat label="Notas autorizadas no mês" value={invoices.filter((i) => i.status === 'autorizada' && i.competence.startsWith(today.slice(0, 7))).length} delta={`${invoices.filter((i) => i.status === 'aguardando_aprovacao').length} aguardando aprovação`} />}
         <Stat label="Próximos compromissos" value={upcoming.length} delta={upcoming[0] ? `Próximo: ${relativeDay(upcoming[0].start)} ${fmtTime(upcoming[0].start)}` : 'Agenda livre'} />
-        {tem('mac') && <Stat label={n("Posts da Jesse")} value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />}
+        {tem('mac') && <Stat label={n("Posts da Jesse")} value={posts.filter((p) => p.format === 'feed').length} delta={plural(`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`)} />}
         {plano && tem('joe') && <Stat label={n("Conversas do Joe")} value={conversas.filter((c) => c.channel !== 'simulacao').length} delta={`${conversas.filter((c) => c.needsHuman).length} pedem você`} />}
       </div>
 
@@ -117,10 +117,10 @@ function HomeRevenda() {
             <span className="bar" />
             <div className="row between">
               <AgentAvatar id={a.id} size={60} />
-              <span className="chip agent">{a.role}</span>
+              <span className="chip agent hide-mobile">{a.role}</span>
             </div>
             <div>
-              <b style={{ fontSize: 17 }}>{a.name}</b>
+              <b style={{ fontSize: 17 }}>{a.name}</b><div className="xsmall bold hide-desktop" style={{ color: a.color }}>{a.role}</div>
               <p className="small text2" style={{ marginTop: 2 }}>{a.tagline}</p>
             </div>
             <div className="metric"><span className="nav-dot" style={{ background: a.color, width: 8, height: 8 }} />{metrics[a.id]}</div>

@@ -1,5 +1,6 @@
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
+import { planoCliente } from '../../agents/registry';
 import { Send, Upload, FileText, Trash2, ScanSearch, ExternalLink, Download, Copy, Scale, FolderLock, Eraser } from 'lucide-react';
 import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
@@ -19,6 +20,7 @@ import { irParaConexao } from '../../services/integrations';
 const CATS: DocCategory[] = ['Contratos', 'Trabalhista', 'Contratação', 'Societário', 'Fiscal', 'Clientes', 'Outros'];
 
 function NeedsBrain() {
+  if (planoCliente()) return <div className="banner info"><Scale size={18} /><span className="grow">{n("A inteligência do Harvey ainda não foi ligada. Enquanto isso, consulte a lei oficial na aba ")}<b>Legislação</b>.</span></div>;
   return (
     <div className="banner info"><Scale size={18} /><span className="grow">{n("O Harvey precisa do cérebro dos agentes conectado para analisar casos com segurança. Enquanto isso, consulte a legislação oficial na aba ")}<b>Legislação</b>.</span><a href="#/integracoes" className="btn agent sm" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Conectar</a></div>
   );
@@ -70,7 +72,7 @@ function Consult() {
       </div>
       <div className="composer">
         <MicButton size="sm" onResult={(r) => r.transcript && ask(r.transcript)} />
-        <textarea className="textarea grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Descreva a situação…" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} />
+        <textarea className="textarea grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Conte o caso…" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} />
         <button className="icon-btn agent" style={{ width: 46, height: 46 }} onClick={() => ask()} disabled={busy} aria-label="Enviar"><Send size={18} /></button>
       </div>
       <p className="xsmall muted mt8">{n("O Harvey orienta com base na legislação brasileira. Para processos, valores altos ou prazos correndo, procure um advogado inscrito na OAB.")}</p>

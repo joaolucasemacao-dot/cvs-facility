@@ -124,7 +124,7 @@ export function JeitoDeAtender({ onTestar }: { onTestar?: () => void }) {
         <div className="ja-faq">
           {cfg.faq.map((q) => <div key={q.id}><div className="grow"><b className="small">{q.pergunta}</b><p className="small text2">{q.resposta}</p></div><button type="button" className="icon-btn sm plain" aria-label={`Apagar: ${q.pergunta}`} onClick={() => mudar({ faq: cfg.faq.filter((x) => x.id !== q.id) })}><Trash2 size={15} /></button></div>)}
         </div>
-        <input className="input mt8" value={perg} onChange={(e) => setPerg(e.target.value)} placeholder="Pergunta. Ex.: Vocês atendem criança?" aria-label="Pergunta do cliente" />
+        <input className="input mt8" value={perg} onChange={(e) => setPerg(e.target.value)} placeholder="Ex.: Vocês atendem criança?" aria-label="Pergunta do cliente" />
         <textarea className="textarea mt8" rows={2} value={resp} onChange={(e) => setResp(e.target.value)} placeholder="Resposta certa. Ex.: Sim, a partir de 3 anos." aria-label="Resposta certa" />
         <button type="button" className="btn soft mt8" disabled={!perg.trim() || !resp.trim()} onClick={() => { mudar({ faq: [{ id: uid('q_'), pergunta: perg.trim().slice(0, 300), resposta: resp.trim().slice(0, 1200) }, ...cfg.faq] }); setPerg(''); setResp(''); toast.ok('Aprendi. Pode testar.'); }}><Plus size={16} /> Ensinar esta resposta</button>
       </section>

@@ -23,13 +23,15 @@ async function iniciar(motor: string): Promise<AutomaticSpeechRecognitionPipelin
   wasm.wasmPaths = undefined; wasm.numThreads = 1; wasm.proxy = false;
   env.useWasmCache = false; env.allowLocalModels = false;
   const bytes = new Map<string, [number, number]>();
+  let ultimo = -1;
   return await pipeline('automatic-speech-recognition', modelo.id, {
-    revision: modelo.versao, dtype: 'q8', device: 'wasm',
+    revision: modelo.versao, dtype: 'q8', device: 'wasm', session_options: { enableCpuMemArena: false, enableMemPattern: false, graphOptimizationLevel: 'disabled' }, // menos memória: o motor não guarda sobras
     progress_callback: (p) => {
       if (p.status !== 'progress') return;
       bytes.set(p.file, [p.loaded, p.total]);
       const feito = [...bytes.values()].reduce((a, [x]) => a + x, 0);
-      post({ t: 'progresso', pct: Math.min(99, Math.round((feito / modelo.bytes) * 100)) });
+      const pct = Math.min(99, Math.round((feito / modelo.bytes) * 100));
+      if (pct !== ultimo) { ultimo = pct; post({ t: 'progresso', pct }); }
     },
   });
 }

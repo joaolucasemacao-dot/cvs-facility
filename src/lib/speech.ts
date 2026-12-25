@@ -4,6 +4,7 @@ import { hostDictation } from './host';
 import { Cortador, juntar, juntarDitado, palavras, paraWav, reduzir } from './audioFala';
 import { entenderPedaco, podeOuvir, prepararOuvido, useOuvido } from './ouvido';
 import { connectorConf, connectorFeatures } from '../services/connector';
+import { CELULAR, IPHONE } from './aparelho';
 
 type SR = {
   lang: string;
@@ -28,13 +29,15 @@ function ditadoServe(): boolean {
   if (!SpeechRecognitionCtor) return false;
   try { if (localStorage.getItem(SEM_DITADO)) return false; } catch { /* sem armazenamento */ }
   const ua = navigator.userAgent;
-  const iphone = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const instalado = (navigator as { standalone?: boolean }).standalone === true;
-  return !iphone || (!instalado && /version\/[\d.]+.*safari/i.test(ua) && !/crios|fxios|edgios|copilot|opt\/|gsa\/|duckduckgo/i.test(ua));
+  return !IPHONE || (!instalado && /version\/[\d.]+.*safari/i.test(ua) && !/crios|fxios|edgios|copilot|opt\/|gsa\/|duckduckgo/i.test(ua));
 }
 const servidorOuve = () => !!connectorFeatures()?.audio;
-/** Chame ao abrir uma tela de voz: se este navegador não tem ditado, já baixa o que falta. */
-export function prepararFala() { if (!hostDictation() && !ditadoServe() && !servidorOuve()) prepararOuvido(); }
+/** Existe algum jeito de transformar a fala em texto neste aparelho? (se não, o app oferece escrever ou o 🎤 do teclado) */
+export const falaServe = () => !!hostDictation() || (canRecord && (servidorOuve() || ditadoServe() || podeOuvir()));
+export const FALE_PELO_TECLADO = 'Toque no campo de texto e use o 🎤 do teclado do celular para falar.';
+/** Chame ao abrir uma tela de voz: se este navegador não tem ditado, já baixa o que falta. No celular espera a pessoa terminar de falar, para não pesar. */
+export function prepararFala() { if (!CELULAR && !hostDictation() && !ditadoServe() && !servidorOuve()) prepararOuvido(); }
 
 async function noServidor(pcm: Float32Array): Promise<string> {
   const c = connectorConf();
@@ -45,7 +48,6 @@ async function noServidor(pcm: Float32Array): Promise<string> {
   } catch { return ''; }
 }
 
-export const canTranscribe = Boolean(SpeechRecognitionCtor) || (typeof window !== 'undefined' && podeOuvir());
 export const canRecord = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 
 export interface RecorderResult {
@@ -66,6 +68,8 @@ export function useRecorder() {
   const [live, setLive] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
+  const [mudo, setMudo] = useState(false); // gravando há um tempo e não chegou voz nenhuma
+  const [aoVivo, setAoVivo] = useState(true); // o texto aparece enquanto a pessoa fala?
 
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -108,7 +112,7 @@ export function useRecorder() {
     setLive('');
     finalRef.current = '';
     chunksRef.current = [];
-    setElapsed(0);
+    setElapsed(0); setMudo(false); setAoVivo(true);
     baseRef.current = ''; pcmRef.current = []; pedacosRef.current = []; ouvindoRef.current = false;
     // Dentro do Claude: o próprio Claude ouve e devolve o texto (precisa começar direto no toque, sem esperar nada antes)
     const d = hostDictation();
@@ -139,8 +143,8 @@ export function useRecorder() {
       }
       return;
     }
-    if (!canRecord && !canTranscribe) {
-      setError('Este aparelho não permite gravar áudio pelo navegador. Digite a instrução no campo de texto.');
+    if (!falaServe()) {
+      setError(CELULAR ? FALE_PELO_TECLADO : 'Este aparelho não permite gravar áudio pelo navegador. Digite no campo de texto.');
       return;
     }
     // criado já no toque: no iPhone, depois de esperar a permissão, ele nasceria mudo
@@ -163,6 +167,8 @@ export function useRecorder() {
       prepararOuvido();
     };
     ligarRef.current = ligarOuvido;
+    // no celular só entende depois que a pessoa termina: gravar e entender ao mesmo tempo não cabe na memória
+    const semDitado = () => { setAoVivo(false); if (!CELULAR) ligarOuvido(); };
     try {
       if (canRecord) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -202,7 +208,8 @@ export function useRecorder() {
         sr.continuous = true;
         sr.interimResults = true;
         let sessao = '';
-        const desistir = () => { keepListening.current = false; try { sr.stop(); } catch { /* noop */ } ligarOuvido(); };
+        let curtas = 0, comecou = Date.now();
+        const desistir = () => { keepListening.current = false; try { sr.stop(); } catch { /* noop */ } semDitado(); };
         sr.onresult = (e) => {
           sessao = juntarDitado(Array.from(e.results as ArrayLike<{ 0: { transcript: string } }>, (r) => r[0].transcript));
           finalRef.current = `${baseRef.current} ${sessao}`.trim();
@@ -216,18 +223,22 @@ export function useRecorder() {
         };
         sr.onend = () => {
           // ele para sozinho depois de um silêncio: guarda o que ouviu e recomeça enquanto grava
+          curtas = sessao || Date.now() - comecou > 1500 ? 0 : curtas + 1;
           baseRef.current = finalRef.current; sessao = '';
-          if (keepListening.current) { try { sr.start(); } catch { /* noop */ } }
+          if (!keepListening.current) return;
+          if (curtas >= 4) { desistir(); return; } // liga e desliga sem ouvir nada: insistir travaria o aparelho
+          window.setTimeout(() => { if (keepListening.current) { comecou = Date.now(); try { sr.start(); } catch { /* noop */ } } }, 150);
         };
         keepListening.current = true;
         try { sr.start(); srRef.current = sr; } catch { desistir(); }
         // falou por alguns segundos e o ditado não devolveu nada: não espera mais por ele
         vigiaRef.current = window.setInterval(() => { if (!finalRef.current && (cortRef.current?.voz ?? 0) > 5) { desistir(); if (vigiaRef.current) clearInterval(vigiaRef.current); } }, 1000);
-      } else ligarOuvido();
+      } else semDitado();
       startRef.current = Date.now();
-      timerRef.current = window.setInterval(() => setElapsed(Math.round((Date.now() - startRef.current) / 1000)), 250);
+      timerRef.current = window.setInterval(() => { const s = Math.round((Date.now() - startRef.current) / 1000); setElapsed(s); setMudo(s >= 12 && !finalRef.current && !!cortRef.current && cortRef.current.voz < 0.4); }, 250);
       setRecording(true);
     } catch (e) {
+      void ctx?.close().catch(() => undefined);
       cleanup();
       const name = (e as { name?: string })?.name;
       setError(name === 'NotAllowedError' ? 'Permita o uso do microfone nas configurações do navegador.' : 'Não foi possível acessar o microfone.');
@@ -277,7 +288,7 @@ export function useRecorder() {
     return fechar({ blob, transcript: dito, durationSec });
   }, [cleanup]);
 
-  return { recording, elapsed, live, error, level, start, stop };
+  return { recording, elapsed, live, error, level, mudo, aoVivo, start, stop };
 }
 
 export const fmtDuration = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

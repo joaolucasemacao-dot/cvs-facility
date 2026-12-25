@@ -9,7 +9,7 @@ import type {
   FiscalCustomer, FiscalService, HamiltonConfig, IntegrationId, IntegrationState, Invoice, Job, LegalDoc,
   PendingSale, Post, Settings, Task, TrainingItem, Transaction, Produto, ComentarioIG, CanaisJoe,
 } from './types';
-import { nowISO, uid } from '../lib/util';
+import { nowISO, uid, plural } from '../lib/util';
 import { checkBooking, freeSlots as freeSlotsOf } from '../lib/schedule';
 
 /** Todos os agentes no Haiku 5.5 por padrão (o mais econômico). Dá para trocar em Ajustes. */
@@ -212,7 +212,7 @@ export const useApp = create<AppState>()(
       setIntegration: (id, p) =>
         set((s) => ({ integrations: { ...s.integrations, [id]: { ...s.integrations[id], ...p } } })),
       log: (agent, text, link) =>
-        set((s) => ({ activity: [{ id: uid('a_'), agent, text, link, at: nowISO() }, ...s.activity].slice(0, 300) })),
+        set((s) => ({ activity: [{ id: uid('a_'), agent, text: plural(text), link, at: nowISO() }, ...s.activity].slice(0, 300) })),
 
       addTraining: (agent, item) =>
         set((s) => ({

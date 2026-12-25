@@ -6,6 +6,7 @@ import { Download, Upload, Trash2, Building2, Brain, Database, Volume1, Volume2,
 import { BusinessPhotos } from '../components/BusinessPhotos';
 import { AGENTS, agentList, planoCliente, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
+import { CELULAR } from '../lib/aparelho';
 import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMotor, setVoz, useVozConfig, useVozInfo, type ClaudeVoice } from '../lib/voz';
 import { VOZES_AGENTES } from '../lib/vozesAgentes';
 import { prepararVozesNavegador, useVozNavegador, vozesNoNavegadorInstaladas } from '../lib/vozNavegador';
@@ -29,6 +30,7 @@ import { BarChart3, Mic, KeyRound } from 'lucide-react';
 export function CompanyForm() {
   const c = useApp((s) => s.company);
   const setCompany = useApp((s) => s.setCompany);
+  const fiscal = !planoCliente() || planoCliente()!.includes('hamilton'); // dados de nota fiscal: só para quem emite nota
   const cnpjOk = !c.cnpj || isValidCNPJ(c.cnpj);
   const lookupCnpj = async () => {
     if (!isValidCNPJ(c.cnpj)) return;
@@ -47,19 +49,19 @@ export function CompanyForm() {
   return (
     <div className="grid g2">
       <Field label="Nome fantasia"><input className="input" value={c.tradeName} onChange={(e) => setCompany({ tradeName: e.target.value })} placeholder="Ex.: Clínica Vitta" /></Field>
-      <Field label="Razão social"><input className="input" value={c.name} onChange={(e) => setCompany({ name: e.target.value })} /></Field>
-      <Field label="CNPJ" error={!cnpjOk ? 'CNPJ inválido' : null} help={c.cnpj && cnpjOk ? '✓ Válido — buscamos os dados na Receita' : undefined}>
+      {fiscal && <Field label="Razão social"><input className="input" value={c.name} onChange={(e) => setCompany({ name: e.target.value })} /></Field>}
+      <Field label={fiscal ? 'CNPJ' : 'CNPJ (opcional)'} error={!cnpjOk ? 'CNPJ inválido' : null} help={c.cnpj && cnpjOk ? '✓ Válido — buscamos os dados na Receita' : undefined}>
         <input className="input" inputMode="numeric" value={formatDocument(c.cnpj)} onChange={(e) => setCompany({ cnpj: onlyDigits(e.target.value).slice(0, 14) })} onBlur={lookupCnpj} />
       </Field>
       <Field label="Ramo de atividade"><input className="input" value={c.segment} onChange={(e) => setCompany({ segment: e.target.value })} placeholder="Ex.: Clínica odontológica" /></Field>
-      <Field label="Regime tributário">
+      {fiscal && <Field label="Regime tributário">
         <select className="select" value={c.regime} onChange={(e) => setCompany({ regime: e.target.value as TaxRegime })}>
           <option value="mei">MEI</option><option value="simples">Simples Nacional</option><option value="presumido">Lucro Presumido</option><option value="real">Lucro Real</option>
         </select>
-      </Field>
-      <Field label="Inscrição municipal"><input className="input" value={c.inscricaoMunicipal} onChange={(e) => setCompany({ inscricaoMunicipal: e.target.value })} /></Field>
+      </Field>}
+      {fiscal && <Field label="Inscrição municipal"><input className="input" value={c.inscricaoMunicipal} onChange={(e) => setCompany({ inscricaoMunicipal: e.target.value })} /></Field>}
       <Field label="Cidade / UF"><div className="row"><input className="input grow" value={c.city} onChange={(e) => setCompany({ city: e.target.value })} /><select className="select" style={{ width: 90 }} value={c.uf} onChange={(e) => setCompany({ uf: e.target.value })}><option value="" />{UFS.map((u) => <option key={u}>{u}</option>)}</select></div></Field>
-      <Field label="Código IBGE do município" error={c.ibgeCode && !isValidIBGE(c.ibgeCode) ? '7 dígitos' : null} help="Preenchido pelo CNPJ. Ex.: São Paulo = 3550308"><input className="input" inputMode="numeric" value={c.ibgeCode} onChange={(e) => setCompany({ ibgeCode: onlyDigits(e.target.value).slice(0, 7) })} /></Field>
+      {fiscal && <Field label="Código IBGE do município" error={c.ibgeCode && !isValidIBGE(c.ibgeCode) ? '7 dígitos' : null} help="Preenchido pelo CNPJ. Ex.: São Paulo = 3550308"><input className="input" inputMode="numeric" value={c.ibgeCode} onChange={(e) => setCompany({ ibgeCode: onlyDigits(e.target.value).slice(0, 7) })} /></Field>}
       <Field label="Endereço" className="span2"><input className="input" value={c.address} onChange={(e) => setCompany({ address: e.target.value })} /></Field>
       <Field label="Seu nome"><input className="input" value={c.owner} onChange={(e) => setCompany({ owner: e.target.value })} /></Field>
       <Field label="WhatsApp da empresa"><input className="input" inputMode="tel" value={c.phone} onChange={(e) => setCompany({ phone: e.target.value })} /></Field>
@@ -116,7 +118,8 @@ function VozesAudio() {
         </Field>
       </div>
 
-      {temNavegador && (
+      {CELULAR && info.motor === 'aparelho' && <div className="banner info mt12"><Volume2 size={18} /><span className="small grow">No celular os agentes usam a voz do próprio aparelho, só quando você toca em <b>ouvir</b>. Assim o app fica leve e não trava.</span></div>}
+      {temNavegador && !CELULAR && (
         <div className="voz-nav mt12">
           <div className="grow">
             <b className="small">Vozes naturais neste aparelho</b>
@@ -146,7 +149,7 @@ function VozesAudio() {
             <div key={a.id} className="voz-row">
               <AgentAvatar id={a.id} size={34} />
               <div style={{ minWidth: 0 }}><b className="small">{a.name}</b><div className="xsmall muted ellipsis">{VOZES_PADRAO[a.id].perfil}</div></div>
-              {info.motor === 'navegador' ? (
+              {info.motor === 'navegador' || info.motor === 'aparelho' ? (
                 <span className="chip">{VOZES_AGENTES[a.id].genero === 'feminina' ? 'Voz feminina' : 'Voz masculina'}{VOZES_AGENTES[a.id].tom <= 0.96 ? ', grave' : ''}</span>
               ) : info.motor === 'claude' ? (
                 <select className="select" value={atual || ''} onChange={(e) => setVoz({ vozesClaude: { ...cfg.vozesClaude, [a.id]: (e.target.value || undefined) as ClaudeVoice } })}>
