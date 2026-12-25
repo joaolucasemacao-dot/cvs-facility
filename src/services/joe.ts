@@ -5,7 +5,8 @@ import { getApp } from '../store/store';
 import type { ChatMessage, Conversation, LeadStage } from '../store/types';
 import { JOE_PROMPT } from '../agents/prompts';
 import { aiReady, enm, int, obj, runAgent, str, type ToolHandler } from '../lib/ai';
-import { fmtDate, proximosDias } from '../lib/dates';
+import { fmtDate, proximosDias, toYMD } from '../lib/dates';
+import { marcadosDoCliente } from '../lib/context';
 import { agendaDeDias } from '../lib/schedule';
 import { lerAtendimento } from '../lib/atendimento';
 import { n, nomeDe } from '../lib/nomes';
@@ -201,7 +202,7 @@ export async function joeRespond(convId: string): Promise<{ text: string; sent: 
       `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoParaJoe()}`,
       '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Nunca afirme que tem um produto que não está no catálogo. Preço: só o do catálogo ou das instruções do dono.',
       `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
-      `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+      `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(getApp().events, convId, toYMD(new Date()))}`,
     ].join('\n\n');
     const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'medium' });
     text = r.text;

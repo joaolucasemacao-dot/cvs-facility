@@ -61,6 +61,11 @@ export const useAiOn = () => {
 /** Onde está a chave: 'aparelho' | 'servidor' | null */
 export const brainWhere = (): 'aparelho' | 'servidor' | 'plano' | null => { const s = brainSource(); return s ? (s.baseURL ? 'servidor' : 'aparelho') : hostSample() ? 'plano' : null; };
 
+/** quem fala com o cliente final fala pela empresa do dono, nunca pela CVS Facility */
+const identidade = (agent: AgentId, nome: string, papel: string) => (agent === 'joe'
+  ? `# Você é ${nome}, quem atende os clientes de ${getApp().company.tradeName || getApp().company.name || 'desta empresa'}. Este é o seu nome: apresente-se sempre assim, em nome da empresa. Nunca cite "CVS Facility" para o cliente: é só o sistema que a empresa usa.`
+  : `# Você é ${nome} (${papel}) da equipe CVS Facility. Este é o seu nome: apresente-se sempre assim.`);
+
 /** Contexto da empresa compartilhado com todos os agentes. */
 export function companyContext(): string {
   return companyContextOf(getApp().company);
@@ -86,7 +91,7 @@ export function buildSystem(agent: AgentId, master: string, extra = ''): BetaTex
     {
       type: 'text',
       text: [
-        `# Você é ${a.name} (${a.role}) da equipe CVS Facility. Este é o seu nome: apresente-se sempre assim.`,
+        identidade(agent, a.name, a.role),
         `## Dados da empresa\n${companyContext()}`,
         contextoDaCasa(agent),
         `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContext(agent)}`,
@@ -167,8 +172,8 @@ function toTurns(system: BetaTextBlockParam[], messages: BetaMessageParam[]): { 
   return { turns, images };
 }
 
-// dentro do Claude: com os agentes no Haiku, usa o modelo rápido do plano (gasta menos do limite)
-const tierFor = (e?: Effort) => (/haiku/.test(model()) ? 'quick' : e === 'high' ? 'complex' : e === 'low' ? 'quick' : 'default');
+// dentro do Claude: o modelo "quick" é fraco para conversa; os agentes usam o normal
+const tierFor = (e?: Effort) => (e === 'high' ? 'complex' : 'default');
 
 function planError(e: any): Error {
   const code = e?.code as string | undefined;

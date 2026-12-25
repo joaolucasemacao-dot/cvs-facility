@@ -6,8 +6,8 @@ import { registrarConsumo, type Uso } from './consumo.ts';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { CalendarEvent, Conversation, LeadStage, Produto } from '../src/store/types';
 import { JOE_PROMPT } from '../src/agents/prompts.ts';
-import { companyContextOf, trainingContextOf } from '../src/lib/context.ts';
-import { fmtDate, nowContext, proximosDias } from '../src/lib/dates.ts';
+import { companyContextOf, marcadosDoCliente, trainingContextOf } from '../src/lib/context.ts';
+import { fmtDate, nowContext, proximosDias, toYMD } from '../src/lib/dates.ts';
 import { instrucoesDoAtendimento } from '../src/lib/atendimento.ts';
 import { trocarNomes } from '../src/lib/nomes.ts';
 import { agendaDeDias, checkBooking } from '../src/lib/schedule.ts';
@@ -238,7 +238,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
     {
       type: 'text' as const,
       text: [
-        trocarNomes('# Você é o Joe, quem atende os clientes desta empresa. Este é o seu nome: apresente-se sempre assim.', v.nomes),
+        trocarNomes('# Você é o Joe, quem atende os clientes desta empresa. Este é o seu nome: apresente-se sempre assim, em nome da empresa. Nunca cite "CVS Facility" para o cliente: é só o sistema que a empresa usa.', v.nomes),
         `## Dados da empresa\n${companyContextOf(v.company)}`,
         instrucoesDoAtendimento(v.atendimento),
         `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContextOf(v.training.joe ?? [])}`,
@@ -246,7 +246,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
         `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
         `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoTexto(((st.data.produtos ?? []) as Produto[]))}`,
         '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
-        `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+        `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(v.events, convId, toYMD(new Date()))}`,
         CANAL[conv.channel] ?? CANAL.whatsapp,
       ].join('\n\n'),
     },

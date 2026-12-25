@@ -21,7 +21,7 @@ import { ILUSTRAS, ilustraDoPedido } from './ilustras';
 import { alteracaoDemo, copiaBasica, encurtar, fundoVisivel, legendaBasica, numerosInventados, tirarNumero } from './regras';
 export { alteracaoDemo, encurtar, numerosInventados };
 import { FORMATOS, SEGMENTOS, rotear, type FormatoId, type Roteamento } from './roteador';
-import { LAYOUTS, PARES, comporArte, lumHex, type LayoutId, type Medidas, type ParId } from './compositor';
+import { LAYOUTS, PARES, comporArte, contraste, hexRgb, lumHex, type LayoutId, type Medidas, type ParId } from './compositor';
 
 // ---------------- estilo por direção artística ----------------
 export const ESTILOS: Record<string, { layouts: LayoutId[]; fontes: ParId; look: PostLook }> = {
@@ -254,11 +254,18 @@ legenda: legendaBasica({ titulo, apoio, selo: c.selo, segmento: rot.segmento?.id
   };
 }
 
+/** cor de fundo com presença: nada de bege, cinza ou branco nos modelos de vitrine */
+const viva = (p: PlanoArte['paleta']) => { const [r, g, b] = hexRgb(p.fundo); return (Math.max(r, g, b) - Math.min(r, g, b) > 70) && contraste(lumHex(p.fundo), lumHex(p.acento)) >= 2.5; };
+
 function revisarPlanoIA(r: Partial<PlanoIA>, base: ReturnType<typeof planoDemo>, temFoto: boolean): { plano: Omit<PlanoArte, 'fotoKey' | 'fotoOrigem'>; textos: Textos } {
   const txt = (v: unknown, d: string, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : d);
-  const vazio = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  // campo que a IA esqueceu usa o do plano básico; vazio de propósito continua vazio
+  const vazio = (v: unknown, max: number, d = '') => (typeof v === 'string' ? v.trim().slice(0, max) : d);
   let layout = LAYOUT_IDS.includes(r.layout as LayoutId) ? (r.layout as LayoutId) : base.plano.layout as LayoutId;
   if (!temFoto && LAYOUTS.find((l) => l.id === layout)?.precisaFoto) layout = base.plano.layout as LayoutId;
+  // sem foto e sem pedido de algo discreto: sempre um modelo de vitrine (as opções ficam diferentes entre si)
+  const soVitrine = !temFoto && VITRINES.includes(base.plano.layout as LayoutId);
+  if (soVitrine) layout = base.plano.layout as LayoutId;
   if (base.plano.formato === 'revista' && temFoto) layout = 'revista';
   const fx = Number(r.analise?.foco_x), fy = Number(r.analise?.foco_y);
   return {
@@ -266,11 +273,11 @@ function revisarPlanoIA(r: Partial<PlanoIA>, base: ReturnType<typeof planoDemo>,
       ...base.plano,
       layout,
       ilustra: ILUSTRAS.includes(String(r.ilustracao)) ? String(r.ilustracao) : base.plano.ilustra,
-      fontes: PAR_IDS.includes(String(r.fontes)) ? String(r.fontes) : base.plano.fontes,
-      paleta: paletaOk(getApp().brand.cores) ? getApp().brand.cores! : paletaOk(r.paleta) ? r.paleta : base.plano.paleta,
+      fontes: !soVitrine && PAR_IDS.includes(String(r.fontes)) ? String(r.fontes) : base.plano.fontes,
+      paleta: paletaOk(getApp().brand.cores) ? getApp().brand.cores! : paletaOk(r.paleta) && (!VITRINES.includes(layout) || viva(r.paleta)) ? r.paleta : base.plano.paleta,
       look: LOOKS.includes(r.look as PostLook) ? (r.look as PostLook) : base.plano.look,
       posicaoTexto: (['base', 'topo', 'centro'] as const).includes(r.posicao_texto as 'base') ? (r.posicao_texto as 'base') : base.plano.posicaoTexto,
-      titulo: txt(r.titulo, base.plano.titulo, 70), apoio: vazio(r.apoio, 70), chamada: vazio(r.chamada, 40), selo: vazio(r.selo, 24),
+      titulo: txt(r.titulo, base.plano.titulo, 70), apoio: vazio(r.apoio, 70, base.plano.apoio), chamada: vazio(r.chamada, 40, base.plano.chamada), selo: base.plano.selo || vazio(r.selo, 24),
       foco: { x: Number.isFinite(fx) ? Math.min(1, Math.max(0, fx)) : 0.5, y: Number.isFinite(fy) ? Math.min(1, Math.max(0, fy)) : 0.42 },
       conceito: txt(r.conceito, base.plano.conceito, 200), iluminacao: vazio(r.iluminacao, 120), enquadramento: vazio(r.enquadramento, 120),
     },
@@ -480,7 +487,7 @@ export async function criarPecas(p0: PedidoJesse, onStep?: (s: string) => void):
         negocioAprovada = !!fotoNeg && r.usar_foto_do_negocio === true;
         const rev = revisarPlanoIA(r, base, !!foto || usarGerador || negocioAprovada);
         if (fotoNeg && !negocioAprovada) avisos.push('A foto do negócio salva em Ajustes não combinava com este pedido, então fiz uma peça só com texto e as cores da marca.');
-        if (r.imagem_que_falta?.trim() && !foto) avisos.push(`Para mostrar ${r.imagem_que_falta.trim().replace(/[.]$/, '')}, preciso de uma foto: anexe em "Fotos para usar na arte"${geradorPronto() ? '' : ' (ou ligue o gerador de imagens em Conexões, no app instalado)'}.`);
+        if (r.imagem_que_falta?.trim() && !foto && i === 0 && /\b(foto|imagem|retrato)/i.test(p.pedido)) avisos.push(`Para mostrar ${r.imagem_que_falta.trim().replace(/[.]$/, '')}, preciso de uma foto: anexe em "Fotos para usar na arte"${geradorPronto() ? '' : ' (ou ligue o gerador de imagens em Conexões, no app instalado)'}.`);
         plano = rev.plano;
         textos = rev.textos;
         if (r.analise && r.analise.adequada === false) avisos.push(`Foto ${i + 1}: ${r.analise.problema || 'não ficou boa para publicar'} — usei mesmo assim; se puder, mande outra.`);
