@@ -43,7 +43,8 @@ export async function cApi<T = unknown>(path: string, init: RequestInit = {}, co
   const text = await r.text();
   let data: unknown = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!r.ok && r.status !== 409) {
+  // 409 com "conflict" é a sincronização pedindo para mesclar; qualquer outro 409 é erro de verdade
+  if (!r.ok && !(r.status === 409 && (data as { conflict?: boolean } | null)?.conflict)) {
     const msg = (data as { mensagem?: string } | null)?.mensagem;
     if (r.status === 401) throw new ConnectorError(401, 'Token do servidor inválido. Confira em Conexões › Servidor da empresa.');
     throw new ConnectorError(r.status, msg || `O servidor respondeu com erro ${r.status}.`);

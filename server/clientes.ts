@@ -2,9 +2,9 @@ import { custoUS } from '../src/lib/precos.ts';
 // Clientes da revenda: cada cliente ganha um espaço próprio no MESMO servidor, em /c/<id>/,
 // com banco de dados separado (nada se mistura), só os agentes que a revenda liberou e a chave
 // do Claude da revenda (o cliente usa, mas não vê nem troca). O cliente instala o app pelo link.
-import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cifrar, decifrar } from './credenciais.ts';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from './config.ts';
@@ -16,7 +16,7 @@ import type { Fetch } from './app.ts';
 export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
 
-interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null }
+interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null; telefone: string | null; revivido: number | null }
 
 // senha fácil de ditar por telefone: sem letras/números que confundem (0/O, 1/l/I)
 const ALFA = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -31,6 +31,38 @@ export function senhaConfere(senha: string, guardado: string | null): boolean {
 const usuarioDe = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'cliente';
 
 type AppCliente = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void };
+
+/** Celular do cliente no formato do wa.me (só números, com 55). Vazio = sem celular; null = número inválido. */
+export function telefoneBR(v: unknown): string | null {
+  let d = String(v ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  if (!d) return '';
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  return /^\d{12,15}$/.test(d) ? d : null;
+}
+
+// ---- selo do link (só na demonstração): o plano grátis esquece os clientes quando dorme. O link leva, cifrado,
+// o necessário para o servidor recriar o acesso sozinho, sem ninguém precisar abrir o painel.
+interface Selo { nome: string; agentes: string[]; usuario: string; senha: string; versao: number }
+const chaveSelo = (token: string, id: string) => createHmac('sha256', token).update(`selo|${id}`).digest();
+export function fazerSelo(token: string, id: string, s: Selo): string {
+  const k = chaveSelo(token, id);
+  const mascara = AGENTES.reduce((a, x, i) => a | (s.agentes.includes(x) ? 1 << i : 0), 0);
+  const claro = Buffer.from([mascara, s.versao, s.senha, s.usuario, s.nome.slice(0, 40)].join('|'), 'utf8');
+  const iv = createHmac('sha256', k).update(claro).digest().subarray(0, 12); // mesmo conteúdo = mesmo link
+  const c = createCipheriv('aes-256-gcm', k, iv);
+  const ct = Buffer.concat([c.update(claro), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64url');
+}
+export function abrirSelo(token: string, id: string, selo: string): Selo | null {
+  try {
+    const raw = Buffer.from(selo, 'base64url');
+    const d = createDecipheriv('aes-256-gcm', chaveSelo(token, id), raw.subarray(0, 12), { authTagLength: 16 });
+    d.setAuthTag(raw.subarray(12, 28));
+    const [m, versao, senha, usuario, ...nome] = Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8').split('|');
+    const agentes = AGENTES.filter((_, i) => Number(m) & (1 << i));
+    return agentes.length ? { agentes, versao: Number(versao) || 1, senha, usuario, nome: nome.join('|') } : null;
+  } catch { return null; }
+}
 
 /** O "token do servidor" do cliente: derivado do token da revenda (nada de segredo guardado). Trocar a versão = link novo. */
 export const tokenDoCliente = (tokenRevenda: string, id: string, versao: number) =>
@@ -90,6 +122,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   if (!cols.includes('usuario')) db.exec('ALTER TABLE clientes ADD COLUMN usuario TEXT; ALTER TABLE clientes ADD COLUMN senha_hash TEXT; ALTER TABLE clientes ADD COLUMN senha_cifrada TEXT;');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS clientes_usuario ON clientes (usuario)');
   if (!cols.includes('limite_reais')) db.exec('ALTER TABLE clientes ADD COLUMN limite_reais REAL; ALTER TABLE clientes ADD COLUMN cotacao REAL; ALTER TABLE clientes ADD COLUMN alerta TEXT;');
+  if (!cols.includes('telefone')) db.exec('ALTER TABLE clientes ADD COLUMN telefone TEXT; ALTER TABLE clientes ADD COLUMN revivido INTEGER;');
   /** gasto de IA do cliente no mês, em US$ (preços da API) */
   const gastoUS = (cdb: DB) => { try { const mes = new Date().toISOString().slice(0, 7); return (cdb.prepare('SELECT modelo, entrada, saida, cache_lido, cache_criado FROM consumo WHERE dia LIKE ?').all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[]).reduce((a, r) => a + custoUS(r), 0); } catch { return 0; } };
   const tentativas = new Map<string, { n: number; desde: number }>();
@@ -155,12 +188,20 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       empresa = d?.company?.tradeName || d?.company?.name || '';
       conversas = d?.conversations?.length ?? 0;
     }
+    const senhaClara = l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) : null;
+    const selo = principal.demo && l.usuario && senhaClara ? `?a=${fazerSelo(principal.token, l.id, { nome: l.nome, agentes: JSON.parse(l.agentes) as string[], usuario: l.usuario, senha: senhaClara, versao: l.versao })}` : '';
     return {
       id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas,
       // o que a revenda manda para o cliente: o link para baixar/abrir o app, o usuário e a senha
-      instalar: `${base(req)}/c/${l.id}/`, limiteReais: l.limite_reais ?? 0, gastoReais: app ? Math.round(gastoUS(app.db) * (l.cotacao || 5.5) * 100) / 100 : 0, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
+      instalar: `${base(req)}/c/${l.id}/${selo}`, telefone: l.telefone ?? '', versao: l.versao, revivido: !!l.revivido, limiteReais: l.limite_reais ?? 0, gastoReais: app ? Math.round(gastoUS(app.db) * (l.cotacao || 5.5) * 100) / 100 : 0, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
     };
   }
+
+  const validarTelefone = (v: unknown): string => {
+    const t = telefoneBR(v);
+    if (t === null) throw new HttpError(400, 'Confira o WhatsApp do cliente: DDD + número, ex.: (13) 99999-0000.');
+    return t;
+  };
 
   /** usuário escolhido pela revenda (opcional): minúsculo, sem espaço nem acento, e sem repetir */
   const validarUsuario = (v: unknown): string | undefined => {
@@ -172,9 +213,10 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   };
 
   // demonstração: o plano grátis apaga tudo quando o servidor dorme. Os exemplos voltam sempre com o mesmo link, usuário e senha.
-  const inserir = (id: string, nome: string, agentes: string[], usuario: string, senha: string) => {
+  const inserir = (id: string, nome: string, agentes: string[], usuario: string, senha: string, versao = 1, revivido = 0) => {
     if (linha(id) || db.prepare('SELECT 1 FROM clientes WHERE usuario = ?').get(usuario)) return false;
-    db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
+    db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, ?, 1, ?)').run(id, nome, JSON.stringify(agentes), versao, new Date().toISOString());
+    if (revivido) db.prepare('UPDATE clientes SET revivido = 1 WHERE id = ?').run(id);
     darAcesso(id, nome, usuario, senha);
     return true;
   };
@@ -184,12 +226,24 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) inserir(fixo(k).toString('hex').slice(0, 12), nome, ag, k, senhaFixa(k));
     // o painel guarda no aparelho da revenda o que foi criado e devolve aqui quando o servidor acorda vazio
     router.add('POST', '/api/clientes/restaurar', async ({ req, res }) => {
-      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string }[] }>(req);
+      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; limiteReais?: number }[] }>(req);
       let n = 0;
       for (const c of (Array.isArray(b.clientes) ? b.clientes : []).slice(0, 50)) {
         const id = String(c.id ?? ''), usuario = String(c.usuario ?? ''), senha = String(c.senha ?? '');
         if (!/^[0-9a-f]{12}$/.test(id) || !/^[a-z0-9][a-z0-9._-]{0,23}$/.test(usuario) || senha.length < 8) continue;
-        if (inserir(id, String(c.nome ?? 'Cliente').slice(0, 80), validarAgentes(c.agentes), usuario, senha)) n++;
+        const agentes = (Array.isArray(c.agentes) ? c.agentes.map(String) : []).filter((x) => (AGENTES as readonly string[]).includes(x));
+        if (!agentes.length) continue;
+        const nome = String(c.nome ?? 'Cliente').slice(0, 80);
+        const versao = Number.isInteger(c.versao) && Number(c.versao) > 0 ? Number(c.versao) : 1;
+        // o cliente abriu o link antes do painel: o acesso já voltou pelo link, mas quem manda é o que está no painel
+        const ja = linha(id);
+        if (ja?.revivido) {
+          db.prepare('UPDATE clientes SET nome = ?, agentes = ?, versao = ? WHERE id = ?').run(nome, JSON.stringify(agentes), versao, id);
+          darAcesso(id, nome, undefined, senha);
+        } else if (ja || !inserir(id, nome, agentes, usuario, senha, versao)) continue;
+        db.prepare('UPDATE clientes SET revivido = 0, ativo = ?, telefone = ?, limite_reais = ? WHERE id = ?').run(c.ativo === false ? 0 : 1, telefoneBR(c.telefone) || null, Number(c.limiteReais) > 0 ? Number(c.limiteReais) : null, id);
+        atualizarAberto(linha(id)!);
+        n++;
       }
       send(res, 200, { restaurados: n });
     });
@@ -208,14 +262,16 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {
-    const b = await readJson<{ nome?: string; agentes?: unknown; usuario?: string }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; usuario?: string; telefone?: string }>(req);
     const nome = String(b.nome ?? '').trim().slice(0, 80);
     if (!nome) throw new HttpError(400, 'Dê um nome ao cliente.');
     const agentes = validarAgentes(b.agentes);
     const usuario = validarUsuario(b.usuario);
+    const telefone = validarTelefone(b.telefone);
     const id = randomBytes(6).toString('hex'); // 12 caracteres: o endereço do cliente
     db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
     darAcesso(id, nome, usuario);
+    db.prepare('UPDATE clientes SET telefone = ? WHERE id = ?').run(telefone || null, id);
     log('clientes', `Cliente criado: ${nome} (${agentes.join(', ')}).`);
     send(res, 200, resumo(req, linha(id)!));
   });
@@ -223,7 +279,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('PUT', '/api/clientes/:id', async ({ req, res, params }) => {
     const l = linha(params.id);
     if (!l) throw new HttpError(404, 'Cliente não encontrado.');
-    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean; limiteReais?: number; cotacao?: number }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean; limiteReais?: number; cotacao?: number; telefone?: string }>(req);
+    if (b.telefone !== undefined) db.prepare('UPDATE clientes SET telefone = ? WHERE id = ?').run(validarTelefone(b.telefone) || null, l.id);
     if (b.limiteReais !== undefined) {
       const v = Number(b.limiteReais);
       if (!Number.isFinite(v) || v < 0 || v > 100000) throw new HttpError(400, 'Limite inválido (use um valor em reais, ou 0 para sem limite).');
@@ -267,7 +324,24 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   async function encaminhar(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
     const m = pathname.match(/^\/c\/([^/]+)(\/.*)?$/);
     if (!m) return false;
-    const l = ID.test(m[1]) ? linha(m[1]) : undefined;
+    let l = ID.test(m[1]) ? linha(m[1]) : undefined;
+    if (principal.demo && ID.test(m[1])) {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const noLink = url.searchParams.get('a') ?? '';
+      const selo = noLink || (String(req.headers.cookie ?? '').match(/(?:^|;\s*)cvs_a=([\w-]+)/)?.[1] ?? '');
+      const s = selo && selo.length < 600 ? abrirSelo(principal.token, m[1], selo) : null;
+      if (s && !l) { inserir(m[1], s.nome, s.agentes, s.usuario, s.senha, s.versao, 1); l = linha(m[1]); }
+      if (s && noLink) res.setHeader('Set-Cookie', `cvs_a=${noLink}; Path=/c/${m[1]}/; Max-Age=34560000; SameSite=Lax${/^https/.test(base(req)) ? '; Secure' : ''}`);
+      // o app instalado abre sempre com o selo (no iPhone ele não enxerga o que o Safari guardou)
+      if (s && noLink && l?.ativo && m[2] === '/manifest.webmanifest' && principal.staticDir) {
+        try {
+          const man = JSON.parse(readFileSync(join(principal.staticDir, 'manifest.webmanifest'), 'utf8')) as Record<string, unknown>;
+          res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' });
+          res.end(JSON.stringify({ ...man, id: `/c/${m[1]}/`, start_url: `./?a=${noLink}` }));
+          return true;
+        } catch { /* sem o arquivo: segue o normal */ }
+      }
+    }
     if (!l || !l.ativo) {
       const api = (m[2] ?? '').startsWith('/api/') || (m[2] ?? '').startsWith('/webhooks/');
       if (api) send(res, l ? 403 : 404, { erro: true, mensagem: l ? 'Este acesso está suspenso. Fale com quem te vendeu o sistema.' : 'Endereço não encontrado.' });

@@ -15,6 +15,7 @@ const base = () => (window.location.origin + window.location.pathname).replace(/
 export function EntrarCliente() {
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
+  const [ver, setVer] = useState(false);
   const [busy, setBusy] = useState(false);
   const [time, setTime] = useState<{ agentes: AgentId[]; nome: string } | null>(null);
   useEffect(() => { fetch(`${base()}/api/convite`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.agentes) setTime({ nome: String(d.nome ?? ''), agentes: AGENT_ORDER.filter((a) => d.agentes.includes(a)) }); }).catch(() => undefined); }, []);
@@ -42,7 +43,8 @@ export function EntrarCliente() {
         <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Usuário</span>
           <input className="input" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="ex.: pizzariadoze" /></label>
         <label className="col mt12" style={{ gap: 6 }}><span className="small bold">Senha</span>
-          <input className="input" type="password" autoCapitalize="none" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="ex.: abcd-2345" /></label>
+          <input className="input" type={ver ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="ex.: abcd-2345" /></label>
+        <label className="row small mt8" style={{ gap: 8 }}><input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar a senha</label>
         <button className="btn primary block mt16" type="submit" disabled={busy}>{busy ? <Spinner /> : <LogIn size={18} />} Entrar</button>
         <div className="mt16"><InstalarApp /></div>
         <p className="xsmall muted mt16" style={{ textAlign: 'center' }}><a href="privacidade" target="_blank" rel="noreferrer">Privacidade</a> · <a href="termos" target="_blank" rel="noreferrer">Termos de uso</a></p>

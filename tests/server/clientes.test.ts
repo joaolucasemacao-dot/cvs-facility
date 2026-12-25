@@ -210,3 +210,39 @@ test('demonstração: exemplos com link e senha que não mudam, e o painel recri
     assert.equal((await fetch(`${b.url}/api/clientes/restaurar`, { method: 'POST', body: '{}' })).status, 401, 'sem a senha do painel não restaura');
   } finally { await b.close(); }
 });
+
+test('demonstração: o link do cliente recria o acesso sozinho, sem o painel; o painel continua mandando', async () => {
+  type C = { id: string; nome: string; agentes: string[]; usuario: string; senha: string; instalar: string; telefone: string; versao: number; ativo: boolean; revivido: boolean };
+  const abrir = () => start({ ...cfgBase(), demo: true });
+  const caminho = (u: string) => u.replace(/^https?:\/\/[^/]+/, '');
+  const entrar = (url: string, c: C, senha = c.senha) => fetch(`${url}/c/${c.id}/api/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: c.usuario, senha }) });
+  const a = await abrir();
+  let c: C; let token = '';
+  try {
+    const x = await (await a.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Salão da Bia | Ção', agentes: ['joe', 'mac'], telefone: '(13) 99999-0000' }) })).json() as C;
+    assert.equal(x.telefone, '5513999990000');
+    c = await (await a.api(`/api/clientes/${x.id}/nova-senha`, { method: 'POST' })).json() as C;
+    assert.equal(c.versao, 2);
+    token = (await (await entrar(a.url, c)).json() as { token: string }).token;
+    assert.equal((await a.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'X', agentes: ['joe'], telefone: '123' }) })).status, 400, 'celular incompleto');
+  } finally { await a.close(); }
+  const b = await abrir(); // o servidor dormiu e esqueceu tudo
+  try {
+    assert.equal((await fetch(`${b.url}/c/${c.id}/api/convite`)).status, 404, 'sem o link certo, nada volta');
+    assert.equal((await fetch(`${b.url}/c/${c.id}/api/convite?a=${'A'.repeat(90)}`)).status, 404, 'selo inventado não vale');
+    const selo = new URL(c.instalar).searchParams.get('a')!;
+    assert.equal((await fetch(`${b.url}/c/abcdef123456/api/convite?a=${selo}`)).status, 404, 'selo de um cliente não serve para outro');
+    const r = await fetch(`${b.url}${caminho(c.instalar).replace('?', 'api/convite?')}`);
+    assert.deepEqual(await r.json(), { agentes: ['joe', 'mac'], nome: 'Salão da Bia | Ção' });
+    assert.match(r.headers.get('set-cookie') ?? '', new RegExp(`cvs_a=.*Path=/c/${c.id}/`));
+    assert.equal((await entrar(b.url, c)).status, 200, 'mesma senha');
+    assert.equal((await fetch(`${b.url}/c/${c.id}/api/status`, { headers: { Authorization: `Bearer ${token}` } })).status, 200, 'o aparelho que já estava dentro continua dentro');
+    // no painel ele estava suspenso e só com o Joe: vale o painel
+    await b.api('/api/clientes/restaurar', { method: 'POST', body: JSON.stringify({ clientes: [{ ...c, agentes: ['joe'], ativo: false }] }) });
+    const d = (await (await b.api('/api/clientes')).json() as { clientes: C[] }).clientes.find((x) => x.id === c.id)!;
+    assert.deepEqual([d.ativo, d.agentes, d.telefone, d.senha, d.versao, d.revivido], [false, ['joe'], '5513999990000', c.senha, 2, false]);
+    assert.equal((await fetch(`${b.url}${caminho(c.instalar)}`)).status, 403, 'suspenso continua suspenso');
+  } finally { await b.close(); }
+  const p = await start(cfgBase()); // servidor pago: link limpo, sem selo
+  try { assert.match((await (await p.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Y', agentes: ['joe'] }) })).json() as C).instalar, /\/c\/[0-9a-f]{12}\/$/); } finally { await p.close(); }
+});

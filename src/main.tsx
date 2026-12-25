@@ -6,11 +6,13 @@ import { recoverInterrupted, reconcileProcessing } from './services/hamilton';
 import { entrarPeloConvite, refreshConnector } from './services/connector';
 import { definirPlano } from './agents/registry';
 import { useApp } from './store/store';
+import { guardarSelo } from './lib/espaco';
 import { startSync } from './services/sync';
 import { initHost } from './lib/host';
 import { prepararVozesSeNecessario } from './lib/voz';
 import './styles.css';
 
+guardarSelo(); // demonstração: o link do cliente traz o que o servidor precisa para lembrar dele
 // funciona offline e instala como app; em ambientes que bloqueiam service worker, segue sem ele
 // (dentro do Claude o app roda num quadro, onde não há modo offline: nem tenta)
 const emQuadro = (() => { try { return window.self !== window.top; } catch { return true; } })();
