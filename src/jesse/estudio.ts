@@ -15,7 +15,10 @@ import { addDays, toLocalISO } from '../lib/dates';
 import { cApi, connectorFeatures } from '../services/connector';
 import { cartao, porId } from './biblioteca';
 import { produtoCitado } from '../services/catalogo';
-import { alteracaoDemo, copiaBasica, encurtar, fundoVisivel, numerosInventados, tirarNumero } from './regras';
+import { seloDoPedido } from './regras';
+import { VITRINES } from './vitrine';
+import { ILUSTRAS, ilustraDoPedido } from './ilustras';
+import { alteracaoDemo, copiaBasica, encurtar, fundoVisivel, legendaBasica, numerosInventados, tirarNumero } from './regras';
 export { alteracaoDemo, encurtar, numerosInventados };
 import { FORMATOS, SEGMENTOS, rotear, type FormatoId, type Roteamento } from './roteador';
 import { LAYOUTS, PARES, comporArte, lumHex, type LayoutId, type Medidas, type ParId } from './compositor';
@@ -60,6 +63,22 @@ const PALETAS: Record<string, PlanoArte['paleta']> = {
   educacao: { fundo: '#F5F7FB', texto: '#1C2B4A', acento: '#E39A1E' },
   tecnologia: { fundo: '#0D1117', texto: '#F0F6FC', acento: '#4F8CFF' },
 };
+/** cores fortes dos modelos de vitrine: chamam atenção no feed e o texto continua fácil de ler */
+const VIVAS: Record<string, PlanoArte['paleta']> = {
+  odonto: { fundo: '#0B6E75', texto: '#FFFFFF', acento: '#FFD166' }, saude: { fundo: '#1259B5', texto: '#FFFFFF', acento: '#7CF5C4' }, beleza: { fundo: '#A8265F', texto: '#FFFFFF', acento: '#FFD3B0' },
+  fitness: { fundo: '#121212', texto: '#FFFFFF', acento: '#D7FF2F' }, restaurante: { fundo: '#C8230F', texto: '#FFFFFF', acento: '#FFC72C' }, imobiliaria: { fundo: '#0F3D5E', texto: '#FFFFFF', acento: '#FFB627' },
+  arquitetura: { fundo: '#2B3A42', texto: '#FFFFFF', acento: '#F0C060' }, barbearia: { fundo: '#1B2540', texto: '#FFFFFF', acento: '#F5A83C' }, moda: { fundo: '#C9184A', texto: '#FFFFFF', acento: '#FFD23F' },
+  juridico: { fundo: '#1B2A41', texto: '#FFFFFF', acento: '#E0B95C' }, ecommerce: { fundo: '#5B2BE0', texto: '#FFFFFF', acento: '#FFE14D' }, hotel: { fundo: '#0E6480', texto: '#FFFFFF', acento: '#FFD27D' },
+  pet: { fundo: '#BF4408', texto: '#FFFFFF', acento: '#FFE08A' }, educacao: { fundo: '#2746D8', texto: '#FFFFFF', acento: '#FFD43B' }, tecnologia: { fundo: '#2A1FA8', texto: '#FFFFFF', acento: '#4DE1C1' },
+};
+function paletaViva(brand: Brand, segmento: string | null, pedido: string, variacao: number): PlanoArte['paleta'] {
+  if (paletaOk(brand.cores)) return brand.cores;
+  if (/natal/i.test(pedido)) return { fundo: variacao % 2 ? '#B3121D' : '#0F5132', texto: '#FFFFFF', acento: '#FFC93C' };
+  if (/black ?friday/i.test(pedido)) return { fundo: '#0B0B0B', texto: '#FFFFFF', acento: '#FFD400' };
+  const p = (segmento && VIVAS[segmento]) || { fundo: '#5A24B8', texto: '#FFFFFF', acento: '#FFD43B' };
+  // a segunda peça inverte as cores: a cor alegre vira fundo
+  return variacao % 3 === 2 && lumHex(p.acento) > 0.45 ? { fundo: p.acento, texto: '#141414', acento: p.fundo } : p;
+}
 const HEX = /^#[0-9a-f]{6}$/i;
 const paletaOk = (p: unknown): p is PlanoArte['paleta'] => !!p && typeof p === 'object' && ['fundo', 'texto', 'acento'].every((k) => HEX.test(String((p as Record<string, unknown>)[k])));
 
@@ -150,6 +169,7 @@ const CAMPOS_PLANO = {
   resumo_cliente: str('Uma frase curta para o cliente: o que você vai criar (sem termos técnicos)'),
   conceito: str('A ideia central da peça'),
   layout: enm(LAYOUT_IDS),
+  ilustracao: enm(ILUSTRAS),
   fontes: enm(PAR_IDS),
   paleta: obj({ fundo: str('#RRGGBB'), texto: str('#RRGGBB'), acento: str('#RRGGBB') }),
   look: enm(LOOKS),
@@ -173,7 +193,7 @@ const SCHEMA_PLANO = obj(CAMPOS_PLANO);
 
 interface PlanoIA {
   analise?: { papel: string; descricao: string; pessoas_identificaveis: boolean; cores_predominantes: string[]; adequada: boolean; problema: string; foco_x: number; foco_y: number; estilo_fotografico?: string };
-  resumo_cliente: string; conceito: string; layout: string; fontes: string; paleta: PlanoArte['paleta']; look: string; posicao_texto: string;
+  resumo_cliente: string; conceito: string; layout: string; ilustracao?: string; fontes: string; paleta: PlanoArte['paleta']; look: string; posicao_texto: string;
   titulo: string; apoio: string; chamada: string; selo: string; iluminacao: string; enquadramento: string;
   legenda: string; hashtags: string[]; alt_text: string; story_texto: string; melhor_horario: string; prompt_imagem: string;
   usar_foto_do_negocio?: boolean; imagem_que_falta?: string;
@@ -188,6 +208,8 @@ function extraDirecao(rot: Roteamento, formato: FormatoId): string {
     `## Direção desta peça (Visual Skill Router)`,
     `Segmento: ${rot.segmento?.nome ?? 'geral'}${rot.segmento ? ` (tom visual: ${rot.segmento.tom})` : ''} · Objetivo: ${rot.objetivo} · Formato: ${FORMATOS[formato].nome} (${FORMATOS[formato].w}x${FORMATOS[formato].h}) · Público: ${rot.publico}`,
     `Direção artística: ${rot.direcao.nome}. Layouts que combinam: ${est.layouts.join(', ')}. Tipografia sugerida: ${est.fontes}.`,
+    `Sem foto, prefira os layouts vitrine, cartaz e arco: fundo em cor forte, a "ilustracao" que melhor mostra o assunto e, em "selo", o preço ou desconto que o cliente informou (ex.: "R$ 120", "20% OFF"). Não repita o preço no título. Escolha paleta viva, com fundo saturado ou bem escuro e acento luminoso. Só vá para minimal, tipografico ou luxo se o cliente pedir algo discreto ou se a marca for assim.`,
+    `Escreva como gente: título que mostra o benefício ou o produto, legenda específica deste pedido, sem frase genérica que serviria para qualquer empresa.`,
     `## Especialidades carregadas (siga estas regras)`,
     ...rot.skills.map(cartao),
     `## Regras inegociáveis`,
@@ -202,25 +224,32 @@ function planoDemo(rot: Roteamento, formato: FormatoId, pedido: string, variacao
   const { brand, company } = getApp();
   const est = estiloDe(rot.direcao.id);
   const layoutsComFoto = est.layouts.filter((l) => temFoto || !LAYOUTS.find((x) => x.id === l)?.precisaFoto);
-  const lista = layoutsComFoto.length ? layoutsComFoto : (['tipografico', 'minimal'] as LayoutId[]);
+  const doEstilo = layoutsComFoto.length ? layoutsComFoto : (['tipografico', 'minimal'] as LayoutId[]);
+  // só fica discreto quando o dono pede; o normal é cor forte, ilustração e selo de preço
+  const discreto = /minimal|luxo|luxuos|sofisticad|elegante|clean|discret|s[oó] texto|tipogr[aá]f|editorial|vintage|retr[oô]|suic|su[ií][cç]o|art.?d[eé]co/i.test(pedido);
+  const temOferta = !!seloDoPedido(pedido);
+  const lista: LayoutId[] = discreto ? doEstilo : !temFoto ? VITRINES : temOferta ? ['arco', 'vitrine', doEstilo[0]] : [doEstilo[0], 'arco', 'vitrine'];
   const layout: LayoutId = formato === 'revista' && temFoto ? 'revista' : lista[variacao % lista.length];
+  const ehVitrine = VITRINES.includes(layout);
   const nome = company.tradeName || company.name || 'nossa equipe';
   const c = copiaBasica(pedido || '', rot.segmento?.id ?? null, rot.objetivo, nome, variacao);
   const titulo = c.titulo;
-  const apoio = c.apoio;
-  const chamada = rot.objetivo === 'institucional' || rot.objetivo === 'conteudo' ? '' : rot.segmento?.id === 'odonto' || rot.segmento?.id === 'saude' ? 'Agende sua avaliação' : 'Fale com a gente';
+  const recado = /\b(feliz|boas festas|obrigad)/i.test(c.titulo);
+  const apoio = recado ? (/natal|ano novo|festas/i.test(c.titulo) ? 'Boas festas para você' : 'De coração, para você') : c.apoio;
+  const chamada = rot.objetivo === 'institucional' || rot.objetivo === 'conteudo' ? '' : rot.segmento?.id === 'odonto' || rot.segmento?.id === 'saude' ? 'Agende sua avaliação' : /matr[ií]cul|aula|curso/i.test(pedido) ? 'Garanta a sua vaga' : rot.segmento?.id === 'restaurante' ? 'Peça o seu agora' : ['beleza', 'barbearia'].includes(rot.segmento?.id ?? '') ? 'Agende o seu horário' : temOferta ? 'Garanta o seu' : 'Fale com a gente';
   const tags = [rot.segmento?.nome, company.segment, company.city].filter(Boolean).map((t) => `#${String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`);
   return {
     plano: {
-      formato, layout, fontes: (brand.fontes as ParId) || est.fontes, paleta: paletaDaMarca(brand, rot.segmento?.id ?? null),
-      titulo, apoio, chamada, selo: c.selo, look: temFoto ? est.look : brand.defaultLook, foco: { x: 0.5, y: 0.42 },
+      formato, layout, fontes: (brand.fontes as ParId) || (ehVitrine ? (['impacto', 'moderna', 'humanista'] as ParId[])[VITRINES.indexOf(layout)] : est.fontes), paleta: ehVitrine ? paletaViva(brand, rot.segmento?.id ?? null, pedido, variacao) : paletaDaMarca(brand, rot.segmento?.id ?? null),
+      ilustra: ilustraDoPedido(pedido, rot.segmento?.id ?? null, `${company.segment} ${nome}`),
+      titulo, apoio, chamada: recado ? '' : chamada, selo: c.selo, look: temFoto ? est.look : brand.defaultLook, foco: { x: 0.5, y: 0.42 },
       posicaoTexto: layout === 'foto-cheia' || layout === 'impacto' || layout === 'luxo' || layout === 'revista' ? 'base' : 'centro',
       conceito: `${rot.direcao.nome} para ${rot.segmento?.nome ?? 'a marca'}: ${titulo}`, direcao: rot.direcao.id,
     },
     textos: {
-      legenda: `${pedido.trim() ? `${titulo}${c.selo ? ` — ${c.selo.toLowerCase()}` : ''}.` : `${titulo}.`}\n\nNa ${nome}, cada detalhe é pensado para você.\n\n${chamada ? `${chamada} pelo link da bio ou no direct. 💬` : 'Conte pra gente o que achou. 💬'}`,
+legenda: legendaBasica({ titulo, apoio, selo: c.selo, segmento: rot.segmento?.id ?? null, empresa: nome, endereco: company.address ?? '', variacao, objetivo: rot.objetivo, chamada }),
       hashtags: [...new Set(tags)].slice(0, 8), alt: `Arte da ${nome}: ${titulo}.`, story: titulo.split(' ').slice(0, 6).join(' '),
-      horario: ['12:00', '18:30', '19:30'][variacao % 3], resumo: `Vou criar uma peça ${rot.direcao.nome.toLowerCase()} para ${FORMATOS[formato].nome}.`, promptImagem: '',
+      horario: ['12:00', '18:30', '19:30'][variacao % 3], resumo: `Fiz a arte de "${titulo}"${c.selo ? ` com o selo ${c.selo}` : ''} para ${FORMATOS[formato].nome}.`, promptImagem: '',
     },
   };
 }
@@ -236,6 +265,7 @@ function revisarPlanoIA(r: Partial<PlanoIA>, base: ReturnType<typeof planoDemo>,
     plano: {
       ...base.plano,
       layout,
+      ilustra: ILUSTRAS.includes(String(r.ilustracao)) ? String(r.ilustracao) : base.plano.ilustra,
       fontes: PAR_IDS.includes(String(r.fontes)) ? String(r.fontes) : base.plano.fontes,
       paleta: paletaOk(getApp().brand.cores) ? getApp().brand.cores! : paletaOk(r.paleta) ? r.paleta : base.plano.paleta,
       look: LOOKS.includes(r.look as PostLook) ? (r.look as PostLook) : base.plano.look,
@@ -311,7 +341,7 @@ export async function produzirVersao(plano0: PlanoArte, ctx: { pedido: string; l
     const { blob, medidas } = await comporArte({
       formato: plano.formato as FormatoId, layout: plano.layout as LayoutId, fontes: plano.fontes as ParId, paleta: plano.paleta,
       titulo: plano.titulo, apoio: plano.apoio, chamada: plano.chamada, selo: plano.selo, handle: brand.handle || company.instagram || '',
-      look: plano.look, foco: plano.foco, posicaoTexto: plano.posicaoTexto, foto, logo, marca: company.tradeName || company.name, reforco: plano.reforco,
+      look: plano.look, foco: plano.foco, posicaoTexto: plano.posicaoTexto, foto, logo, marca: company.tradeName || company.name, reforco: plano.reforco, ilustra: plano.ilustra,
     });
     const tec = revisaoTecnica(medidas, plano, fontes, ctx.legenda);
     let ia: RevisaoIA | null = null;
@@ -617,7 +647,7 @@ export async function outraVersao(p: Post, onStep?: (s: string) => void): Promis
   const atual = planoDoPost(p);
   const est = estiloDe(atual.direcao);
   const usados = new Set((p.versoes ?? []).map((v) => v.plano.layout));
-  const possiveis = [...est.layouts, ...LAYOUT_IDS].filter((l, i, a) => a.indexOf(l) === i && (atual.fotoKey || !LAYOUTS.find((x) => x.id === l)?.precisaFoto));
+  const possiveis = [...(VITRINES.includes(atual.layout as LayoutId) ? VITRINES : est.layouts), ...LAYOUT_IDS].filter((l, i, a) => a.indexOf(l) === i && (atual.fotoKey || !LAYOUTS.find((x) => x.id === l)?.precisaFoto));
   const layout = possiveis.find((l) => !usados.has(l)) ?? possiveis[(possiveis.indexOf(atual.layout as LayoutId) + 1) % possiveis.length];
   const fontes = layout === 'luxo' ? 'luxo' : layout === 'impacto' ? 'impacto' : atual.fontes;
   const plano: PlanoArte = { ...atual, layout, fontes, posicaoTexto: layout === 'foto-cheia' || layout === 'impacto' ? (atual.posicaoTexto === 'base' ? 'topo' : 'base') : 'centro', reforco: 0 };
@@ -653,7 +683,7 @@ export async function exportarFormato(p: Post, formato: FormatoId, tipo: 'image/
     formato, layout: plano.layout as LayoutId, fontes: plano.fontes as ParId, paleta: plano.paleta, titulo: plano.titulo, apoio: plano.apoio,
     chamada: plano.chamada, selo: plano.selo, handle: brand.handle || company.instagram || '', look: plano.look, foco: plano.foco,
     posicaoTexto: plano.posicaoTexto, foto: plano.fotoKey ? await getBlob(plano.fotoKey) : null, logo: brand.logoKey ? await getBlob(brand.logoKey) : null,
-    marca: company.tradeName || company.name, reforco: plano.reforco,
+    marca: company.tradeName || company.name, reforco: plano.reforco, ilustra: plano.ilustra,
   }, tipo);
   return blob;
 }

@@ -1,3 +1,4 @@
+import { n } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, MessagesSquare, Send, Undo2 } from 'lucide-react';
 import { AGENTS, type AgentId } from '../agents/registry';
@@ -38,13 +39,13 @@ export const artigo = (agent: AgentId) => (VOZES_AGENTES[agent].genero === 'femi
 export const comAgente = (agent: AgentId) => `${VOZES_AGENTES[agent].genero === 'feminina' ? 'a' : 'o'} ${AGENTS[agent].name}`;
 
 const SUGESTOES: Record<AgentId, string[]> = {
-  joe: ['Joe, como foram as vendas hoje?', 'Quem precisa de resposta?'],
-  mac: ['Jesse, cria um post da promoção de clareamento', 'Quantos posts temos agendados?'],
-  finn: ['Milton, paguei 450 de internet hoje', 'Como está o caixa este mês?'],
-  op: ['Lex, marca reunião com o contador amanhã às 10h', 'O que tenho hoje?'],
-  harvey: ['Harvey, posso demitir no período de experiência?', 'Algum documento vencendo?'],
-  sherlock: ['Sherlock, abre uma vaga de recepcionista', 'Como está o processo seletivo?'],
-  hamilton: ['Hamilton, quantas notas emitimos este mês?', 'Tem nota com erro?'],
+  joe: [n('Joe, como foram as vendas hoje?'), 'Quem precisa de resposta?'],
+  mac: [n('Jesse, cria um post da promoção de clareamento'), 'Quantos posts temos agendados?'],
+  finn: [n('Milton, paguei 450 de internet hoje'), 'Como está o caixa este mês?'],
+  op: [n('Lex, marca reunião com o contador amanhã às 10h'), 'O que tenho hoje?'],
+  harvey: [n('Harvey, posso demitir no período de experiência?'), 'Algum documento vencendo?'],
+  sherlock: [n('Sherlock, abre uma vaga de recepcionista'), 'Como está o processo seletivo?'],
+  hamilton: [n('Hamilton, quantas notas emitimos este mês?'), 'Tem nota com erro?'],
 };
 
 /** Conversa do dono com o agente: ele responde, faz o que foi pedido (com desfazer) e a resposta já sai falada. */

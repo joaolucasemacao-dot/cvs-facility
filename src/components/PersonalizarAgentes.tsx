@@ -1,5 +1,6 @@
 // "Agora vamos personalizar seus agentes": cada agente faz as perguntas dele e o dono responde em áudio.
 // As respostas viram o cérebro de cada agente. O Joe só fecha com todas as perguntas respondidas (ou "não se aplica").
+import { n } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Pause, Check, PenLine, ChevronRight, CircleCheck, Circle } from 'lucide-react';
 import { AGENTS, planoCliente } from '../agents/registry';
@@ -98,9 +99,9 @@ export function PersonalizarAgentes({ onFim, onDepois }: { onFim: () => void; on
         <h2 className="onboard-title">Agora vamos personalizar seus agentes</h2>
         <p className="small text2" style={{ maxWidth: 480 }}>Cada um vai te fazer as perguntas dele. Responda falando, do seu jeito. É isso que vira o cérebro deles. Quanto mais completo, menos chance de erro.</p>
         <div className="row wrap" style={{ gap: 10, justifyContent: 'center' }}>{ORDEM.map((a) => <div key={a} className="col" style={{ alignItems: 'center', gap: 4 }}><AgentAvatar id={a} size={44} /><span className="xsmall">{AGENTS[a].name}</span></div>)}</div>
-        <button className="btn primary" onClick={() => setInicio(false)}>Começar pelo Joe <ChevronRight size={16} /></button>
+        <button className="btn primary" onClick={() => setInicio(false)}>{n("Começar pelo Joe ")}<ChevronRight size={16} /></button>
         {onDepois && <button className="btn ghost sm" onClick={onDepois}>Fazer depois</button>}
-        <p className="xsmall muted">O Hamilton (notas fiscais) fica para depois: as regras dele você define em outro momento.</p>
+        <p className="xsmall muted">{n("O Hamilton (notas fiscais) fica para depois: as regras dele você define em outro momento.")}</p>
       </div>
     );
   }

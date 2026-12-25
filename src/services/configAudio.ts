@@ -1,3 +1,4 @@
+import { n } from '../lib/nomes';
 import { agenteDoPlano, planoCliente } from '../agents/registry';
 // Áudio de boas-vindas → configuração pronta da equipe (o dono revisa antes de salvar).
 // Hamilton fica de fora de propósito: o dono ainda vai definir as regras dele.
@@ -8,6 +9,8 @@ import { aiReady, arr, enm, int, nullable, num, obj, str, structured } from '../
 import { demoExtract, EXPENSE_CATEGORIES, type ExtractedTx } from '../lib/extract';
 import { horarioFalado, separarPorAgente, type AgenteConfig } from '../lib/explicacao';
 import { toTransaction } from './finn';
+import { FICHA, fichaDaFala, lerAtendimento, somarFicha, type ConfigAtendimento, type Preco } from '../lib/atendimento';
+import { uid } from '../lib/util';
 
 export const AGENTES_CONFIG: AgenteConfig[] = ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'];
 
@@ -18,6 +21,10 @@ export interface PropostaConfig {
   agentes: Partial<Record<AgenteConfig, string>>;
   despesas: ExtractedTx[];
   marca: { tom: string; publico: string; evitar: string };
+  /** partes da ficha da empresa e respostas certas tiradas da fala */
+  ficha: ConfigAtendimento['ficha'];
+  faq: { pergunta: string; resposta: string }[];
+  preco: Preco | '';
   pendencias: string[];
   usouIA: boolean;
 }
@@ -27,7 +34,8 @@ O dono gravou um áudio explicando como a empresa funciona. Transforme a fala de
 - Joe (vendas e WhatsApp), Jesse (Instagram e artes), Milton (finanças), Lex (operações e agenda), Harvey (jurídico), Sherlock (RH e contratações).
 - NÃO configure o Hamilton (notas fiscais): o dono vai definir as regras dele depois.
 Escreva as instruções de cada agente na segunda pessoa ("Você deve…"), práticas, curtas e fiéis ao que o dono disse.
-Nunca invente preço, valor, horário, nome ou regra que ele não falou. O que faltar vai em "pendencias" (perguntas curtas para o dono responder depois).`;
+Nunca invente preço, valor, horário, nome ou regra que ele não falou. Ordem do dono sobre como falar (um bordão, uma despedida, "em toda resposta diga…") vai no agente certo com as palavras exatas dele, começando por "Em toda resposta, diga" quando valer sempre.
+O que faltar vai em "pendencias" (perguntas curtas para o dono responder depois).`;
 
 const SCHEMA = obj({
   resumo: str('Como a empresa funciona, em 3 a 6 frases, para todos os agentes lerem'),
@@ -42,6 +50,13 @@ const SCHEMA = obj({
   sherlock: str('Equipe e contratações. Vazio se nada foi dito'),
   despesas_fixas: arr(obj({ descricao: str(), valor: num(), dia_vencimento: nullable(int() as Record<string, unknown>), categoria: enm(EXPENSE_CATEGORIES) })),
   tom_da_marca: str(), publico: str(), nunca_mostrar_ou_dizer: str(),
+  ficha: obj({
+    servicos: str('O que vende e quanto custa: um item por linha, no formato "Item: R$ valor". Só preços ditos. Vazio se nada'),
+    funciona: str('Como funciona o serviço ou a compra, do ponto de vista do cliente'), pagamento: str('Formas de pagamento e parcelas'), entrega: str('Onde atende, endereço dito, entrega, frete, região'),
+    regras: str('Remarcação, cancelamento, troca, garantia, prazo'), diferenciais: str('Por que escolher a empresa'), nunca: str('O que o dono proibiu dizer, prometer ou fazer'), chamar: str('Quando chamar o dono ou uma pessoa'),
+  }),
+  perguntas_e_respostas: arr(obj({ pergunta: str('Pergunta que um cliente faria'), resposta: str('Resposta fiel ao que o dono disse') })),
+  regra_de_preco: enm(['falar', 'ideia', 'reuniao', 'nao_disse']),
   pendencias: arr(str()),
 });
 
@@ -50,6 +65,7 @@ interface RespostaIA {
   joe: string; mac: string; finn: string; op: string; harvey: string; sherlock: string;
   despesas_fixas: { descricao: string; valor: number; dia_vencimento: number | null; categoria: string }[];
   tom_da_marca: string; publico: string; nunca_mostrar_ou_dizer: string; pendencias: string[];
+  ficha?: ConfigAtendimento['ficha']; perguntas_e_respostas?: { pergunta: string; resposta: string }[]; regra_de_preco?: string;
 }
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -73,6 +89,9 @@ export function propostaBasica(t: string): PropostaConfig {
     agentes: separarPorAgente(t),
     despesas,
     marca: { tom: '', publico: '', evitar: evitar || (marca.includes('nunca') ? marca.replace('O que o dono explicou: ', '') : '') },
+    ficha: fichaDaFala(t),
+    faq: [],
+    preco: /pre[cç]o[^.]{0,60}(s[oó] na|na|para a|pra) (reuni[aã]o|avalia[cç][aã]o|consulta|visita)|n[aã]o (fal|diz|pass)\w* (o )?(pre[cç]o|valor)/i.test(t) ? 'reuniao' : '',
     pendencias: [],
     usouIA: false,
   });
@@ -104,6 +123,9 @@ export async function proporConfiguracao(transcricao: string): Promise<PropostaC
         categoria: (EXPENSE_CATEGORIES.includes(d.categoria as never) ? d.categoria : 'Outras despesas') as ExtractedTx['categoria'], precisa_confirmar: false,
       })),
     marca: { tom: (r.tom_da_marca || '').slice(0, 200), publico: (r.publico || '').slice(0, 200), evitar: (r.nunca_mostrar_ou_dizer || '').slice(0, 400) },
+    ficha: Object.fromEntries(FICHA.map((f) => [f.id, String(r.ficha?.[f.id] ?? '').trim().slice(0, 3000)]).filter(([, v]) => v)),
+    faq: (Array.isArray(r.perguntas_e_respostas) ? r.perguntas_e_respostas : []).filter((q) => q?.pergunta?.trim() && q?.resposta?.trim()).slice(0, 12),
+    preco: r.regra_de_preco === 'falar' || r.regra_de_preco === 'ideia' || r.regra_de_preco === 'reuniao' ? r.regra_de_preco : base.preco,
     pendencias: (Array.isArray(r.pendencias) ? r.pendencias : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 10),
     usouIA: true,
   });
@@ -120,6 +142,10 @@ export function aplicarConfiguracao(p: PropostaConfig, e: Escolhas, duracaoSeg: 
   if (e.horario && p.horario.abre && p.horario.fecha) { company.openHour = p.horario.abre; company.closeHour = p.horario.fecha; feito.push(`Horário: ${p.horario.abre}–${p.horario.fecha}.`); }
   if (e.horario && p.horario.dias?.length) company.workDays = p.horario.dias;
   s.patch({ company: { ...s.company, ...company } });
+  const at = lerAtendimento(s.atendimento);
+  const ficha = somarFicha(at.ficha, p.ficha);
+  s.patch({ atendimento: { ...at, ficha, preco: p.preco || at.preco, faq: [...p.faq.filter((q) => !at.faq.some((x) => x.pergunta === q.pergunta)).map((q) => ({ ...q, id: uid('q_') })), ...at.faq] } });
+  if (Object.keys(p.ficha).length) feito.push('A ficha da empresa foi preenchida.');
   feito.push(planoCliente()?.length === 1 ? `O ${AGENTS[planoCliente()![0]].name} já sabe como a sua empresa funciona.` : 'Todos os agentes já sabem como a empresa funciona.');
   for (const a of AGENTES_CONFIG) {
     const txt = p.agentes[a]?.trim();
@@ -132,9 +158,9 @@ export function aplicarConfiguracao(p: PropostaConfig, e: Escolhas, duracaoSeg: 
   if (p.marca.tom && /Profissional, acolhedor e confiante/.test(brand.tone)) nova.tone = p.marca.tom;
   if (p.marca.publico && !brand.audience) nova.audience = p.marca.publico;
   if (p.marca.evitar && !brand.avoid) nova.avoid = p.marca.evitar;
-  if (JSON.stringify(nova) !== JSON.stringify(brand)) { s.patch({ brand: nova }); feito.push('A Jesse guardou o estilo da marca.'); }
+  if (JSON.stringify(nova) !== JSON.stringify(brand)) { s.patch({ brand: nova }); feito.push(n('A Jesse guardou o estilo da marca.')); }
   const desp = p.despesas.filter((_, i) => e.despesas[i] !== false);
-  if (desp.length) { s.addTransactions(desp.map((d) => ({ ...toTransaction(d), source: 'audio' as const }))); feito.push(`O Milton lançou ${desp.length} gasto(s) fixo(s) do mês.`); }
+  if (desp.length) { s.addTransactions(desp.map((d) => ({ ...toTransaction(d), source: 'audio' as const }))); feito.push(n(`O Milton lançou ${desp.length} gasto(s) fixo(s) do mês.`)); }
   s.log('system', 'A equipe foi configurada pelo áudio de boas-vindas do dono.');
   return feito;
 }

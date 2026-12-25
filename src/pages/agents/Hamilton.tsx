@@ -1,3 +1,4 @@
+import { n as nm } from '../../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Lock, ShieldCheck, Zap, Hand, FileText, AlertTriangle, CheckCircle2, XCircle, Clock, Printer, Pencil, Trash2, Users, Package, Receipt, Search, Lightbulb, ExternalLink, Download, Mail,
@@ -47,12 +48,12 @@ function ModePanel() {
   const modes: { id: HamiltonMode; name: string; desc: string; icon: JSX.Element }[] = [
     { id: 'manual', name: 'Manual', desc: 'Você aprova nota por nota.', icon: <Hand size={18} /> },
     { id: 'supervisionado', name: 'Supervisionado', desc: 'Você aprova o lote inteiro com um toque.', icon: <ShieldCheck size={18} /> },
-    { id: 'automatico', name: 'Automático', desc: 'Hamilton emite sozinho, sem aprovação.', icon: <Zap size={18} /> },
+    { id: 'automatico', name: 'Automático', desc: nm('Hamilton emite sozinho, sem aprovação.'), icon: <Zap size={18} /> },
   ];
   const pct = Math.min(100, (h.approvedCount / Math.max(1, h.approvalsRequired)) * 100);
   return (
     <div className="card">
-      <div className="card-title"><h3>Como o Hamilton trabalha</h3><span className={cls('chip', h.environment === 'producao' ? 'bad' : 'warn')}>{h.environment === 'producao' ? 'Produção — com valor fiscal' : 'Homologação — testes'}</span></div>
+      <div className="card-title"><h3>{nm("Como o Hamilton trabalha")}</h3><span className={cls('chip', h.environment === 'producao' ? 'bad' : 'warn')}>{h.environment === 'producao' ? 'Produção — com valor fiscal' : 'Homologação — testes'}</span></div>
       <div className="grid g3">
         {modes.map((m) => {
           const locked = m.id === 'automatico' && !unlocked;
@@ -232,7 +233,7 @@ function SaleModal({ open, onClose, prefill }: { open: boolean; onClose: () => v
   return (
     <>
       <Modal open={open && !newCustomer} onClose={onClose} agent="hamilton" title="Nova venda para faturar"
-        footer={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn agent" disabled={!ok} onClick={() => { addSale({ customerId, serviceId, amount: value, date, description: description.trim() }); toast.ok('Venda registrada. Hamilton vai faturar.'); onClose(); }}>Salvar venda</button></>}>
+        footer={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn agent" disabled={!ok} onClick={() => { addSale({ customerId, serviceId, amount: value, date, description: description.trim() }); toast.ok(nm('Venda registrada. Hamilton vai faturar.')); onClose(); }}>Salvar venda</button></>}>
         {!services.length ? <div className="banner">Cadastre pelo menos um serviço na aba Serviços.</div> : (
           <div className="grid g2">
             <Field label="Cliente (tomador)" className="span2" help={prefill?.customerName && !prefill.customerId ? `"${prefill.customerName}" não está cadastrado — cadastre para continuar.` : undefined}>
@@ -410,7 +411,7 @@ export function HamiltonPage() {
       if (r.awaiting) parts.push(`${r.awaiting} aguardando sua aprovação`);
       if (r.rejected) parts.push(`${r.rejected} rejeitada(s)`);
       if (r.blocked) parts.push(`${r.blocked} com dados para corrigir`);
-      (r.blocked || r.rejected ? toast.err : toast.ok)(`Hamilton: ${parts.join(', ') || 'nada a fazer'}.`);
+      (r.blocked || r.rejected ? toast.err : toast.ok)(nm(`Hamilton: ${parts.join(', ') || 'nada a fazer'}.`));
       setSelected(new Set());
       if (r.blocked || r.rejected) setTab('notas');
     } catch (e) {
@@ -494,8 +495,8 @@ export function HamiltonPage() {
             <Prontidao />
             {!podeEmitirNotas() && <div className="banner" style={{ marginBottom: 12 }}><Lock size={16} /><span className="small grow">Você entrou como <b>{getPapelNome()}</b>: pode ver e preparar, mas emitir e cancelar notas é só para o dono ou para quem cuida do fiscal.</span></div>}
             <div className="card">
-              <div className="card-title"><h3>Dê um comando ao Hamilton</h3><span className="hint">Fale ou escreva</span></div>
-              <CommandBar placeholder='Ex.: "Hamilton, emite as notas de hoje"' onSubmit={onCommand} busy={busy} />
+              <div className="card-title"><h3>{nm("Dê um comando ao Hamilton")}</h3><span className="hint">Fale ou escreva</span></div>
+              <CommandBar placeholder={nm("Ex.: \"Hamilton, emite as notas de hoje\"")} onSubmit={onCommand} busy={busy} />
               <div className="row wrap mt12" style={{ gap: 6 }}>
                 {['Emite as notas de hoje', 'Emite todas as pendentes', 'Faz uma nota de 250 reais para Mariana Alves Costa', 'Quantas notas emiti este mês?'].map((s) => (
                   <button key={s} className="chip" onClick={() => onCommand(s)} disabled={busy}>{s}</button>
@@ -516,7 +517,7 @@ export function HamiltonPage() {
                 </div>
               </div>
               <p className="xsmall muted" style={{ marginTop: -6, marginBottom: 10 }}>
-                Modo {mode === 'manual' ? 'manual: cada nota vai para sua aprovação' : mode === 'supervisionado' ? 'supervisionado: o lote vai para uma única aprovação' : 'automático: o Hamilton emite na hora'}. Notas com qualquer erro são bloqueadas antes de sair.
+                Modo {mode === 'manual' ? 'manual: cada nota vai para sua aprovação' : mode === 'supervisionado' ? 'supervisionado: o lote vai para uma única aprovação' : nm('automático: o Hamilton emite na hora')}. Notas com qualquer erro são bloqueadas antes de sair.
               </p>
               {!pendingSales.length ? (
                 <Empty icon={<CheckCircle2 size={24} />} title="Tudo faturado" text="Registre vendas aqui ou deixe que cheguem pelas integrações." />
@@ -561,7 +562,7 @@ export function HamiltonPage() {
               </select>
               <span className="xsmall muted" style={{ alignSelf: 'center' }}>{filteredInvoices.length} nota(s)</span>
             </div>
-            {!filteredInvoices.length ? <Empty icon={<FileText size={24} />} title="Nenhuma nota ainda" text="Use a aba Emitir ou fale com o Hamilton." /> : (
+            {!filteredInvoices.length ? <Empty icon={<FileText size={24} />} title="Nenhuma nota ainda" text={nm("Use a aba Emitir ou fale com o Hamilton.")} /> : (
               <div className="table-wrap">
                 <table className="table">
                   <thead><tr><th>Nº</th><th>Cliente</th><th className="hide-mobile">Competência</th><th className="right">Valor</th><th>Status</th><th /></tr></thead>

@@ -1,5 +1,6 @@
 // Início do cliente da revenda: tranquilo e direto. Recado do Joe com quem ele fechou desde a última visita,
 // números do dia e do mês, e os recados (fechamentos e pedidos de ajuda).
+import { n, gen } from '../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import { nowISO } from '../lib/util';
 import { useWhats } from '../components/useWhats';
@@ -63,8 +64,8 @@ export function PainelCliente() {
             {alerta
             ? <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {alerta.titulo}</button>
             : whats
-            ? <span className="pc-status ok"><span className="pc-ponto" /> O Joe está atendendo o seu WhatsApp</span>
-            : <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {comChaves ? 'Falta só o teste: mande um "oi"' : 'Conecte o WhatsApp para o Joe começar'}</button>}
+            ? <span className="pc-status ok"><span className="pc-ponto" />{n(" O Joe está atendendo o seu WhatsApp")}</span>
+            : <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {comChaves ? 'Falta só o teste: mande um "oi"' : n('Conecte o WhatsApp para o Joe começar')}</button>}
           </>)}
         </div>
       </div>
@@ -79,7 +80,7 @@ export function PainelCliente() {
               ? <><b>Hoje já fechei {fechadosHoje} cliente{fechadosHoje > 1 ? 's' : ''}. 💪</b><span>Sigo atendendo por aqui.</span></>
               : whats
                 ? <><b>Tudo certo por aqui.</b><span>Estou atendendo o seu WhatsApp e te aviso quando fechar alguém.</span></>
-                : <><b>Estou pronto para começar!</b><span>{comChaves ? 'O WhatsApp já está ligado. Falta mandar um "oi" para testar.' : 'Falta só conectar o seu WhatsApp.'}</span></>}
+                : <><b>Estou {gen('joe', 'pronto', 'pronta')} para começar!</b><span>{comChaves ? 'O WhatsApp já está ligado. Falta mandar um "oi" para testar.' : 'Falta só conectar o seu WhatsApp.'}</span></>}
           </>}
         </div>
       </div>
@@ -108,12 +109,12 @@ export function PainelCliente() {
 
       <PrimeirosPassos whats={whats} />
 
-      {jesse && paraAprovar > 0 && joe && <a className="pc-alerta jesse" href="#/agente/mac"><span aria-hidden>🎨</span> <span className="grow">{paraAprovar === 1 ? 'Uma arte da Jesse espera' : `${paraAprovar} artes da Jesse esperam`} a sua aprovação</span><b>Ver</b></a>}
+      {jesse && paraAprovar > 0 && joe && <a className="pc-alerta jesse" href="#/agente/mac"><span aria-hidden>🎨</span> <span className="grow">{paraAprovar === 1 ? n('Uma arte da Jesse espera') : n(`${paraAprovar} artes da Jesse esperam`)} a sua aprovação</span><b>Ver</b></a>}
 
       {joe && <section className="pc-lista">
-        <h2><PartyPopper size={18} /> Clientes que o Joe fechou</h2>
+        <h2><PartyPopper size={18} />{n(" Clientes que o Joe fechou")}</h2>
         {!fechamentos.length
-          ? <p className="small muted">Quando o Joe fechar com alguém, aparece aqui com o nome e o que foi combinado.</p>
+          ? <p className="small muted">{n("Quando o Joe fechar com alguém, aparece aqui com o nome e o que foi combinado.")}</p>
           : fechamentos.slice(0, 20).map((a) => (
             <div key={a.id} className="pc-item">
               <AgentAvatar id="joe" size={32} />

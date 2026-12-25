@@ -1,3 +1,4 @@
+import { n as nm } from '../lib/nomes';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, BookOpen, CheckCircle2, ChevronDown, Copy, ExternalLink, Eye, EyeOff, Info, KeyRound, Send, X, XCircle } from 'lucide-react';
 import { useApp } from '../store/store';
@@ -50,10 +51,10 @@ const corDe = (def: IntegrationDef) => (def.agents.length >= 7 ? '#111827' : AGE
 const MAPA: { id: IntegrationId; chave: string; para: string; onde: string; url?: string; custo: string }[] = [
   { id: 'claude', chave: 'Chave API do cérebro (Claude)', para: 'Os 7 agentes pensarem e conversarem', onde: 'platform.claude.com › API Keys › Create Key', url: 'https://platform.claude.com/settings/keys', custo: 'Pago por uso (créditos). Dentro do Claude não precisa: usa o seu plano.' },
   { id: 'connector', chave: 'Endereço e senha do servidor', para: 'Sincronizar aparelhos e ligar WhatsApp, Instagram, notas e agenda 24 h', onde: 'Render › seu serviço › Environment › CONNECTOR_TOKEN', url: 'https://dashboard.render.com/', custo: 'Plano do Render (mensal).' },
-  { id: 'whatsapp', chave: 'Token e chave secreta do WhatsApp', para: 'Joe atender no WhatsApp oficial', onde: 'developers.facebook.com (app da empresa) + Gerenciador de Negócios', url: 'https://developers.facebook.com/apps', custo: 'As primeiras 1.000 respostas do mês são grátis; depois a Meta cobra alguns centavos por resposta.' },
-  { id: 'instagram', chave: 'Token e ID da conta do Instagram', para: 'Jesse publicar sozinha no horário', onde: 'Graph API Explorer da Meta', url: 'https://developers.facebook.com/tools/explorer/', custo: 'Grátis.' },
-  { id: 'imagens', chave: 'Chave do Google (Gemini) — opcional', para: 'Jesse criar imagens quando não houver foto', onde: 'aistudio.google.com › Get API key', url: 'https://aistudio.google.com/apikey', custo: 'Pago por imagem gerada (preço na página do Google).' },
-  { id: 'nfse', chave: 'Token da Focus NFe', para: 'Hamilton emitir notas com valor fiscal', onde: 'Painel da Focus NFe › sua empresa › Tokens', url: 'https://focusnfe.com.br/', custo: 'Plano da Focus NFe.' },
+  { id: 'whatsapp', chave: 'Token e chave secreta do WhatsApp', para: nm('Joe atender no WhatsApp oficial'), onde: 'developers.facebook.com (app da empresa) + Gerenciador de Negócios', url: 'https://developers.facebook.com/apps', custo: 'As primeiras 1.000 respostas do mês são grátis; depois a Meta cobra alguns centavos por resposta.' },
+  { id: 'instagram', chave: 'Token e ID da conta do Instagram', para: nm('Jesse publicar sozinha no horário'), onde: 'Graph API Explorer da Meta', url: 'https://developers.facebook.com/tools/explorer/', custo: 'Grátis.' },
+  { id: 'imagens', chave: 'Chave do Google (Gemini) — opcional', para: nm('Jesse criar imagens quando não houver foto'), onde: 'aistudio.google.com › Get API key', url: 'https://aistudio.google.com/apikey', custo: 'Pago por imagem gerada (preço na página do Google).' },
+  { id: 'nfse', chave: 'Token da Focus NFe', para: nm('Hamilton emitir notas com valor fiscal'), onde: 'Painel da Focus NFe › sua empresa › Tokens', url: 'https://focusnfe.com.br/', custo: 'Plano da Focus NFe.' },
 ];
 
 export function MapaDasChaves({ abrir }: { abrir?: (id: IntegrationId) => void }) {
@@ -82,7 +83,7 @@ interface Credenciais { paginas?: { privacidade: string; termos: string; exclusa
 /** No app do cliente, o Instagram serve só para a Jesse publicar (o Joe atende apenas no WhatsApp): sai tudo o que é do Direct. */
 function doCliente(d: IntegrationDef): IntegrationDef {
   if (!planoCliente() || d.id !== 'instagram') return d;
-  return { ...d, agents: ['mac'], short: 'A Jesse publica os posts e stories no horário que você autorizar.', worksWithout: 'A Jesse cria as artes e as legendas, e você publica com o botão Compartilhar.',
+  return { ...d, agents: ['mac'], short: nm('A Jesse publica os posts e stories no horário que você autorizar.'), worksWithout: nm('A Jesse cria as artes e as legendas, e você publica com o botão Compartilhar.'),
     fields: d.fields.filter((f) => f.key !== 'appSecret'), steps: d.steps.slice(0, 5).map((p, i) => (i === 1 ? { ...p, text: 'Em developers.facebook.com, abra o seu app (ou crie um) › Adicionar produto › Instagram › "Configuração da API com login do Instagram". Peça as permissões instagram_business_basic e instagram_business_content_publish.' } : i === 3 ? { ...p, title: 'Copie o ID da conta', text: 'O ID (só números) aparece ao lado da conta na mesma tela: cole em "ID da conta".', ui: 'ID da conta' } : p)),
     requisitos: (s) => d.requisitos(s).filter((r) => !/Joe/.test(r.label)) };
 }
@@ -201,7 +202,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
     setResult(null);
     try {
       await cApi('/api/instagram/notificacoes', { method: 'POST' });
-      setResult({ ok: true, message: 'Avisos ligados: quando alguém mandar Direct ou comentar, o Joe responde sozinho.' });
+      setResult({ ok: true, message: nm('Avisos ligados: quando alguém mandar Direct ou comentar, o Joe responde sozinho.') });
       await refreshConnector().catch(() => undefined);
     } catch (e) {
       setResult({ ok: false, message: e instanceof Error ? e.message : String(e) });
@@ -295,7 +296,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
   return (
     <div className="col" style={{ gap: 14 }}>
       {naoPrecisa ? (
-        <div className="banner good"><CheckCircle2 size={18} /><span className="small"><b>Aqui dentro do Claude não precisa de chave:</b> os agentes já pensam pelo seu plano do Claude. A chave API serve para o app instalado fora do Claude e para o Joe responder sozinho no WhatsApp (com o servidor).</span></div>
+        <div className="banner good"><CheckCircle2 size={18} /><span className="small"><b>Aqui dentro do Claude não precisa de chave:</b>{nm(" os agentes já pensam pelo seu plano do Claude. A chave API serve para o app instalado fora do Claude e para o Joe responder sozinho no WhatsApp (com o servidor).")}</span></div>
       ) : foraDoAlcance ? (
         <div className="banner"><Info size={18} /><span className="small">Você está usando o app <b>dentro do Claude</b>, que não deixa o app falar com outros sites. Para ativar esta conexão, abra o <b>app instalado</b> (no endereço do seu servidor) e cole a chave lá. O manual abaixo vale do mesmo jeito.</span></div>
       ) : precisaServidor ? (
@@ -340,7 +341,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
 
       {def.id === 'instagram' && !planoCliente() && s.servidor && cred && (
         <div className="col" style={{ gap: 8 }}>
-          <b className="small">Para o passo 6 do manual: o Joe no Direct e nos comentários (copie e cole na Meta)</b>
+          <b className="small">{nm("Para o passo 6 do manual: o Joe no Direct e nos comentários (copie e cole na Meta)")}</b>
           {cred.webhookInstagram ? <CopyRow label="Endereço do webhook (URL de retorno)" value={cred.webhookInstagram} /> : <p className="xsmall muted">O servidor ainda não sabe o próprio endereço (PUBLIC_URL).</p>}
           {cred.verificacaoInstagram && <CopyRow label="Palavra-senha (token de verificação)" value={cred.verificacaoInstagram} />}
           <button type="button" className="btn soft sm" style={{ alignSelf: 'flex-start' }} disabled={busy || !s.chaves?.INSTAGRAM_TOKEN?.definida} onClick={ligarAvisosIg}>Ligar avisos do Direct e comentários</button>
@@ -434,7 +435,7 @@ export function Integrations() {
 
   return (
     <div className="page">
-      <div className="topbar"><div><h1>Conexões</h1><div className="sub">{plano ? (plano.length === 1 && plano[0] === 'joe' ? 'Tudo o que o Joe precisa para atender sozinho.' : 'As contas que a sua equipe usa para trabalhar sozinha.') : <>Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</>}</div></div></div>
+      <div className="topbar"><div><h1>Conexões</h1><div className="sub">{plano ? (plano.length === 1 && plano[0] === 'joe' ? nm('Tudo o que o Joe precisa para atender sozinho.') : 'As contas que a sua equipe usa para trabalhar sozinha.') : <>Veja o que falta para cada agente, cole a chave e toque em <b>Enviar e ativar</b>. Cada conexão tem um manual “como conseguir”.</>}</div></div></div>
 
       {plano?.includes('joe') && <div id="whats"><ConectarWhatsapp paginas={cred?.paginas ?? null} onMudou={recarregar} /></div>}
 

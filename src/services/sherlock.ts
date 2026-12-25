@@ -1,4 +1,5 @@
 // Sherlock: vagas, triagem de candidatos e comunicação com a equipe (sempre com aprovação do dono).
+import { n } from '../lib/nomes';
 import { getApp } from '../store/store';
 import type { Candidate, Job } from '../store/types';
 import { SHERLOCK_PROMPT } from '../agents/prompts';
@@ -29,7 +30,7 @@ export async function writeJob(title: string, notes: string): Promise<{ descript
     content: `Escreva a vaga de "${title}". Observações do dono: ${notes || 'nenhuma'}. Texto pronto para publicar.`,
     schema: obj({ descricao: str('Descrição completa da vaga, com quebras de linha'), requisitos: str('Requisitos obrigatórios e desejáveis') }),
   });
-  if (!r?.descricao?.trim()) throw new Error('O Sherlock não conseguiu escrever a vaga agora. Tente de novo.');
+  if (!r?.descricao?.trim()) throw new Error(n('O Sherlock não conseguiu escrever a vaga agora. Tente de novo.'));
   return { description: r.descricao.trim(), requirements: String(r.requisitos ?? '').trim() };
 }
 
@@ -47,7 +48,7 @@ export async function screenCandidate(c: Candidate, job: Job): Promise<{ score: 
     schema: obj({ nota: int('0 a 100'), pontos_fortes: arr(str()), lacunas: arr(str()), perguntas: arr(str('pergunta para a entrevista')) }),
   });
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') as string[] : []);
-  if (typeof r?.nota !== 'number' || Number.isNaN(r.nota)) throw new Error('O Sherlock não conseguiu avaliar este currículo agora. Tente de novo.');
+  if (typeof r?.nota !== 'number' || Number.isNaN(r.nota)) throw new Error(n('O Sherlock não conseguiu avaliar este currículo agora. Tente de novo.'));
   const summary = `Pontos fortes: ${list(r.pontos_fortes).join('; ') || '—'}\nLacunas: ${list(r.lacunas).join('; ') || 'nenhuma relevante'}\nPerguntas para a entrevista:\n${list(r.perguntas).map((p, i) => `${i + 1}. ${p}`).join('\n')}`;
   return { score: Math.max(0, Math.min(100, Math.round(r.nota))), summary };
 }

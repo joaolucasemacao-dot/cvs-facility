@@ -1,3 +1,4 @@
+import { n as nm } from '../../lib/nomes';
 import { useEffect, useState } from 'react';
 import { CalendarPlus, Copy, Download, Link2, Plus, Trash2, Sparkles, CheckCircle2, Clock, MessageCircle, ListTodo, Mic } from 'lucide-react';
 import { falar } from '../../lib/voz';
@@ -35,7 +36,7 @@ function EventModal({ open, onClose, date }: { open: boolean; onClose: () => voi
         <Field label="Data"><input className="input" type="date" value={f.date} min={toYMD(new Date())} onChange={(e) => setF({ ...f, date: e.target.value, time: '' })} /></Field>
         <Field label="Duração"><select className="select" value={f.duration} onChange={(e) => setF({ ...f, duration: Number(e.target.value), time: '' })}>{[30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} min</option>)}</select></Field>
         <div className="span2">
-          <div className="small bold">Horários livres (a Lex evita conflitos)</div>
+          <div className="small bold">{nm("Horários livres (a Lex evita conflitos)")}</div>
           <div className="row wrap mt8" style={{ gap: 6 }}>
             {!slots.length && <span className="small muted">Nenhum horário livre nesse dia.</span>}
             {slots.map((s) => <button key={s} className={cls('chip', f.time === s && 'agent')} onClick={() => setF({ ...f, time: s })}>{s}</button>)}
@@ -75,7 +76,7 @@ export function OpPage() {
     setBusy(true);
     try {
       const r = await tasksFromSpeech(text);
-      if (!r.length) toast.info('Não identifiquei tarefas. Tente: "Lex, amanhã preciso ligar para o fornecedor".');
+      if (!r.length) toast.info(nm('Não identifiquei tarefas. Tente: "Lex, amanhã preciso ligar para o fornecedor".'));
       setExtracted(r);
     } catch (e) { toast.err(friendlyError(e)); }
     setBusy(false);
@@ -84,7 +85,7 @@ export function OpPage() {
 
   const saveExtracted = () => {
     (extracted ?? []).forEach((t) => addTask({ title: t.titulo, due: t.prazo ?? undefined, priority: t.prioridade, owner: t.responsavel || undefined, status: 'todo', agent: 'op' }));
-    log('op', `Lex criou ${extracted?.length} tarefa(s) a partir da sua fala.`, '#/agente/op');
+    log('op', nm(`Lex criou ${extracted?.length} tarefa(s) a partir da sua fala.`), '#/agente/op');
     toast.ok('Tarefas criadas.');
     setExtracted(null);
   };
@@ -100,7 +101,7 @@ export function OpPage() {
       <AgentHero id="op" stats={[
         { label: 'compromissos hoje', value: events.filter((e) => e.status === 'confirmado' && e.start.startsWith(today)).length },
         { label: 'próximos', value: upcoming.length },
-        { label: 'vindos do Joe', value: upcoming.filter((e) => e.source === 'joe').length },
+        { label: nm('vindos do Joe'), value: upcoming.filter((e) => e.source === 'joe').length },
         { label: 'tarefas abertas', value: tasks.filter((t) => t.status !== 'done').length },
       ]}>
         <button className="btn white" onClick={() => setEventModal(true)}><CalendarPlus size={18} /> Novo compromisso</button>
@@ -131,18 +132,18 @@ export function OpPage() {
                 <h3>{relativeDay(day)} · {fmtDate(day, { weekday: true })}</h3>
                 <div className="row" style={{ gap: 8 }}>
                   {calUrl
-                    ? <button className="btn ghost sm" onClick={() => setSubscribe(true)} title="Liga a agenda da Lex ao calendário do celular (atualiza sozinha)"><Link2 size={15} /> Assinar no celular</button>
+                    ? <button className="btn ghost sm" onClick={() => setSubscribe(true)} title={nm("Liga a agenda da Lex ao calendário do celular (atualiza sozinha)")}><Link2 size={15} /> Assinar no celular</button>
                     : <button className="btn ghost sm" onClick={() => exportICS(upcoming)} title="Baixa um arquivo para adicionar ao calendário do celular"><Download size={15} /> Levar para o celular</button>}
                   <button className="btn agent sm" onClick={() => setEventModal(true)}><Plus size={15} /> Compromisso</button>
                 </div>
               </div>
-              {!dayEvents.length ? <Empty icon={<Clock size={24} />} title="Dia livre" text="Quando o Joe fechar uma reunião no WhatsApp, ela aparece aqui sozinha." /> : (
+              {!dayEvents.length ? <Empty icon={<Clock size={24} />} title="Dia livre" text={nm("Quando o Joe fechar uma reunião no WhatsApp, ela aparece aqui sozinha.")} /> : (
                 <div className="list">
                   {dayEvents.map((e) => (
                     <div key={e.id} className="list-item" style={{ alignItems: 'flex-start' }}>
                       <div style={{ width: 70 }}><b>{e.start.slice(11, 16)}</b><div className="xsmall muted">{e.durationMin} min</div></div>
                       <div className="grow">
-                        <div className="row wrap" style={{ gap: 6 }}><b className="small">{e.title}</b>{e.source === 'joe' && <span className="chip" style={{ background: AGENTS.joe.soft, color: AGENTS.joe.color, border: 0 }}><MessageCircle size={11} /> fechado pelo Joe</span>}{e.status === 'concluido' && <span className="chip good">Concluído</span>}</div>
+                        <div className="row wrap" style={{ gap: 6 }}><b className="small">{e.title}</b>{e.source === 'joe' && <span className="chip" style={{ background: AGENTS.joe.soft, color: AGENTS.joe.color, border: 0 }}><MessageCircle size={11} />{nm(" fechado pelo Joe")}</span>}{e.status === 'concluido' && <span className="chip good">Concluído</span>}</div>
                         {(e.contactName || e.notes) && <div className="xsmall muted mt8" style={{ marginTop: 3 }}>{[e.contactName, e.notes].filter(Boolean).join(' · ')}</div>}
                       </div>
                       {e.phone && <a className="icon-btn sm" href={waLink(e.phone, `Olá, ${e.contactName?.split(' ')[0] ?? ''}! Passando para confirmar nosso horário em ${fmtDate(e.start.slice(0, 10), { weekday: true })} às ${e.start.slice(11, 16)}. Até lá!`)} target="_blank" rel="noreferrer" title="Confirmar pelo WhatsApp"><MessageCircle size={14} /></a>}
@@ -159,7 +160,7 @@ export function OpPage() {
         {tab === 'tarefas' && (
           <>
             <div className="card">
-              <div className="card-title"><h3><Mic size={17} style={{ verticalAlign: -3 }} /> Fale suas tarefas para a Lex</h3></div>
+              <div className="card-title"><h3><Mic size={17} style={{ verticalAlign: -3 }} />{nm(" Fale suas tarefas para a Lex")}</h3></div>
               <CommandBar placeholder='Ex.: "Amanhã preciso ligar pro fornecedor e sexta pagar o contador"' onSubmit={onVoice} busy={busy} />
               {extracted && (
                 <div className="mt12">
@@ -210,7 +211,7 @@ export function OpPage() {
         )}
         {tab === 'horarios' && (
           <div className="card">
-            <div className="card-title"><h3>Horário de funcionamento</h3><span className="hint">O Joe só oferece horários dentro disso</span></div>
+            <div className="card-title"><h3>Horário de funcionamento</h3><span className="hint">{nm("O Joe só oferece horários dentro disso")}</span></div>
             <div className="grid g2">
               <Field label="Abre às"><input className="input" type="time" value={company.openHour} onChange={(e) => setCompany({ openHour: e.target.value })} /></Field>
               <Field label="Fecha às"><input className="input" type="time" value={company.closeHour} onChange={(e) => setCompany({ closeHour: e.target.value })} /></Field>
@@ -226,9 +227,9 @@ export function OpPage() {
         {tab === 'treinar' && <AudioTrainer agent="op" />}
       </div>
       <EventModal open={eventModal} onClose={() => setEventModal(false)} date={day < today ? today : day} />
-      <Modal open={subscribe} onClose={() => setSubscribe(false)} agent="op" title="Agenda da Lex no seu celular"
+      <Modal open={subscribe} onClose={() => setSubscribe(false)} agent="op" title={nm("Agenda da Lex no seu celular")}
         footer={<button className="btn agent" onClick={() => setSubscribe(false)}>Pronto</button>}>
-        <p className="small text2">Este link deixa a agenda da Lex (com as reuniões que o Joe marca) dentro do calendário do seu celular, atualizando sozinha. É um link secreto: não compartilhe.</p>
+        <p className="small text2">{nm("Este link deixa a agenda da Lex (com as reuniões que o Joe marca) dentro do calendário do seu celular, atualizando sozinha. É um link secreto: não compartilhe.")}</p>
         <div className="row mt12" style={{ gap: 8 }}>
           <input className="input grow" readOnly value={calUrl ?? ''} onFocus={(e) => e.currentTarget.select()} />
           <button className="btn agent" onClick={async () => { try { await navigator.clipboard.writeText(calUrl ?? ''); toast.ok('Link copiado.'); } catch { toast.err('Selecione o link e copie.'); } }}><Copy size={16} /> Copiar</button>

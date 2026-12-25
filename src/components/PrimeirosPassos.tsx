@@ -1,5 +1,6 @@
 // "Para o Joe começar" no início do cliente: o que falta, em ordem, com o próximo passo em destaque.
 // Passo concluído = aviso de parabéns (uma vez só, guardado no aparelho).
+import { n, gen } from '../lib/nomes';
 import { useEffect } from 'react';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 import { useApp } from '../store/store';
@@ -30,12 +31,12 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
   const eu = varios || !joe ? 'nós' : 'eu';
   const missoes: Missao[] = [
     { id: 'ensinar', emoji: '🎙️', titulo: varios ? 'Ensine a sua equipe' : `Ensine ${nomesCom(plano ?? ['joe'])}`, dica: 'Um áudio contando como a sua empresa funciona.', ok: treinado, ir: ir('#/ensinar') },
-    ...(!joe ? [] : [{ id: 'testar', emoji: '💬', titulo: 'Teste o Joe', dica: 'Converse com ele como se fosse um cliente.', ok: testou, ir: ir('#/agente/joe') },
-    { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: 'Siga o passo a passo e o Joe começa a atender.', ok: whats ?? !!f?.whatsapp, ir: () => irParaConexao('whatsapp') }]),
-    ...(jesse ? [{ id: 'arte', emoji: '🎨', titulo: 'Peça a primeira arte', dica: 'Diga para a Jesse o que quer divulgar.', ok: artes > 0, ir: ir('#/agente/mac') },
-      { id: 'instagram', emoji: '📸', titulo: 'Conecte o Instagram', dica: 'Para a Jesse publicar sozinha no horário certo.', ok: !!f?.instagram, ir: () => irParaConexao('instagram'), opcional: true }] : []),
-    ...(!joe ? [] : [{ id: 'produtos', emoji: '🛍️', titulo: 'Mostre seus produtos', dica: 'Cadastre fotos: o Joe manda a certa para o cliente.', ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true }]),
-    { id: 'avisos', emoji: '🔔', titulo: 'Ligue os avisos', dica: joe ? 'Saiba na hora quando o Joe fechar alguém.' : 'Saiba na hora quando algo precisar de você.', ok: notif, ir: ir('#/'), opcional: true },
+    ...(!joe ? [] : [{ id: 'testar', emoji: '💬', titulo: n('Teste o Joe'), dica: `Converse com ${gen('joe', 'ele', 'ela')} como se fosse um cliente.`, ok: testou, ir: ir('#/agente/joe') },
+    { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: n('Siga o passo a passo e o Joe começa a atender.'), ok: whats ?? !!f?.whatsapp, ir: () => irParaConexao('whatsapp') }]),
+    ...(jesse ? [{ id: 'arte', emoji: '🎨', titulo: 'Peça a primeira arte', dica: n('Diga para a Jesse o que quer divulgar.'), ok: artes > 0, ir: ir('#/agente/mac') },
+      { id: 'instagram', emoji: '📸', titulo: 'Conecte o Instagram', dica: n('Para a Jesse publicar sozinha no horário certo.'), ok: !!f?.instagram, ir: () => irParaConexao('instagram'), opcional: true }] : []),
+    ...(!joe ? [] : [{ id: 'produtos', emoji: '🛍️', titulo: 'Mostre seus produtos', dica: n('Cadastre fotos: o Joe manda a certa para o cliente.'), ok: produtos > 0, ir: ir('#/agente/joe'), opcional: true }]),
+    { id: 'avisos', emoji: '🔔', titulo: 'Ligue os avisos', dica: joe ? n('Saiba na hora quando o Joe fechar alguém.') : 'Saiba na hora quando algo precisar de você.', ok: notif, ir: ir('#/'), opcional: true },
     { id: 'instalar', emoji: '📱', titulo: 'Instale o app', dica: 'Fica na tela do celular, como qualquer aplicativo.', ok: instalado(), ir: ir('#/'), opcional: true },
   ];
   const feitas = missoes.filter((m) => m.ok);

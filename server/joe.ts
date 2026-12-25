@@ -7,14 +7,15 @@ import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaToo
 import type { CalendarEvent, Conversation, LeadStage, Produto } from '../src/store/types';
 import { JOE_PROMPT } from '../src/agents/prompts.ts';
 import { companyContextOf, trainingContextOf } from '../src/lib/context.ts';
-import { addDays, fmtDate, fromYMD, nowContext, toYMD } from '../src/lib/dates.ts';
-import { checkBooking, freeSlots } from '../src/lib/schedule.ts';
+import { fmtDate, nowContext, proximosDias } from '../src/lib/dates.ts';
+import { instrucoesDoAtendimento } from '../src/lib/atendimento.ts';
+import { trocarNomes } from '../src/lib/nomes.ts';
+import { agendaDeDias, checkBooking } from '../src/lib/schedule.ts';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
 import { addActivity, findConversation, upsertConversation, view } from './docops.ts';
 import { mutateState, readState } from './state.ts';
 
-const MEETING_MIN = 60;
 const DEFAULT_MODEL = 'claude-haiku-5-5';
 const hm = (t: string) => t.replace(/^0(\d)/, '$1').replace(':00', 'h').replace(':', 'h');
 const fmtWhen = (date: string, time: string) => `${fmtDate(date, { weekday: true })}, às ${hm(time)}`;
@@ -26,8 +27,8 @@ const int = (description?: string) => ({ type: 'integer', ...(description ? { de
 const TOOLS: BetaTool[] = [
   {
     name: 'verificar_disponibilidade',
-    description: 'Consulta a agenda da Lex e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
-    input_schema: obj({ data: str('Data no formato AAAA-MM-DD'), duracao_min: int('Duração em minutos (padrão 60)') }),
+    description: 'Consulta a agenda e devolve os horários livres, dia por dia. Use SEMPRE antes de falar de horário. Para "outro dia", "essa semana" ou "semana que vem", peça vários dias de uma vez.',
+    input_schema: obj({ data: str('Primeiro dia, no formato AAAA-MM-DD'), dias: int('Quantos dias seguidos olhar, de 1 a 10 (1 = só esse dia)'), duracao_min: int('Duração em minutos (0 = a duração padrão da empresa)') }),
     strict: true,
   },
   {
@@ -148,23 +149,13 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
     const data = String(i.data);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Data deve estar no formato AAAA-MM-DD.');
     const v = view(readState(db).data ?? {});
-    const dur = Number(i.duracao_min) || MEETING_MIN;
-    const slots = freeSlots(v.company, v.events, data, dur);
-    const next: Record<string, string[]> = {};
-    if (slots.length < 2) {
-      for (let k = 1; k <= 6 && Object.keys(next).length < 3; k++) {
-        const d = toYMD(addDays(fromYMD(data), k));
-        const s = freeSlots(v.company, v.events, d, dur);
-        if (s.length) next[d] = s.slice(0, 4);
-      }
-    }
-    return { data, dia_da_semana: fmtDate(data, { weekday: true }), horarios_livres: slots, proximos_dias_com_vaga: next };
+    return agendaDeDias(v.company, v.events, data, Number(i.dias) || 1, Number(i.duracao_min) || v.atendimento.duracaoMin);
   }
   if (name === 'agendar_reuniao') {
     const hora = String(i.hora);
     if (!/^\d{2}:\d{2}$/.test(hora)) throw new Error('Hora deve estar no formato HH:MM.');
     const date = String(i.data);
-    const dur = Number(i.duracao_min) || MEETING_MIN;
+    const dur = Number(i.duracao_min) || view(readState(db).data ?? {}).atendimento.duracaoMin;
     let result: unknown = null;
     mutateState(db, (d) => {
       const v = view(d);
@@ -209,7 +200,7 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       addActivity(d, 'joe', `Joe pediu um responsável na conversa com ${conv.contactName}: ${String(i.motivo)}`, '#/agente/joe');
       void notificar(deps, '🙋 O Joe precisa de você', `${conv.contactName}: ${String(i.motivo).slice(0, 140)}`);
     });
-    return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder (horários, dúvidas, agendamento).' };
+    return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder.' };
   }
   throw new Error(`Ferramenta desconhecida: ${name}`);
 }
@@ -243,14 +234,16 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
 
   const client = new Anthropic({ apiKey: config.anthropic.key, baseURL: config.anthropic.base, fetch: deps.fetch, maxRetries: 2 });
   const system = [
-    { type: 'text' as const, text: JOE_PROMPT, cache_control: { type: 'ephemeral' as const } },
+    { type: 'text' as const, text: trocarNomes(JOE_PROMPT, v.nomes), cache_control: { type: 'ephemeral' as const } },
     {
       type: 'text' as const,
       text: [
-        '# Você é Joe (Comercial / WhatsApp) da equipe CVS Facility.',
+        trocarNomes('# Você é o Joe, quem atende os clientes desta empresa. Este é o seu nome: apresente-se sempre assim.', v.nomes),
         `## Dados da empresa\n${companyContextOf(v.company)}`,
+        instrucoesDoAtendimento(v.atendimento),
         `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContextOf(v.training.joe ?? [])}`,
         `## Agora\n${nowContext()} — fuso horário da empresa.`,
+        `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
         `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoTexto(((st.data.produtos ?? []) as Produto[]))}`,
         '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
         `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
@@ -331,12 +324,13 @@ export async function joeComentario(deps: Deps, c: { username: string; texto: st
     model: modelo,
     max_tokens: 1200,
     system: [
-      { type: 'text', text: JOE_PROMPT, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: trocarNomes(JOE_PROMPT, v.nomes), cache_control: { type: 'ephemeral' } },
       {
         type: 'text',
         text: [
-          '# Você é Joe (Comercial) e agora responde COMENTÁRIOS PÚBLICOS no Instagram da empresa.',
+          trocarNomes('# Você é o Joe e agora responde COMENTÁRIOS PÚBLICOS no Instagram da empresa.', v.nomes),
           `## Dados da empresa\n${companyContextOf(v.company)}`,
+          instrucoesDoAtendimento(v.atendimento),
           `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContextOf(v.training.joe ?? [])}`,
           `## Catálogo\n${catalogoTexto((st.data.produtos ?? []) as Produto[])}`,
           '## Regras dos comentários',
@@ -346,7 +340,7 @@ export async function joeComentario(deps: Deps, c: { username: string; texto: st
           '- Reclamação séria, assunto delicado, ofensa ou ameaça: precisa_responsavel = true; em ofensa/spam, acao = ignorar.',
           '- Spam, propaganda de terceiros, só marcação de amigos sem pergunta, ou comentário sem sentido: acao = ignorar.',
           c.privadaPermitida
-            ? '- mensagem_privada: se a pessoa perguntou preço, quer comprar, agendar ou tirar dúvida, escreva a primeira mensagem do Direct (curta, se apresentando como Joe da empresa e respondendo a pergunta). Senão, deixe vazio.'
+            ? '- mensagem_privada: se a pessoa perguntou preço, quer comprar, agendar ou tirar dúvida, escreva a primeira mensagem do Direct (curta, se apresentando pelo seu nome e pela empresa, e respondendo a pergunta). Senão, deixe vazio.'
             : '- mensagem_privada: deixe sempre vazio.',
         ].join('\n'),
       },

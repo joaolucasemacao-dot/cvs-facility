@@ -3,7 +3,7 @@ import type { Company, TrainingItem } from '../store/types';
 
 const DAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
-export function companyContextOf(company: Company): string {
+export function companyContextOf(company: Company, ficha = ''): string {
   return [
     `Empresa: ${company.tradeName || company.name || '(não informado)'}${company.name && company.tradeName ? ` — razão social ${company.name}` : ''}`,
     company.segment && `Segmento: ${company.segment}`,
@@ -15,6 +15,7 @@ export function companyContextOf(company: Company): string {
     `Horário de atendimento: ${company.openHour}–${company.closeHour}, dias: ${company.workDays.map((d) => DAYS[d]).join(', ')}`,
     `Regime tributário: ${company.regime}`,
     company.sobre && `Como a empresa funciona (explicado pelo dono): ${company.sobre}`,
+    ficha && `Ficha da empresa:\n${ficha}`,
   ].filter(Boolean).join('\n');
 }
 
@@ -22,5 +23,5 @@ export function companyContextOf(company: Company): string {
 export function trainingContextOf(items: TrainingItem[]): string {
   const active = items.filter((t) => t.active && t.transcript.trim());
   if (!active.length) return 'O dono ainda não gravou instruções específicas. Siga o seu padrão profissional e pergunte quando faltar informação.';
-  return active.slice().reverse().map((t, i) => `${i + 1}. [${t.title}] ${t.transcript.trim()}`).join('\n');
+  return `${active.slice().reverse().map((t, i) => `${i + 1}. [${t.title}] ${t.transcript.trim()}`).join('\n')}\n(Se duas instruções se contradizem, vale a de número maior, que é a mais recente. Cumpra todas ao pé da letra, em toda resposta em que couberem.)`;
 }

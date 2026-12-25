@@ -1,6 +1,7 @@
 // Motor fiscal do Hamilton: valida, prepara e transmite notas fiscais de serviço.
 // Regra de ouro: NENHUMA nota é transmitida com erro de validação. A IA só interpreta comandos;
 // cálculos, validações e transmissão são determinísticos e auditáveis (histórico em cada nota).
+import { n as nm } from '../lib/nomes';
 import { getApp } from '../store/store';
 import type { FiscalCustomer, FiscalService, Invoice, PendingSale, ValidationIssue } from '../store/types';
 import {
@@ -129,7 +130,7 @@ export function buildInvoice(input: {
     issues: [],
     approvedByOwner: false,
     createdAt: nowISO(),
-    history: [hist('Nota preparada pelo Hamilton.')],
+    history: [hist(nm('Nota preparada pelo Hamilton.'))],
   };
   inv.issues = validateInvoice(inv);
   return inv;
@@ -298,7 +299,7 @@ export async function emitInvoice(id: string, opts: { ownerApproved?: boolean; a
   inv = getInv(id)!;
   if (r.ok) return markAuthorized(inv, r);
   if (r.pending) {
-    inv = { ...inv, status: 'processando', history: [...inv.history, hist(`Aguardando a prefeitura: ${r.reason ?? ''} O Hamilton confere sozinho em instantes.`)] };
+    inv = { ...inv, status: 'processando', history: [...inv.history, hist(nm(`Aguardando a prefeitura: ${r.reason ?? ''} O Hamilton confere sozinho em instantes.`))] };
     upsertInvoice(inv);
     return inv;
   }
@@ -421,7 +422,7 @@ function demoInterpret(text: string): HamiltonCommand {
     return { acao: 'emitir_lote', periodo, cliente: para?.[1] ?? '', avulsa: null, resposta: 'Vou separar as vendas pendentes e preparar as notas.' };
   }
   if (/quant|consult|mostra|ver|lista/.test(t)) return { acao: 'consultar', periodo, cliente: '', avulsa: null, resposta: 'Aqui está o resumo.' };
-  return { acao: 'desconhecido', periodo, cliente: '', avulsa: null, resposta: 'Não entendi o comando. Tente: "Hamilton, emite as notas de hoje".' };
+  return { acao: 'desconhecido', periodo, cliente: '', avulsa: null, resposta: nm('Não entendi o comando. Tente: "Hamilton, emite as notas de hoje".') };
 }
 
 export async function interpretCommand(text: string): Promise<HamiltonCommand> {
@@ -566,8 +567,8 @@ export function explicarErro(msg: string): string {
   if (/inscricao municipal|\bim\b/.test(t)) return 'A inscrição municipal da empresa está faltando ou errada (Ajustes › Empresa).';
   if (/certificado/.test(t)) return 'Problema com o certificado digital no emissor (vencido ou não cadastrado). Atualize o certificado A1 no painel da Focus NFe.';
   if (/prazo/.test(t) && /cancel/.test(t)) return 'Passou o prazo de cancelamento. Agora só por substituição da nota ou processo na prefeitura — fale com o contador.';
-  if (/duplic|ja exist|ja process/.test(t)) return 'Essa nota já foi enviada antes. O Hamilton não emite de novo para não duplicar.';
-  if (/conexao|timeout|indisponi|502|503|504/.test(t)) return 'O emissor ou a prefeitura não responderam. Nada foi emitido em duplicidade; o Hamilton confere de novo sozinho.';
+  if (/duplic|ja exist|ja process/.test(t)) return nm('Essa nota já foi enviada antes. O Hamilton não emite de novo para não duplicar.');
+  if (/conexao|timeout|indisponi|502|503|504/.test(t)) return nm('O emissor ou a prefeitura não responderam. Nada foi emitido em duplicidade; o Hamilton confere de novo sozinho.');
   return 'O emissor recusou a nota. Leia a mensagem acima, corrija o cadastro indicado e tente de novo; se não souber o que é, mostre ao contador.';
 }
 

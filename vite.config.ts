@@ -30,6 +30,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js'],
         importScripts: ['push-sw.js'], // notificações do Joe (public/push-sw.js)
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }

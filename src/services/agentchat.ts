@@ -1,5 +1,6 @@
 // Conversa do dono com qualquer agente: "Joe, você conseguiu algum cliente hoje?"
 // O agente responde olhando os dados reais da empresa (resumo abaixo) — com IA quando ligada, ou direto dos números.
+import { n } from '../lib/nomes';
 import type { AgentId } from '../agents/registry';
 import { AGENTS } from '../agents/registry';
 import * as P from '../agents/prompts';
@@ -108,6 +109,28 @@ export const PODE_FAZER: Partial<Record<AgentId, string>> = {
   hamilton: 'consultar notas, explicar rejeições, ver pendências fiscais, preparar notas e — com a sua confirmação na tela — emitir',
 };
 
+/** Sem IA: responde SÓ o que foi perguntado, com os números do app; o que exige pensar, diz com franqueza que ainda não consegue. */
+export function respostaSemIA(agent: AgentId, mensagem: string, fatos: string[], historico: AdvisorMessage[] = []): string {
+  const t = mensagem.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const pode = PODE_FAZER[agent];
+  const LIGAR = 'A inteligência ainda não foi ligada neste sistema, então por enquanto eu só consulto os números e faço o básico.';
+  if (/^(oi+|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem)[\s!,.?]*(tudo bem|tudo bom|jesse|joe)?[\s!.?]*$/.test(t.trim())) return `Oi! Tudo certo por aqui. ${fatos[0]}`;
+  if (/(o que|q) (voce|vc|tu) (faz|sabe|consegue|pode)|como (voce|vc) (funciona|ajuda|pode)|me ajuda/.test(t)) return pode ? `Eu consigo ${pode}. É só pedir com as suas palavras.` : `${AGENTS[agent].description}`;
+  if (/^(obrigad|valeu|show|beleza|ok|perfeito|legal|boa)\b/.test(t.trim())) return 'De nada! Quando precisar, é só chamar.';
+  // cada fato só entra se tem a ver com a pergunta
+  const TEMAS: [RegExp, RegExp][] = [
+    [/client|falou|mensage|atend|conversa|lead/, /client|falou|conversa/i], [/reuni|marc|agend|compromiss|horario|hoje|amanha/, /reuni|compromiss|agenda|amanh/i], [/quente|fech|vend/, /quente|venda/i], [/produt|catalogo|foto/, /cat[aá]logo|produto/i],
+    [/instagram|coment/, /Instagram/i], [/saldo|caixa|dinheiro|tenho/, /Saldo/i], [/lucro|receita|despesa|gast|ganh|fatur|mes/, /lucro|No m[eê]s|Neste m[eê]s/i], [/cobran|atras|dev(e|endo)|receber/, /cobran|atrasad/i], [/taref|fazer|pend/, /tarefa|espera|aguarda|aprova/i],
+    [/nota|fiscal|imposto/, /nota/i], [/erro|rejeit|problema/, /erro|corre[cç]/i], [/post|arte|peca|public|ultim/, /post|pe[cç]a/i], [/document|contrato|venc/, /documento|venc/i], [/vaga|candidat|curriculo/, /vaga|candidat/i], [/equipe|funcionari/, /equipe/i],
+  ];
+  const quer = TEMAS.filter(([q]) => q.test(t)).map(([, f]) => f);
+  const uteis = fatos.filter((f) => quer.some((q) => q.test(f)));
+  const ultima = [...historico].reverse().find((m) => m.role === 'assistant')?.text ?? '';
+  if (/resumo|como (esta|estao|foi|vai)|novidade|tudo\b/.test(t) && !uteis.length) return fatos.slice(0, 3).join(' ');
+  if (uteis.length) { const r = uteis.slice(0, 2).join(' '); return r === ultima ? `É isso mesmo, nada mudou desde agora há pouco. ${LIGAR}` : r; }
+  return `Essa eu ainda não consigo responder direito. ${LIGAR}${pode ? ` Posso ${pode}.` : ''}`;
+}
+
 /**
  * Conversa com o agente: ele responde olhando os dados reais e, quando o dono pede algo que ele sabe fazer, já faz
  * (e conta o que fez). A resposta é exatamente o que será falado.
@@ -118,7 +141,7 @@ export async function conversar(agent: AgentId, mensagem: string, historico: Adv
   if (!aiReady()) {
     const feito = await acaoDemo(agent, mensagem, acoes);
     if (feito) return { texto: feito, acoes };
-    return { texto: `${fatos.join(' ')}${/\?/.test(mensagem) ? '' : ' Para conversar de verdade comigo, ligue o cérebro dos agentes em Conexões.'}`, acoes };
+    return { texto: respostaSemIA(agent, mensagem, fatos, historico), acoes };
   }
   const tools = ferramentasDo(agent, acoes);
   const extra = [
@@ -131,8 +154,8 @@ export async function conversar(agent: AgentId, mensagem: string, historico: Adv
     PODE_FAZER[agent]
       ? `Você pode ${PODE_FAZER[agent]} usando as ferramentas. Quando ele pedir, FAÇA (não peça permissão para o que é simples e reversível) e depois conte em uma frase o que fez. Se faltar um dado essencial (valor, data), pergunte antes.`
       : 'Se ele pedir algo que você não faz por aqui, explique em uma frase onde fazer no app (na sua página).',
-    agent === 'hamilton' ? 'Regras do Hamilton: use SEMPRE as ferramentas para responder sobre notas (nunca de memória). Nunca diga que uma nota foi emitida ou autorizada sem o retorno da ferramenta emitir_nota com status autorizada; se vier simulacao_sem_valor_fiscal, diga claramente que foi só uma simulação. Nunca invente número, chave, CPF/CNPJ ou valor. Para emitir: primeiro preparar_nota, explique o resultado e só chame emitir_nota depois de o dono dizer que pode. Se faltar dado, pergunte só o que falta. Em dúvida tributária, recomende confirmar com o contador.' : '',
-    agent === 'mac' ? 'Regras da Jesse: depois de criar ou ajustar, diga em uma frase o que criou e pergunte: "Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?". Aprovar a arte e autorizar a publicação são coisas diferentes: só chame autorizar_publicacao quando o cliente disser claramente que pode publicar. Nunca diga que publicou: a confirmação vem do Instagram. Se faltar algo essencial (ex.: preço de uma promoção), pergunte só isso; senão, comece a trabalhar.' : '',
+    agent === 'hamilton' ? n('Regras do Hamilton: use SEMPRE as ferramentas para responder sobre notas (nunca de memória). Nunca diga que uma nota foi emitida ou autorizada sem o retorno da ferramenta emitir_nota com status autorizada; se vier simulacao_sem_valor_fiscal, diga claramente que foi só uma simulação. Nunca invente número, chave, CPF/CNPJ ou valor. Para emitir: primeiro preparar_nota, explique o resultado e só chame emitir_nota depois de o dono dizer que pode. Se faltar dado, pergunte só o que falta. Em dúvida tributária, recomende confirmar com o contador.') : '',
+    agent === 'mac' ? n('Regras da Jesse: depois de criar ou ajustar, diga em uma frase o que criou e pergunte: "Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?". Aprovar a arte e autorizar a publicação são coisas diferentes: só chame autorizar_publicacao quando o cliente disser claramente que pode publicar. Nunca diga que publicou: a confirmação vem do Instagram. Se faltar algo essencial (ex.: preço de uma promoção), pergunte só isso; senão, comece a trabalhar.') : '',
   ].filter(Boolean).join('\n');
   const messages = [...historico.slice(-10).map((m) => ({ role: m.role, content: m.text })), { role: 'user' as const, content: mensagem }];
   while (messages.length && messages[0].role !== 'user') messages.shift();

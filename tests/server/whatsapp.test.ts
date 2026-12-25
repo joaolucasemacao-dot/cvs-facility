@@ -85,7 +85,7 @@ test('cliente manda mensagem → Joe consulta a Lex, marca e responde com o app 
       }
       if (step === 2) {
         const res = JSON.parse(body.messages.at(-1).content[0].content);
-        assert.ok(res.horarios_livres.includes('10:00'));
+        assert.ok(res.dias[0].horarios_livres.includes('10:00'));
         return message([{ type: 'tool_use', id: 'tu2', name: 'agendar_reuniao', input: { nome_cliente: 'Ana Souza', data: day, hora: '10:00', duracao_min: 60, assunto: 'Avaliação — Ana Souza', observacoes: '' } }], 'tool_use');
       }
       const res = JSON.parse(body.messages.at(-1).content[0].content);
@@ -181,7 +181,7 @@ test('desconto: Joe chama um responsável e CONTINUA no piloto automático (e re
       n++;
       if (n === 1) {
         assert.ok(body.tools.some((t: { name: string }) => t.name === 'chamar_responsavel'));
-        assert.match(body.system[0].text, /nunca encerra/);
+        assert.match(body.system[0].text, /nunca deixa uma pergunta sem resposta/);
         return message([{ type: 'tool_use', id: 'tu1', name: 'chamar_responsavel', input: { motivo: 'Cliente pediu desconto no clareamento' } }], 'tool_use');
       }
       if (n === 2) {

@@ -8,6 +8,8 @@ import type {
 import { AGENTS, type AgentId } from '../agents/registry';
 import { getApp, useApp, DEFAULT_MODEL } from '../store/store';
 import { nowContext } from './dates';
+import { fichaTexto, instrucoesDoAtendimento, lerAtendimento } from './atendimento';
+import { n } from './nomes';
 import { companyContextOf, trainingContextOf } from './context';
 import { connectorConf } from '../services/connector';
 import { hostSample, useHost } from './host';
@@ -64,6 +66,14 @@ export function companyContext(): string {
   return companyContextOf(getApp().company);
 }
 
+/** a ficha que o dono preencheu (preços, regras, pagamento): todos os agentes leem; o atendente recebe também o jeito de atender */
+function contextoDaCasa(agent: AgentId): string {
+  const c = lerAtendimento(getApp().atendimento);
+  if (agent === 'joe') return instrucoesDoAtendimento(c);
+  const f = fichaTexto(c);
+  return f ? `## Ficha da empresa (contada pelo dono)\n${f}` : '';
+}
+
 /** Instruções gravadas pelo dono (áudios transcritos) — têm prioridade sobre o comportamento padrão. */
 export function trainingContext(agent: AgentId): string {
   return trainingContextOf(getApp().training[agent]);
@@ -72,12 +82,13 @@ export function trainingContext(agent: AgentId): string {
 export function buildSystem(agent: AgentId, master: string, extra = ''): BetaTextBlockParam[] {
   const a = AGENTS[agent];
   return [
-    { type: 'text', text: master, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: n(master), cache_control: { type: 'ephemeral' } },
     {
       type: 'text',
       text: [
-        `# Você é ${a.name} (${a.role}) da equipe CVS Facility.`,
+        `# Você é ${a.name} (${a.role}) da equipe CVS Facility. Este é o seu nome: apresente-se sempre assim.`,
         `## Dados da empresa\n${companyContext()}`,
+        contextoDaCasa(agent),
         `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContext(agent)}`,
         `## Agora\n${nowContext()} — fuso horário do aparelho.`,
         extra,

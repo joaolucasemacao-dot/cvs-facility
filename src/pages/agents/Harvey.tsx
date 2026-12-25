@@ -1,3 +1,4 @@
+import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Send, Upload, FileText, Trash2, ScanSearch, ExternalLink, Download, Copy, Scale, FolderLock, Eraser } from 'lucide-react';
 import { falar } from '../../lib/voz';
@@ -19,7 +20,7 @@ const CATS: DocCategory[] = ['Contratos', 'Trabalhista', 'Contratação', 'Socie
 
 function NeedsBrain() {
   return (
-    <div className="banner info"><Scale size={18} /><span className="grow">O Harvey precisa do cérebro dos agentes conectado para analisar casos com segurança. Enquanto isso, consulte a legislação oficial na aba <b>Legislação</b>.</span><a href="#/integracoes" className="btn agent sm" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Conectar</a></div>
+    <div className="banner info"><Scale size={18} /><span className="grow">{n("O Harvey precisa do cérebro dos agentes conectado para analisar casos com segurança. Enquanto isso, consulte a legislação oficial na aba ")}<b>Legislação</b>.</span><a href="#/integracoes" className="btn agent sm" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Conectar</a></div>
   );
 }
 
@@ -33,7 +34,7 @@ function Consult() {
   const ask = async (text = q) => {
     const t = text.trim();
     if (!t) return;
-    if (!aiReady()) return toast.err('Conecte o cérebro dos agentes para conversar com o Harvey.');
+    if (!aiReady()) return toast.err(n('Conecte o cérebro dos agentes para conversar com o Harvey.'));
     setQ('');
     const userMsg = { id: uid('h_'), role: 'user' as const, text: t, at: nowISO() };
     patch({ harveyChat: [...useApp.getState().harveyChat, userMsg] });
@@ -51,9 +52,9 @@ function Consult() {
   useEffect(() => { const c = takePendingCommand('harvey'); if (c) ask(c); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="card">
-      <div className="card-title"><h3>Consulte o Harvey</h3>{chat.length > 0 && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Limpar a conversa?')) patch({ harveyChat: [] }); }}><Eraser size={14} /> Limpar</button>}</div>
+      <div className="card-title"><h3>{n("Consulte o Harvey")}</h3>{chat.length > 0 && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Limpar a conversa?')) patch({ harveyChat: [] }); }}><Eraser size={14} /> Limpar</button>}</div>
       {!aiReady() && <NeedsBrain />}
-      <p className="xsmall muted mt8">O Harvey orienta com base na legislação brasileira, mas não substitui um(a) advogado(a) inscrito(a) na OAB. Para demissões, processos, contratos de valor alto ou qualquer prazo legal, confirme com um profissional.</p>
+      <p className="xsmall muted mt8">{n("O Harvey orienta com base na legislação brasileira, mas não substitui um(a) advogado(a) inscrito(a) na OAB. Para demissões, processos, contratos de valor alto ou qualquer prazo legal, confirme com um profissional.")}</p>
       <div className="chat plain mt12" style={{ minHeight: 300 }}>
         {!chat.length && (
           <div className="col" style={{ gap: 8, alignSelf: 'center', textAlign: 'center', maxWidth: 520, margin: 'auto' }}>
@@ -64,7 +65,7 @@ function Consult() {
           </div>
         )}
         {chat.map((m) => <div key={m.id} className={cls('bubble', m.role === 'user' ? 'out' : 'in')} style={{ maxWidth: '88%' }}>{m.text}{m.role !== 'user' && <div className="row end" style={{ marginTop: 4 }}><SpeakButton agent="harvey" text={m.text} id={m.id} /></div>}</div>)}
-        {busy && <div className="bubble in"><span className="spinner" style={{ width: 12, height: 12 }} /> Harvey está analisando a legislação…</div>}
+        {busy && <div className="bubble in"><span className="spinner" style={{ width: 12, height: 12 }} />{n(" Harvey está analisando a legislação…")}</div>}
         <div ref={end} />
       </div>
       <div className="composer">
@@ -72,7 +73,7 @@ function Consult() {
         <textarea className="textarea grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Descreva a situação…" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} />
         <button className="icon-btn agent" style={{ width: 46, height: 46 }} onClick={() => ask()} disabled={busy} aria-label="Enviar"><Send size={18} /></button>
       </div>
-      <p className="xsmall muted mt8">O Harvey orienta com base na legislação brasileira. Para processos, valores altos ou prazos correndo, procure um advogado inscrito na OAB.</p>
+      <p className="xsmall muted mt8">{n("O Harvey orienta com base na legislação brasileira. Para processos, valores altos ou prazos correndo, procure um advogado inscrito na OAB.")}</p>
     </div>
   );
 }
@@ -92,7 +93,7 @@ function Vault() {
     if (!upload) return;
     const fileKey = await putBlob(upload, 'doc_');
     addDocument({ name: upload.name, category: meta.category, fileKey, mime: upload.type || 'application/octet-stream', size: upload.size, person: meta.person || undefined, expiresAt: meta.expiresAt || undefined });
-    log('harvey', `Harvey guardou "${upload.name}" em ${meta.category}.`);
+    log('harvey', n(`Harvey guardou "${upload.name}" em ${meta.category}.`));
     toast.ok('Documento guardado no cofre.');
     setUpload(null);
   };
@@ -140,7 +141,7 @@ function Vault() {
         <div className="grid g2 mt12">
           <Field label="Categoria"><select className="select" value={meta.category} onChange={(e) => setMeta({ ...meta, category: e.target.value as DocCategory })}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></Field>
           <Field label="Pessoa/empresa relacionada"><input className="input" value={meta.person} onChange={(e) => setMeta({ ...meta, person: e.target.value })} placeholder="Ex.: Renata Gomes" /></Field>
-          <Field label="Vencimento (opcional)" help="Harvey avisa quando estiver vencido"><input className="input" type="date" value={meta.expiresAt} onChange={(e) => setMeta({ ...meta, expiresAt: e.target.value })} /></Field>
+          <Field label="Vencimento (opcional)" help={n("Harvey avisa quando estiver vencido")}><input className="input" type="date" value={meta.expiresAt} onChange={(e) => setMeta({ ...meta, expiresAt: e.target.value })} /></Field>
         </div>
       </Modal>
       <Modal open={!!view} onClose={() => setView(null)} wide agent="harvey" title={`Análise: ${view?.name}`}>
@@ -172,14 +173,14 @@ function Contracts() {
       <div className="card col" style={{ gap: 14 }}>
         <div className="card-title" style={{ marginBottom: 0 }}><h3>Redigir contrato</h3></div>
         {!aiReady() && <NeedsBrain />}
-        <p className="xsmall muted">Modelos gerados pelo Harvey são um ponto de partida: revise valores, prazos e nomes, e peça a um(a) advogado(a) para validar antes de assinar.</p>
+        <p className="xsmall muted">{n("Modelos gerados pelo Harvey são um ponto de partida: revise valores, prazos e nomes, e peça a um(a) advogado(a) para validar antes de assinar.")}</p>
         <div className="row wrap" style={{ gap: 6 }}>{CONTRACT_TEMPLATES.map((t) => <button key={t.id} className={cls('chip', kind.id === t.id && 'agent')} onClick={() => setKind(t)}>{t.name}</button>)}</div>
         <Field label="Detalhes (fale ou escreva)" help="Partes, valores, prazos, o que não pode faltar."><textarea className="textarea" style={{ minHeight: 140 }} value={details} onChange={(e) => setDetails(e.target.value)} /></Field>
         <div className="row"><MicButton size="sm" onResult={(r) => r.transcript && setDetails((d) => `${d} ${r.transcript}`.trim())} /><button className="btn agent grow" disabled={busy || !aiReady()} onClick={gen}>{busy ? <><span className="spinner" /> Redigindo…</> : 'Gerar contrato'}</button></div>
       </div>
       <div className="card">
         <div className="card-title"><h3>Rascunho</h3>{draft && <div className="row" style={{ gap: 6 }}><button className="icon-btn sm" onClick={() => { navigator.clipboard?.writeText(draft); toast.ok('Copiado.'); }} aria-label="Copiar"><Copy size={14} /></button><button className="icon-btn sm" onClick={() => downloadBlob(new Blob([draft], { type: 'text/plain;charset=utf-8' }), `${kind.name}.txt`)} aria-label="Baixar"><Download size={14} /></button><button className="btn soft sm" onClick={toVault}>Guardar no cofre</button></div>}</div>
-        {draft ? <textarea className="textarea" style={{ minHeight: 420, fontSize: 13.5 }} value={draft} onChange={(e) => setDraft(e.target.value)} /> : <Empty icon={<FileText size={24} />} title="Nenhum rascunho" text="Escolha o tipo, conte os detalhes e o Harvey redige." />}
+        {draft ? <textarea className="textarea" style={{ minHeight: 420, fontSize: 13.5 }} value={draft} onChange={(e) => setDraft(e.target.value)} /> : <Empty icon={<FileText size={24} />} title="Nenhum rascunho" text={n("Escolha o tipo, conte os detalhes e o Harvey redige.")} />}
       </div>
     </div>
   );

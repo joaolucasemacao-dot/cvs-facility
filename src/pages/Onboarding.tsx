@@ -1,3 +1,7 @@
+import { cls } from '../lib/util';
+import { salvarNome } from '../components/JeitoDeAtender';
+import { limparNome } from '../lib/nomes';
+import { n } from '../lib/nomes';
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowLeft, Brain, Sparkles, Check, Server } from 'lucide-react';
 import { useApp } from '../store/store';
@@ -32,6 +36,8 @@ const FAZ: Record<AgentId, string> = {
 
 export function Onboarding() {
   const [step, setStep] = useState(0);
+  const [nomeAt, setNomeAt] = useState(AGENTS.joe.name);
+  const [genAt, setGenAt] = useState<'o' | 'a'>('a');
   const [key, setKey] = useState('');
   const [testing, setTesting] = useState(false);
   const [example, setExample] = useState(true);
@@ -142,11 +148,13 @@ export function Onboarding() {
         {step === 1 && cliente && (
           <div className="mt24">
             <h2 className="onboard-title">Sua empresa</h2>
-            <p className="text2 mt8 small">{time.includes('joe') ? 'Só o nome, para o Joe se apresentar.' : 'Só o nome, para a equipe usar.'} É opcional: dá para mudar depois em Ajustes.</p>
+            <p className="text2 mt8 small">{time.includes('joe') ? n('Só o nome, para o Joe se apresentar.') : 'Só o nome, para a equipe usar.'} É opcional: dá para mudar depois em Ajustes.</p>
             <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Nome da empresa</span><input className="input" value={company.tradeName} onChange={(e) => useApp.getState().setCompany({ tradeName: e.target.value })} placeholder="Ex.: Pizzaria do Zé" /></label>
+            {time.includes('joe') && <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Nome de quem vai atender <span className="muted">(se quiser mudar)</span></span><input className="input" value={nomeAt} maxLength={24} onChange={(e) => setNomeAt(e.target.value)} placeholder="Ex.: Ana" /></label>}
+            {time.includes('joe') && limparNome(nomeAt) && limparNome(nomeAt) !== 'Joe' && <div className="row mt8" style={{ gap: 6 }}>{(['a', 'o'] as const).map((g) => <button type="button" key={g} className={cls('chip', genAt === g && 'agent')} onClick={() => setGenAt(g)}>{g} {limparNome(nomeAt)}</button>)}</div>}
             <div className="row between mt24">
               <button className="btn ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /> Voltar</button>
-              <button className="btn primary" onClick={() => setStep(2)}>{company.tradeName ? 'Continuar' : 'Pular'} <ArrowRight size={16} /></button>
+              <button className="btn primary" onClick={() => { if (time.includes('joe')) void salvarNome('joe', nomeAt, limparNome(nomeAt) === 'Joe' ? 'o' : genAt, false); setStep(2); }}>{company.tradeName ? 'Continuar' : 'Pular'} <ArrowRight size={16} /></button>
             </div>
           </div>
         )}

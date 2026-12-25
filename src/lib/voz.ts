@@ -1,3 +1,4 @@
+import { gen, trocouGenero } from './nomes';
 // Vozes dos agentes. Três motores, sempre com a mesma interface (e a mesma voz de cada agente nos dois primeiros):
 // 1) Kokoro pelo serviço de voz (computador 127.0.0.1:8880, só quando o app roda no computador, ou o servidor CVS Connector /api/voz).
 // 2) Kokoro DENTRO do navegador (sem servidor): baixa o modelo uma vez e gera a fala no próprio aparelho — funciona até dentro do Claude.
@@ -97,7 +98,7 @@ let claudeFalando = false;
 let navegadorFalando = false;
 const cacheAudio = new Map<string, string>(); // chave+voz+ritmo → objectURL (sessão)
 
-const vozDoAgente = (agent: AgentId) => vozConfig().vozes[agent] || VOZES_PADRAO[agent].voz;
+const vozDoAgente = (agent: AgentId) => vozConfig().vozes[agent] || VOZES_PADRAO[trocouGenero(agent) ? (gen(agent, 'joe', 'op') as AgentId) : agent].voz;
 const ritmoDoAgente = (agent: AgentId) => Math.min(1.4, Math.max(0.7, VOZES_PADRAO[agent].ritmo * vozConfig().velocidade));
 
 export function parar() {

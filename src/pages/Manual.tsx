@@ -1,3 +1,4 @@
+import { n } from '../lib/nomes';
 import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2, Sparkles } from 'lucide-react';
 import { agentList } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
@@ -46,19 +47,19 @@ export function Manual() {
         </Section>
         <Section icon={<Mic size={18} />} title="Treinar os agentes por áudio">
           <Steps items={[
-            { t: 'Abra o agente (ex.: Joe) e vá na aba "Treinar por áudio".' },
-            { t: 'Toque no microfone e fale como se estivesse treinando um funcionário: "Joe, você tem que atender assim…".' },
+            { t: n('Abra o agente (ex.: Joe) e vá na aba "Treinar por áudio".') },
+            { t: n('Toque no microfone e fale como se estivesse treinando um funcionário: "Joe, você tem que atender assim…".') },
             { t: 'Confira o texto que o agente entendeu, corrija se precisar e toque em "Ensinar".' },
             { t: 'Pronto: a instrução vale na hora. Você pode pausar, editar ou apagar quando quiser.' },
           ]} color="#8B5CF6" />
         </Section>
         <Section icon={<Inbox size={18} />} title="Aprovações — você no controle">
           <p className="small text2">Tudo que sai em seu nome passa pela tela de Aprovações: notas fiscais (nos modos Manual e Supervisionado), mensagens para funcionários e envios importantes. Toque em Aprovar ou Recusar.</p>
-          <p className="small text2 mt8">O Hamilton começa no modo <b>Manual</b>. Depois de aprovar as notas de teste, libera o <b>Automático</b>, e passa a emitir sozinho com um comando.</p>
+          <p className="small text2 mt8">{n("O Hamilton começa no modo ")}<b>Manual</b>. Depois de aprovar as notas de teste, libera o <b>Automático</b>, e passa a emitir sozinho com um comando.</p>
         </Section>
         <Section icon={<MessagesSquare size={18} />} title="Conversar com a equipe">
           <Steps items={[
-            { t: 'Toque em "Falar com a equipe" (ou no microfone do celular) e fale como falaria com um funcionário: "Lex, marca reunião com o contador amanhã às 10h".' },
+            { t: n('Toque em "Falar com a equipe" (ou no microfone do celular) e fale como falaria com um funcionário: "Lex, marca reunião com o contador amanhã às 10h".') },
             { t: 'O app entende para quem é e abre a conversa com aquele agente. Ele responde falando e, quando sabe, já faz o pedido.' },
             { t: 'O que foi feito aparece num quadradinho verde com o botão "Desfazer" — nada fica sem você ver.' },
             { t: 'Na página de cada agente, o botão "Conversar com…" abre a mesma conversa.' },
@@ -68,21 +69,21 @@ export function Manual() {
           <Steps items={[
             { t: 'Logo depois dos dados da empresa, o app mostra só um microfone. Fale à vontade, pelo menos 3 minutos, como se explicasse para um funcionário novo.' },
             { t: 'Enquanto você fala, aparecem lembretes do que falta: serviços e preços, como o WhatsApp deve funcionar, gastos fixos, horários, Instagram, equipe.' },
-            { t: 'No fim, a equipe monta a configuração e você confere: o resumo que todos leem, as instruções de cada agente, o horário e os gastos fixos que o Milton vai lançar.' },
-            { t: 'Pulou ou mudou algo? Ajustes › "Explique como é a sua empresa". O Hamilton fica de fora: as regras dele você define depois.' },
+            { t: n('No fim, a equipe monta a configuração e você confere: o resumo que todos leem, as instruções de cada agente, o horário e os gastos fixos que o Milton vai lançar.') },
+            { t: n('Pulou ou mudou algo? Ajustes › "Explique como é a sua empresa". O Hamilton fica de fora: as regras dele você define depois.') },
           ]} color="#111827" />
         </Section>
-        <Section icon={<Sparkles size={18} />} title="Jesse: artes do pedido à publicação">
+        <Section icon={<Sparkles size={18} />} title={n("Jesse: artes do pedido à publicação")}>
           <Steps items={[
-            { t: 'Na Jesse › Criar, diga o que precisa ("post de clareamento dental para a clínica"). Se quiser, anexe fotos e uma referência de inspiração.' },
+            { t: n('Na Jesse › Criar, diga o que precisa ("post de clareamento dental para a clínica"). Se quiser, anexe fotos e uma referência de inspiração.') },
             { t: 'Ela escolhe o estilo, cria a arte, revisa (texto, contraste, realismo) e mostra para você, perguntando se gostou.' },
             { t: 'Peça ajustes com as suas palavras ("fundo azul", "título: Sorria sem medo"): ela muda só isso e guarda as versões. "Gerar outra versão" faz outra composição.' },
             { t: '"Aprovar arte" não publica. Para publicar, toque em "Publicar no Instagram" e confirme. Sem Instagram conectado, use "Salvar imagem" no formato que quiser (PNG ou JPEG).' },
-            { t: 'Em Marca › Memória visual: logo, cores, fontes, estilo e referências. A Jesse consulta tudo antes de criar.' },
+            { t: n('Em Marca › Memória visual: logo, cores, fontes, estilo e referências. A Jesse consulta tudo antes de criar.') },
           ]} color="#8B5CF6" />
         </Section>
         <Section icon={<Volume2 size={18} />} title="Vozes dos agentes">
-          <p className="small text2">Cada agente tem a sua voz: Hamilton e Harvey graves, Joe comercial, Milton maduro, Sherlock leve, Jesse e Lex femininas. As vozes rodam no próprio aparelho: na primeira vez o app baixa cerca de 110 MB, depois fala sem custo.</p>
+          <p className="small text2">{n("Cada agente tem a sua voz: Hamilton e Harvey graves, Joe comercial, Milton maduro, Sherlock leve, Jesse e Lex femininas. As vozes rodam no próprio aparelho: na primeira vez o app baixa cerca de 110 MB, depois fala sem custo.")}</p>
           <p className="small text2 mt8">No player que aparece embaixo: ⏸ pausa, ■ para, ⌄ minimiza e ✕ fecha. Para silenciar tudo, use o alto-falante no topo ou Ajustes › Vozes e áudio.</p>
         </Section>
         <div className="card span2">

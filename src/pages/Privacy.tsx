@@ -1,3 +1,4 @@
+import { n } from '../lib/nomes';
 import { ShieldCheck, Smartphone, Server, Globe, UserCheck, Trash2, Mail } from 'lucide-react';
 import { useApp } from '../store/store';
 
@@ -37,7 +38,7 @@ export function Privacy() {
         </Block>
         <Block icon={<Trash2 size={18} />} title="Direitos dos titulares (art. 18)">
           <p>Clientes, funcionários e candidatos podem pedir: confirmação e acesso aos dados, correção, anonimização ou eliminação, portabilidade e informação sobre compartilhamento.</p>
-          <p>No app: edite ou exclua o cadastro (Hamilton › Clientes, Sherlock, Joe), exporte uma cópia em Ajustes › Exportar, e apague tudo em Ajustes › Apagar tudo. Notas fiscais e documentos trabalhistas devem ser guardados pelo prazo legal (em geral, 5 anos).</p>
+          <p>{n("No app: edite ou exclua o cadastro (Hamilton › Clientes, Sherlock, Joe), exporte uma cópia em Ajustes › Exportar, e apague tudo em Ajustes › Apagar tudo. Notas fiscais e documentos trabalhistas devem ser guardados pelo prazo legal (em geral, 5 anos).")}</p>
         </Block>
         <Block icon={<Server size={18} />} title="Segurança">
           <p>Chaves e tokens nunca são enviados a terceiros além do próprio serviço. Com o servidor, as chaves ficam só nele. As mensagens do WhatsApp são verificadas pela assinatura da Meta. O acesso ao servidor exige token e tem bloqueio contra tentativas repetidas.</p>

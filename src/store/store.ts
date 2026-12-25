@@ -1,3 +1,5 @@
+import { ATENDIMENTO_PADRAO, lerAtendimento, type ConfigAtendimento } from '../lib/atendimento';
+import { guardarNomes, type Nomes } from '../lib/nomes';
 import { chave } from '../lib/espaco';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -155,6 +157,10 @@ export interface AppState {
   produtos: Produto[];
   comentarios: ComentarioIG[];
   canaisJoe: CanaisJoe;
+  /** nomes que o dono deu para os agentes */
+  nomes: Nomes;
+  /** ficha da empresa e o jeito de atender */
+  atendimento: ConfigAtendimento;
   upsertProduto: (p: Produto) => void;
   removeProduto: (id: string) => void;
 
@@ -190,6 +196,8 @@ const initialData = () => ({
   produtos: [] as Produto[],
   comentarios: [] as ComentarioIG[],
   canaisJoe: { whatsapp: true, instagramDm: true, comentarios: true, respostaPrivada: true, retomar: true } as CanaisJoe,
+  nomes: {} as Nomes,
+  atendimento: { ...ATENDIMENTO_PADRAO } as ConfigAtendimento,
 });
 
 
@@ -358,6 +366,7 @@ export const useApp = create<AppState>()(
           integrations: { ...current.integrations, ...(p.integrations || {}) },
           training: { ...current.training, ...(p.training || {}) },
           canaisJoe: { ...current.canaisJoe, ...(p.canaisJoe || {}) },
+          atendimento: lerAtendimento(p.atendimento),
           hamilton: { ...current.hamilton, ...(p.hamilton || {}) },
           brand: { ...current.brand, ...(p.brand || {}) },
         };
@@ -368,3 +377,7 @@ export const useApp = create<AppState>()(
 
 export const getApp = () => useApp.getState();
 export const hasAI = () => Boolean(getApp().settings.anthropicKey.trim());
+
+// os nomes ficam à mão para as telas (e já valem na próxima abertura, antes de carregar tudo)
+guardarNomes(useApp.getState().nomes ?? {});
+useApp.subscribe((s, a) => { if (s.nomes !== a.nomes) guardarNomes(s.nomes ?? {}); });

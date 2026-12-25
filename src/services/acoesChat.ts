@@ -1,5 +1,6 @@
 // O que cada agente consegue FAZER durante a conversa (não só responder): Lex marca e anota, Milton lança e cobra,
 // Jesse cria posts, Sherlock abre vagas. Toda ação volta para o chat com um botão "Desfazer".
+import { n as nm } from '../lib/nomes';
 import type { AgentId } from '../agents/registry';
 import { getApp } from '../store/store';
 import type { Transaction, TxCategory } from '../store/types';
@@ -149,9 +150,9 @@ export function ferramentasDo(agent: AgentId, feitas: AcaoChat[]): ToolHandler[]
             if (!p) throw new Error('Não achei a peça.');
             if (p.status !== 'aprovado') return { ok: false, motivo: 'A arte ainda não foi aprovada. Peça a aprovação antes.' };
             const { instagramReady, scheduleOnInstagram } = await import('./instagram');
-            if (!instagramReady()) return { ok: false, motivo: 'O Instagram não está conectado. O cliente pode baixar o arquivo final na página da Jesse (Salvar imagem) e publicar, ou conectar o Instagram em Conexões.' };
+            if (!instagramReady()) return { ok: false, motivo: nm('O Instagram não está conectado. O cliente pode baixar o arquivo final na página da Jesse (Salvar imagem) e publicar, ou conectar o Instagram em Conexões.') };
             const { confirmDialog } = await import('../components/ui');
-            const ok = await confirmDialog(`Autoriza a Jesse a publicar "${p.headline}" no Instagram${p.scheduledFor ? ` em ${p.scheduledFor.slice(8, 10)}/${p.scheduledFor.slice(5, 7)} às ${p.scheduledFor.slice(11, 16)}` : ' agora'}?`);
+            const ok = await confirmDialog(nm(`Autoriza a Jesse a publicar "${p.headline}" no Instagram${p.scheduledFor ? ` em ${p.scheduledFor.slice(8, 10)}/${p.scheduledFor.slice(5, 7)} às ${p.scheduledFor.slice(11, 16)}` : ' agora'}?`));
             if (!ok) return { ok: false, motivo: 'O cliente não confirmou na tela. Nada foi publicado.' };
             const r = await scheduleOnInstagram(p);
             if (!r.ok) { s().updatePost(p.id, { erroPublicacao: r.message }); return { ok: false, motivo: r.message }; }
@@ -258,7 +259,7 @@ export function ferramentasDo(agent: AgentId, feitas: AcaoChat[]): ToolHandler[]
             const r = await emitInvoice(n.id, { ownerApproved: true });
             if (!r) return { ok: false, motivo: 'Nota não encontrada.' };
             if (r.status === 'autorizada') feitas.push({ tipo: 'nota', id: r.id, rotulo: r.simulada ? `Simulação nº ${r.number} (sem valor fiscal)` : `NFS-e nº ${r.number} autorizada` });
-            return { status: r.simulada ? 'simulacao_sem_valor_fiscal' : r.status, numero: r.number ?? null, motivo: r.rejectionReason ?? null, observacao: r.status === 'processando' ? 'A prefeitura ainda está processando. Não emita de novo; o Hamilton confere sozinho.' : r.simulada ? 'Foi só uma simulação: diga isso claramente ao dono.' : undefined };
+            return { status: r.simulada ? 'simulacao_sem_valor_fiscal' : r.status, numero: r.number ?? null, motivo: r.rejectionReason ?? null, observacao: r.status === 'processando' ? nm('A prefeitura ainda está processando. Não emita de novo; o Hamilton confere sozinho.') : r.simulada ? 'Foi só uma simulação: diga isso claramente ao dono.' : undefined };
           },
         },
       ];

@@ -1,10 +1,12 @@
 // O dono confere o que a equipe entendeu do áudio antes de salvar.
+import { n as nm } from '../lib/nomes';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { AGENTS, planoCliente } from '../agents/registry';
 import { AgentAvatar } from './AgentAvatar';
 import { Switch } from './ui';
 import { AGENTES_CONFIG, aplicarConfiguracao, type Escolhas, type PropostaConfig } from '../services/configAudio';
+import { FICHA } from '../lib/atendimento';
 import { money } from '../lib/util';
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -28,6 +30,10 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
           <span className="small grow">Horário: <b>{p.horario.abre && p.horario.fecha ? `${p.horario.abre} às ${p.horario.fecha}` : '—'}</b>{p.horario.dias?.length ? `, ${p.horario.dias.map((d) => DIAS[d]).join(', ')}` : ''}</span>
         </div>
       )}
+      {FICHA.some((f) => p.ficha[f.id]) && <div className="card tight col" style={{ gap: 10 }}>
+        <b className="small">📖 Ficha da empresa (é daqui que saem as respostas)</b>
+        {FICHA.filter((f) => p.ficha[f.id]).map((f) => <label key={f.id} className="field"><span>{f.emoji} {f.titulo}</span><textarea className="textarea" style={{ minHeight: 64 }} value={p.ficha[f.id]} onChange={(x) => setP({ ...p, ficha: { ...p.ficha, [f.id]: x.target.value } })} /></label>)}
+      </div>}
       {agentes.map((a) => (
         <div key={a} className="card tight col" style={{ gap: 8 }}>
           <div className="row" style={{ gap: 10 }}>
@@ -40,7 +46,7 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
       ))}
       {p.despesas.length > 0 && (
         <div className="card tight col" style={{ gap: 6 }}>
-          <div className="row" style={{ gap: 10 }}><AgentAvatar id="finn" size={34} /><b className="small">Gastos fixos que o Milton vai lançar (todo mês)</b></div>
+          <div className="row" style={{ gap: 10 }}><AgentAvatar id="finn" size={34} /><b className="small">{nm("Gastos fixos que o Milton vai lançar (todo mês)")}</b></div>
           {p.despesas.map((d, i) => (
             <label key={i} className="row small" style={{ gap: 8 }}>
               <input type="checkbox" checked={e.despesas[i] !== false} onChange={(x) => { const n = [...e.despesas]; n[i] = x.target.checked; setE({ ...e, despesas: n }); }} />
@@ -55,7 +61,7 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
           <ul className="small text2" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{p.pendencias.map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
-      {(!planoCliente() || planoCliente()!.includes('hamilton')) && <p className="xsmall muted">O Hamilton (notas fiscais) não foi configurado: as regras dele você define depois.</p>}
+      {(!planoCliente() || planoCliente()!.includes('hamilton')) && <p className="xsmall muted">{nm("O Hamilton (notas fiscais) não foi configurado: as regras dele você define depois.")}</p>}
       <button className="btn primary" onClick={() => onSalvo(aplicarConfiguracao(p, e, segundos))}><Check size={16} /> Salvar a configuração da equipe</button>
     </div>
   );

@@ -1,3 +1,4 @@
+import { n } from '../lib/nomes';
 import { PainelCliente } from './PainelCliente';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
@@ -98,8 +99,8 @@ function HomeRevenda() {
         {tem('finn') && <Stat label="Receitas do mês" value={money(month.income)} delta={`Lucro ${money(month.profit)}`} tone={month.profit >= 0 ? 'good' : 'bad'} />}
         {tem('hamilton') && <Stat label="Notas autorizadas no mês" value={invoices.filter((i) => i.status === 'autorizada' && i.competence.startsWith(today.slice(0, 7))).length} delta={`${invoices.filter((i) => i.status === 'aguardando_aprovacao').length} aguardando aprovação`} />}
         <Stat label="Próximos compromissos" value={upcoming.length} delta={upcoming[0] ? `Próximo: ${relativeDay(upcoming[0].start)} ${fmtTime(upcoming[0].start)}` : 'Agenda livre'} />
-        {tem('mac') && <Stat label="Posts da Jesse" value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />}
-        {plano && tem('joe') && <Stat label="Conversas do Joe" value={conversas.filter((c) => c.channel !== 'simulacao').length} delta={`${conversas.filter((c) => c.needsHuman).length} pedem você`} />}
+        {tem('mac') && <Stat label={n("Posts da Jesse")} value={posts.filter((p) => p.format === 'feed').length} delta={`${posts.filter((p) => p.status === 'agendado').length} agendado(s)`} />}
+        {plano && tem('joe') && <Stat label={n("Conversas do Joe")} value={conversas.filter((c) => c.channel !== 'simulacao').length} delta={`${conversas.filter((c) => c.needsHuman).length} pedem você`} />}
       </div>
 
       {approvals.length > 0 && (
@@ -134,14 +135,14 @@ function HomeRevenda() {
 
       <div className="grid g2 mt24">
         <div className="card">
-          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />{tem('op') ? 'Agenda da Lex' : 'Agenda'}</h3><a href={tem('op') ? '#/agente/op' : '#/agente/joe'} className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
-          {!upcoming.length ? <Empty icon={<CalendarDays size={22} />} title="Agenda livre" text="Reuniões fechadas pelo Joe aparecem aqui automaticamente." /> : (
+          <div className="card-title"><h3><CalendarDays size={18} style={{ verticalAlign: -3, marginRight: 6 }} />{tem('op') ? n('Agenda da Lex') : 'Agenda'}</h3><a href={tem('op') ? '#/agente/op' : '#/agente/joe'} className="small bold" style={{ textDecoration: 'none' }}>Abrir</a></div>
+          {!upcoming.length ? <Empty icon={<CalendarDays size={22} />} title="Agenda livre" text={n("Reuniões fechadas pelo Joe aparecem aqui automaticamente.")} /> : (
             <div className="list">
               {upcoming.map((e) => (
                 <div key={e.id} className="list-item">
                   <div style={{ width: 64 }} className="col"><b className="small">{relativeDay(e.start)}</b><span className="xsmall muted">{fmtTime(e.start)}</span></div>
                   <div className="grow"><div className="small bold ellipsis">{e.title}</div><div className="xsmall muted">{e.contactName || 'Interno'} · {e.durationMin} min</div></div>
-                  {e.source === 'joe' && <span className="chip" style={{ background: AGENTS.joe.soft, color: AGENTS.joe.color, border: 0 }}>via Joe</span>}
+                  {e.source === 'joe' && <span className="chip" style={{ background: AGENTS.joe.soft, color: AGENTS.joe.color, border: 0 }}>{n("via Joe")}</span>}
                 </div>
               ))}
             </div>

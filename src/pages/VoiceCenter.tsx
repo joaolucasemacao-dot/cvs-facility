@@ -1,3 +1,4 @@
+import { n } from '../lib/nomes';
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Modal } from '../components/ui';
@@ -40,7 +41,7 @@ export function VoiceCenter({ open, onClose }: { open: boolean; onClose: () => v
         </div>
       ) : (
       <div className="col" style={{ alignItems: 'center', gap: 16, textAlign: 'center' }}>
-        <p className="muted small">Fale com a sua equipe como falaria com um funcionário. Ex.: <i>"Joe, conseguiu algum cliente hoje?"</i>, <i>"Lex, marca reunião com o contador amanhã às 10h"</i>, <i>"Milton, paguei 450 de internet"</i>, <i>"Jesse, cria um post da promoção"</i>.</p>
+        <p className="muted small">Fale com a sua equipe como falaria com um funcionário. Ex.: <i>{n("\"Joe, conseguiu algum cliente hoje?\"")}</i>, <i>{n("\"Lex, marca reunião com o contador amanhã às 10h\"")}</i>, <i>{n("\"Milton, paguei 450 de internet\"")}</i>, <i>{n("\"Jesse, cria um post da promoção\"")}</i>.</p>
         <MicButton onResult={(r) => r.transcript ? handle(r.transcript) : undefined} />
         <textarea className="textarea" value={text} onChange={(e) => handle(e.target.value)} placeholder="…ou escreva aqui" />
         <div style={{ width: '100%', textAlign: 'left' }}>

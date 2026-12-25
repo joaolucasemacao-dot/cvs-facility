@@ -1,4 +1,5 @@
 // Catálogo das conexões: o que cada uma precisa, onde colar a chave e o manual "como conseguir".
+import { n } from '../lib/nomes';
 import type { AgentId } from '../agents/registry';
 import type { IntegrationId } from '../store/types';
 import { testKey } from '../lib/ai';
@@ -95,7 +96,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'claude',
     name: 'Chave API do cérebro (Claude)',
-    short: 'Uma chave só liga a inteligência dos 7 agentes: o Joe conversa, o Milton analisa, o Harvey revisa contratos…',
+    short: n('Uma chave só liga a inteligência dos 7 agentes: o Joe conversa, o Milton analisa, o Harvey revisa contratos…'),
     agents: ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'],
     grupo: 'essencial',
     worksWithout: 'Sem a chave, os agentes funcionam em modo demonstração (respostas simples por regras). Dentro do Claude, eles já usam o seu plano do Claude — não precisa de chave.',
@@ -131,7 +132,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { key: 'token', ondeAchar: 'Render › seu serviço › Environment › CONNECTOR_TOKEN › ícone do olho', label: 'Senha do servidor (CONNECTOR_TOKEN)', secret: true, required: true, help: 'É a senha longa que o Render criou para você.' },
     ],
     steps: [
-      { title: 'Crie a conta no Render', text: 'O Render é quem deixa o servidor ligado na internet. Entre com o GitHub ou e-mail. O servidor sempre ligado usa o plano Starter, que é pago (cobrança mensal do Render); sem ele, o Joe não responde no WhatsApp com o app fechado.', ui: 'Get Started', url: 'https://render.com/' },
+      { title: 'Crie a conta no Render', text: n('O Render é quem deixa o servidor ligado na internet. Entre com o GitHub ou e-mail. O servidor sempre ligado usa o plano Starter, que é pago (cobrança mensal do Render); sem ele, o Joe não responde no WhatsApp com o app fechado.'), ui: 'Get Started', url: 'https://render.com/' },
       { title: 'Crie o servidor com um clique', text: 'No Render: New › Blueprint › escolha o repositório da CVS Facility. O arquivo render.yaml já configura tudo sozinho (servidor, disco e fuso horário).', ui: 'New Blueprint', url: 'https://dashboard.render.com/' },
       { title: 'Copie a senha do servidor', text: 'Abra o serviço › Environment › CONNECTOR_TOKEN › toque no olho e copie. Cole no campo "Senha do servidor".', ui: 'CONNECTOR_TOKEN' },
       { title: 'Copie o endereço', text: 'Quando terminar (uns 3 minutos), copie o endereço do topo, terminado em .onrender.com. Cole no campo "Endereço do servidor".', ui: 'Copiar URL' },
@@ -143,11 +144,11 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'whatsapp',
     name: 'WhatsApp Business',
-    short: 'O Joe atende, tira dúvidas e marca reuniões pelo WhatsApp oficial, 24 h por dia, mesmo com o app fechado.',
+    short: n('O Joe atende, tira dúvidas e marca reuniões pelo WhatsApp oficial, 24 h por dia, mesmo com o app fechado.'),
     agents: ['joe', 'sherlock'],
     grupo: 'agente',
     needsConnector: true,
-    worksWithout: 'Sem conectar: simule conversas com o Joe e mande mensagens pelo seu WhatsApp com um toque.',
+    worksWithout: n('Sem conectar: simule conversas com o Joe e mande mensagens pelo seu WhatsApp com um toque.'),
     manual: 'Como conseguir as chaves do WhatsApp',
     fields: [
       { key: 'token', ondeAchar: 'business.facebook.com › Usuários do sistema › Gerar token', label: 'Token permanente', placeholder: 'EAAG…', secret: true, required: true, servidor: 'WHATSAPP_TOKEN', help: 'Passo 3 do manual.' },
@@ -155,63 +156,63 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { key: 'appSecret', ondeAchar: 'developers.facebook.com › seu app › Configurações › Básico › Chave secreta › Mostrar', label: 'Chave secreta do app', placeholder: 'ex.: 3f2a…', secret: true, required: true, servidor: 'WHATSAPP_APP_SECRET', help: 'Passo 4 do manual. Garante que as mensagens vieram mesmo da Meta.' },
     ],
     steps: [
-      { title: 'Escolha o número do Joe', text: 'O melhor é um número que não está no WhatsApp comum. Se usar o de hoje, a conta precisa ser apagada no aplicativo e as conversas se perdem.', ui: 'Número novo' },
+      { title: n('Escolha o número do Joe'), text: 'O melhor é um número que não está no WhatsApp comum. Se usar o de hoje, a conta precisa ser apagada no aplicativo e as conversas se perdem.', ui: 'Número novo' },
       { title: 'Crie um app na Meta', text: 'Em developers.facebook.com, toque em Criar app e escolha "Conectar com clientes pelo WhatsApp".', ui: 'Criar app', url: 'https://developers.facebook.com/apps' },
       { title: 'Adicione o número e um cartão', text: 'Em Configuração da API, adicione o número e confirme por SMS. Cadastre um cartão na conta da Meta: as primeiras 1.000 respostas do mês são grátis, e sem cartão a Meta para de entregar depois delas.', ui: 'Configuração da API' },
       { title: 'Gere o token permanente', text: 'Em Usuários do sistema: crie um Administrador, dê controle total do app e da conta do WhatsApp, e gere o token com validade "Nunca", marcando whatsapp_business_messaging e whatsapp_business_management.', ui: 'Gerar token', url: 'https://business.facebook.com/settings/system-users' },
-      { title: 'Copie a chave secreta e toque em Ligar o Joe', text: 'No app da Meta: Configurações › Básico › Chave secreta › Mostrar. O servidor acha o número, ativa na API e liga o aviso de mensagens sozinho.', ui: 'Ligar o Joe' },
+      { title: n('Copie a chave secreta e toque em Ligar o Joe'), text: 'No app da Meta: Configurações › Básico › Chave secreta › Mostrar. O servidor acha o número, ativa na API e liga o aviso de mensagens sozinho.', ui: n('Ligar o Joe') },
       { title: 'Publique o app', text: 'Cole os 3 links que aparecem na tela (privacidade, termos e exclusão de dados) e publique. Sem isso, as mensagens dos clientes não chegam.', ui: 'Publicar' },
-      { title: 'Mande um "oi"', text: 'De outro celular, mande um "oi" para o número. As luzes da tela acendem quando a mensagem chega e quando o Joe responde.', ui: 'oi' },
+      { title: 'Mande um "oi"', text: n('De outro celular, mande um "oi" para o número. As luzes da tela acendem quando a mensagem chega e quando o Joe responde.'), ui: 'oi' },
     ],
     requisitos: (s) => [
       servidorReq(s),
       { label: 'Token permanente', ok: tem(s, 'WHATSAPP_TOKEN') },
       { label: 'ID do número de telefone', ok: tem(s, 'WHATSAPP_PHONE_NUMBER_ID') },
       { label: 'Chave secreta do app', ok: tem(s, 'WHATSAPP_APP_SECRET') },
-      { label: 'Chave API do cérebro (para o Joe responder sozinho)', ok: !!s.features?.ia },
+      { label: n('Chave API do cérebro (para o Joe responder sozinho)'), ok: !!s.features?.ia },
     ],
     test: () => serverTest('/api/whatsapp/test', (d) => `WhatsApp funcionando: ${String(d.nome ?? '')} ${String(d.numero ?? '')}`.trim()),
   },
   {
     id: 'instagram',
     name: 'Instagram',
-    short: 'A Jesse publica posts e stories no horário, e o Joe responde o Direct e os comentários sozinho (até manda foto dos produtos).',
+    short: n('A Jesse publica posts e stories no horário, e o Joe responde o Direct e os comentários sozinho (até manda foto dos produtos).'),
     agents: ['mac', 'joe'],
     grupo: 'agente',
     needsConnector: true,
-    worksWithout: 'Sem conectar: a Jesse cria as artes e as legendas e você publica com o botão Compartilhar; o Direct e os comentários você responde no Instagram.',
+    worksWithout: n('Sem conectar: a Jesse cria as artes e as legendas e você publica com o botão Compartilhar; o Direct e os comentários você responde no Instagram.'),
     manual: 'Como conseguir as chaves do Instagram',
     fields: [
       { key: 'token', ondeAchar: 'developers.facebook.com › seu app › Instagram › Configuração da API com login do Instagram › Gerar token', label: 'Token de acesso do Instagram', placeholder: 'IGAA… (ou EAAG…)', secret: true, required: true, servidor: 'INSTAGRAM_TOKEN', help: 'Passo 3 do manual. O token do login do Instagram começa com IG; o de Página do Facebook, com EAA. Os dois funcionam.' },
       { key: 'userId', ondeAchar: 'Mesma tela do token: aparece o ID ao lado da conta (ou Graph API Explorer › me?fields=user_id)', label: 'ID da conta do Instagram', placeholder: 'ex.: 17841400000000000', required: true, servidor: 'INSTAGRAM_USER_ID', help: 'Só números. Passo 4 do manual.' },
-      { key: 'appSecret', ondeAchar: 'developers.facebook.com › seu app › Instagram › Configuração da API com login do Instagram › Chave secreta do app do Instagram', label: 'Chave secreta do app do Instagram (para o Joe no Direct e comentários)', placeholder: 'ex.: 9c1b…', secret: true, servidor: 'INSTAGRAM_APP_SECRET', help: 'Opcional: se ficar vazio, o servidor usa a chave secreta do WhatsApp (serve quando é o mesmo app da Meta, com login do Facebook).' },
+      { key: 'appSecret', ondeAchar: 'developers.facebook.com › seu app › Instagram › Configuração da API com login do Instagram › Chave secreta do app do Instagram', label: n('Chave secreta do app do Instagram (para o Joe no Direct e comentários)'), placeholder: 'ex.: 9c1b…', secret: true, servidor: 'INSTAGRAM_APP_SECRET', help: 'Opcional: se ficar vazio, o servidor usa a chave secreta do WhatsApp (serve quando é o mesmo app da Meta, com login do Facebook).' },
     ],
     steps: [
       { title: 'Deixe a conta profissional', text: 'No Instagram: Configurações › Tipo de conta › Mudar para conta profissional (Empresa ou Criador).', ui: 'Conta profissional' },
       { title: 'Adicione o Instagram ao app da Meta', text: 'No mesmo app da Meta (o do WhatsApp): Adicionar produto › Instagram › "Configuração da API com login do Instagram". Peça as permissões instagram_business_basic, instagram_business_content_publish, instagram_business_manage_messages e instagram_business_manage_comments.', ui: 'API com login do Instagram', url: 'https://developers.facebook.com/apps' },
       { title: 'Gere o token', text: 'Nessa mesma tela, em "Gerar tokens de acesso", adicione a conta do Instagram da empresa e toque em Gerar token. Copie e cole no campo "Token de acesso" (começa com IG).', ui: 'Gerar token' },
       { title: 'Copie o ID da conta e a chave secreta', text: 'O ID (só números) aparece ao lado da conta na mesma tela: cole em "ID da conta". Logo acima está a "Chave secreta do app do Instagram": toque em Mostrar e cole no campo da chave secreta.', ui: 'Chave secreta do app do Instagram' },
-      { title: 'Toque em Enviar e ativar', text: 'O app confere a conta na hora. A partir daí a Jesse já publica no horário.', ui: 'Enviar e ativar' },
-      { title: 'Ligue o Joe no Direct e nos comentários (webhook)', text: 'Na mesma tela da Meta, em "Configurar webhooks": cole o "Endereço do webhook" e a "Palavra-senha" que aparecem abaixo (botões Copiar), toque em Verificar e salvar, e assine os campos messages e comments. Depois toque aqui em "Ligar avisos do Direct e comentários".', ui: 'Configurar webhooks › messages, comments' },
-      { title: 'Teste', text: 'De outra conta, mande um Direct ou comente num post: o Joe responde sozinho. Regras da Meta: no Direct, ele só pode responder até 24 h depois da última mensagem do cliente; pelo comentário, ele pode chamar a pessoa no Direct uma vez (até 7 dias).', ui: 'Direct' },
+      { title: 'Toque em Enviar e ativar', text: n('O app confere a conta na hora. A partir daí a Jesse já publica no horário.'), ui: 'Enviar e ativar' },
+      { title: n('Ligue o Joe no Direct e nos comentários (webhook)'), text: 'Na mesma tela da Meta, em "Configurar webhooks": cole o "Endereço do webhook" e a "Palavra-senha" que aparecem abaixo (botões Copiar), toque em Verificar e salvar, e assine os campos messages e comments. Depois toque aqui em "Ligar avisos do Direct e comentários".', ui: 'Configurar webhooks › messages, comments' },
+      { title: 'Teste', text: n('De outra conta, mande um Direct ou comente num post: o Joe responde sozinho. Regras da Meta: no Direct, ele só pode responder até 24 h depois da última mensagem do cliente; pelo comentário, ele pode chamar a pessoa no Direct uma vez (até 7 dias).'), ui: 'Direct' },
     ],
     requisitos: (s) => [
       servidorReq(s),
       { label: 'Token de acesso', ok: tem(s, 'INSTAGRAM_TOKEN') },
       { label: 'ID da conta', ok: tem(s, 'INSTAGRAM_USER_ID') },
-      { label: 'Joe no Direct e comentários (chave secreta + webhook)', ok: !!s.features?.instagramDm },
-      { label: 'Chave API do cérebro (para o Joe responder sozinho)', ok: !!s.features?.ia },
+      { label: n('Joe no Direct e comentários (chave secreta + webhook)'), ok: !!s.features?.instagramDm },
+      { label: n('Chave API do cérebro (para o Joe responder sozinho)'), ok: !!s.features?.ia },
     ],
     test: () => serverTest('/api/instagram/test', (d) => `Instagram funcionando: @${String(d.usuario ?? '')}`),
   },
   {
     id: 'muse',
-    name: 'Muse — imagens da Meta para a Jesse (recomendado)',
-    short: 'A Jesse cria imagens profissionais com o Muse, a inteligência de imagens da Meta. Usa as fotos dos seus produtos como referência. Cerca de US$ 0,01 por imagem.',
+    name: n('Muse — imagens da Meta para a Jesse (recomendado)'),
+    short: n('A Jesse cria imagens profissionais com o Muse, a inteligência de imagens da Meta. Usa as fotos dos seus produtos como referência. Cerca de US$ 0,01 por imagem.'),
     agents: ['mac'],
     grupo: 'extra',
     needsConnector: true,
-    worksWithout: 'Sem conectar: a Jesse usa o gerador do Google (se tiver a chave), as suas fotos ou faz uma arte tipográfica nas cores da marca.',
+    worksWithout: n('Sem conectar: a Jesse usa o gerador do Google (se tiver a chave), as suas fotos ou faz uma arte tipográfica nas cores da marca.'),
     manual: 'Como ligar o Muse',
     fields: [
       { key: 'key', ondeAchar: 'dev.meta.ai › entrar › API keys › Create API key', label: 'Chave da API do Muse (Meta Model API)', placeholder: 'LLM…', secret: true, required: true, servidor: 'MUSE_API_KEY', help: 'Fica guardada só no servidor, criptografada.' },
@@ -220,11 +221,11 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { title: 'Entre no site de desenvolvedores da Meta', text: 'Abra dev.meta.ai e toque em Login. Entre com a mesma conta da Meta que você usa no Facebook/Instagram da empresa.', ui: 'Login', url: 'https://dev.meta.ai' },
       { title: 'Crie a chave da API', text: 'No painel, abra a parte de chaves (API keys) e crie uma chave nova. Copie a chave inteira: ela começa com LLM — copie também essa parte.', ui: 'Create API key' },
       { title: 'Ative a cobrança', text: 'O Muse é pago por imagem (cerca de US$ 0,01 cada, uns centavos de real). Cadastre um cartão na parte de cobrança (Billing) do painel. O custo aparece sozinho no Painel do dono.', ui: 'Billing' },
-      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: 'A chave vai para o servidor (nunca fica no celular). Pronto: quando você pedir uma arte, a Jesse cria a imagem com o Muse e escreve o texto por cima com a tipografia certa. Se o Muse cair, ela usa o Google (se você tiver ligado).', ui: 'Enviar e ativar' },
+      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: n('A chave vai para o servidor (nunca fica no celular). Pronto: quando você pedir uma arte, a Jesse cria a imagem com o Muse e escreve o texto por cima com a tipografia certa. Se o Muse cair, ela usa o Google (se você tiver ligado).'), ui: 'Enviar e ativar' },
     ],
     requisitos: (s) => [servidorReq(s), { label: 'Chave do Muse (Meta)', ok: tem(s, 'MUSE_API_KEY') }],
     test: async () => {
-      const r = await serverTest('/api/status', (d) => ((d.features as ConnectorInfo['features'])?.muse ? 'Muse ligado: a Jesse cria as imagens com a Meta.' : ''));
+      const r = await serverTest('/api/status', (d) => ((d.features as ConnectorInfo['features'])?.muse ? n('Muse ligado: a Jesse cria as imagens com a Meta.') : ''));
       if (r.ok && !r.message) return { ok: false, message: 'Falta a chave do Muse no servidor.' };
       return r;
     },
@@ -232,11 +233,11 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'imagens',
     name: 'Gerador de imagens do Google (opcional, reserva)',
-    short: 'Outra opção de gerador de imagens. Se você ligou o Muse, este fica de reserva: a Jesse só usa quando o Muse estiver fora do ar.',
+    short: n('Outra opção de gerador de imagens. Se você ligou o Muse, este fica de reserva: a Jesse só usa quando o Muse estiver fora do ar.'),
     agents: ['mac'],
     grupo: 'extra',
     needsConnector: true,
-    worksWithout: 'Sem conectar: a Jesse usa as suas fotos, as fotos do negócio ou faz uma arte tipográfica nas cores da marca.',
+    worksWithout: n('Sem conectar: a Jesse usa as suas fotos, as fotos do negócio ou faz uma arte tipográfica nas cores da marca.'),
     manual: 'Como ligar o gerador de imagens',
     fields: [
       { key: 'key', ondeAchar: 'aistudio.google.com › Get API key › Create API key', label: 'Chave da API do Google (Gemini)', placeholder: 'AIza…', secret: true, required: true, servidor: 'GEMINI_API_KEY', help: 'Fica guardada só no servidor, criptografada.' },
@@ -244,7 +245,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     steps: [
       { title: 'Crie a chave no Google AI Studio', text: 'Entre com uma conta Google em aistudio.google.com, toque em "Get API key" e depois em "Create API key". Copie a chave (começa com AIza).', ui: 'Get API key', url: 'https://aistudio.google.com/apikey' },
       { title: 'Ative a cobrança', text: 'A geração de imagens é paga por imagem. No Google Cloud, ligue a cobrança do projeto da chave. Confira o preço por imagem na página de preços do Gemini e coloque esse valor no Painel do dono (Gasto por agente).', ui: 'Billing', url: 'https://ai.google.dev/gemini-api/docs/pricing' },
-      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: 'A chave vai para o servidor (nunca fica no celular). Pronto: quando você pedir uma arte sem foto, a Jesse cria a imagem e escreve por cima.', ui: 'Enviar e ativar' },
+      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: n('A chave vai para o servidor (nunca fica no celular). Pronto: quando você pedir uma arte sem foto, a Jesse cria a imagem e escreve por cima.'), ui: 'Enviar e ativar' },
     ],
     requisitos: (s) => [servidorReq(s), { label: 'Chave do Google (Gemini)', ok: tem(s, 'GEMINI_API_KEY') }],
     test: async () => {
@@ -256,11 +257,11 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'nfse',
     name: 'Emissor de notas fiscais',
-    short: 'O Hamilton emite as NFS-e com valor fiscal pela Focus NFe (padrão nacional).',
+    short: n('O Hamilton emite as NFS-e com valor fiscal pela Focus NFe (padrão nacional).'),
     agents: ['hamilton'],
     grupo: 'agente',
     needsConnector: true,
-    worksWithout: 'Sem conectar: o Hamilton emite no simulador (sem valor fiscal) para você treinar.',
+    worksWithout: n('Sem conectar: o Hamilton emite no simulador (sem valor fiscal) para você treinar.'),
     manual: 'Como conseguir a chave do emissor',
     fields: [
       { key: 'token', ondeAchar: 'Painel da Focus NFe › sua empresa › Tokens', label: 'Token da Focus NFe', placeholder: 'cole o token', secret: true, required: true, servidor: 'FOCUS_TOKEN', help: 'Comece pelo token de HOMOLOGAÇÃO (teste).' },
@@ -269,10 +270,10 @@ export const INTEGRATIONS: IntegrationDef[] = [
     ],
     steps: [
       { title: 'Crie a conta na Focus NFe', text: 'Cadastre a empresa (CNPJ) e envie o certificado digital A1 (.pfx) pelo painel deles. O certificado fica com a Focus — nunca no celular.', ui: 'Cadastrar empresa', url: 'https://focusnfe.com.br/' },
-      { title: 'Confirme os códigos com o contador', text: 'Para cada serviço: código de tributação nacional (6 dígitos), item da LC 116 e alíquota de ISS. Cadastre em Hamilton › Serviços.', ui: 'Serviços' },
+      { title: 'Confirme os códigos com o contador', text: n('Para cada serviço: código de tributação nacional (6 dígitos), item da LC 116 e alíquota de ISS. Cadastre em Hamilton › Serviços.'), ui: 'Serviços' },
       { title: 'Copie o token de homologação', text: 'No painel da Focus, na sua empresa, copie o token de HOMOLOGAÇÃO. Cole no campo acima, escolha "Homologação" e toque em Enviar e ativar.', ui: 'Token homologação' },
-      { title: 'Emita notas de teste', text: 'No Hamilton, emita algumas notas e confira cada uma no painel da Focus.', ui: 'Homologação' },
-      { title: 'Vire para produção', text: 'Tudo certo? Volte aqui, cole o token de PRODUÇÃO, escolha "Produção" e envie. No Hamilton, mude para Produção.', ui: 'Produção' },
+      { title: 'Emita notas de teste', text: n('No Hamilton, emita algumas notas e confira cada uma no painel da Focus.'), ui: 'Homologação' },
+      { title: 'Vire para produção', text: n('Tudo certo? Volte aqui, cole o token de PRODUÇÃO, escolha "Produção" e envie. No Hamilton, mude para Produção.'), ui: 'Produção' },
     ],
     requisitos: (s) => [
       servidorReq(s),
@@ -293,21 +294,21 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'calendar',
     name: 'Agenda do celular (Google / iPhone)',
-    short: 'As reuniões da Lex e do Joe aparecem sozinhas no calendário do seu celular.',
+    short: n('As reuniões da Lex e do Joe aparecem sozinhas no calendário do seu celular.'),
     agents: ['op'],
     grupo: 'agente',
     needsConnector: true,
-    worksWithout: 'Sem servidor: na Lex, toque em "Levar para o celular" para baixar os compromissos.',
+    worksWithout: n('Sem servidor: na Lex, toque em "Levar para o celular" para baixar os compromissos.'),
     manual: 'Como colocar a agenda no celular',
     fields: [],
     steps: [
-      { title: 'Copie o link da agenda', text: 'Com o servidor conectado, abra a Lex › Agenda › "Assinar no celular" e copie o link.', ui: 'Assinar no celular' },
+      { title: 'Copie o link da agenda', text: n('Com o servidor conectado, abra a Lex › Agenda › "Assinar no celular" e copie o link.'), ui: 'Assinar no celular' },
       { title: 'Google Agenda', text: 'No computador, abra calendar.google.com › Outras agendas › + › Do URL, cole o link e adicione. Aparece em todos os celulares com a sua conta Google.', ui: 'Do URL', url: 'https://calendar.google.com/calendar/u/0/r/settings/addbyurl' },
       { title: 'iPhone', text: 'Ajustes › Calendário › Contas › Adicionar Conta › Outra › Adicionar Calendário Assinado, e cole o link.', ui: 'Calendário Assinado' },
       { title: 'Pronto', text: 'O calendário atualiza sozinho (o Google pode levar algumas horas; o iPhone, alguns minutos), com lembrete 30 min antes.', ui: 'Atualiza sozinho' },
     ],
     requisitos: (s) => [servidorReq(s), { label: 'Endereço público do servidor', ok: !!s.features?.agenda }],
-    test: () => serverTest('/api/status', (d) => (d.calendarUrl ? 'Link da agenda pronto. Copie na Lex › Agenda.' : 'O servidor ainda não sabe o próprio endereço (PUBLIC_URL).')),
+    test: () => serverTest('/api/status', (d) => (d.calendarUrl ? n('Link da agenda pronto. Copie na Lex › Agenda.') : 'O servidor ainda não sabe o próprio endereço (PUBLIC_URL).')),
   },
   {
     id: 'voz',
@@ -339,31 +340,31 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'bank',
     name: 'Extrato do banco',
-    short: 'O Milton importa o extrato (OFX ou CSV) e organiza tudo nas categorias.',
+    short: n('O Milton importa o extrato (OFX ou CSV) e organiza tudo nas categorias.'),
     agents: ['finn'],
     grupo: 'extra',
     semChave: true,
-    worksWithout: 'Já funciona, sem chave: no Milton › Extrato, envie o arquivo que o seu banco gera.',
+    worksWithout: n('Já funciona, sem chave: no Milton › Extrato, envie o arquivo que o seu banco gera.'),
     manual: 'Como trazer o extrato',
     fields: [],
     steps: [
       { title: 'Baixe o extrato no banco', text: 'No app ou site do banco, procure Extrato › Exportar. Prefira o formato OFX (Money); CSV também serve.', ui: 'Exportar OFX' },
-      { title: 'Envie para o Milton', text: 'No Milton › Extrato, toque em Importar extrato e escolha o arquivo. Ele mostra tudo para você conferir antes de salvar e ignora o que já foi importado.', ui: 'Importar extrato' },
+      { title: n('Envie para o Milton'), text: n('No Milton › Extrato, toque em Importar extrato e escolha o arquivo. Ele mostra tudo para você conferir antes de salvar e ignora o que já foi importado.'), ui: 'Importar extrato' },
     ],
     requisitos: () => [],
   },
   {
     id: 'jobs',
     name: 'Plataformas de vagas',
-    short: 'O Sherlock escreve a vaga pronta para cada plataforma.',
+    short: n('O Sherlock escreve a vaga pronta para cada plataforma.'),
     agents: ['sherlock'],
     grupo: 'extra',
     semChave: true,
-    worksWithout: 'Já funciona, sem chave: o Sherlock escreve a vaga e você publica com Copiar. LinkedIn, Indeed, Catho e Gupy não liberam publicação automática para empresas pequenas.',
+    worksWithout: n('Já funciona, sem chave: o Sherlock escreve a vaga e você publica com Copiar. LinkedIn, Indeed, Catho e Gupy não liberam publicação automática para empresas pequenas.'),
     manual: 'Como publicar as vagas',
     fields: [],
     steps: [
-      { title: 'Publique com um toque', text: 'No Sherlock › Vagas, toque em Copiar e cole na plataforma (LinkedIn Vagas, Indeed, InfoJobs, Catho). Quem chegar por WhatsApp ou e-mail você adiciona em Novo candidato.', ui: 'Copiar vaga' },
+      { title: 'Publique com um toque', text: n('No Sherlock › Vagas, toque em Copiar e cole na plataforma (LinkedIn Vagas, Indeed, InfoJobs, Catho). Quem chegar por WhatsApp ou e-mail você adiciona em Novo candidato.'), ui: 'Copiar vaga' },
     ],
     requisitos: () => [],
   },

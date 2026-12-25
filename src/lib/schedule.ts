@@ -1,7 +1,7 @@
 // Agenda da Lex — regras puras (usadas pelo app e pelo servidor CVS Connector).
 // Horários são locais ("YYYY-MM-DDTHH:mm"); no servidor, defina TZ=America/Sao_Paulo.
 import type { CalendarEvent, Company } from '../store/types';
-import { addDays, fromLocalISO, fromYMD, toLocalISO, toYMD } from './dates.ts';
+import { addDays, fmtDate, fromLocalISO, fromYMD, toLocalISO, toYMD } from './dates.ts';
 
 type Hours = Pick<Company, 'openHour' | 'closeHour' | 'workDays'>;
 
@@ -56,4 +56,15 @@ export function checkBooking(company: Hours, events: CalendarEvent[], date: stri
         ? `Fora do horário de atendimento (${company.openHour}–${company.closeHour}).`
         : 'Já existe um compromisso nesse horário.';
   return { ok: false, reason, alternatives };
+}
+
+export interface DiaLivre { data: string; dia: string; aberto: boolean; horarios_livres: string[] }
+/** Agenda de vários dias seguidos: o atendente enxerga a semana inteira e consegue oferecer "outro dia" de verdade. */
+export function agendaDeDias(company: Hours, events: CalendarEvent[], inicio: string, dias: number, durationMin = 60, now = new Date()): { dias: DiaLivre[]; proximos_com_vaga: DiaLivre[] } {
+  const um = (d: string): DiaLivre => ({ data: d, dia: fmtDate(d, { weekday: true }), aberto: company.workDays.includes(fromYMD(d).getDay()), horarios_livres: freeSlots(company, events, d, durationMin, now) });
+  const total = Math.min(10, Math.max(1, Math.round(dias) || 1));
+  const lista = Array.from({ length: total }, (_, k) => um(toYMD(addDays(fromYMD(inicio), k))));
+  const prox: DiaLivre[] = [];
+  if (lista.every((d) => !d.horarios_livres.length)) for (let k = total; k < total + 21 && prox.length < 3; k++) { const d = um(toYMD(addDays(fromYMD(inicio), k))); if (d.horarios_livres.length) prox.push(d); }
+  return { dias: lista, proximos_com_vaga: prox };
 }

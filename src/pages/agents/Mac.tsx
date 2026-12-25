@@ -1,3 +1,4 @@
+import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Images, Share2, Copy, Trash2, CalendarClock, CheckCircle2, Wand2, Download, RefreshCw, MessageSquareText, ShieldCheck, ShieldAlert, Send, History, Sparkles, Palette, Upload, X } from 'lucide-react';
 import { SpeakButton } from '../../components/SpeakButton';
@@ -18,7 +19,7 @@ import { irParaConexao } from '../../services/integrations';
 import { FORMATOS, type FormatoId } from '../../jesse/roteador';
 import { PARES } from '../../jesse/compositor';
 import { BIBLIOTECA } from '../../jesse/biblioteca';
-import { NOMES_CRITERIOS, alterarPost, aprovarArte, coresDominantes, criarPecas, exportarFormato, geradorPronto, outraVersao, usarVersao, versaoAtual, type ResultadoJesse } from '../../jesse/estudio';
+import { NOMES_CRITERIOS, alterarPost, aprovarArte, coresDominantes, criarPecas, exportarFormato, outraVersao, usarVersao, versaoAtual, type ResultadoJesse } from '../../jesse/estudio';
 import { downscaleForAI } from '../../lib/postStudio';
 import { MAC_PROMPT } from '../../agents/prompts';
 
@@ -37,13 +38,13 @@ const nomeStatus: Record<Post['status'], string> = { rascunho: 'Aguardando aprov
 function PostThumb({ post, onClick }: { post: Post; onClick: () => void }) {
   const url = useBlobUrl(post.renderKey);
   return (
-    <button className="thumb" style={{ aspectRatio: proporcao(post), padding: 0, cursor: 'pointer', width: '100%' }} onClick={onClick}>
-      {url ? <img src={url} alt={post.altText} /> : <div className="row" style={{ justifyContent: 'center', height: '100%' }}><span className="spinner" /></div>}
-      <div className="col" style={{ position: 'absolute', left: 8, top: 8, gap: 6, alignItems: 'flex-start' }}>
+    <button className="arte-card" onClick={onClick}>
+      <span className="thumb" style={{ aspectRatio: proporcao(post), display: 'block', width: '100%' }}>{url ? <img src={url} alt={post.altText} /> : <span className="row" style={{ justifyContent: 'center', height: '100%' }}><span className="spinner" /></span>}</span>
+      <span className="row wrap" style={{ gap: 6, padding: '10px 4px 2px' }}>
         <span className={cls('chip', post.status === 'agendado' ? 'good' : post.status === 'publicado' ? 'dark' : post.status === 'aprovado' ? 'agent' : '')}>{nomeStatus[post.status]}</span>
         {post.scheduledFor && post.status !== 'publicado' && <span className="chip"><CalendarClock size={12} />{relativeDay(post.scheduledFor)} {post.scheduledFor.slice(11, 16)}</span>}
         {(post.versoes?.length ?? 0) > 1 && <span className="chip"><History size={12} /> v{post.versoes![post.versoes!.length - 1].n}</span>}
-      </div>
+      </span>
     </button>
   );
 }
@@ -153,7 +154,7 @@ export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onC
         </div>
         <div className="col" style={{ gap: 14 }}>
           <div className="jesse-fala">
-            <b className="small">Jesse</b>
+            <b className="small">{n("Jesse")}</b>
             <p className="small">{fala || (live.status === 'rascunho' ? 'Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?' : live.status === 'aprovado' ? 'Arte aprovada. A publicação só acontece quando você autorizar.' : live.status === 'agendado' ? 'Publicação autorizada e enviada ao Instagram. Eu mostro aqui quando ele confirmar.' : 'Publicado no Instagram (confirmado pelo próprio Instagram).')}</p>
             {live.erroPublicacao && <p className="xsmall" style={{ color: 'var(--bad)' }}>Última tentativa de publicar: {live.erroPublicacao}</p>}
           </div>
@@ -198,7 +199,7 @@ export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onC
               <select className="select" style={{ width: 96 }} value={exp.tipo} onChange={(e) => setExp({ ...exp, tipo: e.target.value as 'image/jpeg' })}><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option></select>
               <button className="btn ghost" disabled={!!busy} onClick={baixar}><Download size={16} /> Baixar</button>
             </div>
-            <p className="xsmall muted">Em outro formato a Jesse redesenha a peça e reenquadra a foto pelo ponto de interesse — nada é esticado.</p>
+            <p className="xsmall muted">{n("Em outro formato a Jesse redesenha a peça e reenquadra a foto pelo ponto de interesse — nada é esticado.")}</p>
           </div>
           {live.format === 'feed' && (
             <>
@@ -285,14 +286,14 @@ function MarcaVisual() {
   };
   return (
     <div className="card mt16">
-      <div className="card-title"><h3>Memória visual</h3><span className="hint">só desta empresa — a Jesse consulta antes de cada peça</span></div>
+      <div className="card-title"><h3>Memória visual</h3><span className="hint">{n("só desta empresa — a Jesse consulta antes de cada peça")}</span></div>
       <div className="grid g2">
         <div className="col" style={{ gap: 10 }}>
           <span className="small bold">Logotipo oficial</span>
           <div className="row" style={{ gap: 12 }}>
             <div className="thumb" style={{ width: 96, height: 96, background: '#f3f3f3' }}>{logoUrl ? <img src={logoUrl} alt="Logotipo" style={{ objectFit: 'contain' }} /> : <span className="xsmall muted">sem logo</span>}</div>
             <div className="col" style={{ gap: 6 }}>
-              <input ref={logoIn} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const k = await putBlob(f, 'lg_'); if (brand.logoKey) void deleteBlob(brand.logoKey); set({ logoKey: k }); toast.ok('Logo guardado. A Jesse coloca ele nas artes sem redesenhar.'); }} />
+              <input ref={logoIn} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const k = await putBlob(f, 'lg_'); if (brand.logoKey) void deleteBlob(brand.logoKey); set({ logoKey: k }); toast.ok(n('Logo guardado. A Jesse coloca ele nas artes sem redesenhar.')); }} />
               <button className="btn soft sm" onClick={() => logoIn.current?.click()}><Upload size={14} /> {brand.logoKey ? 'Trocar logo' : 'Enviar logo (PNG transparente)'}</button>
               {brand.logoKey && <button className="btn ghost sm" onClick={() => set({ logoKey: undefined })}>Tirar logo das artes</button>}
             </div>
@@ -305,13 +306,13 @@ function MarcaVisual() {
                 {k === 'fundo' ? 'Fundo' : k === 'texto' ? 'Texto' : 'Destaque'}
               </label>
             ))}
-            {brand.cores ? <button className="btn ghost sm" onClick={() => set({ cores: undefined })}>Deixar a Jesse escolher</button> : <span className="xsmall muted">Sem cores definidas: a Jesse usa uma paleta do seu segmento.</span>}
+            {brand.cores ? <button className="btn ghost sm" onClick={() => set({ cores: undefined })}>{n("Deixar a Jesse escolher")}</button> : <span className="xsmall muted">{n("Sem cores definidas: a Jesse usa uma paleta do seu segmento.")}</span>}
           </div>
         </div>
         <div className="col" style={{ gap: 10 }}>
           <Field label="Tipografia preferida">
             <select className="select" value={brand.fontes ?? ''} onChange={(e) => set({ fontes: e.target.value || undefined })}>
-              <option value="">A Jesse escolhe por peça</option>
+              <option value="">{n("A Jesse escolhe por peça")}</option>
               {Object.entries(PARES).map(([id, p]) => <option key={id} value={id}>{p.nome}</option>)}
             </select>
           </Field>
@@ -330,7 +331,7 @@ function MarcaVisual() {
         <input ref={refIn} type="file" accept="image/*" multiple hidden onChange={(e) => { void addRefs(e.target.files); e.target.value = ''; }} />
         <button className="btn soft sm" disabled={busy} onClick={() => refIn.current?.click()}>{busy ? <span className="spinner" /> : <Images size={14} />} Adicionar referências</button>
       </div>
-      {!brand.referencias?.length ? <p className="xsmall muted mt8">Mande prints de posts, fotos de produto ou do ambiente. A Jesse entende a linguagem visual sem copiar.</p> : (
+      {!brand.referencias?.length ? <p className="xsmall muted mt8">{n("Mande prints de posts, fotos de produto ou do ambiente. A Jesse entende a linguagem visual sem copiar.")}</p> : (
         <div className="list mt8">
           {brand.referencias.map((r) => <RefItem key={r.key} r={r} onRemove={() => { void deleteBlob(r.key); set({ referencias: (useApp.getState().brand.referencias ?? []).filter((x) => x.key !== r.key) }); }} />)}
         </div>
@@ -338,7 +339,7 @@ function MarcaVisual() {
       {!!brand.preferencias?.length && (
         <>
           <div className="divider" />
-          <span className="small bold">O que a Jesse aprendeu com seus ajustes</span>
+          <span className="small bold">{n("O que a Jesse aprendeu com seus ajustes")}</span>
           <div className="row wrap mt8" style={{ gap: 6 }}>
             {brand.preferencias.map((p) => <span key={p} className="chip">{p} <button className="plain" aria-label="Esquecer" onClick={() => set({ preferencias: (useApp.getState().brand.preferencias ?? []).filter((x) => x !== p) })}><X size={11} /></button></span>)}
           </div>
@@ -365,6 +366,10 @@ const ESCOLHA_FORMATO: { id: '' | FormatoId; nome: string }[] = [
   { id: '', nome: 'Automático (pelo pedido)' }, { id: 'feed45', nome: 'Feed 4:5' }, { id: 'feed11', nome: 'Feed quadrado' }, { id: 'story', nome: 'Story' },
   { id: 'tiktok', nome: 'TikTok' }, { id: 'youtube', nome: 'Miniatura do YouTube' }, { id: 'linkedin', nome: 'LinkedIn' }, { id: 'pinterest', nome: 'Pinterest' },
   { id: 'outdoor', nome: 'Outdoor (prévia)' }, { id: 'flyer', nome: 'Flyer (prévia)' }, { id: 'revista', nome: 'Capa de revista' },
+];
+
+const IDEIAS = [
+  { e: '🏷️', t: 'Promoção com 20% de desconto até sexta' }, { e: '🆕', t: 'Produto novo por R$ 99' }, { e: '💡', t: '3 dicas para os clientes' }, { e: '🙏', t: 'Obrigado pela confiança' }, { e: '🕐', t: 'Avisar que abrimos no sábado' },
 ];
 
 export function MacPage() {
@@ -403,7 +408,9 @@ export function MacPage() {
     const revisada = v?.revisao ? (v.revisao.graves.length ? `A revisão apontou: ${v.revisao.graves[0]}` : v.revisao.inspecaoVisual ? `Passou na revisão visual (nota ${String(v.revisao.media).replace('.', ',')}).` : 'Passou na revisão técnica (sem IA, ninguém olhou a imagem por você).') : '';
     const msg = `${r.resumo || 'Pronto.'} Criei ${pecas} arquivo${pecas > 1 ? 's' : ''}${f ? ` (${f}${r.posts.some((p) => p.format === 'story') && principal?.format === 'feed' ? ' + story 9:16' : ''})` : ''}${r.usouGerador ? ', com imagem gerada sem texto' : ''}. ${revisada} Gostou dessa versão? Posso encaminhar para publicação ou deseja algum ajuste?`;
     setFotos([]); setRefs([]); setPedido(''); setFormato('');
-    if (principal) setEdit({ post: principal, msg });
+    const opcoes = r.posts.filter((p) => p.format === principal?.format).length;
+    if (opcoes > 1) { toast.ok(`Pronto! São ${opcoes} opções. Toque na que você mais gostou.`); window.scrollTo({ top: 0 }); setTimeout(() => document.querySelector('.arte-card')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350); }
+    else if (principal) setEdit({ post: principal, msg });
     setTab(principal?.format === 'story' ? 'stories' : 'feed');
   };
 
@@ -433,34 +440,34 @@ export function MacPage() {
               <div className="card-title" style={{ marginBottom: 0 }}><h3>O que você precisa?</h3></div>
               <div className="composer" style={{ marginTop: 0 }}>
                 <MicButton size="sm" onResult={(r) => r.transcript && setPedido((b) => (b ? `${b} ${r.transcript}` : r.transcript))} />
-                <textarea className="textarea grow" style={{ minHeight: 96 }} value={pedido} onChange={(e) => setPedido(e.target.value)} placeholder="Ex.: Jesse, preciso de um post para a clínica divulgando clareamento dental." />
+                <textarea className="textarea grow" style={{ minHeight: 96 }} value={pedido} onChange={(e) => setPedido(e.target.value)} placeholder="Fale ou escreva. Ex.: Vestido novo por 120 reais, até sábado" />
               </div>
-              <Field label="Formato">
-                <select className="select" value={formato} onChange={(e) => setFormato(e.target.value as FormatoId | '')}>
+              {!pedido && <div className="row wrap" style={{ gap: 6 }}>{IDEIAS.map((x) => <button type="button" key={x.t} className="chip" onClick={() => setPedido(x.t)}>{x.e} {x.t}</button>)}</div>}
+              <div className="js-formatos" role="radiogroup" aria-label="Formato">
+                {([['', 'Post + story', 'pf'], ['feed11', 'Quadrado', 'pq'], ['story', 'Só story', 'ps']] as const).map(([id, nome, forma]) => <button type="button" key={id} role="radio" aria-checked={formato === id} className={cls(formato === id && 'sim')} onClick={() => setFormato(id as FormatoId | '')}><i className={forma} aria-hidden /><span>{nome}</span></button>)}
+              </div>
+              <button className="btn agent lg" disabled={!!step || (!fotos.length && !pedido.trim())} onClick={() => void criar(fotos.length ? 1 : 3)}>
+                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : 'Criar 3 opções para eu escolher'}</>}
+              </button>
+              {!fotos.length && <button className="btn ghost sm" disabled={!!step || !pedido.trim()} onClick={() => void criar(1)}>Criar só uma</button>}
+              <p className="xsmall muted">Nada é publicado sem você aprovar.{!aiReady() && ' Modo básico: a inteligência ainda não foi ligada, então os textos são mais simples e as fotos não são analisadas.'}</p>
+              <details className="js-mais">
+                <summary>Outros formatos (YouTube, flyer, LinkedIn…)</summary>
+                <select className="select mt8" value={formato} aria-label="Outros formatos" onChange={(e) => setFormato(e.target.value as FormatoId | '')}>
                   {ESCOLHA_FORMATO.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
                 </select>
-              </Field>
-              <button className="btn agent lg" disabled={!!step || (!fotos.length && !pedido.trim())} onClick={() => void criar(1)}>
-                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : 'Criar a arte'}</>}
-              </button>
-              {!fotos.length && <button className="btn ghost" disabled={!!step || !pedido.trim()} onClick={() => void criar(3)}>Criar 3 opções diferentes</button>}
-              <p className="xsmall muted">
-                A Jesse entende o pedido, escolhe o estilo, cria, revisa e te mostra para aprovar. Nada é publicado sem você autorizar.
-                {!aiReady() && ' Sem a inteligência ligada ela trabalha em modo básico (sem analisar fotos nem dar notas).'}
-                {geradorPronto() ? ' O gerador de imagens está ligado: sem foto, ela cria a imagem (sem texto) e escreve por cima.' : ' Sem foto, ela usa as fotos do negócio ou faz uma peça tipográfica nas cores da marca.'}
-              </p>
+              </details>
             </div>
             <div className="card col" style={{ gap: 12 }}>
-              <Soltar titulo="Fotos para usar na arte (opcional)" dica="produto, ambiente, equipe — até 10" arquivos={fotos} setArquivos={setFotos} max={10} icone={<ImagePlus size={28} color="var(--agent)" />} />
-              <Soltar titulo="Referências de inspiração (opcional)" dica="um post que você gostou, uma campanha — a Jesse se inspira sem copiar" arquivos={refs} setArquivos={setRefs} max={3} icone={<Palette size={28} color="var(--agent)" />} />
-              <p className="xsmall muted">As fotos ficam no seu aparelho; só a análise vai para a IA.</p>
+              <Soltar titulo="📷 Tem foto? Coloque aqui" dica="Sem foto também funciona: a arte sai com ilustração" arquivos={fotos} setArquivos={setFotos} max={10} icone={<ImagePlus size={28} color="var(--agent)" />} />
+              <details className="js-mais"><summary>Quero me inspirar em um post que gostei</summary><div className="mt8"><Soltar titulo="Post de inspiração" dica={n("a Jesse se inspira, sem copiar")} arquivos={refs} setArquivos={setRefs} max={3} icone={<Palette size={28} color="var(--agent)" />} /></div></details>
             </div>
           </div>
         )}
         {(tab === 'feed' || tab === 'stories') && (() => {
           const list = tab === 'feed' ? feed : stories;
           return !list.length ? (
-            <div className="card"><Empty icon={<ImagePlus size={24} />} title="Nada por aqui ainda" text="Peça uma arte para a Jesse." action={<button className="btn agent" onClick={() => setTab('criar')}>Pedir uma arte</button>} /></div>
+            <div className="card"><Empty icon={<ImagePlus size={24} />} title="Nada por aqui ainda" text={n("Peça uma arte para a Jesse.")} action={<button className="btn agent" onClick={() => setTab('criar')}>Pedir uma arte</button>} /></div>
           ) : (
             <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${tab === 'feed' ? 200 : 150}px, 1fr))` }}>
               {list.map((p) => <PostThumb key={p.id} post={p} onClick={() => setEdit({ post: p })} />)}
@@ -487,7 +494,7 @@ export function MacPage() {
         {tab === 'marca' && (
           <>
             <div className="card">
-              <div className="card-title"><h3>Identidade da marca</h3><span className="hint">A Jesse usa isso em todo conteúdo</span></div>
+              <div className="card-title"><h3>Identidade da marca</h3><span className="hint">{n("A Jesse usa isso em todo conteúdo")}</span></div>
               <div className="grid g2">
                 <Field label="@ do Instagram"><input className="input" value={brand.handle} onChange={(e) => patch({ brand: { ...brand, handle: e.target.value } })} placeholder="@suaempresa" /></Field>
                 <Field label="Tratamento de foto padrão">

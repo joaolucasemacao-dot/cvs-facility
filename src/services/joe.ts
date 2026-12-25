@@ -5,15 +5,18 @@ import { getApp } from '../store/store';
 import type { ChatMessage, Conversation, LeadStage } from '../store/types';
 import { JOE_PROMPT } from '../agents/prompts';
 import { aiReady, enm, int, obj, runAgent, str, type ToolHandler } from '../lib/ai';
-import { addDays, fmtDate, fromYMD, parseDatePt, parseTimePt, toYMD } from '../lib/dates';
+import { fmtDate, proximosDias } from '../lib/dates';
+import { agendaDeDias } from '../lib/schedule';
+import { lerAtendimento } from '../lib/atendimento';
+import { n, nomeDe } from '../lib/nomes';
+import { respostaBasica } from '../lib/respostaBasica';
 import { nowISO, uid } from '../lib/util';
 import { sendWhatsApp } from './whatsapp';
 import { cApi } from './connector';
-import { produtoCitado } from './catalogo';
 
 export const msg = (from: ChatMessage['from'], text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id: uid('m_'), from, text, at: nowISO(), ...extra });
 
-const MEETING_MIN = 60;
+const duracaoPadrao = () => lerAtendimento(getApp().atendimento).duracaoMin;
 
 /** "09:00" → "9h", "14:30" → "14h30" */
 const hm = (t: string) => t.replace(/^0(\d)/, '$1').replace(':00', 'h').replace(':', 'h');
@@ -29,7 +32,7 @@ function bookViaOP(conv: Conversation, input: { nome: string; data: string; hora
     title: input.assunto || `Reunião com ${input.nome}`,
     date: input.data,
     time: input.hora,
-    durationMin: input.duracao || MEETING_MIN,
+    durationMin: input.duracao || duracaoPadrao(),
     contactName: input.nome || conv.contactName,
     phone: conv.phone,
     notes: input.obs,
@@ -37,8 +40,8 @@ function bookViaOP(conv: Conversation, input: { nome: string; data: string; hora
     conversationId: conv.id,
   });
   if (r.ok) {
-    log('joe', `Joe fechou reunião com ${input.nome || conv.contactName} (${fmtWhen(input.data, input.hora)}).`, '#/agente/joe');
-    log('op', `Lex colocou na agenda: ${r.event.title} — ${fmtWhen(input.data, input.hora)}.`, '#/agente/op');
+    log('joe', n(`Joe fechou reunião com ${input.nome || conv.contactName} (${fmtWhen(input.data, input.hora)}).`), '#/agente/joe');
+    log('op', n(`Lex colocou na agenda: ${r.event.title} — ${fmtWhen(input.data, input.hora)}.`), '#/agente/op');
   }
   return r;
 }
@@ -105,22 +108,13 @@ function joeTools(convId: string, fila: FotoJoe[]): ToolHandler[] {
     {
       def: {
         name: 'verificar_disponibilidade',
-        description: 'Consulta a agenda da Lex e devolve os horários livres de uma data. Use SEMPRE antes de oferecer horários.',
-        input_schema: obj({ data: str('Data no formato AAAA-MM-DD'), duracao_min: int('Duração em minutos (padrão 60)') }) as never,
+        description: 'Consulta a agenda e devolve os horários livres, dia por dia. Use SEMPRE antes de falar de horário. Para "outro dia", "essa semana" ou "semana que vem", peça vários dias de uma vez.',
+        input_schema: obj({ data: str('Primeiro dia, no formato AAAA-MM-DD'), dias: int('Quantos dias seguidos olhar, de 1 a 10 (1 = só esse dia)'), duracao_min: int('Duração em minutos (0 = a duração padrão da empresa)') }) as never,
       },
       run: (i) => {
         const data = String(i.data);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Data deve estar no formato AAAA-MM-DD.');
-        const slots = getApp().freeSlots(data, Number(i.duracao_min) || MEETING_MIN);
-        const next: Record<string, string[]> = {};
-        if (slots.length < 2) {
-          for (let k = 1; k <= 6 && Object.keys(next).length < 3; k++) {
-            const d = toYMD(addDays(fromYMD(data), k));
-            const s = getApp().freeSlots(d, Number(i.duracao_min) || MEETING_MIN);
-            if (s.length) next[d] = s.slice(0, 4);
-          }
-        }
-        return { data, dia_da_semana: fmtDate(data, { weekday: true }), horarios_livres: slots, proximos_dias_com_vaga: next };
+        return agendaDeDias(getApp().company, getApp().events, data, Number(i.dias) || 1, Number(i.duracao_min) || duracaoPadrao());
       },
     },
     {
@@ -140,7 +134,7 @@ function joeTools(convId: string, fila: FotoJoe[]): ToolHandler[] {
         const hora = String(i.hora);
         if (!/^\d{2}:\d{2}$/.test(hora)) throw new Error('Hora deve estar no formato HH:MM.');
         const r = bookViaOP(conv(), {
-          nome: String(i.nome_cliente), data: String(i.data), hora, duracao: Number(i.duracao_min) || MEETING_MIN,
+          nome: String(i.nome_cliente), data: String(i.data), hora, duracao: Number(i.duracao_min) || duracaoPadrao(),
           assunto: String(i.assunto), obs: String(i.observacoes),
         });
         if (!r.ok) return { agendado: false, motivo: r.reason, alternativas: r.alternatives };
@@ -172,163 +166,25 @@ function joeTools(convId: string, fila: FotoJoe[]): ToolHandler[] {
       run: (i) => {
         // só um alerta para a equipe: o piloto automático continua ligado
         updateConv(convId, { needsHuman: true });
-        getApp().log('joe', `Joe pediu um responsável na conversa com ${conv().contactName}: ${String(i.motivo)}`, '#/agente/joe');
-        return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder (horários, dúvidas, agendamento).' };
+        getApp().log('joe', n(`Joe pediu um responsável na conversa com ${conv().contactName}: ${String(i.motivo)}`), '#/agente/joe');
+        return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder.' };
       },
     },
   ];
 }
 
-// ---------------------------------------------------------------------------
-// Modo demonstração (sem chave): roteiro comercial determinístico
-// ---------------------------------------------------------------------------
-
-const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-/** Próximo dia (a partir de `from`, inclusive) com horário livre. */
-function nextOpenDay(from?: string): string {
-  const start = from ? fromYMD(from) : new Date();
-  for (let k = 0; k < 21; k++) {
-    const d = toYMD(addDays(start, k));
-    if (getApp().freeSlots(d).length) return d;
-  }
-  return toYMD(addDays(start, 1));
-}
-
-/** Duas opções espaçadas no dia pedido — ou no próximo dia com agenda. */
-function twoSlots(date?: string): { date: string; slots: string[] } {
-  const d = nextOpenDay(date);
-  const s = getApp().freeSlots(d);
-  const slots = s.length >= 2 ? [s[0], s[Math.min(s.length - 1, Math.max(1, Math.floor(s.length / 2)))]] : s;
-  return { date: d, slots };
-}
-
-/** "na quinta-feira, 10 de dezembro" / "no sábado, 12 de dezembro" */
-function onDay(date: string) {
-  const wd = fromYMD(date).getDay();
-  return `${wd === 0 || wd === 6 ? 'no' : 'na'} ${fmtDate(date, { weekday: true })}`;
-}
-
-const YES = /\b(sim|pode|pode ser|confirm\w*|fechado|ok|isso|perfeito|combinado|beleza|bora|claro|quero)\b/;
-const NO = /\b(nao|outro dia|outro horario|melhor nao|nenhum|desisto)\b/;
-const SCHEDULE_INTENT = /\b(agend\w*|marc\w*|horario|consulta|avaliacao|reuniao|visita|atendimento)\b/;
-
-function offer(conv: Conversation, date: string | undefined, lead: string): string {
-  const o = twoSlots(date);
-  if (!o.slots.length) {
-    updateConv(conv.id, { offeredSlots: undefined, pendingSlot: undefined });
-    return `${lead}Estou sem horários livres nos próximos dias. Vou pedir para alguém da equipe te chamar.`.trim();
-  }
-  updateConv(conv.id, { offeredSlots: o.slots.map((t) => `${o.date}T${t}`), pendingSlot: undefined });
-  const when = o.slots.map(hm).join(' ou ');
-  const moved = date && o.date !== date;
-  return `${moved ? 'Nesse dia não tenho agenda. ' : lead}Tenho horário ${onDay(o.date)}, às ${when}. Qual fica melhor?`;
-}
-
-function askConfirm(conv: Conversation, date: string, time: string, stage?: LeadStage): string {
-  updateConv(conv.id, { pendingSlot: { date, time }, offeredSlots: undefined, ...(stage ? { stage } : {}) });
-  return `Perfeito! Posso confirmar ${fmtWhen(date, time)}?`;
-}
-
-let demoFila: FotoJoe[] | null = null;
-
-function demoReply(conv: Conversation): string {
-  const { company } = getApp();
-  const name = company.tradeName || company.name || 'nossa empresa';
-  const clientMsgs = conv.messages.filter((m) => m.from === 'cliente');
-  const last = strip(clientMsgs[clientMsgs.length - 1]?.text ?? '');
-  const first = conv.contactName.split(' ')[0];
-  const offered = conv.offeredSlots ?? [];
-
-  // pediu foto de um produto do catálogo: manda a foto (sem IA, só o que está cadastrado)
-  if (/\b(foto|fotos|imagem|imagens|ver como|como e|mostra|manda|tem (esse|essa))\b/.test(last)) {
-    const p = produtoCitado(clientMsgs[clientMsgs.length - 1]?.text ?? '') ?? (getApp().produtos.filter((x) => x.ativo !== false && x.fotos.length).length === 1 ? getApp().produtos.find((x) => x.ativo !== false && x.fotos.length) : undefined);
-    if (p && p.fotos.length && demoFila) {
-      demoFila.push({ key: p.fotos[0].key, legenda: '', produtoId: p.id });
-      updateConv(conv.id, { interest: conv.interest || p.nome });
-      return `Olha aqui: ${p.nome}, ${first}!${typeof p.preco === 'number' && p.preco > 0 ? ` Sai por ${brl(p.preco)}.` : ''} Quer que eu veja um horário ou tem mais alguma dúvida?`;
-    }
-    if (p && !p.fotos.length) {
-      updateConv(conv.id, { needsHuman: true });
-      getApp().log('joe', `Joe pediu à equipe a foto de ${p.nome} para ${conv.contactName} (não há foto no catálogo).`, '#/agente/joe');
-      return `Vou pedir para a equipe te mandar a foto de ${p.nome}, ${first}! Enquanto isso, posso te ajudar em mais alguma coisa?`;
-    }
-  }
-
-  if (/desconto|desconto|abatimento|mais barato|faz por menos|negociar|humano|atendente|pessoa|gerente|reclama/.test(last)) {
-    updateConv(conv.id, { needsHuman: true });
-    getApp().log('joe', `Joe pediu um responsável na conversa com ${conv.contactName}.`, '#/agente/joe');
-    return /desconto|abatimento|mais barato|por menos|negociar/.test(last)
-      ? `Entendi, ${first}! Vou ver aqui com um responsável sobre o desconto e já te retorno. Enquanto isso, quer que eu já veja um horário para você?`
-      : `Claro, ${first}! Já avisei um responsável da equipe, e enquanto isso sigo aqui com você. Em que mais posso ajudar?`;
-  }
-
-  // 1) cliente responde a uma pergunta de confirmação
-  if (conv.pendingSlot && NO.test(last)) {
-    updateConv(conv.id, { pendingSlot: undefined });
-    return 'Sem problema! Qual dia e horário ficam melhores para você?';
-  }
-  if (conv.pendingSlot && YES.test(last)) {
-    const { date, time } = conv.pendingSlot;
-    const r = bookViaOP(conv, { nome: conv.contactName, data: date, hora: time, duracao: MEETING_MIN, assunto: `Reunião com ${conv.contactName}`, obs: conv.interest });
-    if (r.ok) {
-      updateConv(conv.id, { stage: 'reuniao', pendingSlot: undefined, offeredSlots: undefined });
-      return `Agendado, ${first}! ✅ ${fmtWhen(date, time)}.${company.address ? ` Endereço: ${company.address}.` : ''} Qualquer coisa é só me chamar por aqui.`;
-    }
-    // alguém ocupou o horário nesse meio-tempo: oferece os próximos
-    const alts = r.alternatives.slice(0, 2);
-    updateConv(conv.id, { pendingSlot: undefined, offeredSlots: alts.length ? alts : undefined });
-    return `Poxa, ${r.reason.toLowerCase()} ${alts.length ? `Tenho ${alts.map((a) => fmtWhen(a.slice(0, 10), a.slice(11))).join(' ou ')}. Qual prefere?` : 'Pode me dizer outro dia?'}`;
-  }
-
-  const date = parseDatePt(last);
-  const time = parseTimePt(last);
-
-  // 2) cliente escolhe entre as opções oferecidas
-  if (offered.length && !date) {
-    const byTime = time ? offered.find((o) => o.slice(11) === time) : undefined;
-    const byOrder = /\b(primeir|1o\b|o 1\b)/.test(last) ? offered[0] : /\b(segund|2o\b|o 2\b|ultim)/.test(last) ? offered[offered.length - 1] : undefined;
-    const pick = byTime ?? byOrder ?? (offered.length === 1 && YES.test(last) ? offered[0] : undefined);
-    if (pick) return askConfirm(conv, pick.slice(0, 10), pick.slice(11), 'qualificado');
-    if (YES.test(last) && offered.length > 1) return `Ótimo! Qual dos dois: ${offered.map((o) => hm(o.slice(11))).join(' ou ')}?`;
-    if (NO.test(last)) { updateConv(conv.id, { offeredSlots: undefined }); return 'Tudo bem! Qual dia e horário ficam melhores para você?'; }
-    if (time) {
-      const d = offered[0].slice(0, 10);
-      if (getApp().freeSlots(d).includes(time)) return askConfirm(conv, d, time, 'qualificado');
-      return offer(conv, d, `Às ${hm(time)} não tenho. `);
-    }
-  }
-
-  // 3) cliente propõe dia e/ou horário
-  if (date && time) {
-    if (getApp().freeSlots(date).includes(time)) return askConfirm(conv, date, time, 'qualificado');
-    return offer(conv, date, 'Esse horário não está disponível. ');
-  }
-  if (date) return offer(conv, date, '');
-  if (time) {
-    const d = nextOpenDay();
-    for (let k = 0; k < 14; k++) {
-      const day = toYMD(addDays(fromYMD(d), k));
-      if (getApp().freeSlots(day).includes(time)) return askConfirm(conv, day, time, 'qualificado');
-    }
-    return offer(conv, undefined, `Às ${hm(time)} não tenho vaga. `);
-  }
-
-  // 4) abertura, preço, intenção de agendar
-  const greeting = /\b(oi|ola|bom dia|boa tarde|boa noite|eai|opa)\b/.test(last);
-  if (SCHEDULE_INTENT.test(last)) {
-    updateConv(conv.id, { stage: 'qualificado', interest: conv.interest || clientMsgs[clientMsgs.length - 1]?.text.slice(0, 80) || '' });
-    return offer(conv, undefined, greeting && clientMsgs.length <= 1 ? `Olá, ${first}! Aqui é o Joe, da ${name}. ` : 'Vamos marcar! ');
-  }
-  if (/preco|valor|quanto|custa|orcamento/.test(last)) {
-    updateConv(conv.id, { stage: 'qualificado' });
-    return offer(conv, undefined, 'O valor depende de uma avaliação rápida para eu te passar certinho. ');
-  }
-  if (clientMsgs.length <= 1 && greeting && last.length < 40) {
-    return `Olá, ${first}! Aqui é o Joe, da ${name}. Como posso te ajudar hoje?`;
-  }
-  updateConv(conv.id, { interest: conv.interest || clientMsgs[clientMsgs.length - 1]?.text.slice(0, 80) || '' });
-  return offer(conv, undefined, `Entendi, ${first}! A melhor forma de te ajudar é uma conversa rápida com a nossa equipe. `);
+/** Sem a inteligência ligada: leitura por regras (src/lib/respostaBasica.ts), sem inventar e sem repetir. */
+function responderSemIA(conv: Conversation, fila: FotoJoe[]): string {
+  const st = getApp();
+  const r = respostaBasica({
+    conv, company: st.company, events: st.events, cfg: lerAtendimento(st.atendimento), produtos: st.produtos, nome: nomeDe(st.nomes, 'joe'),
+    treinos: st.training.joe.filter((t) => t.active).map((t) => t.transcript),
+    marcar: (data, hora) => { const x = bookViaOP(conv, { nome: conv.contactName, data, hora, duracao: duracaoPadrao(), assunto: conv.interest || `Reunião com ${conv.contactName}`, obs: conv.interest }); return x.ok ? { ok: true } : { ok: false, reason: x.reason, alternatives: x.alternatives }; },
+  });
+  if (r.foto) fila.push({ key: r.foto.fotos[0].key, legenda: '', produtoId: r.foto.id });
+  if (r.chamar) st.log('joe', n(`Joe pediu um responsável na conversa com ${conv.contactName}: ${r.chamar}`), '#/agente/joe');
+  if (Object.keys(r.patch).length) updateConv(conv.id, r.patch);
+  return r.text;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,13 +200,13 @@ export async function joeRespond(convId: string): Promise<{ text: string; sent: 
     const extra = [
       `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoParaJoe()}`,
       '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Nunca afirme que tem um produto que não está no catálogo. Preço: só o do catálogo ou das instruções do dono.',
+      `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
       `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
     ].join('\n\n');
     const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'medium' });
     text = r.text;
   } else {
-    demoFila = fotos;
-    try { text = demoReply(conv); } finally { demoFila = null; }
+    text = responderSemIA(conv, fotos);
   }
   if (!text && !fotos.length) return { text: '', sent: false, fotos };
   const fresh = getApp().conversations.find((c) => c.id === convId)!;

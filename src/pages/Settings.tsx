@@ -1,3 +1,5 @@
+import { NomesDaEquipe } from '../components/JeitoDeAtender';
+import { n as nm } from '../lib/nomes';
 import { chave } from '../lib/espaco';
 import { useEffect, useRef, useState } from 'react';
 import { Download, Upload, Trash2, Building2, Brain, Database, Volume1, Volume2, AlertTriangle, Image as ImageIcon } from 'lucide-react';
@@ -164,7 +166,7 @@ function VozesAudio() {
         })}
       </div>
       <div className="row between mt16 wrap" style={{ gap: 8 }}>
-        <p className="xsmall muted grow">Vozes do Kokoro: 3 nativas em português (1 feminina, 2 masculinas), misturadas para dar a cada agente o seu timbre. Hamilton e Harvey têm voz grave; Jesse e Lex, voz feminina.</p>
+        <p className="xsmall muted grow">{nm("Vozes do Kokoro: 3 nativas em português (1 feminina, 2 masculinas), misturadas para dar a cada agente o seu timbre. Hamilton e Harvey têm voz grave; Jesse e Lex, voz feminina.")}</p>
         <button className="btn ghost sm" onClick={restaurar}>Restaurar padrão</button>
       </div>
     </div>
@@ -284,10 +286,10 @@ function ConsumoIA() {
           <div className="grid g3 mt12">
             <div className="consumo-box"><span className="xsmall muted">Hoje</span><b>{brl(hoje!.custo)}</b><span className="xsmall muted">{usd(hoje!.custo)} · {hoje!.chamadas} chamadas</span></div>
             <div className="consumo-box"><span className="xsmall muted">Este mês</span><b>{brl(mes!.custo)}</b><span className="xsmall muted">{usd(mes!.custo)} · {mil(mes!.entrada)} tokens lidos, {mil(mes!.saida)} escritos</span></div>
-            <div className="consumo-box"><span className="xsmall muted">Projeção do mês</span><b>{brl(diasNoMes ? (mes!.custo / diasNoMes) * 30 : 0)}</b><span className="xsmall muted">no ritmo atual{mes!.joe ? ` · Joe no WhatsApp: ${brl(mes!.joe)}` : ''}</span></div>
+            <div className="consumo-box"><span className="xsmall muted">Projeção do mês</span><b>{brl(diasNoMes ? (mes!.custo / diasNoMes) * 30 : 0)}</b><span className="xsmall muted">no ritmo atual{mes!.joe ? nm(` · Joe no WhatsApp: ${brl(mes!.joe)}`) : ''}</span></div>
           </div>
           <div className="row mt12 wrap" style={{ gap: 10 }}>
-            <span className="xsmall muted grow">{dados.servidor ? 'Inclui o que o servidor usou (Joe no WhatsApp e pedidos pela chave do servidor).' : 'Só o que este aparelho usou. Conecte o servidor para ver o consumo do Joe no WhatsApp.'} Preços oficiais por milhão de tokens: Haiku 5.5 US$ 0,10 / 0,50, Sonnet 5.5 US$ 2 / 10, Opus 5.5 US$ 4 / 20.</span>
+            <span className="xsmall muted grow">{dados.servidor ? nm('Inclui o que o servidor usou (Joe no WhatsApp e pedidos pela chave do servidor).') : nm('Só o que este aparelho usou. Conecte o servidor para ver o consumo do Joe no WhatsApp.')} Preços oficiais por milhão de tokens: Haiku 5.5 US$ 0,10 / 0,50, Sonnet 5.5 US$ 2 / 10, Opus 5.5 US$ 4 / 20.</span>
             <label className="row xsmall" style={{ gap: 6 }}>US$ 1 = R$ <input className="input num" style={{ width: 80, height: 34 }} inputMode="decimal" defaultValue={String(cotacao).replace('.', ',')} onBlur={(e) => { const v = Number(e.target.value.replace(',', '.')); if (v > 0) { setCotacao(v); localStorage.setItem('cvs-cotacao-dolar', String(v)); } }} /></label>
           </div>
         </>
@@ -328,6 +330,7 @@ export function SettingsPage() {
       <div className="topbar"><div><h1>Ajustes</h1><div className="sub">{planoCliente() ? 'Os dados da sua empresa.' : 'Dados da empresa, cérebro dos agentes e seus dados.'}</div></div></div>
       <div className="stack">
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Building2 size={18} /> Empresa</h3><span className="hint">Usado por todos os agentes e nas notas fiscais</span></div><CompanyForm /></div>
+        <div className="card"><div className="card-title"><h3>🏷️ Nomes da sua equipe</h3><span className="hint">Chame cada um como quiser</span></div><NomesDaEquipe /></div>
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Fotos do seu negócio</h3><span className="hint">A escolhida vira a capa do painel</span></div><BusinessPhotos /></div>
         {planoCliente() && <a href="#/ensinar" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><Mic size={20} /><span className="grow"><b className="small">Ensinar de novo</b><span className="xsmall text2" style={{ display: 'block' }}>Mudou preço, horário ou serviço? Conte por áudio.</span></span></a>}
         {!planoCliente() && (<>
@@ -341,7 +344,7 @@ export function SettingsPage() {
                 <option value="claude-opus-5-5">Claude Opus 5.5 (máxima qualidade, mais caro)</option>
               </select>
             </Field>
-            <Field label="Joe no WhatsApp" help="É o que mais consome. O Sonnet custa metade; o Haiku custa cerca de 40 vezes menos que o Opus e dá conta de atendimento simples (preço, horário, agendar). Para negociação difícil, prefira Sonnet ou Opus.">
+            <Field label={nm("Joe no WhatsApp")} help="É o que mais consome. O Sonnet custa metade; o Haiku custa cerca de 40 vezes menos que o Opus e dá conta de atendimento simples (preço, horário, agendar). Para negociação difícil, prefira Sonnet ou Opus.">
               <select className="select" value={settings.modeloJoe ?? ''} onChange={(e) => setSettings({ modeloJoe: e.target.value })}>
                 <option value="">O mesmo modelo dos agentes</option>
                 <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (metade do custo)</option>

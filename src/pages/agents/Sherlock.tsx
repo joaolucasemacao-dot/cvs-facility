@@ -1,3 +1,4 @@
+import { n as nm } from '../../lib/nomes';
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useState } from 'react';
 import { Plus, Sparkles, Trash2, Users, Briefcase, Send, UserPlus, ScanSearch, Copy, Share2, MessageCircle, Link2 } from 'lucide-react';
@@ -33,19 +34,19 @@ function JobModal({ open, onClose, initial }: { open: boolean; onClose: () => vo
   };
   const save = () => {
     if (initial) updateJob(initial.id, f);
-    else { addJob(f); log('sherlock', `Sherlock abriu a vaga "${f.title}".`); }
+    else { addJob(f); log('sherlock', nm(`Sherlock abriu a vaga "${f.title}".`)); }
     toast.ok('Vaga salva.');
     onClose();
   };
   return (
     <Modal open={open} onClose={onClose} wide agent="sherlock" title={initial ? 'Editar vaga' : 'Nova vaga'}
-      footer={<>{(!f.title.trim() || !f.description.trim()) && <span className="xsmall muted grow">Falta: {!f.title.trim() ? 'o cargo' : 'a descrição — toque em Escrever e o Sherlock faz'}</span>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn agent" disabled={!f.title.trim() || !f.description.trim()} onClick={save}>Salvar vaga</button></>}>
+      footer={<>{(!f.title.trim() || !f.description.trim()) && <span className="xsmall muted grow">Falta: {!f.title.trim() ? 'o cargo' : nm('a descrição — toque em Escrever e o Sherlock faz')}</span>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn agent" disabled={!f.title.trim() || !f.description.trim()} onClick={save}>Salvar vaga</button></>}>
       <div className="grid g2">
         <Field label="Cargo"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Ex.: Recepcionista" /></Field>
         <Field label="Regime"><select className="select" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as Job['type'] })}>{['CLT', 'PJ', 'Estágio', 'Temporário', 'Freelancer'].map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="Salário e benefícios" className="span2"><input className="input" value={f.salary} onChange={(e) => setF({ ...f, salary: e.target.value })} placeholder="Ex.: R$ 2.200 + VT + VR" /></Field>
         <div className="span2 card flat tight" style={{ background: 'var(--agent-soft)', border: 0 }}>
-          <div className="small bold">Deixe o Sherlock escrever a vaga</div>
+          <div className="small bold">{nm("Deixe o Sherlock escrever a vaga")}</div>
           <div className="row mt8"><input className="input grow" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="O que a pessoa vai fazer? (fale ou escreva)" /><MicButton size="sm" onResult={(r) => r.transcript && setNotes(r.transcript)} /><button className="btn agent" onClick={write} disabled={busy}>{busy ? <span className="spinner" /> : <Sparkles size={16} />} Escrever</button></div>
         </div>
         <Field label="Descrição" className="span2"><textarea className="textarea" style={{ minHeight: 150 }} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
@@ -115,7 +116,7 @@ function TeamComms() {
   const request = (msg: string, title: string) => {
     if (!recipients.length) return toast.err('Selecione quem vai receber (com WhatsApp cadastrado).');
     addApproval({ agent: 'sherlock', type: 'sherlock.message', title, detail: `Para: ${recipients.map((r) => r.name).join(', ')}\n\n${msg}`, payload: { recipients: recipients.map((r) => ({ name: r.name, phone: r.phone })), text: msg } });
-    log('sherlock', `Sherlock preparou uma mensagem para ${recipients.length} pessoa(s) e aguarda sua aprovação.`, '#/aprovacoes');
+    log('sherlock', nm(`Sherlock preparou uma mensagem para ${recipients.length} pessoa(s) e aguarda sua aprovação.`), '#/aprovacoes');
     toast.ok('Enviado para sua aprovação.');
     setText('');
   };
@@ -139,13 +140,13 @@ function TeamComms() {
         <div className="card col" style={{ gap: 12 }}>
           <div className="card-title" style={{ marginBottom: 0 }}><h3>Comunicado ou cobrança</h3></div>
           <div className="row"><input className="input grow" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder='Ex.: "lembrar que sábado tem mutirão às 8h"' /><MicButton size="sm" onResult={(r) => r.transcript && setGoal(r.transcript)} /></div>
-          <button className="btn soft" onClick={draft} disabled={busy || !goal.trim()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />} Sherlock, escreve pra mim</button>
+          <button className="btn soft" onClick={draft} disabled={busy || !goal.trim()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />}{nm(" Sherlock, escreve pra mim")}</button>
           <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensagem (use {nome} para personalizar)" />
           <button className="btn agent" disabled={!text.trim()} onClick={() => request(text, 'Enviar mensagem para a equipe')}><Send size={16} /> Pedir aprovação e enviar</button>
         </div>
         <div className="card col" style={{ gap: 10 }}>
           <div className="card-title" style={{ marginBottom: 0 }}><h3>Grupo da equipe no WhatsApp</h3></div>
-          <p className="small text2">1) No WhatsApp, crie o grupo e copie o <b>link de convite</b> (Dados do grupo → Convidar via link). 2) Cole aqui. 3) O Sherlock manda o convite para as pessoas selecionadas.</p>
+          <p className="small text2">1) No WhatsApp, crie o grupo e copie o <b>link de convite</b>{nm(" (Dados do grupo → Convidar via link). 2) Cole aqui. 3) O Sherlock manda o convite para as pessoas selecionadas.")}</p>
           <div className="row"><Link2 size={18} color="var(--agent)" /><input className="input grow" value={groupLink} onChange={(e) => setGroupLink(e.target.value)} placeholder="https://chat.whatsapp.com/…" /></div>
           <button className="btn ghost" disabled={!/^https:\/\/chat\.whatsapp\.com\/\w+/.test(groupLink.trim())} onClick={() => request(`Olá, {nome}! Criamos o grupo oficial da equipe para organizar avisos e escalas. Entre por aqui: ${groupLink.trim()}`, 'Convidar equipe para o grupo do WhatsApp')}>
             <MessageCircle size={16} /> Convidar selecionados
@@ -177,7 +178,7 @@ export function SherlockPage() {
     try {
       const r = await screenCandidate(c, j);
       updateCandidate(c.id, { score: r.score, summary: r.summary, stage: c.stage === 'novo' ? 'triagem' : c.stage });
-      log('sherlock', `Sherlock analisou ${c.name}: nota ${r.score}.`);
+      log('sherlock', nm(`Sherlock analisou ${c.name}: nota ${r.score}.`));
       setViewCand({ ...c, score: r.score, summary: r.summary });
     } catch (e) { toast.err(friendlyError(e)); }
     setBusy(null);
@@ -196,7 +197,7 @@ export function SherlockPage() {
       </AgentHero>
       <Tabs value={tab} onChange={setTab} items={[{ id: 'vagas', label: 'Vagas' }, { id: 'candidatos', label: 'Candidatos', count: candidates.filter((c) => c.stage === 'novo').length }, { id: 'equipe', label: 'Equipe' }, { id: 'comunicar', label: 'Comunicar' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
       <div className="mt16 stack">
-        {tab === 'vagas' && (!jobs.length ? <div className="card"><Empty icon={<Briefcase size={24} />} title="Nenhuma vaga" text="O Sherlock escreve a vaga e prepara a divulgação." action={<button className="btn agent" onClick={() => setJobModal({ open: true })}>Criar vaga</button>} /></div> : (
+        {tab === 'vagas' && (!jobs.length ? <div className="card"><Empty icon={<Briefcase size={24} />} title="Nenhuma vaga" text={nm("O Sherlock escreve a vaga e prepara a divulgação.")} action={<button className="btn agent" onClick={() => setJobModal({ open: true })}>Criar vaga</button>} /></div> : (
           <div className="grid g2">
             {jobs.map((j) => (
               <div key={j.id} className="card">
@@ -273,7 +274,7 @@ export function SherlockPage() {
         {viewCand && (
           <div className="col" style={{ gap: 12 }}>
             <div className="row wrap" style={{ gap: 6 }}>{viewCand.score !== undefined && <span className="chip agent">Nota {viewCand.score}</span>}<span className="chip">{viewCand.source}</span>{viewCand.phone && <a className="chip" href={waLink(viewCand.phone, `Olá, ${viewCand.name.split(' ')[0]}! Aqui é da equipe de recrutamento. Recebemos seu currículo e gostaríamos de conversar.`)} target="_blank" rel="noreferrer"><MessageCircle size={12} /> Chamar no WhatsApp</a>}</div>
-            {viewCand.summary && <div className="card flat tight"><div className="small bold">Análise do Sherlock</div><p className="small md mt8">{viewCand.summary}</p></div>}
+            {viewCand.summary && <div className="card flat tight"><div className="small bold">{nm("Análise do Sherlock")}</div><p className="small md mt8">{viewCand.summary}</p></div>}
             <div><div className="small bold">Currículo</div><p className="small text2 md mt8">{viewCand.resume}</p></div>
             <button className="btn danger sm" style={{ alignSelf: 'flex-start' }} onClick={() => { removeCandidate(viewCand.id); setViewCand(null); }}><Trash2 size={14} /> Remover candidato</button>
           </div>

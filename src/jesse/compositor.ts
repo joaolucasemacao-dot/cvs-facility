@@ -15,11 +15,16 @@ import '@fontsource/dm-serif-display/latin-400.css';
 import type { PostLook } from '../store/types';
 import { grade, grain, loadBitmap, setSpacing, vignette, wrap } from '../lib/postStudio';
 import { FORMATOS, type FormatoId } from './roteador';
+import { desenharVitrine, VITRINES } from './vitrine';
+import { carregarIlustra } from './ilustras';
 
-export type LayoutId = 'foto-cheia' | 'editorial' | 'dividido' | 'minimal' | 'tipografico' | 'impacto' | 'luxo' | 'revista';
+export type LayoutId = 'foto-cheia' | 'editorial' | 'dividido' | 'minimal' | 'tipografico' | 'impacto' | 'luxo' | 'revista' | 'vitrine' | 'cartaz' | 'arco';
 export type ParId = 'editorial' | 'luxo' | 'impacto' | 'moderna' | 'classica' | 'humanista';
 
 export const LAYOUTS: { id: LayoutId; nome: string; precisaFoto: boolean }[] = [
+  { id: 'vitrine', nome: 'Vitrine (cor forte)', precisaFoto: false },
+  { id: 'cartaz', nome: 'Cartaz', precisaFoto: false },
+  { id: 'arco', nome: 'Arco', precisaFoto: false },
   { id: 'foto-cheia', nome: 'Foto inteira', precisaFoto: true },
   { id: 'editorial', nome: 'Editorial (moldura)', precisaFoto: true },
   { id: 'dividido', nome: 'Foto + painel', precisaFoto: true },
@@ -30,11 +35,11 @@ export const LAYOUTS: { id: LayoutId; nome: string; precisaFoto: boolean }[] = [
   { id: 'revista', nome: 'Capa de revista', precisaFoto: true },
 ];
 
-interface Par { titulo: string; peso: string; italico?: boolean; apoio: string; caixaAlta?: boolean; tracking: number; entrelinha: number }
+export interface Par { titulo: string; peso: string; italico?: boolean; apoio: string; caixaAlta?: boolean; tracking: number; entrelinha: number }
 export const PARES: Record<ParId, Par & { nome: string }> = {
   editorial: { nome: 'Playfair Display + Inter', titulo: '"Playfair Display"', peso: '700', apoio: 'Inter', tracking: -0.01, entrelinha: 1.05 },
   luxo: { nome: 'Cormorant Garamond + Montserrat', titulo: '"Cormorant Garamond"', peso: '500', apoio: 'Montserrat', caixaAlta: true, tracking: 0.1, entrelinha: 1.1 },
-  impacto: { nome: 'Anton + Inter', titulo: 'Anton', peso: '400', apoio: 'Inter', caixaAlta: true, tracking: 0.01, entrelinha: 0.98 },
+  impacto: { nome: 'Anton + Inter', titulo: 'Anton', peso: '400', apoio: 'Inter', caixaAlta: true, tracking: 0.01, entrelinha: 1.1 },
   moderna: { nome: 'Montserrat + Inter', titulo: 'Montserrat', peso: '700', apoio: 'Inter', tracking: -0.02, entrelinha: 1.04 },
   classica: { nome: 'DM Serif Display + Inter', titulo: '"DM Serif Display"', peso: '400', apoio: 'Inter', tracking: -0.005, entrelinha: 1.04 },
   humanista: { nome: 'Inter Extra Bold', titulo: 'Inter', peso: '800', apoio: 'Inter', tracking: -0.03, entrelinha: 1.02 },
@@ -42,7 +47,7 @@ export const PARES: Record<ParId, Par & { nome: string }> = {
 
 const FALLBACK_SERIF = 'Georgia, "Times New Roman", serif';
 const FALLBACK_SANS = '"Helvetica Neue", Arial, sans-serif';
-const fam = (f: string) => `${f}, ${/Playfair|Cormorant|Serif/.test(f) ? FALLBACK_SERIF : FALLBACK_SANS}`;
+export const fam = (f: string) => `${f}, ${/Playfair|Cormorant|Serif/.test(f) ? FALLBACK_SERIF : FALLBACK_SANS}`;
 
 export interface Paleta { fundo: string; texto: string; acento: string }
 
@@ -65,6 +70,8 @@ export interface ArteOpts {
   logo?: Blob | null;
   /** nome da marca (capa de revista usa como título-logo) */
   marca?: string;
+  /** ilustração usada quando não há foto (modelos de vitrine) */
+  ilustra?: string;
   /** reforço de legibilidade pedido pela revisão (0 = normal) */
   reforco?: number;
 }
@@ -158,7 +165,7 @@ export function equilibrar(ctx: CanvasRenderingContext2D, palavras: string[], n:
   return out;
 }
 
-function medirTitulo(ctx: CanvasRenderingContext2D, par: Par, texto: string, maxW: number, maxLinhas: number, inicio: number, minimo: number): Bloco {
+export function medirTitulo(ctx: CanvasRenderingContext2D, par: Par, texto: string, maxW: number, maxLinhas: number, inicio: number, minimo: number): Bloco {
   const t = par.caixaAlta ? texto.toLocaleUpperCase('pt-BR') : texto;
   let tam = inicio;
   let linhas: string[] = [];
@@ -180,7 +187,7 @@ function medirTitulo(ctx: CanvasRenderingContext2D, par: Par, texto: string, max
   return { linhas, tam, alt: linhas.length * tam * par.entrelinha, cortado };
 }
 
-function desenharTitulo(ctx: CanvasRenderingContext2D, par: Par, b: Bloco, x: number, yTopo: number, cor: string, alinhar: CanvasTextAlign) {
+export function desenharTitulo(ctx: CanvasRenderingContext2D, par: Par, b: Bloco, x: number, yTopo: number, cor: string, alinhar: CanvasTextAlign) {
   ctx.font = `${par.italico ? 'italic ' : ''}${par.peso} ${b.tam}px ${fam(par.titulo)}`;
   setSpacing(ctx, b.tam * par.tracking);
   ctx.fillStyle = cor;
@@ -190,7 +197,7 @@ function desenharTitulo(ctx: CanvasRenderingContext2D, par: Par, b: Bloco, x: nu
   setSpacing(ctx, 0);
 }
 
-function rotulo(ctx: CanvasRenderingContext2D, par: Par, texto: string, x: number, y: number, tam: number, cor: string, alinhar: CanvasTextAlign, maxW: number): number {
+export function rotulo(ctx: CanvasRenderingContext2D, par: Par, texto: string, x: number, y: number, tam: number, cor: string, alinhar: CanvasTextAlign, maxW: number): number {
   if (!texto) return 0;
   ctx.font = `600 ${tam}px ${fam(par.apoio)}`;
   setSpacing(ctx, tam * 0.16);
@@ -226,7 +233,7 @@ function pilula(ctx: CanvasRenderingContext2D, par: Par, texto: string, x: numbe
   setSpacing(ctx, 0);
 }
 
-async function desenharLogo(ctx: CanvasRenderingContext2D, logo: Blob | null | undefined, x: number, y: number, maxW: number, maxH: number, alinhar: 'left' | 'right' | 'center') {
+export async function desenharLogo(ctx: CanvasRenderingContext2D, logo: Blob | null | undefined, x: number, y: number, maxW: number, maxH: number, alinhar: 'left' | 'right' | 'center') {
   if (!logo) return;
   try {
     const img = await loadBitmap(logo);
@@ -334,7 +341,14 @@ export async function comporArte(o: ArteOpts, tipo: 'image/jpeg' | 'image/png' =
     grain(ctx, 0, 0, W, H, lk === 'clean' ? 0.015 : 0.03);
   };
 
-  if (layout === 'foto-cheia' || layout === 'impacto' || (layout === 'luxo' && img) || layout === 'revista') {
+  if (VITRINES.includes(layout)) {
+    await Promise.all(['400 60px Anton', '800 30px Inter'].map((f) => document.fonts.load(f, 'ÁÉçãõ$%').catch(() => undefined)));
+    const r = await desenharVitrine({
+      ctx, W, H, topo: seguroTopo, base: seguroBase, m, un: base, alto, par, paleta: o.paleta, titulo, apoio, chamada: o.chamada, selo: o.selo, handle, marca: o.marca ?? '', logo: o.logo,
+      arte: img ?? await carregarIlustra(o.ilustra, base), ehFoto: !!img, foco: o.foco,
+    }, layout);
+    piorContraste = r.contraste; menorFonte = r.menorFonte; tituloCortado = r.cortado; ampliacao = r.ampliacao;
+  } else if (layout === 'foto-cheia' || layout === 'impacto' || (layout === 'luxo' && img) || layout === 'revista') {
     fotoCheia(layout === 'luxo' ? (o.look === 'clean' ? 'editorial' : o.look) : o.look);
     if (layout === 'impacto') { ctx.fillStyle = 'rgba(14,11,9,0.16)'; ctx.fillRect(0, 0, W, H); }
     const parT = layout === 'impacto' ? PARES.impacto : layout === 'luxo' ? PARES.luxo : par;

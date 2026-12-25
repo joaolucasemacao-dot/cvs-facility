@@ -1,4 +1,5 @@
 // Joe: catálogo de produtos com fotos, comentários do Instagram e onde o Joe atende sozinho.
+import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, Send as Direct, MessageCircle, Package, Pencil, Plus, Reply, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../../store/store';
@@ -66,7 +67,7 @@ function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose: () => 
     if (preco.trim() && !(v > 0)) return toast.err('Preço inválido. Ex.: 149,90 (ou deixe vazio para "sob consulta").');
     upsert({ ...p, nome: p.nome.trim(), descricao: p.descricao.trim(), apelidos: p.apelidos.trim(), preco: v > 0 ? v : undefined, fotos: p.fotos.map((f) => ({ ...f, legenda: f.legenda.trim() })) });
     novas.current = [];
-    toast.ok('Produto salvo. O Joe já pode mostrar.');
+    toast.ok(n('Produto salvo. O Joe já pode mostrar.'));
     onClose();
   };
   const cancelar = () => {
@@ -81,14 +82,14 @@ function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose: () => 
         <Field label="Nome do produto ou serviço"><input className="input" value={p.nome} onChange={(e) => setP({ ...p, nome: e.target.value })} placeholder="Ex.: Kit Clareamento Caseiro" /></Field>
         <Field label="Preço (vazio = sob consulta)"><input className="input" inputMode="decimal" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="Ex.: 389,90" /></Field>
       </div>
-      <Field label="Descrição (o Joe usa para explicar)"><textarea className="textarea" value={p.descricao} onChange={(e) => setP({ ...p, descricao: e.target.value })} placeholder="O que é, para quem serve, o que vem junto, prazo…" style={{ minHeight: 70 }} /></Field>
+      <Field label={n("Descrição (o Joe usa para explicar)")}><textarea className="textarea" value={p.descricao} onChange={(e) => setP({ ...p, descricao: e.target.value })} placeholder="O que é, para quem serve, o que vem junto, prazo…" style={{ minHeight: 70 }} /></Field>
       <Field label="Outros nomes que o cliente usa (separe por vírgula)"><input className="input" value={p.apelidos} onChange={(e) => setP({ ...p, apelidos: e.target.value })} placeholder="Ex.: clareamento em casa, kit de clarear" /></Field>
       <div className="row between mt16"><b className="small">Fotos ({p.fotos.length}/{MAX_FOTOS})</b>
         <button className="btn soft sm" disabled={subindo || p.fotos.length >= MAX_FOTOS} onClick={() => input.current?.click()}>{subindo ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <ImagePlus size={15} />} Adicionar fotos</button>
       </div>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => adicionar(e.target.files)} />
-      <p className="xsmall muted">{aiReady() ? 'O Joe olha cada foto e escreve o que ela mostra. Confira e ajuste: é assim que ele escolhe a foto certa para o cliente.' : 'Escreva em cada foto o que ela mostra (ex.: "de frente, cor azul"): é assim que o Joe escolhe a foto certa.'}</p>
-      {!p.fotos.length ? <div className="foto-vazia mt8" style={{ height: 90 }}>Sem fotos: o Joe avisa que vai pedir para a equipe enviar.</div> : (
+      <p className="xsmall muted">{aiReady() ? n('O Joe olha cada foto e escreve o que ela mostra. Confira e ajuste: é assim que ele escolhe a foto certa para o cliente.') : n('Escreva em cada foto o que ela mostra (ex.: "de frente, cor azul"): é assim que o Joe escolhe a foto certa.')}</p>
+      {!p.fotos.length ? <div className="foto-vazia mt8" style={{ height: 90 }}>{n("Sem fotos: o Joe avisa que vai pedir para a equipe enviar.")}</div> : (
         <div className="catalogo-fotos mt8">
           {p.fotos.map((f, i) => (
             <div key={f.key} className="catalogo-foto">
@@ -100,7 +101,7 @@ function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose: () => 
           ))}
         </div>
       )}
-      <div className="row mt16" style={{ gap: 8 }}><Switch on={p.ativo} onChange={(v) => setP({ ...p, ativo: v })} /><span className="small">{p.ativo ? 'À venda: o Joe oferece e mostra' : 'Pausado: o Joe não oferece'}</span></div>
+      <div className="row mt16" style={{ gap: 8 }}><Switch on={p.ativo} onChange={(v) => setP({ ...p, ativo: v })} /><span className="small">{p.ativo ? n('À venda: o Joe oferece e mostra') : n('Pausado: o Joe não oferece')}</span></div>
     </Modal>
   );
 }
@@ -116,14 +117,14 @@ export function Catalogo() {
     <div className="col" style={{ gap: 12 }}>
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <div className="grow"><b>Catálogo do Joe</b><div className="xsmall muted">Cadastre seus produtos e serviços com fotos. Quando o cliente pedir no WhatsApp ou no Direct ("tem foto?", "como é?"), o Joe escolhe a foto certa e envia. Ele nunca inventa preço: sem preço, diz que é sob consulta.</div></div>
+          <div className="grow"><b>{n("Catálogo do Joe")}</b><div className="xsmall muted">{n("Cadastre seus produtos e serviços com fotos. Quando o cliente pedir no WhatsApp ou no Direct (\"tem foto?\", \"como é?\"), o Joe escolhe a foto certa e envia. Ele nunca inventa preço: sem preço, diz que é sob consulta.")}</div></div>
           <button className="btn agent" onClick={() => setEditando(novoProduto())}><Plus size={16} /> Novo produto</button>
         </div>
         {produtos.length > 3 && <input className="input mt16" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto…" />}
-        {semFoto > 0 && <div className="banner mt16"><Camera size={16} /> {semFoto} produto(s) sem foto: se o cliente pedir, o Joe avisa que vai pedir para a equipe enviar.</div>}
+        {semFoto > 0 && <div className="banner mt16"><Camera size={16} /> {semFoto}{n(" produto(s) sem foto: se o cliente pedir, o Joe avisa que vai pedir para a equipe enviar.")}</div>}
       </div>
       {!produtos.length ? (
-        <Empty icon={<Package size={24} />} title="Nenhum produto ainda" text="Comece pelos mais vendidos. Uma foto boa de cada já ajuda muito o Joe a vender." action={<button className="btn agent" onClick={() => setEditando(novoProduto())}>Cadastrar o primeiro</button>} />
+        <Empty icon={<Package size={24} />} title="Nenhum produto ainda" text={n("Comece pelos mais vendidos. Uma foto boa de cada já ajuda muito o Joe a vender.")} action={<button className="btn agent" onClick={() => setEditando(novoProduto())}>Cadastrar o primeiro</button>} />
       ) : (
         <div className="catalogo-grid">
           {lista.map((p) => (
@@ -182,13 +183,13 @@ export function CanaisDoJoe() {
   );
   return (
     <div className="card col" style={{ gap: 14 }}>
-      <b>Onde o Joe atende sozinho</b>
-      {linha(canais.whatsapp, (v) => set({ whatsapp: v }), 'WhatsApp da empresa', 'Responde todas as conversas, manda fotos do catálogo e marca horário na agenda da Lex.', !!f?.whatsapp, 'whatsapp')}
+      <b>{n("Onde o Joe atende sozinho")}</b>
+      {linha(canais.whatsapp, (v) => set({ whatsapp: v }), 'WhatsApp da empresa', n('Responde todas as conversas, manda fotos do catálogo e marca horário na agenda da Lex.'), !!f?.whatsapp, 'whatsapp')}
       {!planoCliente() && linha(canais.instagramDm, (v) => set({ instagramDm: v }), 'Direct do Instagram', 'Responde as mensagens do Direct do mesmo jeito que no WhatsApp (inclusive com fotos).', !!f?.instagramDm, 'instagram')}
       {!planoCliente() && linha(canais.comentarios, (v) => set({ comentarios: v }), 'Comentários dos posts', 'Responde em público, curto e simpático. Ignora spam e avisa você se for reclamação.', !!f?.instagramDm, 'instagram')}
       {!planoCliente() && linha(canais.respostaPrivada, (v) => set({ respostaPrivada: v }), 'Chamar no Direct quem pergunta preço', 'Quem comenta "quanto custa?" recebe a resposta no Direct (a Meta permite uma mensagem por comentário, até 7 dias).', !!f?.instagramDm, 'instagram')}
-      {linha(canais.retomar !== false, (v) => set({ retomar: v }), 'Retomar quem parou de responder', 'Se o cliente some no meio da conversa, o Joe manda UMA mensagem gentil algumas horas depois (só em horário comercial).', !!f?.whatsapp, 'whatsapp')}
-      <p className="xsmall muted">Em cada conversa você ainda pode desligar o "Joe responde sozinho" e assumir.</p>
+      {linha(canais.retomar !== false, (v) => set({ retomar: v }), 'Retomar quem parou de responder', n('Se o cliente some no meio da conversa, o Joe manda UMA mensagem gentil algumas horas depois (só em horário comercial).'), !!f?.whatsapp, 'whatsapp')}
+      <p className="xsmall muted">{n("Em cada conversa você ainda pode desligar o \"Joe responde sozinho\" e assumir.")}</p>
     </div>
   );
 }
@@ -246,8 +247,8 @@ export function Comentarios() {
     <div className="grid joe-coment">
       <div className="card">
         <div className="row between"><b>Comentários do Instagram</b><span className="xsmall muted">{comentarios.filter((c) => c.status === 'respondido').length} respondidos</span></div>
-        {!f?.instagramDm && <div className="banner mt16"><Sparkles size={16} /> <span className="grow small">Conecte o Instagram (com o aviso do Direct e comentários) para o Joe responder sozinho.</span><button className="btn ghost sm" onClick={() => irParaConexao('instagram')}>Conectar</button></div>}
-        {!comentarios.length ? <Empty icon={<MessageCircle size={24} />} title="Nenhum comentário ainda" text="Quando alguém comentar nos posts, aparece aqui com a resposta do Joe." /> : (
+        {!f?.instagramDm && <div className="banner mt16"><Sparkles size={16} /> <span className="grow small">{n("Conecte o Instagram (com o aviso do Direct e comentários) para o Joe responder sozinho.")}</span><button className="btn ghost sm" onClick={() => irParaConexao('instagram')}>Conectar</button></div>}
+        {!comentarios.length ? <Empty icon={<MessageCircle size={24} />} title="Nenhum comentário ainda" text={n("Quando alguém comentar nos posts, aparece aqui com a resposta do Joe.")} /> : (
           <div className="list mt8">{comentarios.slice(0, 100).map((c) => <ItemComentario key={c.id} c={c} />)}</div>
         )}
       </div>

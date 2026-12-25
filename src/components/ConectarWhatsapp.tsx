@@ -1,5 +1,6 @@
 // Conectar o WhatsApp como um caminho: uma parada por vez, o Joe anda junto e cada parada acende quando fica pronta.
 // A pessoa só cola dois códigos (token e chave secreta). O servidor faz o resto na API oficial da Meta.
+import { n as nm, gen } from '../lib/nomes';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
 import { cApi, refreshConnector } from '../services/connector';
@@ -134,13 +135,13 @@ export function ConectarWhatsapp({ paginas, onMudou }: { paginas: Paginas | null
 function ParadaNumero({ onEscolha }: { onEscolha: () => void }) {
   const [qual, setQual] = useState<'novo' | 'meu' | null>(null);
   return <>
-    <h2>Qual número o Joe vai atender?</h2>
+    <h2>{nm("Qual número o Joe vai atender?")}</h2>
     <div className="wa-escolhas">
-      <button type="button" className={cls('wa-escolha', qual === 'novo' && 'sim')} onClick={() => { setQual('novo'); onEscolha(); }}><span>🆕</span><div><b>Um número só para o Joe</b><small>Um chip novo, ou um número que não está no WhatsApp. É o mais fácil.</small></div></button>
+      <button type="button" className={cls('wa-escolha', qual === 'novo' && 'sim')} onClick={() => { setQual('novo'); onEscolha(); }}><span>🆕</span><div><b>{nm("Um número só para o Joe")}</b><small>Um chip novo, ou um número que não está no WhatsApp. É o mais fácil.</small></div></button>
       <button type="button" className={cls('wa-escolha', qual === 'meu' && 'sim')} onClick={() => { setQual('meu'); onEscolha(); }}><span>💬</span><div><b>O número que já uso no WhatsApp</b><small>Dá, mas ele sai do seu celular.</small></div></button>
     </div>
     {qual === 'novo' && <div className="wa-dica bom">👍 Ótima escolha. O número só precisa <b>receber SMS ou ligação</b> uma vez, para confirmar. O seu WhatsApp de hoje continua igual.</div>}
-    {qual === 'meu' && <div className="wa-dica aviso">⚠️ <b>Leia antes.</b> A Meta não deixa o mesmo número no aplicativo e no Joe por este caminho. Você teria que <b>apagar a conta no aplicativo</b> (Configurações › Conta › Apagar conta) e <b>perderia as conversas</b>. Se elas são importantes, use um número novo.</div>}
+    {qual === 'meu' && <div className="wa-dica aviso">⚠️ <b>Leia antes.</b>{nm(" A Meta não deixa o mesmo número no aplicativo e no Joe por este caminho. Você teria que ")}<b>apagar a conta no aplicativo</b> (Configurações › Conta › Apagar conta) e <b>perderia as conversas</b>. Se elas são importantes, use um número novo.</div>}
     <details className="wa-mais"><summary>Que tipo de negócio a Meta não aceita?</summary><p className="small">A Meta pode bloquear contas que vendem bebida alcoólica, cigarro, drogas, jogos de azar, conteúdo adulto ou suplementos inseguros. Isso vale para o WhatsApp oficial de qualquer empresa. Na dúvida, leia a <a href="https://business.whatsapp.com/policy" target="_blank" rel="noreferrer">política oficial</a> antes de continuar.</p></details>
   </>;
 }
@@ -148,7 +149,7 @@ function ParadaNumero({ onEscolha }: { onEscolha: () => void }) {
 function ParadaApp() {
   return <>
     <h2>Crie um app na Meta</h2>
-    <p className="wa-porque">É a "tomada" onde o Joe vai se ligar. É grátis, e ninguém precisa baixar nada.</p>
+    <p className="wa-porque">{nm("É a \"tomada\" onde o Joe vai se ligar. É grátis, e ninguém precisa baixar nada.")}</p>
     <IrParaMeta url="https://developers.facebook.com/apps">Abrir a Meta</IrParaMeta>
     <Passinhos itens={[
       { t: 'Entre com o seu Facebook. Se for a primeira vez, aceite virar "desenvolvedor".' },
@@ -166,7 +167,7 @@ function ParadaLigar() {
     <p className="wa-porque">Ainda na página do app que você acabou de criar.</p>
     <Passinhos itens={[
       { t: 'No menu do WhatsApp, abra a configuração da API.', ver: 'Configuração da API (API Setup)' },
-      { t: 'Adicione o número do Joe e digite o código que chega por SMS ou ligação.', ver: 'Adicionar número de telefone (Add phone number)' },
+      { t: nm('Adicione o número do Joe e digite o código que chega por SMS ou ligação.'), ver: 'Adicionar número de telefone (Add phone number)' },
       { t: <>Cadastre um cartão na sua conta da Meta. As <b>primeiras 1.000 respostas de cada mês são grátis</b>; sem cartão, a Meta para de entregar depois delas.</>, ver: 'Forma de pagamento (Payment method)' },
     ]} />
     <IrParaMeta url="https://business.facebook.com/billing_hub">Abrir o pagamento da Meta</IrParaMeta>
@@ -177,10 +178,10 @@ function ParadaLigar() {
 function ParadaToken({ jaTem, onOk }: { jaTem: boolean; onOk: () => void }) {
   return <>
     <h2>Pegue o token</h2>
-    <p className="wa-porque">É o crachá que deixa o Joe entrar. Vá com calma nesta parte: é a mais comprida.</p>
+    <p className="wa-porque">{nm("É o crachá que deixa o Joe entrar. Vá com calma nesta parte: é a mais comprida.")}</p>
     <IrParaMeta url="https://business.facebook.com/settings/system-users">Abrir "Usuários do sistema"</IrParaMeta>
     <Passinhos itens={[
-      { t: 'Adicione um usuário do sistema chamado "Joe", com a função Administrador.', ver: 'Adicionar (Add)' },
+      { t: nm('Adicione um usuário do sistema chamado "Joe", com a função Administrador.'), ver: 'Adicionar (Add)' },
       { t: <>Dê acesso a <b>duas coisas</b>, com controle total: o <b>app</b> que você criou e a <b>conta do WhatsApp</b>.</>, ver: 'Atribuir ativos (Assign assets)' },
       { t: <>Gere o token. Em validade, escolha <b>Nunca</b>.</>, ver: 'Gerar token (Generate token)' },
       { t: <>Marque estas duas permissões: <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>.</> },
@@ -227,11 +228,11 @@ function ParadaChave({ sit, onOk, onPronto }: { sit: SituacaoWhats; onOk: () => 
       ]} />
     </>}
     {!r?.ok && <Colar campo="appSecret" rotulo="Cole a chave secreta" exemplo="32 letras e números" jaTem={sit.rascunho.segredo} onOk={onOk} />}
-    {!r?.ok && <button className="btn primary wa-ligar" disabled={!temOsDois || ocupado} onClick={() => conectar()}>{ocupado ? <><Spinner /> {FALAS[Math.max(fala, 0)]}</> : r ? 'Tentar de novo' : '⚡ Ligar o Joe'}</button>}
+    {!r?.ok && <button className="btn primary wa-ligar" disabled={!temOsDois || ocupado} onClick={() => conectar()}>{ocupado ? <><Spinner /> {FALAS[Math.max(fala, 0)]}</> : r ? 'Tentar de novo' : nm('⚡ Ligar o Joe')}</button>}
     {!temOsDois && !ocupado && <p className="xsmall muted" style={{ textAlign: 'center' }}>{sit.rascunho.token ? 'O botão acende quando você colar a chave.' : 'Falta o token: volte uma parada.'}</p>}
     {r && <Luzes etapas={r.etapas} />}
-    {r?.precisa === 'numero' && <div className="wa-escolhas"><b>Achei mais de um número. Qual é o do Joe?</b>{r.numeros!.map((n) => <button type="button" key={n.id} className="wa-escolha" onClick={() => conectar({ phoneId: n.id })}><span>📞</span><div><b>{n.numero}</b><small>{n.teste ? 'número de teste da Meta' : n.nome || 'sem nome'}</small></div></button>)}</div>}
-    {r?.precisa === 'troca' && <button className="btn soft" onClick={() => conectar({ trocar: true })}>Entendi, passar as mensagens para o Joe</button>}
+    {r?.precisa === 'numero' && <div className="wa-escolhas"><b>{nm("Achei mais de um número. Qual é o do Joe?")}</b>{r.numeros!.map((n) => <button type="button" key={n.id} className="wa-escolha" onClick={() => conectar({ phoneId: n.id })}><span>📞</span><div><b>{n.numero}</b><small>{n.teste ? 'número de teste da Meta' : n.nome || 'sem nome'}</small></div></button>)}</div>}
+    {r?.precisa === 'troca' && <button className="btn soft" onClick={() => conectar({ trocar: true })}>{nm("Entendi, passar as mensagens para o Joe")}</button>}
     {p && <form className="wa-colar" onSubmit={(e) => { e.preventDefault(); if (campo.trim()) void conectar({ [p.k]: campo.trim() }); }}><label className="small bold" htmlFor="wa-extra">{p.t}</label><span className="xsmall muted">{p.dica}</span><div className="row" style={{ gap: 8 }}><input id="wa-extra" className="input grow" inputMode="numeric" value={campo} placeholder={p.ex} onChange={(e) => setCampo(e.target.value)} /><button className="btn primary" disabled={!campo.trim()}>Continuar</button></div></form>}
     {r?.pin && <div className="wa-dica aviso">📝 <b>Anote este PIN: <code>{r.pin}</code></b><br />Ele protege o seu número. A Meta pede este PIN se um dia você mudar de sistema. <button type="button" className="btn soft sm" onClick={() => copiar(r.pin!)}><Copy size={13} /> Copiar</button></div>}
     {r?.ok && <button className="btn primary wa-ligar" onClick={() => void onPronto()}>{r.pin ? 'Já anotei, continuar' : 'Continuar'} <ArrowRight size={17} /></button>}
@@ -264,18 +265,18 @@ function ParadaOi({ sit, atualizar, onChegou, onFim }: { sit: SituacaoWhats; atu
   const demora = Date.now() - desde > 60_000;
   const limpo = sit.numero.replace(/\D/g, '');
   return <>
-    <h2>{respondeu ? 'O Joe está no ar! 🎉' : 'Mande um "oi" para o Joe'}</h2>
-    {!respondeu && <p className="wa-porque">Pegue <b>outro celular</b> (ou peça para alguém) e mande um "oi" para {sit.numero ? <b>{sit.numero}</b> : 'o número do Joe'}. Fique olhando aqui: as luzes acendem sozinhas.</p>}
+    <h2>{respondeu ? nm('O Joe está no ar! 🎉') : nm('Mande um "oi" para o Joe')}</h2>
+    {!respondeu && <p className="wa-porque">Pegue <b>outro celular</b> (ou peça para alguém) e mande um "oi" para {sit.numero ? <b>{sit.numero}</b> : nm('o número do Joe')}. Fique olhando aqui: as luzes acendem sozinhas.</p>}
     <div className="wa-semaforo">
       <div className={cls(chegou && 'on')}><span>{chegou ? '✅' : '📩'}</span><b>Chegou</b></div>
       <i className={cls(chegou && 'on')} />
-      <div className={cls(respondeu && 'on')}><span>{respondeu ? '✅' : '🤖'}</span><b>O Joe respondeu</b></div>
+      <div className={cls(respondeu && 'on')}><span>{respondeu ? '✅' : '🤖'}</span><b>{nm("O Joe respondeu")}</b></div>
     </div>
-    {!chegou && limpo && <a className="btn soft wa-ir" href={`https://wa.me/${limpo}?text=oi`} target="_blank" rel="noreferrer">Abrir a conversa com o Joe <ExternalLink size={15} /></a>}
-    {!respondeu && <p className="wa-espera"><Spinner /> {chegou ? 'Chegou! O Joe está escrevendo…' : 'Esperando o seu "oi"…'}</p>}
+    {!chegou && limpo && <a className="btn soft wa-ir" href={`https://wa.me/${limpo}?text=oi`} target="_blank" rel="noreferrer">{nm("Abrir a conversa com o Joe ")}<ExternalLink size={15} /></a>}
+    {!respondeu && <p className="wa-espera"><Spinner /> {chegou ? nm('Chegou! O Joe está escrevendo…') : 'Esperando o seu "oi"…'}</p>}
     {!chegou && demora && <div className="wa-dica aviso">Ainda nada? O motivo mais comum é o app <b>não estar publicado</b> (parada anterior). Confira também se o "oi" foi para o número certo.</div>}
-    {chegou && !respondeu && demora && <div className="wa-dica aviso">A mensagem chegou, mas o Joe não respondeu. {sit.alerta ? sit.alerta.texto : 'Veja se você já ensinou o Joe (Início › Ensine o Joe) e se o piloto automático está ligado na conversa.'}</div>}
-    {respondeu && <><p className="wa-porque">A partir de agora ele atende sozinho, 24 horas por dia, mesmo com este app fechado.</p><button className="btn primary wa-ligar" onClick={() => { onFim(); window.location.hash = '#/'; }}>Ir para o início</button></>}
+    {chegou && !respondeu && demora && <div className="wa-dica aviso">{nm("A mensagem chegou, mas o Joe não respondeu. ")}{sit.alerta ? sit.alerta.texto : nm('Veja se você já ensinou o Joe (Início › Ensine o Joe) e se o piloto automático está ligado na conversa.')}</div>}
+    {respondeu && <><p className="wa-porque">A partir de agora {gen('joe', 'ele atende sozinho', 'ela atende sozinha')}, 24 horas por dia, mesmo com este app fechado.</p><button className="btn primary wa-ligar" onClick={() => { onFim(); window.location.hash = '#/'; }}>Ir para o início</button></>}
   </>;
 }
 
@@ -297,7 +298,7 @@ function CentralWhatsapp({ sit, atualizar, onRefazer }: { sit: SituacaoWhats; at
     <div className="wa-central">
       <section className={cls('wa-heroi', ruim && 'ruim')}>
         <AgentAvatar id="joe" size={64} />
-        <div className="grow" style={{ minWidth: 0 }}><h2>{ruim ? 'O Joe precisa de um ajuste' : 'O Joe está no ar'}</h2><p>{sit.numero}{sit.nome ? ` · ${sit.nome}` : ''}</p></div>
+        <div className="grow" style={{ minWidth: 0 }}><h2>{ruim ? nm('O Joe precisa de um ajuste') : nm('O Joe está no ar')}</h2><p>{sit.numero}{sit.nome ? ` · ${sit.nome}` : ''}</p></div>
         {!ruim && <span className="pc-ponto" aria-hidden />}
       </section>
       {sit.alerta && <div className="wa-dica aviso"><b>{sit.alerta.titulo}</b><br />{sit.alerta.texto}<div className="row mt8" style={{ gap: 8 }}><button className="btn primary sm" onClick={onRefazer}>Conectar de novo</button><button className="btn ghost sm" onClick={async () => { try { await cApi('/api/whatsapp/alerta/ok', { method: 'POST' }); await atualizar(); } catch (e) { toast.err(msgErro(e)); } }}>Já resolvi</button></div></div>}
@@ -311,12 +312,12 @@ function CentralWhatsapp({ sit, atualizar, onRefazer }: { sit: SituacaoWhats; at
         {exame ? <Luzes etapas={exame} /> : <p className="small muted">Conferindo com a Meta…</p>}
       </section>
       <section className="wa-caixa esq">
-        <b className="row" style={{ gap: 8 }}><ShieldCheck size={18} color="var(--good)" /> Como o Joe protege o seu número</b>
+        <b className="row" style={{ gap: 8 }}><ShieldCheck size={18} color="var(--good)" />{nm(" Como o Joe protege o seu número")}</b>
         <ul className="wa-protege">
           <li>Só fala com quem chamou primeiro. Nunca manda mensagem em massa.</li>
           <li>Só responde dentro das 24 horas que a Meta permite.</li>
-          <li>Se o cliente pedir para parar, ele para.</li>
-          <li>Se a reputação do número cair, ele deixa de puxar conversa e te avisa.</li>
+          <li>Se o cliente pedir para parar, {gen('joe', 'ele', 'ela')} para.</li>
+          <li>Se a reputação do número cair, {gen('joe', 'ele', 'ela')} deixa de puxar conversa e te avisa.</li>
         </ul>
         <p className="xsmall muted">Tudo passa pela API oficial da Meta. Quem decide sobre a conta é sempre a Meta, então respeite as regras dela também.</p>
       </section>

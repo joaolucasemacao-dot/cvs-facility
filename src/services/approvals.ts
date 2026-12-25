@@ -1,4 +1,5 @@
 // Central de aprovações: tudo que tem impacto passa pelo dono antes de acontecer.
+import { n } from '../lib/nomes';
 import { getApp } from '../store/store';
 import type { Approval } from '../store/types';
 import { processBatch } from './hamilton';
@@ -33,7 +34,7 @@ export async function decide(a: Approval, approve: boolean): Promise<DecisionRes
       const parts = [`${r.emitted} autorizada(s)`];
       if (r.rejected) parts.push(`${r.rejected} rejeitada(s) pelo emissor`);
       if (r.blocked) parts.push(`${r.blocked} bloqueada(s) na validação`);
-      return { message: `Hamilton emitiu: ${parts.join(', ')}.` };
+      return { message: n(`Hamilton emitiu: ${parts.join(', ')}.`) };
     }
     case 'sherlock.message': {
       const recipients = (a.payload.recipients as { name: string; phone: string }[]) ?? [];

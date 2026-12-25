@@ -1,5 +1,6 @@
 // "Ensine o Joe" (cliente da revenda): um áudio só. Antes de começar, a dica "fale como se fosse um funcionário seu";
 // durante a fala, uma pergunta por vez aparece e as que ela já respondeu ficam marcadas.
+import { n, gen } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Mic, PenLine, Square } from 'lucide-react';
 import { useRecorder, fmtDuration } from '../lib/speech';
@@ -12,9 +13,9 @@ export const PERGUNTAS_JOE: { id: string; texto: string; curto: string; cobre: R
   { id: 'precos', curto: 'Preços', texto: 'Quanto custam os principais produtos ou serviços?', cobre: /\b(r\$|reais|pre[cç]o|custa|valor|\d+\s*(reais|conto))/i },
   { id: 'horario', curto: 'Horário', texto: 'Qual é o horário de atendimento? Faz entrega ou é no local?', cobre: /\b(hor[aá]rio|abre|abrimos|fecha|fechamos|segunda|ter[cç]a|s[aá]bado|domingo|\d{1,2}\s*h|entrega)/i },
   { id: 'pagamento', curto: 'Pagamento', texto: 'Como os clientes podem pagar?', cobre: /\b(pix|cart[aã]o|dinheiro|boleto|parcel|cr[eé]dito|d[eé]bito)/i },
-  { id: 'jeito', curto: 'Jeito de falar', texto: 'Como o Joe deve falar com os clientes? Mais sério ou mais descontraído?', cobre: /\b(descontra|formal|educad|simp[aá]tic|s[eé]rio|carinhos|emoji|jeito|tratar|chamar o cliente)/i },
-  { id: 'nunca', curto: 'O que nunca fazer', texto: 'O que o Joe nunca pode prometer ou fazer?', cobre: /\b(nunca|n[aã]o pode|jamais|proibid|n[aã]o d[aá]|sem me perguntar)/i },
-  { id: 'chamar', curto: 'Quando te chamar', texto: 'Em quais casos ele deve chamar você?', cobre: /\b(me cham|me avis|falar comigo|reclama|me passa|passar pra mim|urgente)/i },
+  { id: 'jeito', curto: 'Jeito de falar', texto: n('Como o Joe deve falar com os clientes? Mais sério ou mais descontraído?'), cobre: /\b(descontra|formal|educad|simp[aá]tic|s[eé]rio|carinhos|emoji|jeito|tratar|chamar o cliente)/i },
+  { id: 'nunca', curto: 'O que nunca fazer', texto: n('O que o Joe nunca pode prometer ou fazer?'), cobre: /\b(nunca|n[aã]o pode|jamais|proibid|n[aã]o d[aá]|sem me perguntar)/i },
+  { id: 'chamar', curto: 'Quando te chamar', get texto() { return `Em quais casos ${gen('joe', 'ele', 'ela')} deve chamar você?`; }, cobre: /\b(me cham|me avis|falar comigo|reclama|me passa|passar pra mim|urgente)/i },
 ];
 // quem contratou a Jesse também conta como quer os posts; sem o Joe, saem as perguntas que são só dele
 const PERGUNTA_JESSE = { id: 'posts', curto: 'Cara dos posts', texto: 'Como você quer os posts do Instagram? Que cores e que estilo combinam com a sua marca?', cobre: /\b(post|instagram|cor(es)?\b|estilo|foto|marca|arte|eleg|colorid|moderno|minimal)/i };

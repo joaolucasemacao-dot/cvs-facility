@@ -131,6 +131,8 @@ export interface Conversation {
   pendingSlot?: { date: string; time: string };
   /** horários que o Joe ofereceu na última mensagem (YYYY-MM-DDTHH:MM) */
   offeredSlots?: string[];
+  /** dias que já foram oferecidos nesta conversa: "outro dia" quer dizer fora destes */
+  diasOferecidos?: string[];
   /** origem: simulação no app, WhatsApp real ou Direct do Instagram */
   channel: 'simulacao' | 'whatsapp' | 'instagram';
   /** Instagram: identificador da pessoa (IGSID) e @ dela */
@@ -310,6 +312,8 @@ export interface PlanoArte {
   /** foto usada (do cliente, do negócio ou gerada); vazio = peça tipográfica */
   fotoKey?: string;
   fotoOrigem?: 'cliente' | 'catalogo' | 'negocio' | 'gerada' | 'nenhuma';
+  /** ilustração dos modelos de vitrine, quando não há foto */
+  ilustra?: string;
   conceito: string;
   direcao: string;
   iluminacao?: string;

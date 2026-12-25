@@ -139,7 +139,8 @@ test('encurtar título que não coube', () => {
   assert.equal(encurtar('Sorria'), 'Sorria');
 });
 
-import { assuntoDoPedido, copiaBasica, seloDoPedido, tirarNumero } from '../src/jesse/regras.ts';
+import { ILUSTRAS, ilustraDoPedido } from '../src/jesse/ilustras.ts';
+import { assuntoDoPedido, copiaBasica, legendaBasica, seloDoPedido, tirarNumero } from '../src/jesse/regras.ts';
 
 test('modo básico: o pedido vira título de verdade (sem repetir "faz um post...") e o selo só usa o que foi dito', () => {
   assert.equal(assuntoDoPedido('Jesse, preciso de um post para minha clínica odontológica divulgando clareamento dental.'), 'clareamento dental');
@@ -151,10 +152,9 @@ test('modo básico: o pedido vira título de verdade (sem repetir "faz um post..
   assert.equal(seloDoPedido('promoção com 30% de desconto até sexta'), '30% OFF · Até sexta');
   assert.equal(seloDoPedido('post do clareamento'), '');
   const c = copiaBasica('Jesse, cria um post do clareamento dental', 'odonto', 'publicidade', 'Clínica Vitta');
-  assert.deepEqual(c, { titulo: 'Clareamento dental', apoio: 'Clínica Vitta', selo: '' });
+  assert.deepEqual(c, { titulo: 'Clareamento dental', apoio: 'Sorria com confiança', selo: '' });
   const longo = copiaBasica('Quero divulgar nosso novo prato de risoto de cogumelos no restaurante', 'restaurante', 'lancamento', 'Casa');
-  assert.equal(longo.titulo, 'Feito para provar');
-  assert.equal(longo.apoio, 'novo prato de risoto de cogumelos');
+  assert.equal(longo.titulo, 'Novo prato de risoto de cogumelos');
   assert.deepEqual(numerosInventados([c.titulo, c.apoio, c.selo].join(' '), 'Jesse, cria um post do clareamento dental'), []);
 });
 
@@ -172,4 +172,25 @@ test('cada especialidade tem o seu SKILL.md gerado e o registro existe', () => {
     assert.match(readFileSync(f, 'utf8'), new RegExp(`^---\\nname: ${s.id}\\n`));
   }
   assert.ok(existsSync('skills/jesse/REGISTRO.md'));
+});
+
+test('preço vira selo e sai do título; recado aos clientes fica limpo; legenda fala do pedido', () => {
+  assert.equal(assuntoDoPedido('Vestido novo por 120 reais'), 'Vestido novo');
+  assert.equal(seloDoPedido('Vestido novo por 120 reais'), 'R$ 120');
+  assert.equal(seloDoPedido('tênis de 200 por 149,90 até sábado'), 'R$ 149,90 · Até sábado');
+  assert.equal(assuntoDoPedido('tênis de 200 por 149,90 até sábado'), 'tênis');
+  assert.equal(seloDoPedido('manicure por 35'), 'R$ 35'); assert.equal(seloDoPedido('aberto por 2 dias'), '');
+  assert.equal(assuntoDoPedido('Quero avisar que na semana do dia das mães todas as clientes ganham hidratação'), 'na semana do Dia das Mães todas as clientes ganham hidratação');
+  assert.equal(assuntoDoPedido('post minimalista de unhas em gel'), 'unhas em gel');
+  assert.equal(seloDoPedido('5 cuidados com o sorriso'), '');
+  assert.equal(assuntoDoPedido('feliz natal para os clientes'), 'feliz Natal');
+  const l = legendaBasica({ titulo: 'Vestido novo', apoio: 'Vista sua história', selo: 'R$ 120', segmento: 'moda', empresa: 'Loja da Ana', endereco: 'Rua A, 10', variacao: 0, objetivo: 'promocao', chamada: 'Garanta o seu' });
+  assert.match(l, /Vestido novo por R\$ 120!/); assert.match(l, /Loja da Ana/); assert.match(l, /Rua A, 10/);
+});
+test('ilustração combina com o assunto; sem assunto, com o segmento', () => {
+  assert.equal(ilustraDoPedido('Vestido novo por 120 reais', 'moda'), 'dress');
+  assert.equal(ilustraDoPedido('Clareamento com desconto', 'odonto'), 'tooth');
+  assert.equal(ilustraDoPedido('bom dia, pessoal', 'pet'), 'paw-prints');
+  const prontas = JSON.parse(readFileSync(new URL('../src/jesse/ilustras.json', import.meta.url), 'utf8'));
+  for (const i of ILUSTRAS) assert.ok(prontas[i], `falta a ilustração ${i}`);
 });

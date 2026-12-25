@@ -83,6 +83,11 @@ export function nowContext(now = new Date()) {
   return `${fmtDate(now, { weekday: true, year: true })}, ${pad(now.getHours())}:${pad(now.getMinutes())} (data ISO ${toYMD(now)})`;
 }
 
+/** Os próximos dias com a data certa: a IA consulta em vez de fazer conta de calendário. */
+export function proximosDias(now = new Date(), total = 14): string {
+  return Array.from({ length: total }, (_, k) => { const d = addDays(new Date(now.getFullYear(), now.getMonth(), now.getDate()), k); return `${k === 0 ? 'hoje' : k === 1 ? 'amanhã' : WEEKDAYS[d.getDay()]} = ${toYMD(d)}${k < 2 ? ` (${WEEKDAYS[d.getDay()]})` : ''}`; }).join('; ');
+}
+
 // ------------------------------------------------------------------
 // Interpretação de data/hora em linguagem natural
 // ------------------------------------------------------------------

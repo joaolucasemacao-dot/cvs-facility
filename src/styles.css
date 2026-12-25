@@ -808,3 +808,41 @@ h2.onboard-title { font-size: 28px; }
 .pv-botoes .btn{padding-inline:10px;min-width:0;white-space:nowrap}
 .pv-cliente h2{white-space:normal;overflow-wrap:anywhere}
 @media (max-width:560px){.modal-foot{padding-inline:16px;gap:8px}.modal-foot .btn{flex:1 1 auto;padding-inline:12px;font-size:14px;white-space:nowrap}.modal-foot{flex-wrap:wrap}.modal-foot .btn.danger,.modal-foot .btn.icon{flex:0 0 auto}}
+
+/* ===== jeito de atender ===== */
+.ja{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.ja h3{font-size:17px}
+.ja-nome{display:flex;align-items:center;gap:14px;margin-top:14px}
+.ja-opcoes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.ja-opcoes button{display:flex;flex-direction:column;gap:3px;text-align:left;border:2px solid var(--line);background:#fff;border-radius:18px;padding:13px;font:inherit;cursor:pointer;color:inherit;transition:transform .12s,border-color .12s}
+.ja-opcoes button:active{transform:scale(.97)}
+.ja-opcoes span{font-size:22px}.ja-opcoes b{font-size:15px}.ja-opcoes small{font-size:13px;color:var(--text-2);line-height:1.35}
+.ja-opcoes .sim{border-color:#15803d;background:#e8f7ee}
+.ja-ficha{display:grid;gap:8px;margin-top:12px}
+.ja-ficha>div{border-radius:16px;background:#f5f7f9;border:1.5px solid transparent}
+.ja-ficha>.ok{background:#edf9f1}.ja-ficha>.aberta{border-color:#15803d;background:#fff}
+.ja-ficha button{width:100%;display:flex;align-items:center;gap:12px;border:0;background:none;font:inherit;text-align:left;padding:12px 14px;cursor:pointer;color:inherit}
+.ja-ficha button>span:first-child{font-size:20px}.ja-ficha .grow{min-width:0}.ja-ficha b{font-size:15px}.ja-ficha small{display:block;font-size:13px;color:var(--text-2)}
+.ja-ficha .ok svg{color:#15803d}.ja-ficha svg{flex:none}
+.ja-ficha textarea{margin:0 12px 12px;width:calc(100% - 24px)}
+.ja-faq>div{display:flex;gap:10px;align-items:flex-start;background:#edf9f1;border-radius:14px;padding:10px 14px;margin-top:8px}
+.corrigir{border:0;background:rgba(255,255,255,.7);color:#14532d;border-radius:99px;font:inherit;font-size:12px;font-weight:700;padding:3px 9px;cursor:pointer;margin-right:4px}
+.chat-ideias{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.chat-ideias::-webkit-scrollbar{display:none}.chat-ideias .chip{flex:none;cursor:pointer}
+.sem-ia{display:flex;gap:8px;background:#fff7e0;color:#7a4d00;font-size:13.5px;padding:10px 14px;line-height:1.45}
+@media (max-width:620px){.ja-opcoes{grid-template-columns:1fr}.ja-opcoes button{display:grid;grid-template-columns:34px 1fr;align-items:center;column-gap:8px}.ja-opcoes span{grid-row:span 2}}
+
+.js-formatos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.js-formatos button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;border:2px solid var(--line);background:#fff;border-radius:16px;padding:12px 6px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;color:inherit}
+.js-formatos i{display:block;border-radius:5px;background:color-mix(in srgb,var(--agent) 30%,#fff)}
+.js-formatos .pf{width:26px;height:33px}.js-formatos .pq{width:30px;height:30px}.js-formatos .ps{width:21px;height:36px}
+.js-formatos .sim{border-color:var(--agent)}.js-formatos .sim i{background:var(--agent)}
+.js-mais summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--text-2);padding:4px 0}
+.cerebro{display:flex;gap:14px;background:#fff4d6;border-radius:22px;padding:18px;margin-top:14px;color:#4a3200}
+.cerebro>span{font-size:30px;line-height:1}.cerebro b{font-size:17px}.cerebro p{margin:4px 0 0;font-size:15px;line-height:1.5}.cerebro p b,.cerebro li b{font-size:inherit}
+.cerebro ol{margin:10px 0 12px;padding-left:20px;font-size:15px;line-height:1.6}.cerebro a{font-weight:700;text-decoration:underline;color:inherit}
+.cerebro.ligado{background:#e3f6ea;color:#0f4a27;align-items:center}
+.copiavel{font:700 13px ui-monospace,monospace;border:1px dashed currentColor;background:#fff;border-radius:8px;padding:2px 8px;cursor:pointer;color:inherit}
+.pv-aviso{margin-top:12px;font-size:14px;color:var(--text-2)}.pv-aviso summary{cursor:pointer;font-weight:600}.pv-aviso p{margin:8px 0 0;line-height:1.5}
+
+.arte-card{display:block;width:100%;border:0;background:none;padding:0;font:inherit;text-align:left;cursor:pointer;color:inherit}
+.arte-card .thumb{transition:transform .15s}.arte-card:active .thumb{transform:scale(.98)}

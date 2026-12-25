@@ -204,7 +204,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('GET', '/api/clientes', ({ req, res }) => {
     for (const r of db.prepare('SELECT id, nome FROM clientes WHERE usuario IS NULL').all() as { id: string; nome: string }[]) darAcesso(r.id, r.nome); // clientes antigos ganham usuário e senha
     const rows = db.prepare('SELECT * FROM clientes ORDER BY criado_em DESC').all() as unknown as Linha[];
-    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo });
+    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo, ondeChave: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/env` : '' });
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {

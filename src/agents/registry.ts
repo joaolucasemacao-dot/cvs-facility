@@ -1,3 +1,4 @@
+import { nomeDe, nomesAtuais, trocouGenero } from '../lib/nomes';
 export type AgentId = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
 
 export interface AgentDef {
@@ -24,7 +25,7 @@ export interface AgentDef {
 export const AGENTS: Record<AgentId, AgentDef> = {
   hamilton: {
     id: 'hamilton',
-    name: 'Hamilton',
+    get name() { return nomeDe(nomesAtuais(), 'hamilton').nome; },
     role: 'Agente Fiscal',
     area: 'Fiscal',
     color: '#E5383B',
@@ -34,8 +35,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'O carro-chefe da equipe. Valida cada dado antes de emitir, emite notas em lote com um único comando e aprende com as suas aprovações até poder trabalhar sozinho.',
     channels: ['Emissor de NFS-e / NF-e', 'Prefeitura / Sefaz'],
-    image: './agents/hamilton.webp',
-    body: './agents/hamilton-corpo.webp',
+    get image() { return retrato('hamilton', ''); },
+    get body() { return retrato('hamilton', '-corpo'); },
     trainingHints: [
       'Quais serviços você vende e o código de cada um',
       'Quais clientes recebem nota e quando (na hora, no fim do dia, no fim do mês)',
@@ -45,7 +46,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   joe: {
     id: 'joe',
-    name: 'Joe',
+    get name() { return nomeDe(nomesAtuais(), 'joe').nome; },
     role: 'Comercial',
     area: 'Vendas & Atendimento',
     color: '#16A34A',
@@ -55,8 +56,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Responde clientes no WhatsApp, no Direct e nos comentários do Instagram com o seu jeito de vender, envia as fotos dos produtos do catálogo, qualifica cada contato e marca os horários direto na agenda, sem conflito.',
     channels: ['WhatsApp Business', 'Instagram Direct', 'Comentários'],
-    image: './agents/joe.webp',
-    body: './agents/joe-corpo.webp',
+    get image() { return retrato('joe', ''); },
+    get body() { return retrato('joe', '-corpo'); },
     trainingHints: [
       'Como você cumprimenta um cliente novo',
       'Seus serviços, preços e condições de pagamento',
@@ -66,7 +67,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   mac: {
     id: 'mac',
-    name: 'Jesse',
+    get name() { return nomeDe(nomesAtuais(), 'mac').nome; },
     role: 'Marketing',
     area: 'Social Media',
     color: '#8B5CF6',
@@ -76,8 +77,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Você manda as fotos do dia; a Jesse faz o tratamento cinematográfico, escreve as legendas, monta os stories e organiza o calendário do Instagram.',
     channels: ['Instagram', 'Galeria de fotos'],
-    image: './agents/mac.webp',
-    body: './agents/mac-corpo.webp',
+    get image() { return retrato('mac', ''); },
+    get body() { return retrato('mac', '-corpo'); },
     trainingHints: [
       'Como é o tom da sua marca (sério, acolhedor, divertido)',
       'Quem é o seu cliente ideal',
@@ -87,7 +88,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   finn: {
     id: 'finn',
-    name: 'Milton',
+    get name() { return nomeDe(nomesAtuais(), 'finn').nome; },
     role: 'Financeiro',
     area: 'Finanças',
     color: '#D4A017',
@@ -97,8 +98,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Você explica suas despesas por áudio; o Milton organiza tudo em categorias, controla o fluxo de caixa, as cobranças e projeta os próximos meses.',
     channels: ['Banco / Open Finance', 'Planilhas'],
-    image: './agents/finn.webp',
-    body: './agents/finn-corpo.webp',
+    get image() { return retrato('finn', ''); },
+    get body() { return retrato('finn', '-corpo'); },
     trainingHints: [
       'Cada despesa fixa: o que é, quanto custa e o dia que vence',
       'Suas fontes de receita',
@@ -108,7 +109,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   op: {
     id: 'op',
-    name: 'Lex',
+    get name() { return nomeDe(nomesAtuais(), 'op').nome; },
     role: 'Operações',
     area: 'Agenda & Processos',
     color: '#F97316',
@@ -118,8 +119,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Recebe as reuniões fechadas pelo Joe e coloca na agenda sem conflito de horário, organiza tarefas e prazos e mantém a empresa rodando.',
     channels: ['Agenda (Google / celular)', 'Joe → Lex'],
-    image: './agents/op.webp',
-    body: './agents/op-corpo.webp',
+    get image() { return retrato('op', ''); },
+    get body() { return retrato('op', '-corpo'); },
     trainingHints: [
       'Seu horário de funcionamento e intervalos',
       'Quanto tempo dura cada tipo de reunião ou atendimento',
@@ -129,7 +130,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   harvey: {
     id: 'harvey',
-    name: 'Harvey',
+    get name() { return nomeDe(nomesAtuais(), 'harvey').nome; },
     role: 'Jurídico',
     area: 'Contratos & Documentos',
     color: '#1E3A8A',
@@ -139,8 +140,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Analisa riscos, revisa e redige contratos, guarda seus documentos organizados e responde dúvidas com base na legislação brasileira.',
     channels: ['Cofre de documentos', 'Legislação (Planalto)'],
-    image: './agents/harvey.webp',
-    body: './agents/harvey-corpo.webp',
+    get image() { return retrato('harvey', ''); },
+    get body() { return retrato('harvey', '-corpo'); },
     trainingHints: [
       'Tipo de empresa e área de atuação',
       'Contratos que você mais usa',
@@ -150,7 +151,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
   },
   sherlock: {
     id: 'sherlock',
-    name: 'Sherlock',
+    get name() { return nomeDe(nomesAtuais(), 'sherlock').nome; },
     role: 'Recursos Humanos',
     area: 'Pessoas',
     color: '#06B6D4',
@@ -160,8 +161,8 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     description:
       'Publica vagas nas plataformas de emprego, faz a triagem dos candidatos, organiza a equipe e envia comunicados — sempre com a sua aprovação.',
     channels: ['Plataformas de vagas', 'WhatsApp'],
-    image: './agents/sherlock.webp',
-    body: './agents/sherlock-corpo.webp',
+    get image() { return retrato('sherlock', ''); },
+    get body() { return retrato('sherlock', '-corpo'); },
     trainingHints: [
       'O perfil de funcionário que dá certo na sua empresa',
       'Benefícios e salários de cada cargo',
@@ -192,7 +193,7 @@ export const agenteDoPlano = (pref: AgentId): AgentId => (!liberados || liberado
 export const agentList = () => (liberados ?? AGENT_ORDER).map((id) => AGENTS[id]);
 
 /** artigo de cada agente ("o Joe", "a Jesse") */
-export const artigo = (a: AgentId) => (a === 'mac' || a === 'op' ? 'a' : 'o');
+export const artigo = (a: AgentId) => nomeDe(nomesAtuais(), a).genero;
 /** "o Joe e a Jesse" */
 export const nomesCom = (ids: AgentId[], comArtigo = true) => {
   const n = ids.map((a) => (comArtigo ? `${artigo(a)} ${AGENTS[a].name}` : AGENTS[a].name));
@@ -200,3 +201,11 @@ export const nomesCom = (ids: AgentId[], comArtigo = true) => {
 };
 /** no app do cliente: tem este agente no plano? (fora dele, sempre tem) */
 export const temNoPlano = (a: AgentId) => { const p = planoCliente(); return !p || p.includes(a); };
+
+/** Retrato do agente. Se o dono trocou o gênero do nome, usa um rosto que combina e que não seja de outro agente do mesmo app; senão, o símbolo. */
+function retrato(id: AgentId, parte: '' | '-corpo'): string | null {
+  if (!trocouGenero(id)) return `./agents/${id}${parte}.webp`;
+  const plano = planoCliente();
+  const outro = ((artigo(id) === 'a' ? ['op', 'mac'] : ['joe', 'finn', 'harvey']) as AgentId[]).find((x) => plano && !plano.includes(x));
+  return outro ? `./agents/${outro}${parte}.webp` : null;
+}

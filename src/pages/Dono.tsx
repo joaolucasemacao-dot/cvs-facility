@@ -1,5 +1,6 @@
 // Painel do dono da CVS: quanto cada empresa e cada agente gasta, quanto cada empresa paga, lucro e margem.
 // Fica só neste aparelho (não vai para o servidor da empresa) e abre com um PIN.
+import { n } from '../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import { Crown, Lock, Plus, RefreshCw, Trash2, Server, Smartphone, Calculator, BookOpen, ExternalLink } from 'lucide-react';
 import { Empty, Field, Modal, Tabs, toast, confirmDialog } from '../components/ui';
@@ -111,7 +112,7 @@ function EditarEmpresa({ e, onSalvar, onFechar }: { e: EmpresaDono; onSalvar: (e
           <div className="grid g3">
             <Field label="Porte"><select className="select" value={d.perfil ?? 'pequena'} onChange={(x) => setD({ ...d, perfil: x.target.value as Perfil })}>{(Object.keys(NOME_PERFIL) as Perfil[]).map((p) => <option key={p} value={p}>{NOME_PERFIL[p]}</option>)}</select></Field>
             <Field label="Modelo dos agentes"><select className="select" value={d.modeloAgentes ?? 'haiku'} onChange={(x) => setD({ ...d, modeloAgentes: x.target.value as Familia })}><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select></Field>
-            <Field label="Modelo do Joe"><select className="select" value={d.modeloJoe ?? 'haiku'} onChange={(x) => setD({ ...d, modeloJoe: x.target.value as Familia })}><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></Field>
+            <Field label={n("Modelo do Joe")}><select className="select" value={d.modeloJoe ?? 'haiku'} onChange={(x) => setD({ ...d, modeloJoe: x.target.value as Familia })}><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></Field>
           </div>
         )}
       </div>
@@ -132,7 +133,7 @@ function Simulador({ cotacao }: { cotacao: number }) {
       <div className="grid g3">
         <Field label="Porte"><select className="select" value={perfil} onChange={(e) => setPerfil(e.target.value as Perfil)}>{(Object.keys(NOME_PERFIL) as Perfil[]).map((p) => <option key={p} value={p}>{NOME_PERFIL[p]}</option>)}</select></Field>
         <Field label="Modelo dos agentes"><select className="select" value={ag} onChange={(e) => setAg(e.target.value as Familia)}><option value="haiku">Haiku 5.5</option><option value="sonnet">Sonnet 5.5</option><option value="opus">Opus 5.5</option></select></Field>
-        <Field label="Modelo do Joe"><select className="select" value={joe} onChange={(e) => setJoe(e.target.value as Familia)}><option value="opus">Opus 5.5</option><option value="sonnet">Sonnet 5.5</option><option value="haiku">Haiku 5.5</option></select></Field>
+        <Field label={n("Modelo do Joe")}><select className="select" value={joe} onChange={(e) => setJoe(e.target.value as Familia)}><option value="opus">Opus 5.5</option><option value="sonnet">Sonnet 5.5</option><option value="haiku">Haiku 5.5</option></select></Field>
         <Field label="Outros custos (R$/mês)"><input className="input num" inputMode="decimal" value={outros} onChange={(e) => setOutros(Number(e.target.value) || 0)} /></Field>
         <Field label="Margem que você quer (%)"><input className="input num" inputMode="numeric" value={margem} onChange={(e) => setMargem(Math.min(95, Math.max(0, Number(e.target.value) || 0)))} /></Field>
       </div>
@@ -149,7 +150,7 @@ function CatalogoSkills() {
   const [cat, setCat] = useState<Categoria | 'externas'>('externas');
   return (
     <div className="col" style={{ gap: 12 }}>
-      <p className="small text2">Área técnica: o cliente nunca vê esta lista. A Jesse escolhe sozinha só as especialidades de cada pedido (Visual Skill Router). Detalhes em docs/JESSE.md.</p>
+      <p className="small text2">{n("Área técnica: o cliente nunca vê esta lista. A Jesse escolhe sozinha só as especialidades de cada pedido (Visual Skill Router). Detalhes em docs/JESSE.md.")}</p>
       <div className="row wrap" style={{ gap: 6 }}>
         <button className={`chip chip-btn ${cat === 'externas' ? 'agent' : ''}`} onClick={() => setCat('externas')}>Skills externas ({EXTERNAS.length})</button>
         {(Object.keys(CATEGORIAS) as Categoria[]).map((c) => <button key={c} className={`chip chip-btn ${cat === c ? 'agent' : ''}`} onClick={() => setCat(c)}>{CATEGORIAS[c]} ({BIBLIOTECA.filter((s) => s.categoria === c).length})</button>)}
@@ -226,7 +227,7 @@ export function DonoPage() {
           <button className="btn ghost sm" disabled={carregando} onClick={() => void atualizar()}>{carregando ? <span className="spinner" /> : <RefreshCw size={14} />} Atualizar</button>
         </div>
       </div>
-      <Tabs value={tab} onChange={setTab} items={[{ id: 'lucro', label: 'Lucro por empresa' }, { id: 'agentes', label: 'Gasto por agente' }, { id: 'cobrar', label: 'Quanto cobrar' }, { id: 'skills', label: 'Skills da Jesse' }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'lucro', label: 'Lucro por empresa' }, { id: 'agentes', label: 'Gasto por agente' }, { id: 'cobrar', label: 'Quanto cobrar' }, { id: 'skills', label: n('Skills da Jesse') }]} />
       <div className="mt16">
         {tab === 'lucro' && (
           <div className="col" style={{ gap: 14 }}>
@@ -279,13 +280,13 @@ export function DonoPage() {
               </table>
             )}
             <div className="row wrap mt12" style={{ gap: 10 }}>
-              <label className="row xsmall" style={{ gap: 6 }}>Custo por imagem gerada pela Jesse (US$) <input className="input num" style={{ width: 80, height: 34 }} inputMode="decimal" defaultValue={String(dados.custoImagemUS).replace('.', ',')} onBlur={(e) => { const v = Number(e.target.value.replace(',', '.')); if (v >= 0) salvar({ ...dados, custoImagemUS: v }); }} /></label>
-              <span className="xsmall muted grow">O Google cobra por imagem; confira o valor no painel de cobrança do Google e informe aqui. Joe no WhatsApp desta empresa: {familiaDe(modeloJoe || 'opus')}.</span>
+              <label className="row xsmall" style={{ gap: 6 }}>{n("Custo por imagem gerada pela Jesse (US$) ")}<input className="input num" style={{ width: 80, height: 34 }} inputMode="decimal" defaultValue={String(dados.custoImagemUS).replace('.', ',')} onBlur={(e) => { const v = Number(e.target.value.replace(',', '.')); if (v >= 0) salvar({ ...dados, custoImagemUS: v }); }} /></label>
+              <span className="xsmall muted grow">{n("O Google cobra por imagem; confira o valor no painel de cobrança do Google e informe aqui. Joe no WhatsApp desta empresa: ")}{familiaDe(modeloJoe || 'opus')}.</span>
             </div>
           </div>
         )}
         {tab === 'cobrar' && <Simulador cotacao={dados.cotacao} />}
-        {tab === 'skills' && <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><BookOpen size={18} /> Catálogo técnico da Jesse</h3><span className="hint">{BIBLIOTECA.length} especialidades + {EXTERNAS.filter((x) => x.status !== 'não instalada').length} skills externas instaladas</span></div><CatalogoSkills /></div>}
+        {tab === 'skills' && <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><BookOpen size={18} />{n(" Catálogo técnico da Jesse")}</h3><span className="hint">{BIBLIOTECA.length} especialidades + {EXTERNAS.filter((x) => x.status !== 'não instalada').length} skills externas instaladas</span></div><CatalogoSkills /></div>}
       </div>
       {editar && <EditarEmpresa e={editar} onFechar={() => setEditar(null)} onSalvar={(e) => { const existe = dados.empresas.some((x) => x.id === e.id); salvar({ ...dados, empresas: existe ? dados.empresas.map((x) => (x.id === e.id ? e : x)) : [...dados.empresas, e] }); setEditar(null); toast.ok('Salvo.'); }} />}
     </div>

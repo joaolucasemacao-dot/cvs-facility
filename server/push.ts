@@ -1,6 +1,7 @@
 // Notificações no celular/computador (Web Push, padrão dos navegadores): o dono recebe um aviso quando o Joe
 // marca uma reunião, quando ele pede ajuda e um resumo do dia. Funciona com o app fechado.
 // No iPhone, só com o app instalado na Tela de Início (iOS 16.4 ou mais novo).
+import { trocarNomes, type Nomes } from '../src/lib/nomes.ts';
 import webpush from 'web-push';
 import type { Deps } from './app.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
@@ -23,6 +24,8 @@ function chaves(deps: Deps): { publicKey: string; privateKey: string } {
 /** Manda a notificação para todos os aparelhos do dono que ativaram. Nunca derruba quem chamou. */
 export async function notificar(deps: Deps, titulo: string, corpo: string, link = '#/agente/joe'): Promise<number> {
   try {
+    const nomes = (readState(deps.db).data?.nomes ?? {}) as Nomes; // o aviso usa o nome que o dono escolheu
+    titulo = trocarNomes(titulo, nomes); corpo = trocarNomes(corpo, nomes);
     const k = chaves(deps);
     const subs = deps.db.prepare('SELECT endpoint, dados FROM push_inscricoes').all() as { endpoint: string; dados: string }[];
     let ok = 0;

@@ -1,5 +1,7 @@
 // Pequenas operações no documento sincronizado (mesmo formato que o app usa).
 import type { Activity, CalendarEvent, Company, Conversation, Post, Settings, TrainingItem } from '../src/store/types';
+import { lerAtendimento, type ConfigAtendimento } from '../src/lib/atendimento.ts';
+import { trocarNomes, type Nomes } from '../src/lib/nomes.ts';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Doc } from './state.ts';
 
@@ -11,6 +13,8 @@ export interface View {
   activity: Activity[];
   posts: Post[];
   training: Record<string, TrainingItem[]>;
+  nomes: Nomes;
+  atendimento: ConfigAtendimento;
 }
 
 /** Lê o documento com valores padrão seguros (o app pode ser de uma versão anterior). */
@@ -24,12 +28,14 @@ export function view(d: Doc): View {
     activity: (d.activity ?? []) as Activity[],
     posts: (d.posts ?? []) as Post[],
     training: (d.training ?? {}) as Record<string, TrainingItem[]>,
+    nomes: (d.nomes ?? {}) as Nomes,
+    atendimento: lerAtendimento(d.atendimento),
   };
 }
 
 export function addActivity(d: Doc, agent: Activity['agent'], text: string, link?: string, extra: Partial<Pick<Activity, 'tipo' | 'nome'>> = {}) {
   const list = (d.activity ?? []) as Activity[];
-  d.activity = [{ id: uid('a_'), agent, text, link, at: nowISO(), ...extra }, ...list].slice(0, 300);
+  d.activity = [{ id: uid('a_'), agent, text: trocarNomes(text, d.nomes as Nomes), link, at: nowISO(), ...extra }, ...list].slice(0, 300);
 }
 
 export function upsertConversation(d: Doc, c: Conversation) {

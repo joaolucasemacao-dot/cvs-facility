@@ -1,11 +1,11 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { n as nm } from '../lib/nomes';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, ChevronDown, Copy, ExternalLink, Link2, MessageCircle, Plus, QrCode, RefreshCw, Power, Users } from 'lucide-react';
 import { AGENTS, AGENT_ORDER, nomesCom, type AgentId } from '../agents/registry';
 import { soltarConfete } from '../components/Confete';
-import { irParaConexao } from '../services/integrations';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { Empty, Field, Modal, toast, confirmDialog } from '../components/ui';
 import { cApi, connectorConf } from '../services/connector';
@@ -27,7 +27,7 @@ const conta = (c: Cliente) => [c.agentes.includes('joe') && 'WhatsApp', c.agente
 const mensagem = (c: Cliente) => `Olá! O seu aplicativo com ${nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)))} está pronto. 🎉\n\n1) Abra este link no celular:\n${c.instalar}\n\n2) Entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n3) Toque em "Instalar" (no iPhone: abra no Safari › Compartilhar › Adicionar à Tela de Início).\n\n4) Conte por áudio como a sua empresa funciona${conta(c) ? ` e conecte o seu ${conta(c)}` : ''}. O app mostra o caminho.`;
 /** o que cada agente faz, em poucas palavras, para escolher rápido */
 const FAZ: Record<AgentId, string> = { joe: 'Atende e vende no WhatsApp', mac: 'Cria artes e posts', hamilton: 'Emite notas fiscais', finn: 'Cuida do dinheiro', op: 'Agenda e tarefas', harvey: 'Contratos', sherlock: 'Contratação e equipe' };
-const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: 'Só o Joe', agentes: ['joe'] }, { nome: 'Joe + Jesse', agentes: ['joe', 'mac'] }, { nome: 'Todos', agentes: [...AGENT_ORDER] }];
+const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'), agentes: ['joe'] }, { nome: nm('Joe + Jesse'), agentes: ['joe', 'mac'] }, { nome: 'Todos', agentes: [...AGENT_ORDER] }];
 const sugerir = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20);
 // servidor de demonstração (plano grátis) esquece tudo quando dorme: este aparelho lembra e devolve
 const LEMBRA = 'cvs-demo-clientes';
@@ -75,7 +75,7 @@ function Qr({ texto }: { texto: string }) {
 
 export function ClientesPage() {
   const [lista, setLista] = useState<Cliente[] | null>(null);
-  const [info, setInfo] = useState<{ ia: boolean; publico: boolean } | null>(null);
+  const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string } | null>(null);
   const [erro, setErro] = useState('');
   const [novo, setNovo] = useState(false);
   const [nome, setNome] = useState('');
@@ -89,14 +89,14 @@ export function ClientesPage() {
 
   const carregar = async () => {
     try {
-      let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean }>('/api/clientes');
+      let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string }>('/api/clientes');
       if (r.demo) {
         const sumiram = lembrados().filter((x) => x.senha && !r.clientes.some((c) => c.id === x.id));
         if (sumiram.length) { await cApi('/api/clientes/restaurar', { method: 'POST', body: JSON.stringify({ clientes: sumiram }) }); r = await cApi('/api/clientes'); }
         lembrar(r.clientes);
       }
       setDemo(!!r.demo);
-      setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico }); setErro(''); }
+      setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico, ondeChave: r.ondeChave }); setErro(''); }
     catch (e) { setErro(e instanceof Error ? e.message : String(e)); setLista([]); }
   };
   useEffect(() => { if (connectorConf()) void carregar(); }, []);
@@ -142,8 +142,19 @@ export function ClientesPage() {
         <div><span className="pc-emoji">📲</span><span className="pc-n">{ativos.filter((c) => c.canais.whatsapp).length}</span><span>com WhatsApp ligado</span></div>
         <div><span className="pc-emoji">🧠</span><span className="pc-n pv-dinheiro">{brl(gastoTotal)}</span><span>gasto de IA no mês</span></div>
       </div>}
-      {demo && <div className="wa-dica">🧪 <b>Servidor de demonstração.</b> Os links abrem e instalam de verdade. No plano grátis ele dorme quando ninguém usa (a primeira abertura pode demorar cerca de um minuto) e esquece os dados; este painel recria os seus clientes quando você o abre. Para vender, use o plano pago.</div>}
-      {info && !info.ia && <div className="wa-dica aviso">🔑 <b>Falta a sua chave do Claude.</b> Sem ela, os agentes dos clientes usam respostas prontas. <a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}><b>Colocar agora</b></a></div>}
+      {info && (info.ia
+        ? <div className="cerebro ligado"><span aria-hidden>🧠</span><div className="grow"><b>Inteligência ligada</b><p>Os agentes de todos os seus clientes já pensam e respondem com a sua conta do Claude.</p></div></div>
+        : <div className="cerebro"><span aria-hidden>🧠</span><div className="grow">
+          <b>Falta ligar a inteligência</b>
+          <p>Hoje os agentes estão no <b>modo básico</b>: só repetem o que está na ficha. Para pensarem de verdade, coloque a sua chave do Claude. É uma vez só e vale para todos os clientes.</p>
+          <ol>
+            <li>Crie a chave em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a> e coloque crédito em Billing.</li>
+            <li>{info.ondeChave ? <><a href={info.ondeChave} target="_blank" rel="noreferrer">Abra esta página do Render</a> e toque em <b>Add Environment Variable</b>.</> : <>Abra o painel onde o servidor está hospedado, em variáveis de ambiente.</>}</li>
+            <li>Em Key escreva <button type="button" className="copiavel" onClick={() => void copiar('ANTHROPIC_API_KEY', 'Nome copiado.')}>ANTHROPIC_API_KEY</button>, em Value cole a chave e salve.</li>
+          </ol>
+          <button className="btn soft sm" onClick={() => void carregar()}>Já coloquei, conferir</button>
+        </div></div>)}
+      {demo && <details className="pv-aviso"><summary>🧪 Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto e as conversas são apagadas. Os acessos deste painel voltam sozinhos quando você o abre. Para entregar a clientes de verdade, use o plano pago do Render.</p></details>}
       {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
       {erro && <div className="banner bad mt8">{erro}</div>}
       {lista === null ? <div className="row mt24" style={{ justifyContent: 'center' }}><span className="spinner" /></div> : !lista.length ? (

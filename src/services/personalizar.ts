@@ -1,5 +1,6 @@
 // Personalização dos agentes por áudio: a IA faz as perguntas certas para o tipo de negócio
 // e transforma as respostas faladas nas instruções ("o cérebro") de cada agente.
+import { n as nm } from '../lib/nomes';
 import { getApp } from '../store/store';
 import { AGENTS , agenteDoPlano } from '../agents/registry';
 import { aiReady, arr, int, obj, str, structured } from '../lib/ai';
@@ -28,7 +29,7 @@ export async function perguntasPara(): Promise<Record<AgentePersonalizavel, Perg
   try {
     const r = await structured<Record<string, unknown>>({
       agent: agenteDoPlano('op'), master: MASTER, schema, effort: 'low',
-      content: `Empresa: ${company.tradeName || company.name || '(sem nome)'} — ${company.segment || ''}\nComo funciona (explicado pelo dono): ${company.sobre || '(não explicado)'}\n\nPara cada agente, escreva as perguntas que o dono deve responder em áudio para o agente trabalhar sem errar NESTE tipo de negócio. Joe: 7 a 9 perguntas (preços, desconto, pagamento, jeito de falar, dúvidas frequentes, o que nunca dizer, quando chamar um responsável, agendamento, e o que for específico deste negócio). Harvey: 3 perguntas simples. Os demais: 4 perguntas. Para cada pergunta, dê 3 a 6 palavras-chave que aparecem numa resposta falada.`,
+      content: nm(`Empresa: ${company.tradeName || company.name || '(sem nome)'} — ${company.segment || ''}\nComo funciona (explicado pelo dono): ${company.sobre || '(não explicado)'}\n\nPara cada agente, escreva as perguntas que o dono deve responder em áudio para o agente trabalhar sem errar NESTE tipo de negócio. Joe: 7 a 9 perguntas (preços, desconto, pagamento, jeito de falar, dúvidas frequentes, o que nunca dizer, quando chamar um responsável, agendamento, e o que for específico deste negócio). Harvey: 3 perguntas simples. Os demais: 4 perguntas. Para cada pergunta, dê 3 a 6 palavras-chave que aparecem numa resposta falada.`),
     });
     for (const a of ORDEM) base[a] = validarPerguntas(r[a], PERGUNTAS_PADRAO[a]);
     // as perguntas essenciais do Joe nunca saem (desconto, preços, quando chamar alguém)

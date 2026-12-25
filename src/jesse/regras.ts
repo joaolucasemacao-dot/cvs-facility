@@ -82,6 +82,8 @@ const ABRE = [
   /^(para|pra|pro|no|do|de)\s+(o\s+)?(instagram|youtube|feed|story|stories|tiktok|linkedin|pinterest|facebook)\b[:\s]*/i,
   /^[:\-–—,]\s*/,
   /^(divulgando|anunciando|avisando( que)?|sobre|da|do|de|das|dos|com|mostrando|falando( de| sobre)?|que mostre|que divulgue)\s+/i,
+  /^(avisar|avisando|dizer|dizendo|falar|falando|contar|contando|lembrar|lembrando|informar|informando|comunicar|agradecer)\s+(a todos\s+|os clientes\s+)?(que|de que|sobre|o|a|os|as)\s+/i,
+  /^(bem\s+)?(minimalista|elegante|sofisticad[oa]|modern[oa]|bonit[oa]|chamativ[oa]|luxuos[oa]|de luxo|clean|discret[oa]|simples)\s+(de|do|da|para|sobre|com)\s+/i,
   /^(parecid[oa]|igual|semelhante)\s+(com|a|ao)\s+(essa|esta|a)\s+refer[eê]ncia[,.\s]*/i,
 ];
 
@@ -100,7 +102,8 @@ export function assuntoDoPedido(pedido: string, objetivo = ''): string {
     if (t === antes) break;
   }
   // condições ficam fora do título (viram selo): "com 30% de desconto", "até sexta"
-  t = t.split(/\s+(com\s+\d|at[eé]\s|a partir\s|por apenas|por r\$|valendo|v[aá]lid[oa])/i)[0].trim();
+  t = t.split(/(?:^|\s+)(de\s+(?:r\$\s*)?\d+[\d.,]*(?:\s*reais)?\s+por|por\s+(?:s[oó]\s+|apenas\s+)?(?:r\$\s*)?\d|r\$|a\s+\d+\s*reais|\d+[\d.,]*\s*reais|\d+\s*%|com\s+\d|at[eé]\s|a partir\s|por apenas|por r\$|valendo|v[aá]lid[oa])/i)[0].trim();
+  t = t.replace(/\s+(para|pra|aos|a)\s+(todos\s+)?(os\s+)?(meus\s+|nossos\s+)?clientes?$/i, '').trim();
   for (const [r, v] of FESTAS) t = t.replace(r, v);
   return t;
 }
@@ -109,7 +112,11 @@ export function assuntoDoPedido(pedido: string, objetivo = ''): string {
 export function seloDoPedido(pedido: string): string {
   const pct = pedido.match(/(\d{1,2})\s?%/);
   const ate = pedido.match(/at[eé]\s+(o dia \d{1,2}(\/\d{1,2})?|\d{1,2}\/\d{1,2}|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|amanh[aã]|hoje|o fim do m[eê]s|o fim de semana|dia \d{1,2})/i);
-  return [pct ? `${pct[1]}% OFF` : '', ate ? `Até ${ate[1].toLowerCase()}` : ''].filter(Boolean).join(' · ');
+  // "de 200 por 120 reais" → vale o último preço
+  const precos = [...pedido.matchAll(/r\$\s*(\d[\d.]*(?:,\d{2})?)|(\d[\d.]*(?:,\d{2})?)\s*reais|\bpor\s+(?:apenas\s+|s[oó]\s+)?(\d[\d.]*(?:,\d{2})?)(?![\d%]|\s*(?:%|dias?|horas?|h\b|min|m[eê]s|anos?|pessoas?|vezes|x\b))/gi)];
+  const ult = precos.at(-1);
+  const preco = !pct && ult ? `R$ ${(ult[1] ?? ult[2] ?? ult[3]).replace(/[.]$/, '')}` : '';
+  return [pct ? `${pct[1]}% OFF` : '', preco, ate ? `Até ${ate[1].toLowerCase()}` : ''].filter(Boolean).join(' · ');
 }
 
 export function copiaBasica(pedido: string, segmento: string | null, objetivo: string, empresa: string, variacao = 0): { titulo: string; apoio: string; selo: string } {
@@ -118,9 +125,31 @@ export function copiaBasica(pedido: string, segmento: string | null, objetivo: s
   const lista = (segmento && TEMPLATES[segmento]) || TEMPLATE_GERAL;
   const modelo = lista[variacao % lista.length];
   const selo = seloDoPedido(pedido);
-  if (palavras.length && palavras.length <= 5) return { titulo: capitaliza(assunto), apoio: variacao % 2 ? modelo : empresa, selo };
-  if (palavras.length) return { titulo: modelo, apoio: palavras.slice(0, 6).join(' '), selo };
+  if (/^(uma? )?(novidade|promo[cç][aã]o|promo|oferta|surpresa)s?$/i.test(assunto)) return { titulo: `Tem ${assunto.replace(/^uma? /i, '').toLowerCase()} aqui`, apoio: modelo, selo };
+  if (palavras.length && palavras.length <= 12 && assunto.length <= 76) return { titulo: capitaliza(assunto), apoio: palavras.join(' ').toLowerCase() === modelo.toLowerCase() ? empresa : modelo, selo };
+  if (palavras.length) {
+    const parte = assunto.split(/[,.;:]\s+|\s+(?:porque|e tamb[eé]m|que)\s+/i).find((x) => x.split(/\s+/).length >= 2 && x.length <= 76);
+    if (parte) return { titulo: capitaliza(parte), apoio: modelo, selo };
+    let corte = palavras.slice(0, 11);
+    while (corte.length > 3 && /^(d[aeo]s?|n[ao]s?|em|e|a|o|as|os|com|para|pra|por|que|um|uma|todas?|todos?)$/i.test(corte.at(-1)!)) corte = corte.slice(0, -1);
+    return { titulo: capitaliza(corte.join(' ')), apoio: modelo, selo };
+  }
   return { titulo: modelo, apoio: empresa, selo };
+}
+
+/** Legenda pronta sem IA: fala do pedido, com as condições que o dono deu e os dados do cadastro. Nada inventado. */
+export function legendaBasica(e: { titulo: string; apoio: string; selo: string; segmento: string | null; empresa: string; endereco: string; variacao: number; objetivo: string; chamada: string }): string {
+  const EMOJI: Record<string, string> = { odonto: '🦷', saude: '💙', beleza: '💅', fitness: '💪', restaurante: '😋', imobiliaria: '🏡', arquitetura: '📐', barbearia: '💈', moda: '👗', juridico: '⚖️', ecommerce: '📦', hotel: '🌴', pet: '🐾', educacao: '📚', tecnologia: '📱' };
+  const em = /natal/i.test(e.titulo) ? '🎄' : (e.segmento && EMOJI[e.segmento]) || '✨';
+  const [a, b] = e.selo.split(' · ');
+  const preco = /^R\$/.test(a) ? ` por ${a}` : /%/.test(a) ? ` com ${a.replace(/ OFF/i, ' de desconto')}` : '';
+  const prazo = /^At[eé]/i.test(b ?? '') ? b : /^At[eé]/i.test(a) ? a : '';
+  const recado = /\b(feliz|boas festas|obrigad)/i.test(e.titulo);
+  const gancho = recado ? `${e.titulo}! ${em}` : [`${em} ${e.titulo}${preco}!`, `Olha só: ${e.titulo.charAt(0).toLowerCase()}${e.titulo.slice(1)}${preco} ${em}`, `${e.titulo}${preco}. É pra você ${em}`][e.variacao % 3];
+  const meio = recado ? `Toda a equipe da ${e.empresa} agradece a sua companhia. É muito bom ter você com a gente.`
+    : `${e.apoio && e.apoio !== e.empresa ? `${e.apoio}. ` : ''}${['Aqui na', 'Vem conhecer a', 'Você encontra na'][e.variacao % 3]} ${e.empresa}.`;
+  const linhas = [gancho, meio, prazo ? `⏰ ${prazo.replace(/^at[eé]/i, 'Só até')}.` : '', e.endereco && !recado ? `📍 ${e.endereco}` : '', recado ? '' : e.chamada ? `💬 ${e.chamada}: é só chamar no direct ou no WhatsApp.` : '💬 Conta pra gente nos comentários o que você achou.'];
+  return linhas.filter(Boolean).join('\n\n');
 }
 
 /** Tira um número inventado do texto sem deixar "por", "de", "a partir de" sobrando. */
