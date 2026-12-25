@@ -934,3 +934,4 @@ h2.onboard-title { font-size: 28px; }
   .ola-balao>b{font-size:18px}
 }
 .mapa-linha .grow{overflow-wrap:anywhere}
+.agent-card .chip.agent{flex-shrink:1;white-space:normal;text-align:center;line-height:1.2}

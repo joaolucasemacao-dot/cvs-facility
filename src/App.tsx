@@ -13,6 +13,7 @@ import { Approvals } from './pages/Approvals';
 import { Onboarding } from './pages/Onboarding';
 import { EntrarPainel } from './pages/EntrarPainel';
 import { EntrarCliente } from './pages/EntrarCliente';
+import { Preparando } from './pages/Preparando';
 import { ESPACO } from './lib/espaco';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
 const Ensinar = lazy(() => import('./pages/Ensinar').then((m) => ({ default: m.Ensinar })));
@@ -61,9 +62,12 @@ export default function App() {
   const route = useHashRoute();
   const onboarded = useApp((s) => s.settings.onboarded);
   const [voice, setVoice] = useState(false);
+  useApp((s) => s.integrations.connector?.info?.plano); // redesenha quando o plano chega
   const conectado = useApp((s) => s.integrations.connector?.status === 'conectado');
   // espaço de cliente da revenda sem acesso neste aparelho: entra com usuário e senha
   if (ESPACO && !conectado) return (<><EntrarCliente /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
+  // entrou, mas o servidor ainda não disse o que foi contratado: não mostra nada do app antes disso
+  if (ESPACO && !planoCliente()) return (<><Preparando /><Toasts /><ConfirmHost /></>);
   // painel da revenda aberto no endereço do próprio servidor: #/painel (pede a senha) ou #/painel/<chave> (entra direto)
   const painel = route.match(/^\/painel(?:\/([\w-]{24,128}))?$/);
   if (!ESPACO && painel && (!conectado || painel[1])) return (<><EntrarPainel key={painel[1] ?? 'senha'} chave={painel[1]} /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
