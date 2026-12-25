@@ -802,7 +802,7 @@ h2.onboard-title { font-size: 28px; }
 .pv-passo>span{width:26px;height:26px;border-radius:50%;background:#15803d;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
 .pv-acesso{display:grid;gap:8px}
 .pv-acesso button{display:flex;align-items:center;justify-content:space-between;gap:12px;border:0;background:#f3f6f4;border-radius:16px;padding:12px 16px;font:inherit;text-align:left;cursor:pointer}
-.pv-acesso small{display:block;color:var(--text-2);font-size:12.5px}.pv-acesso b{font-size:17px;overflow-wrap:anywhere}.pv-acesso span{min-width:0}.pv-acesso svg{flex:none}
+.pv-acesso small{display:block;color:var(--text-2);font-size:12.5px}.pv-acesso b{font-size:17px;overflow-wrap:anywhere}.pv-acesso span{min-width:0}.pv-acesso b.ellipsis{overflow-wrap:normal}.pv-acesso svg{flex:none}
 @media (max-width:560px){.pv-topo .pilha{display:none}.pv-topo{padding:22px 20px}}
 
 .pv-botoes .btn{padding-inline:10px;min-width:0;white-space:nowrap}

@@ -24,7 +24,7 @@ const gastoMes = (c: Cliente) => c.consumo.porModelo.reduce((a, r) => a + custoU
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const nomeDe = (c: Pick<Cliente, 'agentes'>) => nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)), false);
 const conta = (c: Cliente) => [c.agentes.includes('joe') && 'WhatsApp', c.agentes.includes('mac') && 'Instagram'].filter(Boolean).join(' e ');
-const mensagem = (c: Cliente) => `Olá! O seu aplicativo com ${nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)))} está pronto. 🎉\n\n1) Abra este link no celular:\n${c.instalar}\n\n2) Entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n3) Toque em "Instalar" (no iPhone: abra no Safari › Compartilhar › Adicionar à Tela de Início).\n\n4) Conte por áudio como a sua empresa funciona${conta(c) ? ` e conecte o seu ${conta(c)}` : ''}. O app mostra o caminho.`;
+const mensagem = (c: Cliente) => `Olá! O seu aplicativo com ${nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)))} está pronto. 🎉\n\n1) Abra este link no celular:\n${c.instalar}\n\n2) Toque em "Instalar" (no iPhone: abra no Safari › Compartilhar › Adicionar à Tela de Início).\n\n3) Abra o app instalado e entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n4) Conte por áudio como a sua empresa funciona${conta(c) ? ` e conecte o seu ${conta(c)}` : ''}. O app mostra o caminho.`;
 /** o que cada agente faz, em poucas palavras, para escolher rápido */
 const FAZ: Record<AgentId, string> = { joe: 'Atende e vende no WhatsApp', mac: 'Cria artes e posts', hamilton: 'Emite notas fiscais', finn: 'Cuida do dinheiro', op: 'Agenda e tarefas', harvey: 'Contratos', sherlock: 'Contratação e equipe' };
 const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'), agentes: ['joe'] }, { nome: nm('Joe + Jesse'), agentes: ['joe', 'mac'] }, { nome: 'Todos', agentes: [...AGENT_ORDER] }];
@@ -65,7 +65,7 @@ function Acesso({ c, copiar }: { c: Cliente; copiar: (t: string, ok?: string) =>
   const linhas: [string, string, string][] = [['Link para baixar', c.instalar, 'Link copiado.'], ['Usuário', c.usuario, 'Usuário copiado.'], ['Senha', c.senha || '', 'Senha copiada.']];
   return (
     <div className="pv-acesso">
-      {linhas.map(([n, v, ok]) => <button type="button" key={n} onClick={() => (v ? copiar(v, ok) : toast.err('Gere uma senha nova para este cliente.'))}><span><small>{n}</small><b>{v || '(gere uma senha nova)'}</b></span><Copy size={16} aria-label="Copiar" /></button>)}
+      {linhas.map(([n, v, ok]) => <button type="button" key={n} onClick={() => (v ? copiar(v, ok) : toast.err('Gere uma senha nova para este cliente.'))}><span><small>{n}</small><b className={cls(v.startsWith('http') && 'ellipsis')}>{v || '(gere uma senha nova)'}</b></span><Copy size={16} aria-label="Copiar" /></button>)}
     </div>
   );
 }
