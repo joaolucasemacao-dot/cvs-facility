@@ -20,6 +20,7 @@ import { proporConfiguracao, type PropostaConfig } from '../services/configAudio
 import { loadExampleData } from '../services/seed';
 import { nowISO } from '../lib/util';
 import { useHost } from '../lib/host';
+import { chave } from '../lib/espaco';
 import { InstalarApp } from '../components/InstalarApp';
 import { VozDoJoe } from '../components/VozDoJoe';
 import { soltarConfete } from '../components/Confete';
@@ -27,6 +28,7 @@ import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 
 const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Seus agentes', 'Cérebro', 'Começar'];
 
+const ETAPA = chave('cvs-etapa');
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** o que cada um faz, em meia frase, para as boas-vindas de quem contratou mais de um */
 const FAZ: Record<AgentId, string> = {
@@ -35,7 +37,9 @@ const FAZ: Record<AgentId, string> = {
 };
 
 export function Onboarding() {
-  const [step, setStep] = useState(0);
+  // o navegador recarregou no meio (ou a pessoa foi instalar o app e voltou): continua de onde parou
+  const [step, setStep] = useState(() => Math.min(5, Math.max(0, Number(localStorage.getItem(ETAPA)) || 0)));
+  useEffect(() => { try { localStorage.setItem(ETAPA, String(step)); } catch { /* sem espaço */ } }, [step]);
   const [nomeAt, setNomeAt] = useState(AGENTS.joe.name);
   const [genAt, setGenAt] = useState<'o' | 'a'>('a');
   const [key, setKey] = useState('');
@@ -54,7 +58,7 @@ export function Onboarding() {
   const [exp, setExp] = useState<{ texto: string; seg: number } | null>(null);
   const [proposta, setProposta] = useState<PropostaConfig | null>(null);
   const [montando, setMontando] = useState(false);
-  const [configurado, setConfigurado] = useState(false);
+  const [configurado, setConfigurado] = useState(() => localStorage.getItem(`${ETAPA}-ok`) === '1');
   const montar = async (e = exp) => {
     if (!e) return;
     setMontando(true);
@@ -66,7 +70,7 @@ export function Onboarding() {
   // cliente da revenda: chegou ao fim da configuração = festa
   useEffect(() => { if (step === 5 && planoCliente() && configurado) soltarConfete(); }, [step, configurado]);
   useEffect(() => { if (step === 5 && exp && !configurado && !proposta && !montando) void montar(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const salvo = (feito: string[]) => { setConfigurado(true); setProposta(null); setExample(false); toast.ok(feito.slice(0, 3).join(' ')); };
+  const salvo = (feito: string[]) => { setConfigurado(true); try { localStorage.setItem(`${ETAPA}-ok`, '1'); } catch { /* sem espaço */ } setProposta(null); setExample(false); toast.ok(feito.slice(0, 3).join(' ')); };
 
   /** Aparelho novo: entra no servidor da empresa e baixa tudo de lá. */
   const join = async () => {
@@ -242,7 +246,7 @@ export function Onboarding() {
               <div><b className="small">Carregar a "Clínica Vitta" de exemplo</b><div className="xsmall text2">Clientes, vendas, agenda, finanças, conversas e vagas fictícias.</div></div>
             </label></>}
             <div className="row between mt24">
-              <button className="btn ghost" onClick={() => setStep(pularCerebro ? 3 : 4)}><ArrowLeft size={16} /> Voltar</button>
+              <button className="btn ghost" onClick={() => setStep(pularCerebro ? 2 : 4)}><ArrowLeft size={16} /> Voltar</button>
               <button className="btn primary" disabled={!!proposta || montando} onClick={finish}>Entrar no app <ArrowRight size={16} /></button>
             </div>
           </div>

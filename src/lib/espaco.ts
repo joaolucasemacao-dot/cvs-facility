@@ -12,3 +12,10 @@ export function guardarSelo(): void {
   const m = document.querySelector<HTMLLinkElement>('link[rel=manifest]');
   if (m) m.href = `./manifest.webmanifest?a=${a}`;
 }
+
+/** Endereço para abrir/baixar o app em outro navegador (na demonstração, com o selo junto). */
+export function linkDoApp(): string {
+  const base = location.origin + location.pathname.replace(/index\.html$/, '');
+  const a = ESPACO ? document.cookie.match(/(?:^|;\s*)cvs_a=([\w-]+)/)?.[1] : '';
+  return a ? `${base}?a=${a}` : base;
+}

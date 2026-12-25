@@ -126,6 +126,7 @@ export function features(c: Config) {
     agenda: Boolean(c.publicUrl),
     voz: Boolean(c.voz.url),
     imagem: Boolean(c.gemini.key || c.muse?.key),
+    audio: Boolean(c.gemini.key), // o servidor transcreve o que o dono fala
     /** a Jesse cria as imagens com o Muse (Meta) */
     muse: Boolean(c.muse?.key),
   };

@@ -99,8 +99,8 @@ export function aplicarOrdens(texto: string, o: Ordens, primeiroNome: string, pr
 
 // ---------------- leitura básica (sem IA): separa a fala do dono nas partes da ficha ----------------
 const ONDE: [FichaId, RegExp][] = [
-  ['nunca', /\b(nunca|jamais|proibid|n[aã]o (pode|deve|prometer?|fal(e|ar)|d(ar|ê)))\b/i],
-  ['chamar', /\b(me cham\w*|chamar? (eu|o dono|a dona|algu[eé]m)|pass(a|ar) (pra|para) mim|falar comigo)\b/i],
+  ['nunca', /\b(nunca|jamais|proibid\w*|n[aã]o (pode|deve|prometer?|prometa|fal(e|ar)|pass(e|ar)|inform(e|ar)|d(ar|ê)(?!\p{L})))/iu],
+  ['chamar', /\b(me cham\w*|me avis\w*|chamar? (eu|o dono|a dona|algu[eé]m)|pass(a|ar) (pra|para) mim|falar comigo)\b/i],
   ['servicos', /(r\$\s*\d|\b\d+([.,]\d+)? ?reais\b|\b(custa|pre[cç]os?|a partir de|vendemos|oferecemos|fazemos|trabalhamos com)\b)/i],
   ['pagamento', /\b(pix|cart[aã]o|boleto|parcel\w*|dinheiro|pagamento)\b/i],
   ['entrega', /\b(entreg\w*|frete|retirada|bairros?|regi[aã]o|atendemos em|ficamos|endere[cç]o|estacionamento|em domic[ií]lio)\b/i],

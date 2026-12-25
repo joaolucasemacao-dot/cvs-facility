@@ -7,7 +7,8 @@ import { Check, ChevronDown, Copy, ExternalLink, Link2, MessageCircle, Plus, QrC
 import { AGENTS, AGENT_ORDER, nomesCom, type AgentId } from '../agents/registry';
 import { soltarConfete } from '../components/Confete';
 import { AgentAvatar } from '../components/AgentAvatar';
-import { Empty, Field, Modal, toast, confirmDialog } from '../components/ui';
+import { testKey } from '../lib/ai';
+import { Empty, Field, Modal, Spinner, toast, confirmDialog } from '../components/ui';
 import { cApi, connectorConf } from '../services/connector';
 import { cls } from '../lib/util';
 import { custoUS } from '../lib/consumo';
@@ -76,6 +77,46 @@ function Qr({ texto }: { texto: string }) {
   return src ? <img src={src} alt="QR code do link de instalação" width={240} height={240} style={{ display: 'block', margin: '0 auto' }} /> : null;
 }
 
+// na demonstração o servidor esquece a chave quando dorme: este aparelho devolve ao abrir o painel
+const CHAVE = 'cvs-demo-chave';
+const ligarChave = (k: string) => cApi('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { ANTHROPIC_API_KEY: k } }) });
+
+/** Liga a inteligência de todos os clientes: cola a chave, testa de verdade e guarda no servidor. */
+function LigarInteligencia({ demo, ondeChave, copiar, onLigada }: { demo: boolean; ondeChave?: string; copiar: (t: string, ok?: string) => void; onLigada: () => void }) {
+  const [chave, setChave] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const ligar = async () => {
+    const k = chave.trim();
+    if (!/^sk-ant-/.test(k)) return setMsg('A chave começa com sk-ant-. Copie de novo, inteira.');
+    setBusy(true); setMsg('');
+    try {
+      const r = await testKey(k);
+      if (!r.ok) return setMsg(r.message);
+      await ligarChave(k);
+      if (demo) { try { localStorage.setItem(CHAVE, k); } catch { /* sem espaço */ } }
+      setChave(''); toast.ok('Inteligência ligada para todos os clientes!'); onLigada();
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="cerebro"><span aria-hidden>🧠</span><div className="grow">
+      <b>Falta ligar a inteligência</b>
+      <p>Hoje os agentes estão no <b>modo básico</b>: só respondem com o que está na ficha. Com a sua chave do Claude eles pensam de verdade. É uma vez só e vale para todos os clientes.</p>
+      <ol>
+        <li>Entre em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>, coloque crédito em <b>Billing</b> e crie uma chave.</li>
+        <li>Cole a chave aqui e toque em <b>Ligar</b>.</li>
+      </ol>
+      <form className="cerebro-chave" onSubmit={(e) => { e.preventDefault(); void ligar(); }}>
+        <input className="input" type="password" autoComplete="off" placeholder="sk-ant-…" aria-label="Chave do Claude" value={chave} onChange={(e) => setChave(e.target.value)} />
+        <button className="btn primary" disabled={busy || !chave.trim()}>{busy ? <Spinner /> : 'Ligar'}</button>
+      </form>
+      {msg && <p className="small" style={{ color: 'var(--bad)' }}>{msg}</p>}
+      <details><summary className="small">O plano Pro ou Max do Claude serve?</summary><p className="small">Não para os apps dos clientes. A Anthropic só permite o plano para uso pessoal; produto vendido usa a chave, paga pelo que gastar.</p></details>
+      {demo && <details><summary className="small">Deixar ligada para sempre, mesmo quando o servidor grátis dormir</summary><p className="small">{ondeChave ? <><a href={ondeChave} target="_blank" rel="noreferrer">Abra esta página do Render</a>, toque em <b>Add Environment Variable</b>, em Key escreva </> : <>Nas variáveis do servidor, crie </>}<button type="button" className="copiavel" onClick={() => copiar('ANTHROPIC_API_KEY', 'Nome copiado.')}>ANTHROPIC_API_KEY</button>, em Value cole a chave e salve.</p></details>}
+    </div></div>
+  );
+}
+
 export function ClientesPage() {
   const [lista, setLista] = useState<Cliente[] | null>(null);
   const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string } | null>(null);
@@ -97,6 +138,8 @@ export function ClientesPage() {
       let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string }>('/api/clientes');
       if (r.demo) {
         const sumiram = lembrados().filter((x) => x.senha && !r.clientes.some((c) => c.id === x.id && !c.revivido));
+        const k = localStorage.getItem(CHAVE);
+        if (!r.ia && k) { await ligarChave(k).catch(() => undefined); r = await cApi('/api/clientes'); }
         if (sumiram.length) { await cApi('/api/clientes/restaurar', { method: 'POST', body: JSON.stringify({ clientes: sumiram }) }); r = await cApi('/api/clientes'); }
         lembrar(r.clientes);
       }
@@ -156,16 +199,7 @@ export function ClientesPage() {
       </div>}
       {info && (info.ia
         ? <div className="cerebro ligado"><span aria-hidden>🧠</span><div className="grow"><b>Inteligência ligada</b><p>Os agentes de todos os seus clientes já pensam e respondem com a sua conta do Claude.</p></div></div>
-        : <div className="cerebro"><span aria-hidden>🧠</span><div className="grow">
-          <b>Falta ligar a inteligência</b>
-          <p>Hoje os agentes estão no <b>modo básico</b>: só repetem o que está na ficha. Para pensarem de verdade, coloque a sua chave do Claude. É uma vez só e vale para todos os clientes.</p>
-          <ol>
-            <li>Crie a chave em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a> e coloque crédito em Billing.</li>
-            <li>{info.ondeChave ? <><a href={info.ondeChave} target="_blank" rel="noreferrer">Abra esta página do Render</a> e toque em <b>Add Environment Variable</b>.</> : <>Abra o painel onde o servidor está hospedado, em variáveis de ambiente.</>}</li>
-            <li>Em Key escreva <button type="button" className="copiavel" onClick={() => void copiar('ANTHROPIC_API_KEY', 'Nome copiado.')}>ANTHROPIC_API_KEY</button>, em Value cole a chave e salve.</li>
-          </ol>
-          <button className="btn soft sm" onClick={() => void carregar()}>Já coloquei, conferir</button>
-        </div></div>)}
+        : <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />)}
       {demo && <details className="pv-aviso"><summary>🧪 Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto e as conversas são apagadas. Os acessos deste painel voltam sozinhos quando você o abre. Para entregar a clientes de verdade, use o plano pago do Render.</p></details>}
       {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
       {erro && <div className="banner bad mt8">{erro}</div>}

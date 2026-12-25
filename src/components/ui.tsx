@@ -128,7 +128,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
     window.addEventListener('resize', medir);
     return () => { el.removeEventListener('scroll', medir); window.removeEventListener('resize', medir); };
   }, [items.length]);
-  useEffect(() => { ref.current?.querySelector<HTMLElement>('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [value]);
+  useEffect(() => { const el = ref.current, a = el?.querySelector<HTMLElement>('.tab.active'); if (el && a) el.scrollLeft = a.offsetLeft - el.offsetLeft - (el.clientWidth - a.offsetWidth) / 2; }, [value]);
   return (
     <div ref={ref} className={cls('tabs', fim.dir && 'mais-dir', fim.esq && 'mais-esq')} role="tablist">
       {items.map((t) => (

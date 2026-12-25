@@ -9,6 +9,7 @@ import { useApp } from '../store/store';
 import { AGENTS, AGENT_ORDER, nomesCom, planoCliente } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
+import { InstalarApp } from '../components/InstalarApp';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
@@ -106,6 +107,8 @@ export function PainelCliente() {
       {pedem.length > 0 && (
         <a className="pc-alerta" href="#/agente/joe"><MessageCircle size={18} /> <span className="grow">{pedem.length === 1 ? `${pedem[0].contactName} precisa de você` : `${pedem.length} conversas precisam de você`}</span><b>Ver</b></a>
       )}
+
+      <InstalarApp />
 
       <PrimeirosPassos whats={whats} />
 

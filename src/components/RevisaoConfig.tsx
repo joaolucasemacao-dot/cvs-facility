@@ -19,7 +19,7 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
     <div className="col" style={{ gap: 14 }}>
       <div>
         <h2 className="onboard-title">Sua equipe entendeu assim</h2>
-        <p className="small text2 mt8">Confira e corrija o que precisar. {p.usouIA ? '' : 'Sem a inteligência ligada, separei a sua fala por assunto; com ela ligada, a equipe resume e organiza melhor.'}</p>
+        <p className="small text2 mt8">Confira e corrija o que precisar. {p.usouIA ? '' : 'Com a inteligência ligada, a equipe resume e organiza ainda melhor.'}</p>
       </div>
       <label className="field"><span>Como a empresa funciona {planoCliente()?.length === 1 ? `(o ${AGENTS[planoCliente()![0]].name} lê)` : '(todos os agentes leem)'}</span>
         <textarea className="textarea" style={{ minHeight: 110 }} value={p.resumo} onChange={(x) => setP({ ...p, resumo: x.target.value })} />
@@ -30,6 +30,18 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
           <span className="small grow">Horário: <b>{p.horario.abre && p.horario.fecha ? `${p.horario.abre} às ${p.horario.fecha}` : '—'}</b>{p.horario.dias?.length ? `, ${p.horario.dias.map((d) => DIAS[d]).join(', ')}` : ''}</span>
         </div>
       )}
+      {(p.nome || p.endereco || p.tom || p.emojis !== null || p.duracao > 0 || p.preco) ? <div className="card tight col" style={{ gap: 10 }}>
+        <b className="small">🗣️ O que mais entendi</b>
+        {p.nome && <label className="field"><span>Nome da empresa</span><input className="input" value={p.nome} onChange={(x) => setP({ ...p, nome: x.target.value })} /></label>}
+        {p.endereco && <label className="field"><span>Endereço</span><input className="input" value={p.endereco} onChange={(x) => setP({ ...p, endereco: x.target.value })} /></label>}
+        <div className="row wrap" style={{ gap: 6 }}>
+          {p.tom && <button type="button" className="chip" onClick={() => setP({ ...p, tom: '' })}>Jeito {p.tom === 'amigo' ? 'amigável' : p.tom} ✕</button>}
+          {p.emojis !== null && <button type="button" className="chip" onClick={() => setP({ ...p, emojis: null })}>{p.emojis ? 'Com emoji' : 'Sem emoji'} ✕</button>}
+          {p.duracao > 0 && <button type="button" className="chip" onClick={() => setP({ ...p, duracao: 0 })}>Cada horário: {p.duracao} min ✕</button>}
+          {p.preco && <button type="button" className="chip" onClick={() => setP({ ...p, preco: '' })}>{p.preco === 'falar' ? 'Pode falar o preço' : p.preco === 'ideia' ? 'Só dá uma ideia do preço' : 'Não fala preço'} ✕</button>}
+        </div>
+      </div> : null}
+      {p.faq.length > 0 && <div className="card tight col" style={{ gap: 8 }}><b className="small">💬 Respostas certas</b>{p.faq.map((q, i) => <label key={i} className="field"><span>{q.pergunta}</span><textarea className="textarea" style={{ minHeight: 56 }} value={q.resposta} onChange={(x) => setP({ ...p, faq: p.faq.map((y, j) => (j === i ? { ...y, resposta: x.target.value } : y)) })} /></label>)}</div>}
       {FICHA.some((f) => p.ficha[f.id]) && <div className="card tight col" style={{ gap: 10 }}>
         <b className="small">📖 Ficha da empresa (é daqui que saem as respostas)</b>
         {FICHA.filter((f) => p.ficha[f.id]).map((f) => <label key={f.id} className="field"><span>{f.emoji} {f.titulo}</span><textarea className="textarea" style={{ minHeight: 64 }} value={p.ficha[f.id]} onChange={(x) => setP({ ...p, ficha: { ...p.ficha, [f.id]: x.target.value } })} /></label>)}

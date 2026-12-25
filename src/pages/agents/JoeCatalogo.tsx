@@ -117,7 +117,7 @@ export function Catalogo() {
     <div className="col" style={{ gap: 12 }}>
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <div className="grow"><b>{n("Catálogo do Joe")}</b><div className="xsmall muted">{n("Cadastre seus produtos e serviços com fotos. Quando o cliente pedir no WhatsApp ou no Direct (\"tem foto?\", \"como é?\"), o Joe escolhe a foto certa e envia. Ele nunca inventa preço: sem preço, diz que é sob consulta.")}</div></div>
+          <div className="grow" style={{ minWidth: 220 }}><b>{n("Catálogo do Joe")}</b><div className="xsmall muted">{n("Cadastre seus produtos e serviços com fotos. Quando o cliente pedir no WhatsApp ou no Direct (\"tem foto?\", \"como é?\"), o Joe escolhe a foto certa e envia. Ele nunca inventa preço: sem preço, diz que é sob consulta.")}</div></div>
           <button className="btn agent" onClick={() => setEditando(novoProduto())}><Plus size={16} /> Novo produto</button>
         </div>
         {produtos.length > 3 && <input className="input mt16" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto…" />}

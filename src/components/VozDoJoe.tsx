@@ -3,7 +3,8 @@
 import { n, gen } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Mic, PenLine, Square } from 'lucide-react';
-import { useRecorder, fmtDuration } from '../lib/speech';
+import { useRecorder, fmtDuration, prepararFala } from '../lib/speech';
+import { useOuvido } from '../lib/ouvido';
 import { cls } from '../lib/util';
 import { nomesCom, planoCliente } from '../agents/registry';
 import { toast } from './ui';
@@ -37,7 +38,8 @@ export function VozDoJoe({ onConcluir, onDepois }: { onConcluir: (texto: string,
   const [texto, setTexto] = useState('');
   const parar = useRef(rec.stop);
   parar.current = rec.stop;
-  useEffect(() => () => { void parar.current(); }, []);
+  useEffect(() => { prepararFala(); return () => { void parar.current(); }; }, []);
+  const ouvido = useOuvido((o) => o.estado); // navegador sem ditado: o próprio app entende, com alguns segundos de atraso
 
   const falado = [...partes, rec.recording ? rec.live : ''].join(' ').replace(/\s+/g, ' ').trim();
   const total = seg0 + (rec.recording ? rec.elapsed : 0);
@@ -87,7 +89,10 @@ export function VozDoJoe({ onConcluir, onDepois }: { onConcluir: (texto: string,
         </div>
       ) : <div className="voz-pergunta ok"><b>Perfeito! Você respondeu tudo.</b><span className="xsmall muted">Pode concluir quando quiser.</span></div>)}
       {comecou && <div className="voz-chips">{PERGUNTAS.map((p) => <span key={p.id} className={cls('chip', feitas.includes(p.id) && 'good')}>{feitas.includes(p.id) && <Check size={12} />} {p.curto}</span>)}</div>}
-      {rec.recording && rec.elapsed >= 12 && !rec.live.trim() && <p className="xsmall muted">Não estou ouvindo nada. Confira se o navegador tem permissão para o microfone.</p>}
+      {rec.recording && ouvido !== 'parado' && ouvido !== 'erro' && <p className="xsmall muted">🎙️ Está gravando. O texto aparece alguns segundos depois, ou quando você terminar.</p>}
+      {comecou && falado && <p className="xsmall muted voz-entendi">“{falado.length > 170 ? `…${falado.slice(-170)}` : falado}”</p>}
+      {rec.error && <p className="xsmall" style={{ color: 'var(--bad)' }}>{rec.error}</p>}
+      {rec.recording && (ouvido === 'parado' || ouvido === 'erro') && rec.elapsed >= 12 && !rec.live.trim() && <p className="xsmall muted">Não estou ouvindo nada. Confira se o navegador tem permissão para o microfone.</p>}
       <div className="col mt16" style={{ gap: 10, alignItems: 'center' }}>
         <button className="btn primary" disabled={!pode} onClick={() => void concluir()}><Check size={16} /> Pronto, pode montar</button>
         {!pode && comecou && <span className="xsmall muted">Fale mais um pouquinho ({fmtDuration(Math.max(0, MINIMO - total))}) ou responda mais perguntas.</span>}

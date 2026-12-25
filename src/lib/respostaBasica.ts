@@ -28,8 +28,10 @@ function fatos(e: EntradaBasica): Fato[] {
   for (const p of e.produtos) if (p.ativo !== false && p.nome.trim()) junta('servicos', `${p.nome.trim()}${typeof p.preco === 'number' && p.preco > 0 ? `: ${brl(p.preco)}` : ''}${p.descricao.trim() ? ` (${p.descricao.trim()})` : ''}`);
   // instrução para o atendente ("deve falar assim", "nunca dê desconto") não é informação para o cliente
   const interna = /\b(joe|atendente|voc[eê] deve|deve(m)? (falar|responder|chamar)|nunca|jamais|me cham|pass(a|e|ar) (pra|para) mim|instagram|posts?|sal[aá]rio|aluguel|fornecedor|funcion[aá]ri|contrat(ar|o)|sempre que|toda (resposta|mensagem|vez)|em cada|cumpriment\w*|termin(e|ar) com|cham(e|ar) (o|os) clientes?)\b/i;
-  if (e.company.sobre) for (const f of e.company.sobre.split(/(?<=[.!?])\s+/)) if (!interna.test(f)) junta('sobre', f);
-  for (const t of e.treinos) for (const f of t.replace(/^O que o dono explicou:\s*/i, '').split(/(?<=[.!?])\s+/)) if (!interna.test(f)) junta('sobre', f);
+  const jaTemPreco = out.some((f) => f.tema === 'servicos' && /r\$/i.test(f.texto));
+  const repete = (f: string) => jaTemPreco && /r\$|\breais\b/i.test(f); // o preço já está certinho na ficha: não repete a fala crua
+  if (e.company.sobre) for (const f of e.company.sobre.split(/(?<=[.!?])\s+/)) if (!interna.test(f) && !repete(f)) junta('sobre', f);
+  for (const t of e.treinos) for (const f of t.replace(/^O que o dono explicou:\s*/i, '').split(/(?<=[.!?])\s+/)) if (!interna.test(f) && !repete(f)) junta('sobre', f);
   return out;
 }
 function achar(pergunta: string, base: Fato[], minimo = 1): Fato[] {

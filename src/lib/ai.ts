@@ -332,6 +332,7 @@ export async function testKey(key: string): Promise<{ ok: boolean; message: stri
     if (e instanceof Anthropic.PermissionDeniedError) return { ok: false, message: 'Essa chave não tem permissão para esse modelo.' };
     if (e instanceof Anthropic.RateLimitError) return { ok: false, message: 'Limite de uso atingido. Verifique os créditos da sua conta Anthropic.' };
     if (e instanceof Anthropic.APIConnectionError) return { ok: false, message: 'Sem conexão com a internet ou bloqueio de rede.' };
+    if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) return { ok: false, message: 'A chave está certa, mas a conta está sem crédito. Coloque crédito em Billing, no site da Anthropic, e tente de novo.' };
     if (e instanceof Anthropic.APIError) return { ok: false, message: `Erro da API (${e.status}): ${e.message}` };
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }

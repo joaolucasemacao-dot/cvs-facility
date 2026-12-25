@@ -12,6 +12,12 @@ import { initHost } from './lib/host';
 import { prepararVozesSeNecessario } from './lib/voz';
 import './styles.css';
 
+// altura que a pessoa vê de verdade (muda com o teclado e com as barras do navegador)
+const vv = window.visualViewport;
+if (vv) {
+  const medir = () => { const e = document.documentElement.style; e.setProperty('--alto', `${Math.round(vv.height)}px`); e.setProperty('--topo-tela', `${Math.max(0, Math.round(vv.offsetTop))}px`); };
+  medir(); vv.addEventListener('resize', medir); vv.addEventListener('scroll', medir);
+}
 guardarSelo(); // demonstração: o link do cliente traz o que o servidor precisa para lembrar dele
 // funciona offline e instala como app; em ambientes que bloqueiam service worker, segue sem ele
 // (dentro do Claude o app roda num quadro, onde não há modo offline: nem tenta)

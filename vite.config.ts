@@ -5,6 +5,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   build: { chunkSizeWarningLimit: 1500 },
   base: './',
+  // o motor de fala usa o mesmo onnxruntime (só WebAssembly) das vozes
+  resolve: { alias: { 'onnxruntime-web/webgpu': 'onnxruntime-web/wasm' } },
+  worker: { format: 'es' },
   plugins: [
     react(),
     VitePWA({

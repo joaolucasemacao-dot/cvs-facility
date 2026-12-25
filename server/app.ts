@@ -17,6 +17,7 @@ import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
+import { transcrever } from './transcricao.ts';
 import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
 import { agenteDaRota, registrarClientes } from './clientes.ts';
@@ -77,6 +78,14 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     const r = putState(db, body.baseVersion, body.data);
     if (!r.ok) return send(res, 409, { conflict: true, ...r.current });
     send(res, 200, { version: r.version, updatedAt: r.updatedAt });
+  });
+
+  // o que o dono fala no app vira texto aqui, quando há chave do Google
+  router.add('POST', '/api/transcrever', async ({ req, res }) => {
+    if (!config.gemini.key) throw new HttpError(503, 'A transcrição pelo servidor não está ligada.');
+    const mime = String(req.headers['content-type'] ?? '');
+    if (!/^audio\//.test(mime)) throw new HttpError(400, 'Envie um áudio.');
+    send(res, 200, { texto: (await transcrever(deps, await readRaw(req, 15 * 1024 * 1024), mime, 20000)) ?? '' });
   });
 
   // fotos, áudios e documentos: um aparelho envia, o outro baixa quando precisar

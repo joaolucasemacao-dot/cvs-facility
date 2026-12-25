@@ -43,6 +43,13 @@ function garantirWorker(): Worker {
 }
 const enviar = (m: ParaWorker) => garantirWorker().postMessage(m);
 
+/** Libera a memória das vozes (elas voltam do cache quando alguém for falar). */
+export function desligarVozNavegador() {
+  if (!worker) return;
+  worker.terminate(); worker = null; prontoPromessa = null; ouvintes.clear();
+  useVozNavegador.setState({ estado: 'inativo', progresso: 0 });
+}
+
 /** Começa a preparar as vozes (baixa ~110 MB na primeira vez; depois vem do cache do navegador). */
 export function prepararVozesNavegador(): Promise<void> {
   if (useVozNavegador.getState().estado === 'pronto') return Promise.resolve();

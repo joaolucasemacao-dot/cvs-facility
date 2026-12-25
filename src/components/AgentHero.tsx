@@ -13,7 +13,7 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
   return (
     <section className={a.body ? 'hero com-figura' : 'hero'}>
       {a.body && <img className="hero-figura" src={a.body} alt="" aria-hidden />}
-      <div className="row" style={{ gap: 16, alignItems: 'flex-start', position: 'relative', zIndex: 1 }}>
+      <div className="row hero-topo" style={{ gap: 16, alignItems: 'flex-start', position: 'relative', zIndex: 1 }}>
         <span className="hero-avatar"><AgentAvatar id={id} size={64} light /></span>
         <div className="grow">
           <div className="role">{a.role} · {a.area}</div>
@@ -27,7 +27,7 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
         </div>
       </div>
       {stats && (
-        <div className="row wrap mt16" style={{ gap: 26, position: 'relative', zIndex: 1 }}>
+        <div className="row wrap mt16 hero-numeros" style={{ gap: 26, position: 'relative', zIndex: 1 }}>
           {stats.map((s) => (
             <div key={s.label}>
               <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.03em' }} className="num">{s.value}</div>
@@ -36,7 +36,7 @@ export function AgentHero({ id, children, stats }: { id: AgentId; children?: Rea
           ))}
         </div>
       )}
-      <div className="row wrap mt16" style={{ gap: 10, position: 'relative', zIndex: 1 }}>{children}{!planoCliente() && <AgentChatButton agent={id} />}</div>
+      <div className="row wrap mt16 hero-botoes" style={{ gap: 10, position: 'relative', zIndex: 1 }}>{children}{!planoCliente() && <AgentChatButton agent={id} />}</div>
     </section>
   );
 }

@@ -4,6 +4,7 @@ import { planoCliente, temNoPlano, type AgentId } from './agents/registry';
 import { useHashRoute } from './components/router';
 import { Shell } from './components/Shell';
 import { ConfirmHost, Toasts } from './components/ui';
+import { JanelaOuvido } from './components/JanelaOuvido';
 import { VoicePlayer } from './components/VoicePlayer';
 import { VoiceCenter } from './pages/VoiceCenter';
 import { Home } from './pages/Home';
@@ -62,11 +63,11 @@ export default function App() {
   const [voice, setVoice] = useState(false);
   const conectado = useApp((s) => s.integrations.connector?.status === 'conectado');
   // espaço de cliente da revenda sem acesso neste aparelho: entra com usuário e senha
-  if (ESPACO && !conectado) return (<><EntrarCliente /><Toasts /><ConfirmHost /></>);
+  if (ESPACO && !conectado) return (<><EntrarCliente /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
   // painel da revenda aberto no endereço do próprio servidor: #/painel (pede a senha) ou #/painel/<chave> (entra direto)
   const painel = route.match(/^\/painel(?:\/([\w-]{24,128}))?$/);
-  if (!ESPACO && painel && (!conectado || painel[1])) return (<><EntrarPainel key={painel[1] ?? 'senha'} chave={painel[1]} /><Toasts /><ConfirmHost /></>);
-  if (!onboarded) return (<><Onboarding /><Toasts /><ConfirmHost /></>);
+  if (!ESPACO && painel && (!conectado || painel[1])) return (<><EntrarPainel key={painel[1] ?? 'senha'} chave={painel[1]} /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
+  if (!onboarded) return (<><Onboarding /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
   return (
     <>
       <Shell route={route} onVoice={() => setVoice(true)}>
@@ -76,7 +77,7 @@ export default function App() {
       </Shell>
       <VoiceCenter open={voice} onClose={() => setVoice(false)} />
       <VoicePlayer />
-      <Toasts /><ConfirmHost />
+      <Toasts /><ConfirmHost /><JanelaOuvido />
     </>
   );
 }

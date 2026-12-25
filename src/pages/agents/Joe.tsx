@@ -15,7 +15,7 @@ import { AgentScope, Empty, Field, Modal, Person, Switch, Tabs, toast, confirmDi
 import { deliver, joeRespond, msg, newConversation, type FotoJoe } from '../../services/joe';
 import { CanaisDoJoe, Catalogo, Comentarios, EscolherFoto, Foto } from './JoeCatalogo';
 import { connectorFeatures } from '../../services/connector';
-import { planoCliente } from '../../agents/registry';
+import { planoCliente, temNoPlano } from '../../agents/registry';
 import { whatsappReady } from '../../services/whatsapp';
 import { friendlyError } from '../../lib/ai';
 import { cls } from '../../lib/util';
@@ -100,12 +100,12 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
 
   return (
     <div className="card conversa" style={{ padding: 0, overflow: 'hidden' }}>
-      <div className="row" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)', gap: 12 }}>
+      <div className="row chat-cab" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)', gap: 12 }}>
         <button className="icon-btn plain hide-desktop" onClick={onBack} aria-label="Voltar"><ArrowLeft size={18} /></button>
         <Person name={conv.contactName} />
         <div className="grow" style={{ minWidth: 0 }}>
-          <b>{conv.contactName}</b>
-          <div className="xsmall muted">{conv.channel === 'instagram' ? (conv.igUser ? `@${conv.igUser}` : 'Instagram') : conv.phone ? formatPhoneBR(conv.phone) : conv.waUser ? 'número escondido pelo cliente' : 'sem número'} · {canalNome}</div>
+          <b className="ellipsis" style={{ display: 'block' }}>{conv.contactName}</b>
+          <div className="xsmall muted ellipsis">{conv.channel === 'instagram' ? (conv.igUser ? `@${conv.igUser}` : 'Instagram') : conv.phone ? formatPhoneBR(conv.phone) : conv.waUser ? 'número escondido pelo cliente' : 'sem número'} · {canalNome}</div>
         </div>
         {stageChip(conv.stage)}
         <div className="row hide-mobile" style={{ gap: 6 }} title={n(`Quando ligado, o Joe responde ${gen('joe', 'sozinho', 'sozinha')}`)}>
@@ -117,9 +117,9 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
       <div className="chat-liga"><span>{conv.autopilot ? n(`O Joe responde ${gen('joe', 'sozinho', 'sozinha')}`) : n('Joe desligado: quem responde é você')}</span><Switch on={conv.autopilot} label={n(`O Joe responde ${gen('joe', 'sozinho', 'sozinha')} nesta conversa`)} onChange={(v) => upsert({ ...conv, autopilot: v, needsHuman: v ? false : conv.needsHuman })} /></div>
       {conv.parouEm && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> <span className="grow">{n("Este cliente pediu para não receber mais mensagens. O Joe só responde se ele chamar.")}</span></div>}
       {conv.needsHuman && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> <span className="grow">{n("O Joe pediu um responsável nesta conversa (ex.: desconto). Ele continua atendendo; responda como você se quiser.")}</span><button className="btn ghost sm" onClick={() => upsert({ ...conv, needsHuman: false })}>Resolvido</button></div>}
-      {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} />{n(" Reunião na agenda da Lex: ")}{events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
-      {!aiOn && conv.channel === 'simulacao' && <div className="sem-ia">⚙️ <span><b>Modo básico:</b> a inteligência ainda não foi ligada neste sistema. {gen('joe', 'Ele', 'Ela')} responde só com o que está na ficha. {planoCliente() ? 'Fale com quem te vendeu o app para ligar.' : <a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Ligar agora</a>}</span></div>}
-      <div className="chat" style={{ borderRadius: 0, minHeight: 380 }}>
+      {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} />{temNoPlano('op') ? n(' Na agenda da Lex: ') : ' Marcado: '}{events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
+      {!aiOn && conv.channel === 'simulacao' && <details className="sem-ia"><summary>⚙️ <b>Modo básico</b> · só responde com a ficha</summary><p>A inteligência ainda não foi ligada neste sistema. {planoCliente() ? 'Fale com quem te vendeu o app para ligar.' : <a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Ligar agora</a>}</p></details>}
+      <div className="chat" style={{ borderRadius: 0 }}>
         {!conv.messages.length && <div className="bubble sys">{conv.channel === 'simulacao' ? n('Escreva como se fosse o cliente para ver o Joe atendendo.') : 'Aguardando mensagens.'}</div>}
         {conv.messages.map((m) => (
           <div key={m.id} className={cls('bubble', m.from === 'cliente' ? 'in' : m.from === 'agente' ? 'out' : m.from === 'humano' ? 'owner' : 'sys')}>
@@ -140,7 +140,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
           <div className="row mt8"><button className="btn agent sm" onClick={async () => { for (const f of sugFotos) await deliver(conv, msg('agente', f.legenda, { imagem: f.key, produtoId: f.produtoId })); if (suggestion.trim()) await deliver(conv, msg('agente', suggestion)); setSuggestion(''); setSugFotos([]); }}><Send size={14} /> Enviar</button><button className="btn ghost sm" onClick={() => { setSuggestion(''); setSugFotos([]); }}>Descartar</button></div>
         </div>
       )}
-      <div style={{ padding: 12, borderTop: '1px solid var(--line)' }}>
+      <div className="chat-pe">
         <div className="row chat-acoes" style={{ gap: 6, marginBottom: 8 }}>
           {conv.channel === 'simulacao' && <button className={cls('chip', as === 'cliente' && 'agent')} onClick={() => setAs('cliente')}><UserRound size={12} /> Escrever como cliente</button>}
           <button className={cls('chip', as === 'humano' && 'agent')} onClick={() => setAs('humano')}><Hand size={12} /> Responder como você</button>
