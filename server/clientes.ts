@@ -13,7 +13,7 @@ import { HttpError, readJson, send, type Router } from './http.ts';
 import { readState } from './state.ts';
 import type { Fetch } from './app.ts';
 
-export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
+export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'gemeo'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
 
 interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null; telefone: string | null; revivido: number | null }
@@ -101,6 +101,7 @@ export function configDoCliente(principal: Config, l: Linha): Config {
       base: principal.muse?.base ?? 'https://api.meta.ai/v1', modelo: principal.muse?.modelo ?? 'muse-image-1.0',
     },
     timezone: principal.timezone,
+    motor: principal.motor,
     agentes,
     cliente: { id: l.id, nome: l.nome },
   };
@@ -109,6 +110,7 @@ export function configDoCliente(principal: Config, l: Linha): Config {
 /** Qual agente uma rota usa (para bloquear o que não está no plano do cliente). */
 export function agenteDaRota(path: string, agenteIa: string): string | null {
   if (path.startsWith('/api/nfse')) return 'hamilton';
+  if (path.startsWith('/api/gemeo')) return 'gemeo'; // clone digital e reuniões: módulo à parte no plano
   if (path.startsWith('/api/instagram/agendar') || path.startsWith('/api/instagram/agendados') || path.startsWith('/api/imagem')) return 'mac';
   if (path.startsWith('/api/ai/') && (AGENTES as readonly string[]).includes(agenteIa)) return agenteIa;
   return null;

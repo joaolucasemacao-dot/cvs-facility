@@ -13,3 +13,9 @@ __pycache__
 
 # vozes do navegador: geradas por npm run voz:navegador (o dicionário fica em voz/navegador)
 public/voz-navegador/
+
+# motor de reuniões (clones digitais): modelos, dados e programas baixados; rostos e vozes nunca entram no Git
+motor/.venv
+motor/modelos
+motor/dados
+motor/bin

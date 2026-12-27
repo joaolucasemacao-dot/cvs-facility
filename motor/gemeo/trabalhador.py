@@ -1,0 +1,303 @@
+"""O computador que faz o trabalho pesado: rosto, voz, ouvido e cérebro.
+
+Pergunta ao Motor de Reuniões o que fazer, abre um processo por sessão e conta quanto ainda cabe. Vários trabalhadores
+podem rodar ao mesmo tempo, em máquinas diferentes. Uso: python -m gemeo.trabalhador
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import platform
+import secrets
+import shutil
+import signal
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+import psutil
+
+from .conferir import Conferente
+from .motores import PASTA, Motores, abrir_junto
+
+log = logging.getLogger("gemeo.trabalhador")
+FALA = 0.22  # parte do tempo em que um clone fala numa reunião: o que pesa na fila da voz
+ESTIMADO = {"voz_ritmo": 1.3, "video_nucleos": 0.55, "sessao_mb": 900}  # até haver medida desta máquina
+
+
+def vagas_de(nucleos: int, livre_gb: float, m: dict) -> dict:
+    """Quantas reuniões cabem, e quantas cabem com resposta rápida. O menor dos limites manda."""
+    ritmo, video, memoria = (m.get(k) or v for k, v in ESTIMADO.items())
+    limites = {
+        "voz": 0.9 / (FALA * ritmo),
+        "processador": 0.75 * nucleos / video,
+        "memória": max(0.0, livre_gb - 1) * 1000 / memoria,
+    }
+    qual = min(limites, key=limites.get)
+    return {"vagas": max(0, int(limites[qual])), "limite": qual, "confortavel": max(1, min(int(limites[qual]), int(0.5 / (FALA * ritmo)) or 1))}
+
+
+class Trabalhador:
+    def __init__(self) -> None:
+        self.url = os.environ.get("MOTOR_URL", "http://127.0.0.1:8790").rstrip("/")
+        dados = Path(os.environ.get("GEMEO_DADOS") or PASTA / "dados")
+        dados.mkdir(parents=True, exist_ok=True)
+        # O rosto e a voz abertos só existem aqui, enquanto há sessão. O que sobrou de uma queda é apagado ao abrir.
+        for velha in dados.glob("aberto-*"):
+            shutil.rmtree(velha, ignore_errors=True)
+        self.pasta = Path(tempfile.mkdtemp(prefix="aberto-", dir=dados))
+        self.perfis = self.pasta / "perfis"
+        self.perfis.mkdir(mode=0o700)
+        self.registros = dados / "registros"
+        self.guardado = dados / "medidas.json"
+        self.id = os.environ.get("GEMEO_ID") or f"t-{secrets.token_hex(6)}"
+        self.nome = os.environ.get("GEMEO_NOME") or platform.node()[:40] or "servidor"
+        self.http = httpx.AsyncClient(
+            base_url=f"{self.url}/motor", headers={"Authorization": f"Bearer {os.environ['TRABALHADOR_CHAVE']}"},
+            timeout=httpx.Timeout(40, connect=5), trust_env=not self.url.startswith("http://127."),
+        )  # fmt: skip
+        self.sessoes: dict[str, dict] = {}
+        self.saindo = asyncio.Event()
+        try:
+            self.medido = json.loads(self.guardado.read_text())
+        except (OSError, ValueError):
+            self.medido = {}
+        self.motores = Motores(
+            self.perfis, self.registros, max(4, int(os.environ.get("GEMEO_VAGAS") or 0))
+        )
+        self.conferente: Conferente | None = None
+        self.livre_antes = psutil.virtual_memory().available / 1e9
+        self.tarefas: set[asyncio.Task] = set()
+        self.ligado = False
+
+    # ── quanto cabe ─────────────────────────────────────────────────────
+
+    def capacidade(self) -> dict:
+        nucleos = psutil.cpu_count() or 4
+        em_uso = sum(s["mb"] for s in self.sessoes.values()) / 1000
+        livre = psutil.virtual_memory().available / 1e9 + em_uso
+        conta = vagas_de(nucleos, livre, self.medido)
+        if fixo := os.environ.get("GEMEO_VAGAS"):
+            conta |= {"vagas": int(fixo), "limite": "definido por quem instalou"}
+        if not self.ligado or self.motores.quebrado:
+            conta |= {"vagas": 0, "limite": f"o motor “{self.motores.quebrado}” não abre" if self.ligado else "ainda ligando"}
+        return {
+            "vagas": conta["vagas"],
+            "medido": {
+                **{k: round(self.medido.get(k) or v, 2) for k, v in ESTIMADO.items()}, "estimado": not self.medido.get("voz_ritmo"),
+                "nucleos": nucleos, "memoria_gb": round(psutil.virtual_memory().total / 1e9, 1), "placa": placa(),
+                "limite": conta["limite"], "confortavel": conta["confortavel"], "carga": round(psutil.cpu_percent()),
+                "memoria_livre_gb": round(psutil.virtual_memory().available / 1e9, 1),
+            },
+        }  # fmt: skip
+
+    async def medir(self) -> None:
+        """O custo de verdade, tirado das próprias reuniões."""
+        mudou = False
+        with contextlib.suppress(httpx.HTTPError, ValueError):
+            voz = (await self.motores.http.get(
+                self.motores.enderecos()["voz"] + "/health", headers={"x-dhs-token": self.motores.chave}
+            )).json()  # fmt: skip
+            # Com várias falas ao mesmo tempo o ritmo piora; o custo da máquina se mede com uma só.
+            if voz.get("rtf") and len(self.sessoes) <= 1:
+                self.medido["voz_ritmo"], mudou = voz["rtf"], True
+        for sessao in self.sessoes.values():
+            with contextlib.suppress(psutil.Error):
+                uso, sessao["mb"] = sessao["ps"].cpu_percent(), sessao["ps"].memory_info().rss / 1e6
+                if sessao["tipo"] != "criacao" and time.time() - sessao["desde"] > 30 and uso:
+                    antes = self.medido.get("video_nucleos") or uso / 100
+                    self.medido["video_nucleos"] = 0.9 * antes + 0.1 * uso / 100
+                    self.medido["sessao_mb"] = max(500, 0.9 * (self.medido.get("sessao_mb") or sessao["mb"]) + 0.1 * sessao["mb"])
+                    mudou = True
+        if mudou:
+            self.guardado.write_text(json.dumps(self.medido))
+
+    # ── conversa com o motor ────────────────────────────────────────────
+
+    async def pulsar(self) -> None:
+        while True:
+            await self.medir()
+            with contextlib.suppress(httpx.HTTPError):
+                corpo = {"id": self.id, "nome": self.nome, "sessoes": list(self.sessoes), "saindo": self.saindo.is_set(), **self.capacidade()}
+                resposta = await self.http.post("/trabalhadores/pulso", json=corpo, timeout=8)
+                if resposta.status_code == 401:
+                    log.error("o motor recusou a chave deste trabalhador")
+                elif resposta.is_success:
+                    for sessao in resposta.json()["largar"]:
+                        self.fechar(sessao)
+                    self.motores.esquecer(resposta.json().get("apagados"))
+            await asyncio.sleep(4)
+
+    async def ouvir(self) -> None:
+        depois = 0
+        while True:
+            try:
+                resposta = await self.http.get(f"/trabalhadores/{self.id}/ordens", params={"depois": depois, "espera": 20})
+                resposta.raise_for_status()
+                for ordem in resposta.json()["ordens"]:
+                    depois = max(depois, ordem["n"])
+                    self.fazer(self.cumprir(ordem["dado"]))
+            except (httpx.HTTPError, ValueError):
+                await asyncio.sleep(1)
+
+    def fazer(self, trabalho) -> None:
+        tarefa = asyncio.create_task(trabalho)
+        self.tarefas.add(tarefa)
+        tarefa.add_done_callback(self.tarefas.discard)
+
+    async def cumprir(self, dado: dict) -> None:
+        if dado["type"] == "assumir":
+            await self.abrir(dado["trabalho"])
+        elif dado["type"] == "conferir":
+            await self.conferir(dado)
+
+    async def baixar(self, caminho: str, chave: str, destino: Path) -> bool:
+        async with self.http.stream("GET", caminho, headers={"Authorization": f"Bearer {chave}"}) as resposta:
+            if resposta.status_code == 404:
+                return False
+            resposta.raise_for_status()
+            with destino.open("wb") as arquivo:
+                async for parte in resposta.aiter_bytes():
+                    arquivo.write(parte)
+        return True
+
+    # ── sessões ─────────────────────────────────────────────────────────
+
+    async def abrir(self, trabalho: dict) -> None:
+        sessao, clone = trabalho["id"], trabalho["clone"]
+        perfil = f"{clone['id']}-v{trabalho['versao']}" if trabalho["tipo"] != "criacao" else f"{clone['id']}-novo"
+        registro = {"perfil": perfil, "tipo": trabalho["tipo"], "desde": time.time(), "mb": 0, "processo": None, "ps": None}
+        ocupadas = {s["vaga"] for s in self.sessoes.values()}
+        registro["vaga"] = next(n for n in range(len(ocupadas) + 1) if n not in ocupadas)
+        self.sessoes[sessao] = registro
+        pasta = self.pasta / f"s-{sessao}"
+        try:
+            pasta.mkdir(mode=0o700)
+            if trabalho["tipo"] != "criacao":
+                await self._perfil(sessao, trabalho["chave"], perfil)
+                for doc in trabalho.get("documentos") or []:
+                    await self.baixar(f"/sessoes/{sessao}/arquivo/doc-{doc['id']}", trabalho["chave"], pasta / f"doc-{doc['id']}")
+            if sessao not in self.sessoes:
+                return
+            arquivo = pasta / "trabalho.json"
+            arquivo.touch(mode=0o600)
+            arquivo.write_text(json.dumps({
+                **trabalho, "motor": self.url, "perfis": str(self.perfis), "perfil": perfil, "pasta": str(pasta),
+                "vaga": registro["vaga"],
+                "motores": self.motores.enderecos(),
+            }), encoding="utf-8")  # fmt: skip
+            modulo = "gemeo.criacao" if trabalho["tipo"] == "criacao" else "gemeo.sessao"
+            with (self.registros / f"sessao-{sessao}.log").open("ab") as saida:
+                ambiente = {k: v for k, v in os.environ.items() if k != "TRABALHADOR_CHAVE"}
+                registro["processo"] = abrir_junto(
+                    [sys.executable, "-m", modulo, str(arquivo)], stdout=saida, stderr=saida, cwd=PASTA,
+                    env={**ambiente, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "1"},
+                )  # fmt: skip
+            registro["ps"] = psutil.Process(registro["processo"].pid)
+            registro["ps"].cpu_percent()
+            codigo = await asyncio.to_thread(registro["processo"].wait)
+            log.info("sessão %s terminou (código %s)", sessao, codigo)
+        except Exception:  # noqa: BLE001 - o motor nota pelo pulso que esta sessão não existe e tenta de novo
+            log.exception("não consegui abrir a sessão %s", sessao)
+        finally:
+            self.sessoes.pop(sessao, None)
+            shutil.rmtree(pasta, ignore_errors=True)
+            if not any(s["perfil"] == perfil for s in self.sessoes.values()):
+                shutil.rmtree(self.perfis / perfil, ignore_errors=True)
+                with contextlib.suppress(httpx.HTTPError):
+                    await self.motores.http.post(
+                        self.motores.enderecos()["voz"] + "/forget", headers={"x-dhs-token": self.motores.chave}
+                    )
+
+    async def _perfil(self, sessao: str, chave: str, perfil: str) -> None:
+        """Rosto e voz do clone, abertos numa pasta que só vale enquanto houver sessão dele."""
+        destino = self.perfis / perfil
+        if (destino / "profile.json").exists():
+            return
+        with tempfile.TemporaryDirectory(dir=self.pasta) as provisoria:
+            pacote = Path(provisoria) / "pacote.tar"
+            if not await self.baixar(f"/sessoes/{sessao}/arquivo/pacote", chave, pacote):
+                raise RuntimeError("o clone não tem rosto e voz guardados")
+            aberto = Path(provisoria) / "aberto"
+            with tarfile.open(pacote) as tar:
+                tar.extractall(aberto, filter="data")
+            if not destino.exists():
+                aberto.rename(destino)
+
+    def fechar(self, sessao: str) -> None:
+        registro = self.sessoes.get(sessao)
+        if registro and registro["processo"] and registro["processo"].poll() is None:
+            registro["processo"].terminate()
+
+    # ── trabalhos curtos do cadastro ────────────────────────────────────
+
+    async def conferir(self, d: dict) -> None:
+        with tempfile.TemporaryDirectory(dir=self.pasta) as provisoria:
+            arquivo = Path(provisoria) / "entrada"
+            try:
+                if not await self.baixar(f"/conferencias/{d['id']}", d["chave"], arquivo):
+                    return
+                self.conferente = self.conferente or Conferente(self.motores.enderecos())
+                resultado = await self.conferente.olhar(arquivo, d)
+            except Exception as erro:  # noqa: BLE001 - a pessoa vê a mensagem e grava de novo
+                log.exception("falha ao conferir")
+                resultado = {"ok": False, "dicas": [f"Não consegui ler esta gravação. Grave de novo. ({type(erro).__name__})"]}
+            for _ in range(5):
+                with contextlib.suppress(httpx.HTTPError):
+                    await self.http.post(f"/conferencias/{d['id']}", json=resultado, headers={"Authorization": f"Bearer {d['chave']}"})
+                    return
+                await asyncio.sleep(1)
+
+    # ── vida ────────────────────────────────────────────────────────────
+
+    async def rodar(self) -> None:
+        for sinal in (signal.SIGTERM, signal.SIGINT):
+            with contextlib.suppress(NotImplementedError):
+                asyncio.get_running_loop().add_signal_handler(sinal, self.saindo.set)
+        pulso = asyncio.create_task(self.pulsar())  # já aparece, com zero vagas, enquanto carrega
+        try:
+            await self.motores.ligar()
+            self.ligado = True
+            log.info("pronto: %s", self.capacidade())
+            ouvinte = asyncio.create_task(self.ouvir())
+            await self.saindo.wait()
+            ouvinte.cancel()
+            for sessao in list(self.sessoes):
+                self.fechar(sessao)
+            limite = time.time() + 15
+            while self.sessoes and time.time() < limite:
+                await asyncio.sleep(0.2)
+        finally:
+            pulso.cancel()
+            await self.motores.desligar()
+            shutil.rmtree(self.pasta, ignore_errors=True)
+
+
+_placa: list = []
+
+
+def placa() -> str | None:
+    if not _placa:
+        nome = None
+        with contextlib.suppress(Exception):
+            import torch
+
+            nome = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+        _placa.append(nome)
+    return _placa[0]
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    asyncio.run(Trabalhador().rodar())
+
+
+if __name__ == "__main__":
+    main()

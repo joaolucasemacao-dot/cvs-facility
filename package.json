@@ -12,6 +12,7 @@
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts tests/server/*.test.ts",
     "server": "node --experimental-strip-types --disable-warning=ExperimentalWarning server/index.ts",
     "start": "npm run server",
+    "motor": "node --experimental-strip-types --disable-warning=ExperimentalWarning server/motor/index.ts",
     "voz:navegador": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/voz-navegador.ts",
     "jesse:skills": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/jesse-skills.ts"
   },

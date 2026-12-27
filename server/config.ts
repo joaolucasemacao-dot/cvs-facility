@@ -24,6 +24,8 @@ export interface Config {
   /** Muse Image (Meta Model API): gerador de imagens principal da Jesse quando tem chave */
   muse?: { key: string; base: string; modelo: string };
   timezone: string;
+  /** Motor de Reuniões (clones digitais). `ligar` abre o motor neste servidor no primeiro uso; sem ele, só o endereço externo vale. */
+  motor?: { url: string; chave: string; ligar?: () => void };
   /** servidor de demonstração (plano grátis, sem disco): cria clientes de exemplo e deixa o painel restaurar os que sumiram */
   demo?: boolean;
   /** espaço de um cliente da revenda: só estes agentes funcionam (vazio/ausente = todos) */
@@ -44,13 +46,14 @@ function parseExtra(raw: string): Record<string, unknown> {
 }
 
 export function loadConfig(): Config {
+  const token = env('CONNECTOR_TOKEN');
   const focusEnv = env('FOCUS_AMBIENTE', 'homologacao') === 'producao' ? 'producao' : 'homologacao';
   return {
     port: Number(env('PORT', '8787')) || 8787,
     dataDir: env('DATA_DIR', './data'),
     // no Render, RENDER_EXTERNAL_URL já vem preenchido com o endereço do servidor
     publicUrl: (env('PUBLIC_URL') || env('RENDER_EXTERNAL_URL')).replace(/\/$/, ''),
-    token: env('CONNECTOR_TOKEN'),
+    token,
     staticDir: env('STATIC_DIR', './dist'),
     anthropic: { key: env('ANTHROPIC_API_KEY'), base: env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com').replace(/\/$/, '') },
     whatsapp: {
@@ -79,6 +82,7 @@ export function loadConfig(): Config {
       base: env('MUSE_BASE_URL', 'https://api.meta.ai/v1').replace(/\/$/, ''),
       modelo: env('MUSE_MODELO', 'muse-image-1.0'),
     },
+    motor: { url: env('MOTOR_URL').replace(/\/$/, ''), chave: env('MOTOR_CHAVE') || createHmac('sha256', token).update('motor-de-reunioes').digest('hex') },
     timezone: env('TZ', 'America/Sao_Paulo'),
     demo: env('DEMO') === '1',
   };
