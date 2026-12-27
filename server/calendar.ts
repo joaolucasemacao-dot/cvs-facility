@@ -1,5 +1,6 @@
 // Link de assinatura da agenda da Lex (.ics). O Google Agenda e o iPhone assinam e atualizam sozinhos.
 import type { CalendarEvent, Task } from '../src/store/types';
+import { toLocalISO } from '../src/lib/dates.ts';
 import type { Deps } from './app.ts';
 import { calendarSecret } from './config.ts';
 import { HttpError, safeEqual, type Router } from './http.ts';
@@ -70,7 +71,10 @@ export function registerCalendar(router: Router, { config, db }: Deps) {
     const st = readState(db);
     const data = (st.data ?? {}) as { events?: CalendarEvent[]; tasks?: Task[]; company?: { tradeName?: string; name?: string } };
     const name = `Lex · ${data.company?.tradeName || data.company?.name || 'CVS Facility'}`;
-    const body = buildIcs(data.events ?? [], data.tasks ?? [], name);
+    // reuniões do clone digital entram no mesmo link de agenda (a Lex não as conta como horário ocupado do dono)
+    const clone = (db.prepare('SELECT id, titulo, clone, inicio, fim, link FROM gemeo_agenda WHERE fim > ?').all(Date.now() - 30 * 86400_000) as { id: string; titulo: string; clone: string; inicio: number; fim: number; link: string }[])
+      .map((r): CalendarEvent => ({ id: `gm_${r.id}`, title: `${r.titulo} (clone de ${r.clone})`, start: toLocalISO(new Date(r.inicio)), durationMin: Math.round((r.fim - r.inicio) / 60_000), notes: r.link, source: 'manual', status: 'confirmado', createdAt: '' }));
+    const body = buildIcs([...(data.events ?? []), ...clone], data.tasks ?? [], name);
     res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(body);
   }, { auth: false });

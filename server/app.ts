@@ -22,6 +22,8 @@ import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
 import { agenteDaRota, registrarClientes } from './clientes.ts';
 
+import { registerGemeo, type Gemeo } from './gemeo.ts';
+
 export type Fetch = typeof fetch;
 
 export interface Deps {
@@ -29,6 +31,8 @@ export interface Deps {
   db: DB;
   fetch: Fetch;
   log: (kind: string, text: string) => void;
+  /** clone digital: o Joe usa para atender os pedidos do dono */
+  gemeo?: Gemeo;
 }
 
 export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}): ReturnType<typeof criarApp> {
@@ -142,6 +146,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerVoz(router, deps);
   registerPush(router, deps);
   registerPrivacidade(router, deps);
+  const gemeo = deps.gemeo = registerGemeo(router, deps, atendimento);
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
   type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
@@ -188,8 +193,8 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
 
   const tarefas = () => {
     void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
-    whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
+    whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar(); void gemeo.tick();
     clientes?.tarefas();
   };
-  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas };
+  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, gemeo, clientes, tarefas };
 }

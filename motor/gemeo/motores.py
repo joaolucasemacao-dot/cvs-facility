@@ -96,7 +96,7 @@ class Motores:
             self.estados.mkdir(mode=0o700, exist_ok=True)
             self.lista["cerebro"] = Motor("cerebro", porta_cerebro, [
                 programa, "-m", str(arquivo), "--host", "127.0.0.1", "--port", str(porta_cerebro), "-c", str(4096 * (vagas + 1)),
-                "-np", str(vagas + 1), "--slot-save-path", str(self.estados), "-t", str(max(1, nucleos - 1)), "--offline", "--no-ui", "--swa-full", "--cache-ram", "0",
+                "-np", str(vagas + 1), "--slot-save-path", str(self.estados), "-t", str(max(1, nucleos // 2 if vagas > 1 else nucleos - 1)), "--poll", "0", "--offline", "--no-ui", "--swa-full", "--cache-ram", "0",
             ], {"LLAMA_API_KEY": self.chave})  # fmt: skip
         self._vigia: asyncio.Task | None = None
         self.http = httpx.AsyncClient(timeout=5, trust_env=False)
@@ -115,6 +115,11 @@ class Motores:
                 motor.comando, stdout=registro, stderr=registro, stdin=subprocess.DEVNULL, cwd=PASTA,
                 env={**os.environ, **motor.ambiente, "DHS_TOKEN": self.chave, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1"},
             )  # fmt: skip
+        if motor.nome == "cerebro":
+            # As linhas de trabalho dele andam em passo: basta uma ficar sem processador para todas esperarem. Com o vídeo
+            # de três reuniões na mesma máquina, ler 25 palavras chegava a levar 10 s. Sem permissão para isso, segue igual.
+            with contextlib.suppress(psutil.Error, OSError):
+                psutil.Process(motor.processo.pid).nice(-10)
         motor.pronto, motor.bom_desde = False, 0.0
 
     async def ligar(self, espera: float = 240) -> None:

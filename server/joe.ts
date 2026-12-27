@@ -1,6 +1,7 @@
 // Joe no servidor: responde o WhatsApp mesmo com o app fechado, usando o mesmo prompt,
 // os mesmos treinamentos e a mesma agenda da Lex (documento sincronizado).
 import Anthropic from '@anthropic-ai/sdk';
+import { createHash } from 'node:crypto';
 import { notificar } from './push.ts';
 import { registrarConsumo, type Uso } from './consumo.ts';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
@@ -15,6 +16,7 @@ import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
 import { addActivity, findConversation, upsertConversation, view } from './docops.ts';
 import { mutateState, readState } from './state.ts';
+import { TOOLS_GEMEO, instrucoesGemeo, rodarGemeo } from './joe-gemeo.ts';
 
 const DEFAULT_MODEL = 'claude-haiku-5-5';
 const hm = (t: string) => t.replace(/^0(\d)/, '$1').replace(':00', 'h').replace(':', 'h');
@@ -205,6 +207,9 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
   throw new Error(`Ferramenta desconhecida: ${name}`);
 }
 
+const chaveDoPedido = (conv: Conversation, entrada: Record<string, unknown>) =>
+  createHash('sha256').update(JSON.stringify([conv.id, [...conv.messages].reverse().find((m) => m.from === 'cliente')?.id, entrada.clone, entrada.data, entrada.hora, entrada.link])).digest('hex').slice(0, 40);
+
 export interface RespostaJoe { text: string; imagens: FotoParaEnviar[] }
 
 /** Lê uma foto guardada no servidor em base64 (para o Joe olhar). */
@@ -227,6 +232,10 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
   if (!conv) return vazio;
   // retomada: o cliente parou de responder; o Joe manda UMA mensagem curta (ou nada, se não fizer sentido)
   const nota = opts.retomar ? [{ id: 'retomada', from: 'cliente' as const, at: nowISO(), text: '[aviso do sistema, não é o cliente: ele não respondeu à sua última mensagem há algumas horas. Escreva UMA mensagem curta e gentil retomando a conversa, sem repetir a anterior e sem pressionar. Se não fizer sentido retomar (ele já se despediu, recusou ou o assunto acabou), responda exatamente SEM_RETOMADA]' }] : [];
+  // código do app para ligar o WhatsApp de quem manda no clone: resposta pronta, sem passar pela inteligência
+  const ligou = opts.retomar ? null : deps.gemeo?.vincular(conv);
+  if (ligou) return { text: ligou, imagens: [] };
+  const dono = opts.retomar ? null : deps.gemeo?.donoDaConversa(conv) ?? null;
   const messages = toApiMessages({ ...conv, messages: [...conv.messages, ...nota] }, lerFotoDb(deps));
   if (!messages.length) return vazio;
   const imagens: FotoParaEnviar[] = [];
@@ -248,6 +257,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
         '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
         `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(v.events, convId, toYMD(new Date()))}`,
         CANAL[conv.channel] ?? CANAL.whatsapp,
+        ...(dono ? [instrucoesGemeo(dono)] : []),
       ].join('\n\n'),
     },
   ];
@@ -262,7 +272,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
       max_tokens: 4000,
       system,
       messages: history,
-      tools: TOOLS,
+      tools: dono ? [...TOOLS, ...TOOLS_GEMEO] : TOOLS,
       ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
       output_config: { effort: 'medium' },
     });
@@ -283,7 +293,11 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
     const results: BetaContentBlockParam[] = [];
     for (const u of uses) {
       try {
-        const out = runTool(deps, convId, u.name, (u.input ?? {}) as Record<string, unknown>, imagens);
+        const entrada = (u.input ?? {}) as Record<string, unknown>;
+        // o mesmo pedido refeito (a resposta anterior se perdeu) não vira duas reuniões: a chave é a mensagem da pessoa
+        const out = u.name.startsWith('clone_') && dono && deps.gemeo
+          ? await rodarGemeo(deps.gemeo, dono, convId, u.name, entrada, chaveDoPedido(conv, entrada))
+          : runTool(deps, convId, u.name, entrada, imagens);
         results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out ?? { ok: true }) });
       } catch (e) {
         results.push({ type: 'tool_result', tool_use_id: u.id, content: (e as Error).message, is_error: true });

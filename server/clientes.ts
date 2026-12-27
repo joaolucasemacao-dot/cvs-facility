@@ -253,7 +253,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
 
   const validarAgentes = (v: unknown): string[] => {
     const a = Array.isArray(v) ? [...new Set(v.map(String))].filter((x) => (AGENTES as readonly string[]).includes(x)) : [];
-    if (!a.length) throw new HttpError(400, 'Escolha pelo menos um agente.');
+    if (!a.some((x) => x !== 'gemeo')) throw new HttpError(400, 'Escolha pelo menos um agente.'); // o clone digital é um módulo a mais, não um agente
     return a;
   };
 

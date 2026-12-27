@@ -214,7 +214,17 @@ export function criarAtendimento(deps: Deps) {
     return n;
   }
 
+  /** Recado do sistema para quem está na conversa (ex.: o clone entrou na reunião), gravado como fala do Joe. */
+  async function dizer(convId: string, texto: string) {
+    const conv = conversa(convId), canal = conv && canais.get(conv.channel);
+    if (!conv || !canal?.pronto()) return;
+    const sent = await canal.enviarTexto(conv, texto);
+    if (sent.ok) gravar(convId, [{ id: uid('m_'), from: 'agente', text: texto, at: nowISO() }]);
+    else log(conv.channel, `Recado não entregue a ${conv.contactName}: ${sent.message}`);
+  }
+
   return {
+    dizer,
     retomarParados,
     retomarPendentes,
     registrarCanal: (nome: Conversation['channel'], canal: Canal) => { canais.set(nome, canal); },
