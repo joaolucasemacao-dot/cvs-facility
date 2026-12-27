@@ -199,6 +199,20 @@ _NATURE = re.compile(
 )
 
 
+_WHO = re.compile(
+    r"\bquem (?:é|e|eh|seria) (?:mesmo )?(?:voc[êe]|tu|o senhor|a senhora)\b|\b(?:voc[êe]|tu) (?:é|és) quem\b|\bse apresent\w*|\bapresente-se"
+    r"|\bqual (?:é )?(?:o )?seu nome\b|\bcomo voc[êe] se chama\b",
+    re.I,
+)
+
+
+def disclosure(persona: Persona, question: str) -> str:
+    """O que se diz antes de tudo a quem pergunta "quem é você?". É frase fixa: não depende de o cérebro lembrar."""
+    if not (_WHO.search(question) or _NATURE.search(question)):
+        return ""
+    return f"Eu sou o clone digital de {persona.name.strip() or 'uma pessoa'}, uma inteligência artificial."
+
+
 def _reminder(persona: Persona, question: str, learned: bool = False, strict: bool = False) -> str:
     """Modelos pequenos seguem melhor uma regra colada à pergunta do que a mesma regra no começo."""
     if topic := approval_topic(persona, question):
@@ -215,9 +229,14 @@ def _reminder(persona: Persona, question: str, learned: bool = False, strict: bo
     if _NATURE.search(question):
         who = persona.name.strip() or "uma pessoa"
         return (
-            f"diga a verdade em uma ou duas frases: você não é uma pessoa, é o clone digital de {who}, "
-            "feito com inteligência artificial a partir do rosto e da voz dela. "
-            "Não cite empresas nem se diga modelo de linguagem."
+            f"você já respondeu que é o clone digital de {who}. Complete em uma frase curta: "
+            "foi feito a partir do rosto e da voz dessa pessoa. Não cite empresas nem se diga modelo de linguagem."
+        )
+    if _WHO.search(question):
+        who = persona.name.strip() or "essa pessoa"
+        return (
+            f"você já respondeu que é o clone digital de {who}. Complete em uma ou duas frases, dizendo o que {who} faz: "
+            f"“{who} cuida de…”. Não repita quem você é, não diga que é gente e não ofereça ajuda."
         )
     if _INTRODUCTION.search(question):
         return (

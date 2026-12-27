@@ -27,7 +27,7 @@ class Participante:
         self.gravado: list[np.ndarray] = []
         self.quadros: list[float] = []
         self.imagens: list[np.ndarray] = []
-        self.tamanho = (0, 0)
+        self.tamanho, self.tamanhos = (0, 0), []
         self.terminou_fala = 0.0
         self._tarefas: list[asyncio.Task] = []
         self.video = None
@@ -84,16 +84,24 @@ class Participante:
         async for evento in rtc.VideoStream(faixa, format=rtc.VideoBufferType.I420):
             quadro = evento.frame
             self.quadros.append(time.perf_counter())
-            self.tamanho = (quadro.width, quadro.height)
+            if self.tamanho != (quadro.width, quadro.height):
+                self.tamanho = (quadro.width, quadro.height)
+                self.tamanhos.append((time.perf_counter(), *self.tamanho))
             if self.guardar and self.video is None:
+                self._tela = (round(720 * quadro.width / quadro.height / 2) * 2, 720)
                 self.video = cv2.VideoWriter(
-                    str(self.guardar) + ".avi", cv2.VideoWriter_fourcc(*"MJPG"), 25, (1280, 720)
+                    str(self.guardar) + ".avi", cv2.VideoWriter_fourcc(*"MJPG"), 25, self._tela
                 )
             if self.video:
-                yuv = np.frombuffer(quadro.data, np.uint8).reshape(quadro.height * 3 // 2, quadro.width)
-                imagem = cv2.cvtColor(yuv, cv2.COLOR_YUV2BGR_I420)
-                if imagem.shape[:2] != (720, 1280):
-                    imagem = cv2.resize(imagem, (1280, 720))
+                dado, altura, largura = np.frombuffer(quadro.data, np.uint8), quadro.height, quadro.width
+                if largura % 2 or altura % 2:  # a rede às vezes manda um tamanho ímpar; as cores têm metade, arredondada para cima
+                    claro, meia = largura * altura, ((altura + 1) // 2, (largura + 1) // 2)
+                    cor = dado[claro : claro + 2 * meia[0] * meia[1]].reshape(2, *meia)[:, : altura // 2, : largura // 2]
+                    par = dado[:claro].reshape(altura, largura)[: altura // 2 * 2, : largura // 2 * 2]
+                    dado, (altura, largura) = np.concatenate([par.ravel(), cor.ravel()]), par.shape
+                imagem = cv2.cvtColor(dado[: altura * largura * 3 // 2].reshape(altura * 3 // 2, largura), cv2.COLOR_YUV2BGR_I420)
+                if imagem.shape[1::-1] != self._tela:
+                    imagem = cv2.resize(imagem, self._tela, interpolation=cv2.INTER_CUBIC)
                 self.video.write(imagem)
 
     async def esperar_voz(self, espera: float = 60, desde: float | None = None) -> float | None:

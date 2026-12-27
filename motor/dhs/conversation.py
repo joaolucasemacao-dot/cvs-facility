@@ -22,7 +22,7 @@ from dhs_brain.base import Brain, BrainError
 from dhs_brain.calc import solve
 from dhs_brain.memory import Memory, clock_note, note_request
 from dhs_brain.mood import warm
-from dhs_brain.persona import Persona, approval_topic, build_messages, forgot_who, invented_detail, is_offer
+from dhs_brain.persona import Persona, approval_topic, build_messages, disclosure, forgot_who, invented_detail, is_offer
 from dhs_brain.sentences import RepetitionGuard, SentenceStream
 from dhs_speech.recognizer import SpeechRecognizer
 from dhs_speech.turn import SmartTurn, patience
@@ -31,7 +31,6 @@ from dhs_voice.text import speakable
 from fastapi import WebSocket, WebSocketDisconnect
 
 from .openers import Openers
-
 from .voice import VoiceStudio
 
 _UNKNOWN = re.compile(
@@ -455,7 +454,7 @@ class Conversation:
     async def _record_reply(self, reply: Reply, interrupted: bool) -> None:
         """No histórico fica só o que o clone chegou a dizer em voz alta."""
         text = " ".join(reply.sentences[i] for i in reply.heard if i in reply.sentences) if interrupted else reply.text
-        if reply.opener and text == reply.opener[0]:
+        if reply.opener and text == reply.opener[0] and "clone digital" not in text:
             text = ""  # só o "Bom," não é uma resposta
         if text:
             self.history.append({"role": "assistant", "content": text})
@@ -498,12 +497,14 @@ class Conversation:
             await later(self._record_user, reply, text, audio is not None)
 
             queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()
-            if self.openers and not self.session and not reply.text and (opener := self.openers.choose(text)):
+            if self.openers and not self.session and not reply.text and (
+                opener := self._who_i_am(text) or self.openers.choose(text)
+            ):
                 reply.opener = opener
                 reply.text = reply.sentences[f"{reply.turn}-0"] = opener[0]
                 await later(self._announce, reply.turn, f"{reply.turn}-0", opener[0])
                 await queue.put((f"{reply.turn}-0", opener[0]))
-            await self._perform(reply, lambda queue: self._think(reply, messages, queue), queue)
+            await self._perform(reply, lambda queue: self._think(reply, messages, queue, text), queue)
             await self._record_reply(reply, interrupted=False)
             self.instruction = None
             await self._check_limits(reply, text)
@@ -557,6 +558,13 @@ class Conversation:
             return False
         return True
 
+    def _who_i_am(self, text: str) -> tuple[str, np.ndarray] | None:
+        """A apresentação já está gravada na voz do clone: a quem pergunta quem ele é, ela sai na hora."""
+        intro = getattr(self.openers, "intro", "")
+        if intro and (truth := disclosure(self.persona, text)) and truth in intro and (sound := self.openers.sounds.get(intro)) is not None:
+            return intro, sound
+        return None
+
     def _messages(self, text: str) -> list[dict]:
         notes = [note for note in (clock_note(text), self._sight_note(), self.instruction) if note]
         if self.memory and (what := note_request(text)):
@@ -600,7 +608,7 @@ class Conversation:
         excess = max(0, len(self.history) - self.max_history)
         return self.history[-(-excess // 8) * 8 :]
 
-    async def _think(self, reply: Reply, messages: list[dict], queue: asyncio.Queue) -> None:
+    async def _think(self, reply: Reply, messages: list[dict], queue: asyncio.Queue, question: str = "") -> None:
         stream = SentenceStream()
         started = time.perf_counter()
         ready: list[tuple[str, str]] = []
@@ -649,6 +657,10 @@ class Conversation:
             ready.append((sentence_id, clean))
 
         options, written, pieces = self.persona.options(facts=self._facts), opener, 0
+        if (truth := disclosure(self.persona, question)) and truth not in opener:
+            await emit(truth, anyway=True)
+            await deliver()
+            written = f"{opener} {truth} ".lstrip()
         done = False
         while not done:
             await reply.voice_idle.wait()  # o começo gravado não ocupa a voz
