@@ -87,6 +87,9 @@ class Vagas(unittest.TestCase):
         self.assertGreater(self.conta(16, voz_ritmo=0.7, video_nucleos=0.5)["vagas"], self.conta(4, voz_ritmo=0.7, video_nucleos=0.5)["vagas"])
         self.assertEqual(self.conta(16, livre=1.2)["vagas"], 0)
 
+    def test_um_dia_ruim_nao_fecha_a_maquina(self):
+        self.assertEqual(self.conta(4, voz_ritmo=6.0, video_nucleos=0.6)["vagas"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

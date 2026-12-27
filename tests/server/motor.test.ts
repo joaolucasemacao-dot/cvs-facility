@@ -20,7 +20,7 @@ function novo(t: { after: (f: () => void) => void }, provedor: Provedor | null =
     m.db.prepare("UPDATE clones SET estado = 'aprovado', ativo = 1, versao = 1 WHERE id = ?").run(c.id);
     return c.id;
   };
-  const pulso = (id: string, vagas: number, sessoes: string[] = [], saindo = false) => m.pulso({ id, nome: id, vagas, medido: {}, sessoes, saindo });
+  const pulso = (id: string, vagas: number, sessoes: string[] = [], saindo = false, guardados: string[] = []) => m.pulso({ id, nome: id, vagas, medido: {}, sessoes, saindo, guardados });
   /** o trabalho que o trabalhador recebeu por último */
   const trabalho = async (id: string) => { const o2 = await m.ordens(`t:${id}`, 0, 0); return o2.filter((x) => x.dado.type === 'assumir').at(-1)!.dado.trabalho as { id: string; chave: string; reuniao: string; linhas: unknown[]; clone: { id: string } }; };
   let n = 0;
@@ -200,7 +200,9 @@ test('desativar ou apagar o clone para tudo e some com o rosto e a voz', async (
   assert.equal(readdirSync(join(pasta, 'cofre'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length, 0);
   assert.throws(() => m.gravarCaptura('a', c, 'frente', 0, Buffer.from('x'), ''), erro(410));
   assert.equal((m.agendar('a', 'd', { clone: c, inicio: relogio.t + 9 * HORA }) as { codigo: string }).codigo, 'revogado');
-  assert.deepEqual(pulso('maq1', 1, [tr.id]).apagados, [c], 'os servidores também esquecem');
+  assert.deepEqual(pulso('maq1', 1, [tr.id], false, [c]).apagados, [c], 'os servidores também esquecem');
+  relogio.t += 30 * 24 * HORA;
+  assert.deepEqual(pulso('maq2', 1, [], false, [c]).apagados, [c], 'mesmo o que ficou um mês desligado');
 });
 
 test('gravação em pedaços: reenvio não duplica, falta de pedaço é recusada, passo ruim não conta', async (t) => {

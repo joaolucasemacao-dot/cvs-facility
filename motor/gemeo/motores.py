@@ -171,6 +171,10 @@ class Motores:
         """Um motor que cai sem parar: este computador não deve receber reunião nova."""
         return next((m.nome for m in self.lista.values() if m.quedas > 2 and not m.pronto), None)
 
+    def guardados(self) -> list[str]:
+        """De quais clones ainda há uma leitura no disco."""
+        return sorted({a.name.rsplit("-", 1)[0] for a in self.estados.glob("*.bin")}) if self.estados else []
+
     def esquecer(self, clones: list[str] | None = None) -> None:
         """Apaga as leituras de clones excluídos e as que ninguém usa há uma semana."""
         for arquivo in self.estados.glob("*.bin") if self.estados else []:

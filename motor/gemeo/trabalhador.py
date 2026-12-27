@@ -50,7 +50,7 @@ def vagas_de(nucleos: int, livre_gb: float, m: dict) -> dict:
 
     ate = lambda folga: next((n - 1 for n in range(1, 65) if not cabe(n, folga)), 64)  # noqa: E731
     limites = {
-        "voz": ate(0.9),
+        "voz": max(1, ate(0.9)),  # nunca zero: sem reunião não haveria medida nova, e um dia ruim fecharia a máquina para sempre
         "processador": 0.75 * nucleos / video,
         "memória": max(0.0, livre_gb - 1) * 1000 / memoria,
     }
@@ -166,7 +166,7 @@ class Trabalhador:
         while True:
             try:
                 await self.medir()
-                corpo = {"id": self.id, "nome": self.nome, "sessoes": list(self.sessoes), "saindo": self.saindo.is_set(), **self.capacidade()}
+                corpo = {"id": self.id, "nome": self.nome, "sessoes": list(self.sessoes), "saindo": self.saindo.is_set(), "guardados": self.motores.guardados(), **self.capacidade()}
                 resposta = await self.http.post("/trabalhadores/pulso", json=corpo, timeout=8)
                 if resposta.status_code == 401:
                     log.error("o motor recusou a chave deste trabalhador")

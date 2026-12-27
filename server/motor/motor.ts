@@ -560,7 +560,7 @@ export class Motor {
     return calcular(this.vivos().map((t) => ({ id: t.id, nome: t.nome, vagas: t.vagas, medido: j<Medido>(t.medido, {} as Medido), saindo: !!t.saindo })), ativas, fila);
   }
 
-  pulso(d: { id: string; nome: string; vagas: number; medido: unknown; sessoes: string[]; saindo?: boolean }) {
+  pulso(d: { id: string; nome: string; vagas: number; medido: unknown; sessoes: string[]; saindo?: boolean; guardados?: string[] }) {
     if (!/^[\w-]{4,64}$/.test(d.id)) throw new HttpError(400, 'Trabalhador inválido.');
     const novo = !this.um('SELECT 1 FROM trabalhadores WHERE id = ? AND visto_em > ?', d.id, this.agora() - SINAL);
     this.rodar('INSERT INTO trabalhadores (id, nome, vagas, medido, visto_em, saindo) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET nome = excluded.nome, vagas = excluded.vagas, medido = excluded.medido, visto_em = excluded.visto_em, saindo = excluded.saindo',
@@ -578,7 +578,9 @@ export class Motor {
     // sessões que não são mais dele (outra máquina assumiu enquanto ele estava sem rede)
     const dele = new Set(this.muitos<{ sessao: string }>('SELECT sessao FROM reunioes WHERE trabalhador = ? AND sessao IS NOT NULL', d.id).map((r) => r.sessao));
     this.distribuir();
-    const apagados = this.muitos<{ alvo: string }>("SELECT alvo FROM auditoria WHERE acao IN ('clone.apagado', 'clone.revogado') AND em > ?", this.agora() - 86400_000).map((a) => a.alvo);
+    // Ele diz de quais clones ainda guarda alguma leitura; os que perderam a autorização saem, mesmo que ele tenha ficado dias desligado.
+    const vale = (id: string) => !!this.um<{ id: string }>('SELECT id FROM clones WHERE id = ? AND chave IS NOT NULL AND revogado_em IS NULL', id);
+    const apagados = (Array.isArray(d.guardados) ? d.guardados : []).slice(0, 5000).filter((id) => typeof id === 'string' && !vale(id));
     return { largar: d.sessoes.filter((s) => !dele.has(s)), apagados };
   }
 
