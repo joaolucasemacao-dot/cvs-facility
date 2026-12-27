@@ -32,5 +32,6 @@
 .cl-cartao { text-decoration: none; display: flex; gap: 14px; align-items: center; }
 .cl-demo { border: 2px dashed var(--warn); }
 .cl-pista { display: grid; gap: 8px; } .cl-tabela { width: 100%; border-collapse: collapse; font-size: 14px; } .cl-tabela th, .cl-tabela td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+.cl-tabela .chip { white-space: normal; max-width: 130px; border-radius: 12px; } @media (min-width: 761px) { .cl-tabela th:nth-child(3) { width: 34%; } }
 @media (max-width: 760px) { .cl-tabela, .cl-tabela tbody, .cl-tabela tr, .cl-tabela td { display: block; } .cl-tabela thead { display: none; } .cl-tabela tr { padding: 12px 0; border-bottom: 1px solid var(--line); } .cl-tabela td { border: 0; padding: 3px 0; } .cl-tabela td[data-t]::before { content: attr(data-t) ': '; font-weight: 650; } }
 .cl-caixa { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; cursor: pointer; } .cl-caixa input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--ink); }
