@@ -10,7 +10,7 @@ Cada problema foi confirmado lendo o código ou medindo, e não por suposição.
 | # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Crítica | O rosto era montado no navegador de quem assistia, depois de baixar de 8 a 11 MB de vídeo e as bocas | Celular antigo travava ou nem abria | O servidor monta cada quadro e envia vídeo pronto (H.264/VP8 por WebRTC) | Corrigido e medido |
-| 2 | Crítica | O estúdio atendia uma conversa por instalação | Nenhuma reunião em paralelo | Um processo por reunião, coordenado pelo Motor de Reuniões | Corrigido. Três ao mesmo tempo funcionam, com resposta lenta nesta máquina (ver 45) |
+| 2 | Crítica | O estúdio atendia uma conversa por instalação | Nenhuma reunião em paralelo | Um processo por reunião, coordenado pelo Motor de Reuniões | Corrigido. Três ao mesmo tempo funcionam, com resposta lenta nesta máquina (ver 46) |
 | 3 | Crítica | Entrar numa reunião exigia alguém compartilhando uma aba | O clone nunca chegava sozinho | Sala própria da CVS, onde ele entra sem ajuda. Meet, Zoom e Teams: ver [PLATAFORMAS.md](PLATAFORMAS.md) | Corrigido na sala; plataformas dependem de terceiros |
 | 4 | Alta | A voz era um recurso só, sem fila: dois pedidos juntos se atropelavam | Falas cortadas com dois clones | Fila por ordem de chegada, dividida em blocos | Corrigido |
 | 5 | Alta | As frases de abertura gravadas eram ligadas ao número do perfil, e não ao clone | Recriar o clone perdia as aberturas | Vão junto com o pacote do clone | Corrigido |
@@ -72,7 +72,8 @@ Reuniões reais, com a rede cortada, programas encerrados à força e três clon
 | 42 | Alta | Um pico de uso podia deixar a máquina com zero vagas para sempre | Servidor parado sem motivo | O mínimo é uma vaga, e a medida se refaz | Corrigido, com teste |
 | 43 | Alta | Um servidor desligado por mais de um dia não sabia dos clones revogados | A personalidade lida continuava no disco dele | Ele pergunta por cada clone que ainda guarda | Corrigido, com teste |
 | 44 | Média | “Apagar também o histórico” apagava sem confirmar | Perda por toque errado | Pede confirmação | Corrigido e testado |
-| 45 | **Crítica** | Sem placa de vídeo, a resposta com conteúdo leva de 5 a 11 s, e mais com várias reuniões | Não é qualidade de venda | Máquina com mais núcleos ou placa. Ver [QUALIDADE.md](QUALIDADE.md) | **Aberto: depende de contratar a máquina** |
+| 45 | Alta | O servidor reiniciava sem se despedir, e o motor ainda mandava reuniões para ele por 30 s | Clone chegava 23 s atrasado | Ele avisa ao sair, e a reunião passa a outro na hora | Corrigido, com teste |
+| 46 | **Crítica** | Sem placa de vídeo, a resposta com conteúdo leva cerca de 10 s, e mais com várias reuniões | Não é qualidade de venda | Máquina com mais núcleos ou placa. Ver [QUALIDADE.md](QUALIDADE.md) | **Aberto: depende de contratar a máquina** |
 
 ## O que já estava bom e foi mantido
 

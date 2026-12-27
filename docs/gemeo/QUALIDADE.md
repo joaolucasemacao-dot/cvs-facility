@@ -25,7 +25,7 @@ eles **anunciam**, e não de medição nossa. Para uma comparação justa, a mes
 | Piscadas | Da gravação | 10 a 14 por minuto; uma pessoa pisca de 10 a 20 | Geradas | Forte |
 | Expressão ao escutar | Trecho “escutando”, com aceno | Acena em pausas do outro | HeyGen usa também um trecho gravado escutando. Tavus reage ao que ouve | Igual ao HeyGen, abaixo do Tavus |
 | Expressão ao falar | Trechos com a cabeça em movimento | Não muda com o assunto | Tavus e D-ID: emoção escolhida | **Abaixo** |
-| Continuidade | Emendas com a cabeça na mesma posição | 25 quadros por segundo; 0 perdidos numa reunião. Maior parada: 0,4 s | 25 a 35 quadros por segundo | Boa |
+| Continuidade | Emendas com a cabeça na mesma posição | 25 quadros por segundo; no máximo 1 perdido em 5 s. Maior parada: 0,4 s | 25 a 35 quadros por segundo | Boa |
 
 ## A voz
 
@@ -34,7 +34,7 @@ eles **anunciam**, e não de medição nossa. Para uma comparação justa, a mes
 | Semelhança com a gravação (1 é a mesma voz) | 0,989 |
 | Palavras entendidas por um transcritor | Todas |
 | Tempo para gerar 1 s de fala, com a máquina livre | 1,1 a 1,2 s |
-| Tempo para gerar 1 s de fala, durante a reunião | 1,1 a 1,4 s; com três reuniões, 2 a 7 s |
+| Tempo para gerar 1 s de fala, durante a reunião | 1,1 a 2 s; com três reuniões, 2 a 7 s |
 
 Abaixo de 1 s, a conversa flui. Esta máquina fica pouco acima disso, e o motor junta um pedaço da frase antes de falar.
 
@@ -42,14 +42,14 @@ Abaixo de 1 s, a conversa flui. Esta máquina fica pouco acima disso, e o motor 
 
 | Situação, na máquina de 4 núcleos | Primeira reação | Resposta com conteúdo |
 | --- | --- | --- |
-| 1 reunião | 0,5 a 1,0 s | 5 a 11 s |
+| 1 reunião, 30 minutos, 80 perguntas | 0,8 s no meio da lista; 1,2 s na pior | 10 s no meio da lista; de 4,5 a 17 s |
 | 2 reuniões | 0,9 a 1,1 s | 14 a 15 s |
-| 3 reuniões | 1,1 a 2,1 s | 12 a 39 s; um caso passou de 60 s |
+| 3 reuniões, na instalação final | 0,7 a 2,2 s | 9 a 33 s |
 
 Uma conversa natural pede a resposta em 1 a 2 s. **Esta máquina não serve para venda.** O sistema sabe disso: aceita uma reunião,
 ou duas quando há folga, e recusa a seguinte com aviso.
 
-Do tempo de uma reunião, cerca de 0,5 s é esperar a pessoa terminar, 2 s é pensar e o resto é gerar a voz. As duas últimas
+Do tempo de uma reunião, cerca de 0,5 s é esperar a pessoa terminar, 2 a 4 s é pensar e o resto é gerar a voz. As duas últimas
 partes são as que uma placa de vídeo acelera.
 
 ## O que falta para o nível dos melhores

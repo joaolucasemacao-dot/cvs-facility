@@ -7,8 +7,8 @@ porque o plano atual do Render não transmite vídeo por UDP e não tem processa
 
 | Reuniões ao mesmo tempo | Processador | Memória | Medido? |
 | --- | --- | --- | --- |
-| 1 | 4 núcleos | 16 GB | Sim. Reage em até 1 s, mas a resposta com conteúdo leva de 5 a 11 s: serve para testar, não para vender |
-| 3 | 4 núcleos | 16 GB | Sim. Funcionam ao mesmo tempo, mas a resposta leva de 12 a 39 s. O sistema não oferece essa opção sozinho |
+| 1 | 4 núcleos | 16 GB | Sim. Reage em até 1 s, mas a resposta com conteúdo leva cerca de 10 s: serve para testar, não para vender |
+| 3 | 4 núcleos | 16 GB | Sim. Funcionam ao mesmo tempo, mas a resposta leva de 9 a 33 s. O sistema não oferece essa opção sozinho |
 | 3 | 16 núcleos, ou três máquinas de 8 | 32 a 48 GB | Não. Estimativa pela conta abaixo |
 | 3 ou mais | 8 núcleos e uma placa NVIDIA | 32 GB | Não. É a opção recomendada, e precisa ser testada antes de vender |
 

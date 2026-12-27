@@ -466,8 +466,11 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
             moments.append(time.monotonic())
             done, recent = len(moments) - 1, moments[-7:]
             # Só o ritmo de agora: no começo a voz também usa o processador, e a conta sairia pessimista.
-            left = (recent[-1] - recent[0]) / (len(recent) - 1) * (len(lips) * (len(plan.views) - ready) - done)
-            wait = f", falta cerca de {round(left / 60)} min" if left >= 90 and done >= 3 else ""
+            # Com a primeira posição da cabeça já dá para conversar; é esse tempo que interessa a quem espera.
+            views = 1 if ready == 0 else len(plan.views) - ready
+            left = (recent[-1] - recent[0]) / (len(recent) - 1) * (len(lips) * views - done)
+            what = "dá para testar em" if ready == 0 else "falta"
+            wait = f", {what} cerca de {round(left / 60)} min" if left >= 90 and done >= 6 else ""
             tell(0.15 + 0.8 * (ready + done / len(lips)) / len(plan.views), f"Desenhando a sua boca em cada som da fala{wait}")
 
         frame = read_frames(face_dir / plan.video, {plan.views[n]}, plan.size)[plan.views[n]]

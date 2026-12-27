@@ -75,7 +75,7 @@
   "funcao": "H. Três reuniões ao mesmo tempo, com três clones",
   "estado": "Testado",
   "teste": "Três salas reais, três empresas, cada uma com um clone e uma pessoa falando.",
-  "resultado": "Cada clone respondeu com a própria identidade, e nenhuma reunião parou a outra. Mas a resposta com conteúdo levou de 12 a 39 s, e um caso passou de 60 s. Não serve para venda nesta máquina de 4 núcleos.",
+  "resultado": "Cada clone respondeu com a própria identidade, e nenhuma reunião parou a outra. O vídeo ficou entre 23 e 25 quadros por segundo. Mas a resposta com conteúdo levou de 9 a 33 s. Não serve para venda nesta máquina de 4 núcleos.",
   "evidencia": "docs/gemeo/QUALIDADE.md e INSTALAR.md",
   "erros": "Falta de processador: a voz e os três vídeos disputam os mesmos 4 núcleos.",
   "correcoes": "A voz ganhou prioridade, e o sistema passou a oferecer só as vagas que aguenta. Precisa de uma máquina maior."
@@ -83,8 +83,8 @@
  {
   "funcao": "I. Celular fraco",
   "estado": "Testado",
-  "teste": "Tela de 360×640 num navegador com processador limitado a um quarto.",
-  "resultado": "Vídeo em 1,0 s, 25 quadros por segundo, nenhum perdido e 10 MB de memória do programa.",
+  "teste": "Tela de 360×640 num navegador com o processador 6 vezes mais lento.",
+  "resultado": "Vídeo em 1,3 s, 25 quadros por segundo, 1 perdido em 5 s e 10 MB de memória do programa.",
   "evidencia": "docs/gemeo/AUDITORIA.md, item 1",
   "erros": "O rosto era montado no celular, com até 11 MB de arquivos.",
   "correcoes": "Tudo passou para o servidor. Temperatura e bateria só se medem num aparelho real."
@@ -100,12 +100,12 @@
  },
  {
   "funcao": "K. Reunião de 30 minutos",
-  "estado": "Implementado",
-  "teste": "",
-  "resultado": "",
-  "evidencia": "",
-  "erros": "",
-  "correcoes": ""
+  "estado": "Testado",
+  "teste": "30 minutos seguidos na instalação nova, com 80 perguntas faladas.",
+  "resultado": "80 respostas, nenhuma falha, vídeo a 25 quadros por segundo e memória estável (cerca de 600 MB). A resposta com conteúdo levou 10 s no meio da lista, demora causada pela máquina de 4 núcleos.",
+  "evidencia": "docs/gemeo/QUALIDADE.md",
+  "erros": "O clone chegou 23 s atrasado, porque o servidor tinha acabado de reiniciar. Com prioridade baixa demais, o vídeo caiu a 11 quadros por segundo nos primeiros minutos.",
+  "correcoes": "Os dois foram corrigidos."
  },
  {
   "funcao": "L. Isolamento entre clientes",
@@ -119,8 +119,8 @@
  {
   "funcao": "Queda do servidor no meio da reunião",
   "estado": "Testado",
-  "teste": "Programa da reunião encerrado à força.",
-  "resultado": "Volta em 5,5 a 9,6 s, com a memória da conversa.",
+  "teste": "Programa da reunião encerrado à força e, em outro teste, o servidor inteiro reiniciado.",
+  "resultado": "Volta em 5,5 a 9,6 s, com a memória da conversa. Com o servidor inteiro reiniciado, 19 s.",
   "evidencia": "docs/gemeo/AUDITORIA.md, item 31",
   "erros": "Voltava calado.",
   "correcoes": "Corrigido."

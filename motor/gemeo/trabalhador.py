@@ -320,6 +320,7 @@ class Trabalhador:
         try:
             await self.motores.ligar()
             self.ligado = True
+            await self.avisar()
             log.info("pronto: %s", self.capacidade())
             ouvinte = asyncio.create_task(self.ouvir())
             await self.saindo.wait()
