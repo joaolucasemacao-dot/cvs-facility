@@ -51,7 +51,7 @@ export interface Controle { sala: Sala | null; ligada: Estado; pessoas: Pessoa[]
 export function Palco({ entrada, microfone, aoMudar, children }: { entrada: () => Promise<Entrada>; microfone: boolean; aoMudar?: (c: Controle) => void; children?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null), sala = useRef<Sala | null>(null), [ligada, setLigada] = useState<Estado>('conectando'), [erro, setErro] = useState(''), [preso, setPreso] = useState(false), [pessoas, setPessoas] = useState<Pessoa[]>([]), [vez, setVez] = useState(0);
   const pedir = useRef(entrada); pedir.current = entrada;
-  const [medidas, setMedidas] = useState<Medidas | null>(null);
+  const [medidas, setMedidas] = useState<Medidas | null>(null), [forma, setForma] = useState('16/9');
   useEffect(() => {
     let vivo = true;
     setErro(''); setLigada('conectando');
@@ -63,7 +63,7 @@ export function Palco({ entrada, microfone, aoMudar, children }: { entrada: () =
         sala.current = s;
         if (microfone) await s.microfone(true).catch(() => setErro('O microfone está bloqueado. Libere-o para falar com o clone.'));
         setLigada('ligada');
-      } catch (e) { if (vivo) { setErro((e as Error).message); setLigada('caiu'); } }
+      } catch { if (vivo) { setErro('Não consegui abrir o vídeo. Confira a internet; algumas redes de empresa bloqueiam chamadas de vídeo.'); setLigada('caiu'); } }
     })();
     const t = setInterval(() => void sala.current?.medidas().then((m) => { if (vivo) setMedidas(m); }), 3000);
     return () => { vivo = false; clearInterval(t); void sala.current?.sair(); sala.current = null; };
@@ -72,8 +72,8 @@ export function Palco({ entrada, microfone, aoMudar, children }: { entrada: () =
   useEffect(() => { avisar.current?.({ sala: sala.current, ligada, pessoas, medidas }); }, [ligada, pessoas, medidas]);
   const vendo = pessoas.some((p) => p.clone && p.camera);
   return (
-    <div className="cl-palco">
-      <video ref={video} playsInline autoPlay />
+    <div className="cl-palco" style={{ aspectRatio: forma }}>
+      <video ref={video} playsInline autoPlay onResize={(e) => { const v = e.currentTarget; if (v.videoWidth) setForma(`${v.videoWidth}/${v.videoHeight}`); }} />
       {ligada === 'voltando' && <span className="chip warn faixa" role="status">Internet oscilando. Voltando…</span>}
       {erro ? <div className="espera"><p>{erro}</p>{ligada === 'caiu' && <button className="btn ghost" onClick={() => setVez((v) => v + 1)}>Tentar de novo</button>}</div>
         : preso ? <div className="espera"><button className="btn ghost lg" onClick={() => { void sala.current?.liberarSom(); setPreso(false); }}>Tocar para ouvir</button></div>

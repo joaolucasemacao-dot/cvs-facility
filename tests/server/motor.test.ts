@@ -67,10 +67,13 @@ test('conflito: o mesmo clone não entra em duas reuniões no mesmo horário, e 
   if (r.aceita || !('com' in r)) return assert.fail();
   assert.match(r.motivo, /Ana já tem “Vendas”/);
   assert.deepEqual(r.outros, [{ id: bia, nome: 'Bia' }]);
-  assert.ok(r.livre! >= ini + 90 * MIN);
-  assert.equal(m.agendar('a', 'dono', { clone: ana, inicio: r.livre!, minutos: 60 }).aceita, true);
+  assert.ok(r.livre! >= ini + 60 * MIN && r.livre! < ini + 75 * MIN, 'o primeiro horário livre, logo que a outra termina');
+  const nova = m.agendar('a', 'dono', { clone: ana, inicio: r.livre!, minutos: 60 });
+  if (!nova.aceita) return assert.fail();
+  const mudar = m.disponibilidade('a', ana, ini + 30 * MIN, 60, nova.reuniao.id);
+  assert.equal('livre' in mudar && mudar.livre, r.livre, 'a reunião que está mudando não ocupa o próprio horário');
   assert.equal(m.agendar('a', 'dono', { clone: bia, inicio: ini, minutos: 60 }).aceita, true, 'outro clone pode');
-  assert.equal(m.agendar('a', 'dono', { clone: ana, inicio: ini + 60 * MIN, minutos: 30 }).aceita, true, 'emendar uma na outra pode');
+  assert.equal(m.agendar('a', 'dono', { clone: ana, inicio: r.livre! + 60 * MIN, minutos: 30 }).aceita, true, 'emendar uma na outra pode');
 });
 
 test('capacidade: nunca aceita além das vagas, e libera ao ligar outro servidor', (t) => {
@@ -236,4 +239,21 @@ test('sem ponte o sistema não promete entrar sozinho; com ponte, só diz que en
     cai = false;
   }
   assert.match(String(pedidos.at(-1)!.corpo.bot_name), /IA/, 'na lista de participantes aparece que é IA');
+});
+
+test('a criação que cedeu a vez e terminou depois não desfaz a aprovação do dono', async (t) => {
+  const { m, relogio, pronto, pulso, trabalho, contar } = novo(t);
+  pulso('maq1', 1);
+  const id = pronto('a', 'Ana');
+  m.db.prepare("UPDATE clones SET estado = 'criando' WHERE id = ?").run(id);
+  m.db.prepare("INSERT INTO reunioes (id, cliente, clone, tipo, titulo, plataforma, link, entrada, inicio, fim, fuso, modo, estado, convite, criado_em) VALUES ('cria','a',?,'criacao','t','cvs','','sala',1,?,'UTC','ouvir','fila','c',1)").run(id, relogio.t + 6 * HORA);
+  m.distribuir();
+  contar(await trabalho('maq1'), 'criado', { ok: true, segundos: 300, melhorando: true });
+  assert.equal(m.clone('a', id).estado, 'pronto', 'clone novo precisa ser testado');
+  m.db.prepare("UPDATE clones SET estado = 'aprovado', ativo = 1 WHERE id = ?").run(id);
+  const antes = m.clone('a', id).versao;
+  contar(await trabalho('maq1'), 'criado', { ok: true, segundos: 900, melhorando: false });
+  const c = m.clone('a', id);
+  assert.deepEqual([c.estado, c.ativo, c.versao], ['aprovado', 1, antes + 1]);
+  assert.deepEqual([JSON.parse(c.relatorio!).segundos, JSON.parse(c.relatorio!).melhorando], [300, false]);
 });

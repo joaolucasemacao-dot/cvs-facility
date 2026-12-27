@@ -51,7 +51,7 @@ export function Teste({ clone, mudou }: { clone: Clone; mudou: (c: Clone) => voi
               </div>
               <form className="row" onSubmit={(e) => { e.preventDefault(); mandar(texto); }}><input className="input grow" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ou escreva uma pergunta" maxLength={500} /><button className="btn primary" disabled={!texto.trim()}>Enviar</button></form>
               <div className="row wrap">{SUGESTOES.map((s) => <button key={s} className="chip chip-btn" onClick={() => mandar(s)}>{s}</button>)}</div>
-              {c?.medidas && <p className="xsmall muted">Vídeo {c.medidas.largura}×{c.medidas.altura} a {c.medidas.fps} quadros/s · {c.medidas.kbps} kbps · atraso da rede {c.medidas.atraso} ms{metricas.first_audio_ms ? ` · começou a responder em ${(metricas.first_audio_ms / 1000).toFixed(1)} s` : ''}</p>}
+              {c?.medidas && <p className="xsmall muted">Vídeo {c.medidas.largura}×{c.medidas.altura} a {c.medidas.fps} quadros/s · {c.medidas.kbps} kbps · atraso da rede {c.medidas.atraso} ms{metricas.content_ms ? ` · resposta em ${(metricas.content_ms / 1000).toFixed(1)} s` : ''}</p>}
             </>
           )}
         </div>

@@ -210,7 +210,21 @@ class Criacao:
         v = self.loja.data["voice"]
         if not v["clone"]:
             raise Recusada(v["error"] or "Não consegui criar a voz.")
+
+    async def falar(self, voz: Voz) -> None:
+        """A voz e, enquanto o rosto é desenhado, a apresentação e as palavrinhas que ele diz na hora.
+
+        Sem elas no pacote, a primeira conversa as gravaria enquanto responde, e as duas coisas disputariam a voz."""
+        await self.clonar_voz(voz)
+        await voz.services.olhar()
+        self.contar("voz", 0.97, "Ensaiando as primeiras palavras")
+        await self._comecos(voz, frases=False)
         self.contar("voz", 1, "Voz pronta")
+
+    async def _comecos(self, voz: Voz, frases: bool) -> None:
+        falas = Openers(voz)
+        falas.intro = apresentacao(self.t["clone"]["nome"])
+        await falas.prepare(SPEECH_DEFAULTS | (self.t["clone"].get("fala") or {}), phrases=frases)
 
     # ── tudo ────────────────────────────────────────────────────────────
 
@@ -230,15 +244,12 @@ class Criacao:
         await self.juntar_video()
         bastante = asyncio.Event()
         rosto = asyncio.create_task(self.desenhar(bastante))
-        fala = asyncio.create_task(self.clonar_voz(voz))
+        fala = asyncio.create_task(self.falar(voz))
         try:
             esperando = asyncio.create_task(bastante.wait())
             await _todas(rosto, fala, ate=(esperando, fala))
             await self._entregar(comecou, parcial=not rosto.done())
-            await servicos.olhar()
-            falas = Openers(voz)
-            falas.intro = apresentacao(self.t["clone"]["nome"])
-            comecos = asyncio.create_task(falas.prepare(SPEECH_DEFAULTS | (self.t["clone"].get("fala") or {}), phrases=True))
+            comecos = asyncio.create_task(self._comecos(voz, frases=True))
             await _todas(rosto, comecos, ate=(rosto, comecos))
             await self.guardar("pacote", FICA)
             self.linha.contar("melhorado")

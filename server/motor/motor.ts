@@ -397,13 +397,13 @@ export class Motor {
     const choque = this.conflitos(cid, inicio, fim, menos)[0];
     if (choque) {
       const outros = this.clones(cliente).filter((x) => x.id !== cid && x.ativo && !x.revogado_em && x.estado === 'aprovado' && !this.conflitos(x.id, inicio, fim).length);
-      return { pode: false as const, codigo: 'conflito', motivo: `${c.nome} já tem “${choque.titulo}” nesse horário.`, com: { id: choque.id, titulo: choque.titulo, inicio: choque.inicio, fim: choque.fim }, livre: this.proximoLivre(cid, fim, minutos), outros: outros.map((x) => ({ id: x.id, nome: x.nome })) };
+      return { pode: false as const, codigo: 'conflito', motivo: `${c.nome} já tem “${choque.titulo}” nesse horário.`, com: { id: choque.id, titulo: choque.titulo, inicio: choque.inicio, fim: choque.fim }, livre: this.proximoLivre(cid, inicio, minutos, menos), outros: outros.map((x) => ({ id: x.id, nome: x.nome })) };
     }
     // para daqui a pouco, vale quem está ligado agora; para depois, quem esteve ligado no último dia (com aviso se está desligado)
     const agoraMesmo = this.capacidade().vagas, vagas = inicio - this.agora() < 30 * MINUTO ? agoraMesmo : Math.max(agoraMesmo, this.vagasRecentes());
     if (!vagas) return { pode: false as const, codigo: 'sem_servidor', motivo: 'O servidor das reuniões está desligado ou ainda ligando. Nada foi agendado.' };
     const juntas = this.pico(inicio, fim, menos);
-    if (juntas >= vagas) return { pode: false as const, codigo: 'capacidade', motivo: `Nesse horário o servidor já está com ${juntas === 1 ? 'a única reunião que aguenta' : `as ${juntas} reuniões que aguenta`} ao mesmo tempo.`, livre: this.proximoLivre(cid, fim, minutos) };
+    if (juntas >= vagas) return { pode: false as const, codigo: 'capacidade', motivo: `Nesse horário o servidor já está com ${juntas === 1 ? 'a única reunião que aguenta' : `as ${juntas} reuniões que aguenta`} ao mesmo tempo.`, livre: this.proximoLivre(cid, inicio, minutos, menos) };
     if (!agoraMesmo) return { pode: true as const, aviso: 'O servidor das reuniões está desligado agora. Ele precisa estar ligado na hora da reunião.' };
     return { pode: true as const };
   }
@@ -418,10 +418,10 @@ export class Motor {
     return Math.max(0, ...[inicio, ...l.map((r) => Math.max(inicio, r.inicio))].map((t) => l.filter((r) => r.inicio <= t && r.fim > t).length));
   }
 
-  private proximoLivre(cid: string, desde: number, minutos: number): number | null {
+  private proximoLivre(cid: string, desde: number, minutos: number, menos = ''): number | null {
     const vagas = Math.max(this.capacidade().vagas, this.vagasRecentes());
     for (let t = Math.ceil(desde / (15 * MINUTO)) * 15 * MINUTO, i = 0; i < 4 * 24 * 3; i++, t += 15 * MINUTO) {
-      if (!this.conflitos(cid, t, t + minutos * MINUTO).length && (!vagas || this.pico(t, t + minutos * MINUTO) < vagas)) return t;
+      if (!this.conflitos(cid, t, t + minutos * MINUTO, menos).length && (!vagas || this.pico(t, t + minutos * MINUTO, menos) < vagas)) return t;
     }
     return null;
   }
@@ -616,6 +616,7 @@ export class Motor {
       else if (tipo === 'etapa') this.etapa(r, dado);
       else if (tipo === 'minutes') { if (dado.minutes) this.rodar('UPDATE reunioes SET ata = ? WHERE id = ?', JSON.stringify(dado.minutes), r.id); this.evento(r, 'ata', dado); }
       else if (tipo === 'criado') this.criado(r, dado);
+      else if (tipo === 'melhorado') { this.melhorado(r); this.evento(r, tipo, dado); }
       else if (tipo === 'progresso') { // só o último de cada parte interessa
         this.rodar("DELETE FROM eventos WHERE reuniao = ? AND tipo = 'progresso' AND dado LIKE ?", r.id, `{"parte":"${dado.parte === 'voz' ? 'voz' : 'rosto'}"%`);
         this.evento(r, tipo, dado);
@@ -655,10 +656,18 @@ export class Motor {
 
   private criado(r: Reuniao, d: Record<string, unknown>) {
     const ok = d.ok === true;
+    // a criação cedeu a vez a uma reunião e continuou: são as mesmas gravações com mais detalhe, então a aprovação do dono vale
+    if (ok && this.um("SELECT 1 FROM eventos WHERE reuniao = ? AND tipo = 'criado' AND dado LIKE '%\"ok\":true%'", r.id)) {
+      this.rodar('UPDATE clones SET versao = versao + 1 WHERE id = ?', r.clone);
+      if (!d.melhorando) this.melhorado(r);
+      return;
+    }
     this.rodar(`UPDATE clones SET estado = ?, relatorio = ?, versao = versao + ?, ativo = 0, aprovado_em = NULL, consentimento = ? WHERE id = ?`, ok ? 'pronto' : 'falhou', JSON.stringify({ ...d, em: this.agora() }), ok ? 1 : 0,
       JSON.stringify({ ...j<Record<string, unknown>>(this.um<Clone>('SELECT * FROM clones WHERE id = ?', r.clone)!.consentimento, {}), vozConferida: ok }), r.clone);
     this.evento(r, 'criado', d, true);
   }
+
+  private melhorado(r: Reuniao) { this.rodar("UPDATE clones SET relatorio = json_set(relatorio, '$.melhorando', json('false')) WHERE id = ? AND relatorio IS NOT NULL", r.clone); }
 
   /** O trabalhador caiu no meio: outra vaga assume, com a transcrição já feita. */
   private perdeu(r: Reuniao, porque: string) {

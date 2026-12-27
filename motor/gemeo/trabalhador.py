@@ -108,6 +108,8 @@ class Trabalhador:
             if voz.get("rtf") and len(self.sessoes) <= 1:
                 self.medido["voz_ritmo"], mudou = voz["rtf"], True
         for sessao in self.sessoes.values():
+            if not sessao["ps"]:
+                continue  # ainda baixando o clone: o processo não abriu
             with contextlib.suppress(psutil.Error):
                 uso, sessao["mb"] = sessao["ps"].cpu_percent(), sessao["ps"].memory_info().rss / 1e6
                 if sessao["tipo"] != "criacao" and time.time() - sessao["desde"] > 30 and uso:
@@ -121,9 +123,10 @@ class Trabalhador:
     # ── conversa com o motor ────────────────────────────────────────────
 
     async def pulsar(self) -> None:
+        """Sem este sinal, o motor dá a máquina por desligada: nenhuma falha pode encerrar o laço."""
         while True:
-            await self.medir()
-            with contextlib.suppress(httpx.HTTPError):
+            try:
+                await self.medir()
                 corpo = {"id": self.id, "nome": self.nome, "sessoes": list(self.sessoes), "saindo": self.saindo.is_set(), **self.capacidade()}
                 resposta = await self.http.post("/trabalhadores/pulso", json=corpo, timeout=8)
                 if resposta.status_code == 401:
@@ -132,6 +135,10 @@ class Trabalhador:
                     for sessao in resposta.json()["largar"]:
                         self.fechar(sessao)
                     self.motores.esquecer(resposta.json().get("apagados"))
+            except httpx.HTTPError:
+                pass  # o motor está fora do ar; tenta de novo
+            except Exception:  # noqa: BLE001
+                log.exception("falha ao dar sinal")
             await asyncio.sleep(4)
 
     async def ouvir(self) -> None:
@@ -143,7 +150,10 @@ class Trabalhador:
                 for ordem in resposta.json()["ordens"]:
                     depois = max(depois, ordem["n"])
                     self.fazer(self.cumprir(ordem["dado"]))
-            except (httpx.HTTPError, ValueError):
+            except httpx.HTTPError:
+                await asyncio.sleep(1)
+            except Exception:  # noqa: BLE001
+                log.exception("falha ao ouvir o motor")
                 await asyncio.sleep(1)
 
     def fazer(self, trabalho) -> None:

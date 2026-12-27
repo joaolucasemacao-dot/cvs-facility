@@ -6,6 +6,7 @@ import { ESTADOS, PLATAFORMAS, gemeo, paraCampo, quando, viva, type Painel, type
 
 const FUSOS = ['America/Sao_Paulo', 'America/Manaus', 'America/Rio_Branco', 'America/Noronha', 'Europe/Lisbon', 'America/New_York', 'UTC'];
 const MODOS = [['autonomo', 'Conduz sozinho'], ['participar', 'Participa e pede sua aprovação'], ['ouvir', 'Só escuta e resume']] as const;
+const mostrar = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // fora do componente: só rola quando o aviso aparece
 const novoPedido = () => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `p-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 export function Agendar({ painel, aberto, fechar, feito, mudar }: { painel: Painel; aberto: boolean; fechar: () => void; feito: () => void; mudar?: Reuniao | null }) {
@@ -41,7 +42,7 @@ export function Agendar({ painel, aberto, fechar, feito, mudar }: { painel: Pain
             {!mudar && <Field label="O que ele faz"><select className="select" value={f.modo} onChange={(e) => mudo({ modo: e.target.value })}>{MODOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></Field>}
           </div>
           {r && !r.aceita && (
-            <div className={`banner ${r.pendente ? '' : 'bad'}`} role="alert"><div className="grow"><b>{r.pendente ? 'Ainda não está agendada' : 'Não agendei'}</b><p>{r.motivo}</p>
+            <div ref={mostrar} className={`banner ${r.pendente ? '' : 'bad'}`} role="alert"><div className="grow"><b>{r.pendente ? 'Ainda não está agendada' : 'Não agendei'}</b><p>{r.motivo}</p>
               <div className="row wrap mt8">
                 {r.livre ? <button className="btn sm ghost" onClick={() => void mandar({ quando: paraCampo(r.livre!, f.fuso), agora: false })}>Usar {quando(r.livre, f.fuso)}</button> : null}
                 {!mudar && r.outros?.map((o) => <button key={o.id} className="btn sm ghost" onClick={() => void mandar({ clone: o.id })}>Mandar {o.nome}</button>)}

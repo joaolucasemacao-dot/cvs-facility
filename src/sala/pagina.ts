@@ -12,6 +12,8 @@ interface Convite { titulo: string; inicio: number; fim: number; estado: string;
 const chave = location.hash.slice(1);
 const p = new URLSearchParams(chave);
 
+/** as mensagens do programa de vídeo vêm em inglês e não ajudam ninguém */
+const motivo = (e: unknown) => (/[ãçéõáíúê]|reunião/i.test((e as Error).message) ? (e as Error).message : 'O vídeo não abriu. Confira a internet; algumas redes de empresa bloqueiam chamadas de vídeo.');
 async function convite(nome?: string): Promise<Convite> {
   let r: Response;
   try { r = await fetch(`./api/gemeo/convite/${encodeURIComponent(chave)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nome ? { nome } : {}) }); } catch { throw new Error('Sem conexão. Confira a internet e tente de novo.'); }
@@ -67,7 +69,7 @@ function convidado() {
         pessoas: (l) => { const tem = l.some((x) => x.clone && x.camera); clearTimeout(semClone); if (tem) mostrar(); else semClone = window.setTimeout(esperando, 1500); },
         camera: (id, quem, e) => { figuras.get(id)?.remove(); figuras.delete(id); if (e) { const f = el('figure'); f.append(e, el('figcaption', '', quem)); cameras.append(f); figuras.set(id, f); } },
       });
-    } catch (e) { return tela({ titulo: 'Não consegui entrar', texto: (e as Error).message, erro: true }, botao('Tentar de novo', 'forte', () => void entrarComo(nome))); }
+    } catch (e) { return tela({ titulo: 'Não consegui entrar', texto: motivo(e), erro: true }, botao('Tentar de novo', 'forte', () => void entrarComo(nome))); }
     await sala.microfone(true).catch(() => { mudo = true; rotulo.textContent = 'Microfone bloqueado'; mic.classList.add('desligado'); });
     try { acordado = await (navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { /* a tela pode apagar; a conversa continua */ }
     window.setInterval(() => { if (sala && !document.hidden) agulha.style.height = `${Math.min(100, Math.round(sala.volume() * 220))}%`; }, 160);
@@ -99,7 +101,7 @@ function ponte(assistida: boolean) {
   };
   if (!assistida) {
     // num serviço de ponte, o microfone desta página é o som da reunião
-    void (async () => { try { const s = await comecar(); await s.microfone(true); await s.liberarSom(); } catch (e) { tela({ titulo: 'Não consegui entrar', texto: (e as Error).message, erro: true }); } })();
+    void (async () => { try { const s = await comecar(); await s.microfone(true); await s.liberarSom(); } catch (e) { tela({ titulo: 'Não consegui entrar', texto: motivo(e), erro: true }); } })();
     return;
   }
   const passos = el('ol'); for (const t of ['Entre na reunião (Meet, Zoom ou Teams) em outra aba deste computador.', 'Toque no botão abaixo e escolha a aba da reunião, com “compartilhar áudio da aba” marcado. É assim que o clone ouve.', 'Na reunião, use “Apresentar uma guia” e escolha ESTA aba, também com o áudio. É assim que todos veem e ouvem o clone.', 'Avise os participantes de que é um clone de inteligência artificial. Ele também avisa quando começar a falar.']) passos.append(el('li', '', t));
@@ -117,7 +119,7 @@ function ponte(assistida: boolean) {
       const s = await comecar();
       await s.somDaAba(som); await s.liberarSom();
       som.onended = () => mostrar(el('p', '', 'O clone parou de ouvir a reunião.'), botao('Escolher a aba de novo', 'forte', () => location.reload()));
-    } catch (e) { mostrar(el('p', 'erro', (e as Error).message), botao('Tentar de novo', 'forte', () => location.reload())); }
+    } catch (e) { mostrar(el('p', 'erro', motivo(e)), botao('Tentar de novo', 'forte', () => location.reload())); }
   });
   mostrar(el('b', '', 'Levar o clone para a reunião'), passos, ligar, erro);
 }

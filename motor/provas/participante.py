@@ -126,6 +126,11 @@ class Participante:
         """Quantas vezes a imagem parou por mais de 250 ms."""
         return int((np.diff(self.quadros) > 0.25).sum()) if len(self.quadros) > 1 else 0
 
+    def silencios(self, desde: float, menor: float = 0.35) -> list[float]:
+        """Os silêncios no meio da resposta do clone, em segundos: é o que a pessoa sente como engasgo."""
+        voz = [q for q, v in self.ouvido if q >= desde and v > 250]
+        return [round(b - a, 1) for a, b in zip(voz, voz[1:]) if b - a > menor]
+
     async def sair(self) -> None:
         for tarefa in self._tarefas:
             tarefa.cancel()
@@ -134,3 +139,5 @@ class Participante:
             self.video.release()
         if self.guardar and self.gravado:
             soundfile.write(str(self.guardar) + ".wav", np.concatenate(self.gravado), 24_000)
+            # A hora em que cada som e cada imagem chegou: sem ela não dá para medir a sincronia da boca.
+            np.savez(str(self.guardar) + ".horas.npz", som=[q for q, _ in self.ouvido], imagem=self.quadros)

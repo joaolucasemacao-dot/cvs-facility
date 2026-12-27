@@ -60,6 +60,8 @@ class Som:
         while self.itens and cheio < AMOSTRAS:
             item = self.itens[0]
             if isinstance(item, tuple):
+                if item[0] == "inicio" and len(self.itens) == 1:
+                    break  # a frase só começa quando há som: antes disso, a pessoa ainda está esperando
                 marcas.append(self.itens.popleft())
                 continue
             parte = item[: AMOSTRAS - cheio]

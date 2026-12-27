@@ -249,7 +249,7 @@ class Sessao:
             )
             comecos = Openers(voz)
             comecos.intro = apresentacao(persona.name)
-            ajudantes.append(asyncio.create_task(comecos.prepare(fala, phrases=False)))  # já vêm prontos da criação; só faltam se a voz mudou
+            comecos.load(fala)
             painel = Painel(self.linha)
             memoria = Memory(Path(t["pasta"]))  # memória só desta sessão: nada passa de uma reunião para outra
             for doc in t.get("documentos") or []:
@@ -278,6 +278,7 @@ class Sessao:
             ajudantes += [
                 asyncio.create_task(self._ordens(painel, conversa)), asyncio.create_task(self._sala(palco, conversa)),
                 asyncio.create_task(self._medir(palco, servicos)), asyncio.create_task(self._perdida()),
+                asyncio.create_task(self._ensaiar(comecos, conversa)),
             ]  # fmt: skip
             vivas = {principal, *ajudantes}
             while not self.fim.done() and not principal.done():
@@ -334,6 +335,24 @@ class Sessao:
                 conversa.speech = SPEECH_DEFAULTS | ordem.get("fala", {})
                 continue
             painel.mandar(ordem)
+
+    async def _ensaiar(self, comecos: Openers, conversa) -> None:
+        """As palavrinhas já vêm prontas da criação; só faltam se a voz mudou. Quem está conversando passa na frente."""
+        calmo_desde = 0.0
+
+        def ocupado() -> bool:
+            nonlocal calmo_desde
+            if conversa.reply is not None or conversa._answering or conversa.detector.active:
+                calmo_desde = time.time()
+            return time.time() - calmo_desde < 6
+
+        while True:
+            falta_dizer = not getattr(conversa, "introduced", True)
+            if not falta_dizer and not ocupado():
+                comecos.intro = ""  # já se apresentou: gravar isso agora só ocuparia a voz
+            if not ocupado() and not (falta_dizer and conversa.palco.pessoas()):  # com gente na sala, primeiro ele se apresenta
+                await comecos.prepare(conversa.speech, stop=ocupado, phrases=False)
+            await asyncio.sleep(2)
 
     async def _sala(self, palco: Palco, conversa) -> None:
         """Quem entrou, quem saiu, e o fim da reunião quando todos vão embora."""

@@ -35,16 +35,16 @@ function usePainel() {
 
 export function ClonePage({ route }: { route: string }) {
   const [, , a = '', b = '', c = ''] = route.split('/'), { p, erro, recarregar } = usePainel();
-  if (a === 'demonstracao') return <div className="page"><Topo /><Demo /></div>;
-  if (a === 'validacao') return <div className="page"><Topo /><Validacao /></div>;
-  if (!connectorConf()) return <div className="page"><Topo /><div className="card"><Empty icon={<Sparkles size={22} />} title="Conecte o servidor da empresa" text="O clone é criado e fala a partir do servidor da CVS, para funcionar até em celular antigo. Conecte o servidor uma vez e volte aqui." action={<div className="row wrap" style={{ justifyContent: 'center' }}><a className="btn primary" href="#/integracoes">Conectar</a><a className="btn ghost" href="#/clone/demonstracao">Ver demonstração</a></div>} /></div></div>;
-  if (!p) return <div className="page"><Topo />{erro ? <div className="banner bad"><span className="grow">{erro}</span><button className="btn sm ghost" onClick={recarregar}>Tentar de novo</button></div> : <div className="card row"><Spinner /> Abrindo…</div>}</div>;
-  if (a === 'novo') return <div className="page"><Topo /><Novo recarregar={recarregar} /></div>;
-  if (a === 'reuniao' && b) return <div className="page"><Topo /><AoVivo key={b} id={b} /></div>;
-  if (a === 'c' && b) return <div className="page"><Topo /><UmClone key={b} id={b} aba={c} recarregar={recarregar} /></div>;
+  if (a === 'demonstracao') return <div className="page cl-tela"><Topo /><Demo /></div>;
+  if (a === 'validacao') return <div className="page cl-tela"><Topo /><Validacao /></div>;
+  if (!connectorConf()) return <div className="page cl-tela"><Topo /><div className="card"><Empty icon={<Sparkles size={22} />} title="Conecte o servidor da empresa" text="O clone é criado e fala a partir do servidor da CVS, para funcionar até em celular antigo. Conecte o servidor uma vez e volte aqui." action={<div className="row wrap" style={{ justifyContent: 'center' }}><a className="btn primary" href="#/integracoes">Conectar</a><a className="btn ghost" href="#/clone/demonstracao">Ver demonstração</a></div>} /></div></div>;
+  if (!p) return <div className="page cl-tela"><Topo />{erro ? <div className="banner bad"><span className="grow">{erro}</span><button className="btn sm ghost" onClick={recarregar}>Tentar de novo</button></div> : <div className="card row"><Spinner /> Abrindo…</div>}</div>;
+  if (a === 'novo') return <div className="page cl-tela"><Topo /><Novo recarregar={recarregar} /></div>;
+  if (a === 'reuniao' && b) return <div className="page cl-tela"><Topo /><AoVivo key={b} id={b} /></div>;
+  if (a === 'c' && b) return <div className="page cl-tela"><Topo /><UmClone key={b} id={b} aba={c} recarregar={recarregar} /></div>;
   const aba = a === 'reunioes' || a === 'atividade' ? a : 'clones';
   return (
-    <div className="page">
+    <div className="page cl-tela">
       <Topo />
       {!p.ligado && <div className="banner bad" role="status"><div><b>O servidor das reuniões está fora do ar.</b> O resto da CVS e o Joe continuam funcionando. Pedidos feitos agora ficam guardados e só são confirmados quando ele voltar.</div></div>}
       {p.ligado && p.capacidade?.situacao === 'sem_servidor' && <div className="banner bad" role="status">{p.capacidade.mensagem} Para criar um clone também é preciso ligá-lo.</div>}

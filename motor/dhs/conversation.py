@@ -81,6 +81,8 @@ class Playback:
     """Quanto áudio o navegador ainda tem para tocar e quanto falta juntar para a fala não engasgar."""
 
     CHARS_PER_SECOND = 13.0
+    BREATHLESS = 1.6  # segundos de trabalho por segundo de fala a partir dos quais não dá para falar aos pedacinhos
+    WORTH = 2.0  # nesse caso, o menor pedaço que sai sozinho, em segundos
     RESERVE = 0.3  # os pedaços não chegam em ritmo certo nem quando a voz é mais rápida que a fala
 
     def __init__(self, clock=time.perf_counter):
@@ -729,10 +731,10 @@ class Conversation:
             return
         body = self.voice.request_body(text, self.speech, sentence_id)
         cushion = reply.playback.cushion(len(text), self._voice_rtf) * SAMPLE_RATE * 2  # em bytes
-        held, said = bytearray(), 0
+        held, said, made, rtf = bytearray(), 0, 0, self._voice_rtf
         lips = self.lips.start() if self.lips else None
         started = time.perf_counter()
-        first = None
+        first, early = None, 0
         await self._when_confirmed(reply, self._audio_begin, reply.turn, sentence_id)
         waiting = self.take_turns and reply.playback.ahead < 0.15  # alguém espera: a frase começa direto na voz
         async with self.services.http.stream(
@@ -741,21 +743,29 @@ class Conversation:
             if response.status_code != 200:
                 raise RuntimeError("o motor de voz recusou a frase")
             async for chunk in response.aiter_bytes():
-                first = first or time.perf_counter() - started
+                if first is None:
+                    first, early = time.perf_counter() - started, len(chunk)
                 held += chunk
+                made += len(chunk)
+                if cushion and made - early > SAMPLE_RATE * 2:
+                    # O ritmo desta frase, e não o da última medição: com a máquina cheia, a voz fica bem mais lenta.
+                    rtf = max(self._voice_rtf or 0, (time.perf_counter() - started - first) / ((made - early) / 2 / SAMPLE_RATE))
+                    cushion = reply.playback.cushion(self._left(text, said), rtf) * SAMPLE_RATE * 2
                 if waiting and (waiting := not skip_silence(held)):
                     continue
                 # Numa máquina lenta, esperar a frase inteira deixa um silêncio. Se já há uma parte até a vírgula, ela sai:
                 # a espera pelo resto cai onde qualquer pessoa pararia.
                 whole = len(held) >= cushion
                 cut = len(held) // 2 * 2 if whole else breath(held) if reply.playback.ahead < 0.1 else 0
+                # Muito lenta, cada pausa viraria um buraco maior que a fala: só sai um pedaço que valha a espera.
+                if not whole and (rtf or 0) > Playback.BREATHLESS and cut < Playback.WORTH * SAMPLE_RATE * 2:
+                    cut = 0
                 if cut:
                     await self._when_confirmed(reply, self._play, reply, bytes(held[:cut]), lips)
                     del held[:cut]
                     if not whole:
                         said += cut
-                        left = max(0, len(text) - round(said / 2 / SAMPLE_RATE * Playback.CHARS_PER_SECOND))
-                        cushion = reply.playback.cushion(left, self._voice_rtf) * SAMPLE_RATE * 2
+                        cushion = reply.playback.cushion(self._left(text, said), rtf) * SAMPLE_RATE * 2
                     else:
                         cushion = 0
         if first is None:
@@ -767,6 +777,11 @@ class Conversation:
         if lips:
             await self._when_confirmed(reply, self._last_mouths, reply, lips)
         await self._when_confirmed(reply, self._audio_end, reply.turn, sentence_id)
+
+    @staticmethod
+    def _left(text: str, said: int) -> int:
+        """Letras que ainda faltam falar, pelo som que já saiu."""
+        return max(0, len(text) - round(said / 2 / SAMPLE_RATE * Playback.CHARS_PER_SECOND))
 
     async def _speak_opener(self, reply: Reply, sentence_id: str) -> None:
         lips = self.lips.start() if self.lips else None

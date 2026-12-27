@@ -14,7 +14,7 @@ Cada problema foi confirmado lendo o código ou medindo, e não por suposição.
 | 3 | Crítica | Entrar numa reunião exigia alguém compartilhando uma aba | O clone nunca chegava sozinho | Sala própria da CVS, onde ele entra sem ajuda. Meet, Zoom e Teams: ver [PLATAFORMAS.md](PLATAFORMAS.md) | Corrigido na sala; plataformas dependem de terceiros |
 | 4 | Alta | A voz era um recurso só, sem fila: dois pedidos juntos se atropelavam | Falas cortadas com dois clones | Fila por ordem de chegada, dividida em blocos | Corrigido |
 | 5 | Alta | As frases de abertura gravadas eram ligadas ao número do perfil, e não ao clone | Recriar o clone perdia as aberturas | Vão junto com o pacote do clone | Corrigido |
-| 6 | Alta | As frases de abertura que faltavam eram geradas durante a reunião | Demoras de 20 a 50 s com três reuniões | São feitas na criação; na reunião, nunca | Corrigido |
+| 6 | Alta | As frases de abertura que faltavam eram geradas durante a reunião | Demoras de 20 a 50 s com três reuniões | São feitas na criação. Se a voz foi ajustada depois, ele só as grava quando ninguém está falando | Corrigido |
 | 7 | Alta | O cérebro local relia toda a personalidade a cada troca de reunião | Primeira resposta lenta | O estado lido fica guardado e é recarregado | Corrigido |
 | 8 | Alta | O cérebro local disputava processador com a voz e podia parar | Silêncios longos | Prioridade menor e espera sem ocupar o processador | Corrigido |
 | 9 | Média | O modelo pequeno, às vezes, dizia ser “um modelo de linguagem” | Quebra a identidade do clone | Frase trocada antes de ser falada | Corrigido |
@@ -36,6 +36,20 @@ Cada problema foi confirmado lendo o código ou medindo, e não por suposição.
 | 20 | Alta | O plano atual do servidor (Render) não transmite vídeo por UDP nem tem processador para isso | O clone não roda ali | O motor fica em outra máquina; a CVS fala com ele por endereço e chave | Preparado; falta contratar a máquina |
 | 21 | Média | A CVS regrava o documento de estado inteiro a cada mudança | Lentidão com muita agenda | As reuniões do clone ficam em tabela própria | Contornado |
 | 22 | Média | As ferramentas do Joe eram imediatas, sem espera por outro serviço | Não dava para consultar agenda externa | Aceitam operações demoradas, com limite de tempo | Corrigido |
+
+## Achados usando o app de ponta a ponta
+
+Testes no navegador, com rosto e voz sintéticos passando pela câmera e pelo microfone, do cadastro à reunião.
+
+| # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
+| --- | --- | --- | --- | --- | --- |
+| 23 | Alta | O clone era entregue antes de ter a apresentação e as palavrinhas gravadas | Quem abria o teste logo em seguida esperava até 12 s pela resposta | Elas são gravadas junto com a voz, enquanto o rosto é desenhado | Corrigido |
+| 24 | Alta | A conferência da autorização recusava quem abre pouco a boca | Pessoa legítima não passava | Mede o movimento de toda a boca, e não só do queixo | Corrigido |
+| 25 | Média | O horário livre sugerido pulava vagas e contava a própria reunião que estava mudando | Sugestão mais tarde que o necessário | Procura a partir do horário pedido e ignora a reunião em mudança | Corrigido, com teste |
+| 26 | Média | No celular, o aviso de conflito aparecia fora da tela | Parecia que o botão não funcionava | A tela rola até o aviso | Corrigido |
+| 27 | Média | O progresso do rosto voltava de 94% para 28% a cada posição da cabeça | Parecia ter recomeçado | A conta passou a ser do rosto inteiro | Corrigido |
+| 28 | Baixa | Falha do vídeo mostrava a mensagem técnica em inglês | O cliente não entendia | Mensagem simples, com o que conferir | Corrigido |
+| 29 | Baixa | Na lista da equipe não havia entrada para o Digital Twin | Difícil de achar no celular | Cartão na equipe, além do início | Corrigido |
 
 ## O que já estava bom e foi mantido
 

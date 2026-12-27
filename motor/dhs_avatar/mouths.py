@@ -455,18 +455,20 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
         return found
 
     if todo:
-        tell(0.15, "Carregando o desenhista da boca")
+        tell(0.15 + 0.8 * (len(plan.views) - len(todo)) / len(plan.views), "Carregando o desenhista da boca")
         portrait = Portrait(MODELS)
     for n in todo:
         moments = [time.monotonic()]
 
-        def drawn(moments=moments) -> None:
+        ready = len(plan.views) - len(todo) + todo.index(n)  # a conta é do rosto inteiro, e não desta posição da cabeça
+
+        def drawn(moments=moments, ready=ready) -> None:
             moments.append(time.monotonic())
             done, recent = len(moments) - 1, moments[-7:]
             # Só o ritmo de agora: no começo a voz também usa o processador, e a conta sairia pessimista.
-            left = (recent[-1] - recent[0]) / (len(recent) - 1) * (len(lips) - done)
+            left = (recent[-1] - recent[0]) / (len(recent) - 1) * (len(lips) * (len(plan.views) - ready) - done)
             wait = f", falta cerca de {round(left / 60)} min" if left >= 90 and done >= 3 else ""
-            tell(0.15 + 0.8 * done / len(lips), f"Desenhando a sua boca em cada som da fala{wait}")
+            tell(0.15 + 0.8 * (ready + done / len(lips)) / len(plan.views), f"Desenhando a sua boca em cada som da fala{wait}")
 
         frame = read_frames(face_dir / plan.video, {plan.views[n]}, plan.size)[plan.views[n]]
         images, corner = draw(portrait, frame, plan.points[plan.views[n]], lips, rest, drawn)
