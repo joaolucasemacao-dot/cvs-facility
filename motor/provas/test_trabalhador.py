@@ -91,5 +91,13 @@ class Vagas(unittest.TestCase):
         self.assertEqual(self.conta(4, voz_ritmo=6.0, video_nucleos=0.6)["vagas"], 1)
 
 
+class Pecas(unittest.TestCase):
+    def test_o_que_a_primeira_instalacao_precisa_esta_no_projeto(self):
+        """Quem já tem os modelos convertidos não percebe a falta; quem instala do zero, sim."""
+        from dhs_voice.weights import MOLDS
+
+        self.assertEqual({a.stem for a in MOLDS.glob("*.onnx")}, {"decoder", "reader", "speaker"})
+
+
 if __name__ == "__main__":
     unittest.main()

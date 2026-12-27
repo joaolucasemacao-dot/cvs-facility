@@ -10,7 +10,7 @@ Cada problema foi confirmado lendo o código ou medindo, e não por suposição.
 | # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Crítica | O rosto era montado no navegador de quem assistia, depois de baixar de 8 a 11 MB de vídeo e as bocas | Celular antigo travava ou nem abria | O servidor monta cada quadro e envia vídeo pronto (H.264/VP8 por WebRTC) | Corrigido e medido |
-| 2 | Crítica | O estúdio atendia uma conversa por instalação | Nenhuma reunião em paralelo | Um processo por reunião, coordenado pelo Motor de Reuniões | Corrigido. Três ao mesmo tempo funcionam, com resposta lenta nesta máquina (ver 40) |
+| 2 | Crítica | O estúdio atendia uma conversa por instalação | Nenhuma reunião em paralelo | Um processo por reunião, coordenado pelo Motor de Reuniões | Corrigido. Três ao mesmo tempo funcionam, com resposta lenta nesta máquina (ver 45) |
 | 3 | Crítica | Entrar numa reunião exigia alguém compartilhando uma aba | O clone nunca chegava sozinho | Sala própria da CVS, onde ele entra sem ajuda. Meet, Zoom e Teams: ver [PLATAFORMAS.md](PLATAFORMAS.md) | Corrigido na sala; plataformas dependem de terceiros |
 | 4 | Alta | A voz era um recurso só, sem fila: dois pedidos juntos se atropelavam | Falas cortadas com dois clones | Fila por ordem de chegada, dividida em blocos | Corrigido |
 | 5 | Alta | As frases de abertura gravadas eram ligadas ao número do perfil, e não ao clone | Recriar o clone perdia as aberturas | Vão junto com o pacote do clone | Corrigido |
@@ -67,7 +67,12 @@ Reuniões reais, com a rede cortada, programas encerrados à força e três clon
 | 37 | Média | A queda da internet não aparecia na tela do convidado | Pessoa falava sozinha | Aviso em 2 s e volta automática | Corrigido e testado com corte real de rede |
 | 38 | Média | Dois servidores na mesma pasta apagavam os arquivos um do outro | Reuniões caindo | O segundo se recusa a abrir | Corrigido, com teste |
 | 39 | Média | A conta de vagas ignorava que cada vídeo a mais deixa a voz mais lenta | Prometia vagas demais | A conta inclui essa disputa | Corrigido, com teste |
-| 40 | **Crítica** | Sem placa de vídeo, a resposta com conteúdo leva de 5 a 11 s, e mais com várias reuniões | Não é qualidade de venda | Máquina com mais núcleos ou placa. Ver [QUALIDADE.md](QUALIDADE.md) | **Aberto: depende de contratar a máquina** |
+| 40 | Crítica | Faltavam no projeto os moldes que convertem a voz | Numa instalação nova, o clone nunca ligaria | Moldes incluídos, com teste | Corrigido; descoberto montando a instalação do zero |
+| 41 | Crítica | O cérebro local fechava com “instrução ilegal” em processadores Intel novos | Numa instalação nova, o clone nunca ligaria | Imagem base com compilador mais novo | Corrigido |
+| 42 | Alta | Um pico de uso podia deixar a máquina com zero vagas para sempre | Servidor parado sem motivo | O mínimo é uma vaga, e a medida se refaz | Corrigido, com teste |
+| 43 | Alta | Um servidor desligado por mais de um dia não sabia dos clones revogados | A personalidade lida continuava no disco dele | Ele pergunta por cada clone que ainda guarda | Corrigido, com teste |
+| 44 | Média | “Apagar também o histórico” apagava sem confirmar | Perda por toque errado | Pede confirmação | Corrigido e testado |
+| 45 | **Crítica** | Sem placa de vídeo, a resposta com conteúdo leva de 5 a 11 s, e mais com várias reuniões | Não é qualidade de venda | Máquina com mais núcleos ou placa. Ver [QUALIDADE.md](QUALIDADE.md) | **Aberto: depende de contratar a máquina** |
 
 ## O que já estava bom e foi mantido
 

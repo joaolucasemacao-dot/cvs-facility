@@ -37,6 +37,7 @@ services:
     build: { context: .., dockerfile: instalar/Trabalhador.Dockerfile }
     restart: unless-stopped
     depends_on: [motor]
+    ulimits: { nice: 30 } # deixa a voz e o cérebro passarem na frente do vídeo (prioridade até -10)
     volumes: ["modelos:/modelos", "trabalho:/dados"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
