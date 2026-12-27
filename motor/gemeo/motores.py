@@ -38,7 +38,7 @@ def abrir_junto(comando: list[str], **opcoes) -> subprocess.Popen:
 
 
 def ceder(pid: int, quanto: int) -> None:
-    """Quem passa na frente quando falta processador: cérebro (0), voz e ouvido (2), vídeo (10).
+    """Quem passa na frente quando falta processador: cérebro (0), voz e ouvido (2), vídeo (5). Com o vídeo em 10, ele caía a 11 quadros por segundo.
 
     As linhas de trabalho do cérebro e da voz andam em passo: basta uma ficar esperando para todas esperarem. Com três vídeos
     na mesma máquina, ler 25 palavras levava 10 s e falar uma frase, 60 s. Um quadro a menos por segundo não se nota; um

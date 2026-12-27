@@ -1,6 +1,7 @@
 """python -m unittest provas.test_trabalhador: o sinal de vida do trabalhador não pode parar por nada."""
 import asyncio
 import contextlib
+import json
 import os
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ class Pulso(unittest.IsolatedAsyncioTestCase):
 
         def motor(pedido: httpx.Request) -> httpx.Response:
             self.pulsos.append(pedido.url.path)
+            self.ultimo = json.loads(pedido.content or b"{}")
             return httpx.Response(200, json={"largar": [], "apagados": []})
 
         self.t.http = httpx.AsyncClient(base_url="http://motor/motor", transport=httpx.MockTransport(motor))
@@ -48,6 +50,19 @@ class Pulso(unittest.IsolatedAsyncioTestCase):
 
         self.t.medir = quebra
         self.assertTrue(await self.rodar(0.5))
+
+    async def test_ao_desligar_se_despede_na_hora(self):
+        async def nada(*_):
+            pass
+
+        self.t.motores.ligar = self.t.motores.desligar = self.t.ouvir = nada
+        tarefa = asyncio.create_task(self.t.rodar())
+        await asyncio.sleep(0.3)
+        antes = len(self.pulsos)
+        self.t.saindo.set()
+        await asyncio.wait_for(tarefa, 3)
+        self.assertGreater(len(self.pulsos), antes)
+        self.assertTrue(self.ultimo["saindo"])
 
     async def test_dois_servidores_na_mesma_pasta_nao(self):
         from pathlib import Path

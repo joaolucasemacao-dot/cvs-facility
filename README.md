@@ -154,6 +154,18 @@ Os agentes respondem em texto e, ao mesmo tempo, **falam a resposta**.
 
 O app publicado nunca tenta acessar o `localhost` de ninguém.
 
+## CVS Digital Twin
+
+O clone digital do dono, com o rosto e a voz dele, que participa de reuniões. Fica no app em **Início → CVS Digital Twin**, e o Joe
+agenda pelo WhatsApp. O clone sempre avisa que é uma inteligência artificial e só entra em reuniões depois de testado e aprovado.
+
+O trabalho pesado roda em outra máquina, o **Motor de Reuniões** (`server/motor` e `motor/`). Sem ele, o resto da CVS funciona igual.
+
+- [Instalar o servidor dos clones](docs/gemeo/INSTALAR.md)
+- [Qualidade medida do rosto e da voz](docs/gemeo/QUALIDADE.md)
+- [Meet, Zoom e Teams: o que dá e o que não dá](docs/gemeo/PLATAFORMAS.md)
+- [Auditoria: problemas e correções](docs/gemeo/AUDITORIA.md)
+
 ## Consumo de IA e custo
 
 Em **Ajustes › Consumo de IA** o app mostra os tokens usados hoje e no mês, o custo estimado (US$ e R$, com a cotação que você informar) e a projeção do mês — incluindo o Joe no WhatsApp quando o servidor está ligado (`GET /api/consumo`). Dentro do Claude, os agentes usam o plano do Claude de quem está usando (sem cobrança por token).

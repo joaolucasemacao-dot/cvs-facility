@@ -163,12 +163,12 @@
  },
  {
   "funcao": "Retirar a autorização e apagar o clone",
-  "estado": "Implementado",
-  "teste": "",
-  "resultado": "",
-  "evidencia": "",
-  "erros": "",
-  "correcoes": ""
+  "estado": "Testado",
+  "teste": "Pela tela: retirar a autorização e, depois, apagar o histórico. Os arquivos foram procurados no disco dos servidores.",
+  "resultado": "Rosto, voz, documentos e personalidade somem do disco em segundos. A reunião marcada é cancelada, e o clone não pode mais ser usado.",
+  "evidencia": "docs/gemeo/AUDITORIA.md, itens 43 e 44, e tests/server/motor.test.ts",
+  "erros": "Um servidor desligado por mais de um dia não era avisado; o histórico era apagado sem confirmar.",
+  "correcoes": "Os dois foram corrigidos."
  },
  {
   "funcao": "Google Meet, entrada automática",
@@ -207,13 +207,13 @@
   "correcoes": "Precisa de conta ou de servidor próprio."
  },
  {
-  "funcao": "Instalação no servidor definitivo",
-  "estado": "Implementado",
-  "teste": "Os arquivos existem, mas a instalação nunca foi montada.",
-  "resultado": "",
-  "evidencia": "docs/gemeo/INSTALAR.md",
-  "erros": "",
-  "correcoes": "Falta contratar a máquina."
+  "funcao": "Instalação do zero, com Docker",
+  "estado": "Testado",
+  "teste": "As quatro partes montadas e ligadas com o arquivo oficial de instalação, sem nada pronto: conversão dos modelos, clones no cofre e uma reunião.",
+  "resultado": "Funciona. Faltou testar a parte de internet: domínio, certificado e a instalação de pacotes do Debian, bloqueada neste ambiente.",
+  "evidencia": "motor/instalar e docs/gemeo/AUDITORIA.md, itens 40 e 41",
+  "erros": "Faltavam os moldes da voz, e o cérebro fechava em processadores Intel novos: numa máquina nova, o clone nunca ligaria.",
+  "correcoes": "Os dois foram corrigidos. Falta contratar a máquina."
  },
  {
   "funcao": "Voz e rosto em placa de vídeo",

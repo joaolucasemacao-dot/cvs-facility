@@ -166,19 +166,25 @@ class Trabalhador:
         while True:
             try:
                 await self.medir()
-                corpo = {"id": self.id, "nome": self.nome, "sessoes": list(self.sessoes), "saindo": self.saindo.is_set(), "guardados": self.motores.guardados(), **self.capacidade()}
-                resposta = await self.http.post("/trabalhadores/pulso", json=corpo, timeout=8)
-                if resposta.status_code == 401:
-                    log.error("o motor recusou a chave deste trabalhador")
-                elif resposta.is_success:
-                    for sessao in resposta.json()["largar"]:
-                        self.fechar(sessao)
-                    self.motores.esquecer(resposta.json().get("apagados"))
-            except httpx.HTTPError:
-                pass  # o motor está fora do ar; tenta de novo
             except Exception:  # noqa: BLE001
-                log.exception("falha ao dar sinal")
+                log.exception("falha ao medir")
+            await self.avisar()
             await asyncio.sleep(4)
+
+    async def avisar(self) -> None:
+        try:
+            corpo = {"id": self.id, "nome": self.nome, "sessoes": list(self.sessoes), "saindo": self.saindo.is_set(), "guardados": self.motores.guardados(), **self.capacidade()}
+            resposta = await self.http.post("/trabalhadores/pulso", json=corpo, timeout=8)
+            if resposta.status_code == 401:
+                log.error("o motor recusou a chave deste trabalhador")
+            elif resposta.is_success:
+                for sessao in resposta.json()["largar"]:
+                    self.fechar(sessao)
+                self.motores.esquecer(resposta.json().get("apagados"))
+        except httpx.HTTPError:
+            pass  # o motor está fora do ar; tenta de novo
+        except Exception:  # noqa: BLE001
+            log.exception("falha ao dar sinal")
 
     async def ouvir(self) -> None:
         depois = 0
@@ -248,7 +254,7 @@ class Trabalhador:
                     [sys.executable, "-m", modulo, str(arquivo)], stdout=saida, stderr=saida, cwd=PASTA,
                     env={**ambiente, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "1"},
                 )  # fmt: skip
-            ceder(registro["processo"].pid, 10)
+            ceder(registro["processo"].pid, 5)
             registro["ps"] = psutil.Process(registro["processo"].pid)
             registro["ps"].cpu_percent()
             codigo = await asyncio.to_thread(registro["processo"].wait)
@@ -318,6 +324,7 @@ class Trabalhador:
             ouvinte = asyncio.create_task(self.ouvir())
             await self.saindo.wait()
             ouvinte.cancel()
+            await self.avisar()  # nada novo vem para cá
             for sessao in list(self.sessoes):
                 self.fechar(sessao)
             limite = time.time() + 15
@@ -325,6 +332,7 @@ class Trabalhador:
                 await asyncio.sleep(0.2)
         finally:
             pulso.cancel()
+            await self.avisar()  # sem isto, o motor esperaria 30 s para passar as reuniões a outro
             await self.motores.desligar()
             shutil.rmtree(self.pasta, ignore_errors=True)
 
