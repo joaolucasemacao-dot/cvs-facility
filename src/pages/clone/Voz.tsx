@@ -9,7 +9,7 @@ const TEXTOS: { id: Passo; titulo: string; porque: string; obrigatorio: boolean 
   { id: 'explicacao', titulo: 'Explicando alguma coisa', porque: 'Deixa o clone com o seu tom de reunião.', obrigatorio: false },
   { id: 'entusiasmo', titulo: 'Com entusiasmo', porque: 'Ensina a sua animação ao clone.', obrigatorio: false },
 ];
-const ritmo = (p: number) => (p < 115 ? 'calmo' : p > 175 ? 'rápido' : 'natural'), melodia = (s: number) => (s < 5 ? 'mais constante' : s > 11 ? 'bem expressiva' : 'natural');
+const ritmo = (p: number) => (p < 115 ? 'calmo' : p > 205 ? 'rápido' : 'natural'), melodia = (s: number) => (s < 5 ? 'mais constante' : s > 11 ? 'bem expressiva' : 'natural');
 
 export function Voz({ clone, mudou, seguir }: { clone: Clone; mudou: (c: Clone) => void; seguir: () => void }) {
   const [aberto, setAberto] = useState<Passo | null>(null), [fase, setFase] = useState<'pronto' | 'abrindo' | 'gravando' | 'conferindo'>('pronto');
@@ -65,7 +65,7 @@ export function Voz({ clone, mudou, seguir }: { clone: Clone; mudou: (c: Clone) 
       {semRede && <div className="banner mt12" role="status"><Spinner /> Sem internet. A gravação continua sozinha quando a conexão voltar.</div>}
       <ul className="cl-lista mt12">
         {TEXTOS.map((t) => {
-          const p = clone.passos[t.id], a = p?.analise, m = a?.medidas, ativo = mostrar === t.id;
+          const p = clone.passos[t.id], ativo = mostrar === t.id, a = ativo && fase !== 'pronto' ? undefined : p?.analise, m = a?.medidas;
           return (
             <li key={t.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
               <div className="row between wrap">
@@ -76,7 +76,7 @@ export function Voz({ clone, mudou, seguir }: { clone: Clone; mudou: (c: Clone) 
               {ativo && (
                 <div className="stack">
                   <p className="small text2">{t.porque}</p>
-                  {fase === 'gravando' && t.id === 'autorizacao' && <div className="cl-camera larga" style={{ maxWidth: 260 }}><video ref={video} muted playsInline autoPlay /></div>}
+                  {fase === 'gravando' && t.id === 'autorizacao' && <div className="cl-camera" style={{ maxWidth: 170, borderRadius: 18 }}><video ref={video} muted playsInline autoPlay /></div>}
                   <p className="cl-texto">{clone.textos[t.id]}</p>
                   {fase === 'gravando' && <div className="cl-nivel" aria-label="Volume do microfone"><i ref={nivel} /></div>}
                   <div className="row wrap">

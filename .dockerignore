@@ -6,3 +6,5 @@ data
 voz/*
 !voz/navegador
 public/voz-navegador
+motor/modelos
+motor/dados

@@ -173,5 +173,8 @@ class Conferente:
     def _boca_acompanha(self, arquivo: Path, fala: list[tuple[float, float]]) -> bool:
         """Quem autoriza está mesmo ali, falando: a boca se mexe durante a fala. Não é prova contra um vídeo falso."""
         quadros, _ = quadros_de(arquivo, 8)
-        bocas = [r.mouth_open for q in quadros[:120] if (r := self.analisador.read(q)).box]
-        return len(bocas) >= 0.6 * min(120, len(quadros)) and float(np.percentile(bocas, 90) - np.percentile(bocas, 10)) > 0.03
+        bocas = np.array([r.mouth for q in quadros[:120] if (r := self.analisador.read(q)).box])
+        if len(bocas) < max(4, 0.6 * min(120, len(quadros))):
+            return False
+        # o quanto a boca muda de um quadro para o outro: quem fala passa de 0,5; calado, sorrindo ou virando, fica abaixo de 0,05
+        return float(np.abs(np.diff(bocas, axis=0)).sum(1).mean()) > 0.2

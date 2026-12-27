@@ -18,16 +18,18 @@ import './clone.css';
 
 const ESTADO: Record<CloneResumo['estado'], [string, string]> = { rascunho: ['Falta terminar', 'warn'], criando: ['Sendo criado', 'warn'], falhou: ['Precisa de atenção', 'bad'], pronto: ['Falta testar e aprovar', 'warn'], aprovado: ['Aprovado', 'good'] };
 
-function Foto({ id, nome, versao = 0, grande }: { id: string; nome: string; versao?: number; grande?: boolean }) {
+function Foto({ id, nome, versao, grande }: { id: string; nome: string; versao: number; grande?: boolean }) {
   const [u, setU] = useState<string | null>(null);
-  useEffect(() => { let x: string | null = null, vivo = true; void arquivoDoClone(id, 'retrato').then((v) => { x = v; if (vivo) setU(v); else if (v) URL.revokeObjectURL(v); }); return () => { vivo = false; if (x) URL.revokeObjectURL(x); }; }, [id, versao]);
+  useEffect(() => { if (versao === 0) return; let x: string | null = null, vivo = true; void arquivoDoClone(id, 'retrato').then((v) => { x = v; if (vivo) setU(v); else if (v) URL.revokeObjectURL(v); }); return () => { vivo = false; if (x) URL.revokeObjectURL(x); }; }, [id, versao]);
   return u ? <img src={u} alt="" className={`cl-foto${grande ? ' grande' : ''}`} /> : <span className={`cl-foto${grande ? ' grande' : ''}`} aria-hidden>{nome[0]?.toUpperCase()}</span>;
 }
 
 function usePainel() {
   const [p, setP] = useState<Painel | null>(null), [erro, setErro] = useState('');
   const recarregar = useCallback(() => { void gemeo.painel().then((x) => { setP(x); setErro(''); }, (e: Error) => setErro(e.message)); }, []);
-  useEffect(() => { recarregar(); const t = setInterval(() => { if (!document.hidden) recarregar(); }, 15_000); return () => clearInterval(t); }, [recarregar]);
+  const espera = p && !p.ligado ? 3000 : 15_000; // o motor pode estar só abrindo
+  useEffect(() => { recarregar(); }, [recarregar]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) recarregar(); }, espera); return () => clearInterval(t); }, [recarregar, espera]);
   return { p, erro, recarregar };
 }
 
@@ -45,6 +47,7 @@ export function ClonePage({ route }: { route: string }) {
     <div className="page">
       <Topo />
       {!p.ligado && <div className="banner bad" role="status"><div><b>O servidor das reuniões está fora do ar.</b> O resto da CVS e o Joe continuam funcionando. Pedidos feitos agora ficam guardados e só são confirmados quando ele voltar.</div></div>}
+      {p.ligado && p.capacidade?.situacao === 'sem_servidor' && <div className="banner bad" role="status">{p.capacidade.mensagem} Para criar um clone também é preciso ligá-lo.</div>}
       <div className="mt16"><Tabs value={aba} onChange={(x) => go(x === 'clones' ? '/clone' : `/clone/${x}`)} items={[{ id: 'clones', label: 'Clones' }, { id: 'reunioes', label: 'Reuniões', count: p.pendentes.length }, ...(p.eu.papel === 'dono' ? [{ id: 'atividade' as const, label: 'Atividades' }] : [])]} /></div>
       <div className="mt16">{aba === 'reunioes' ? <Reunioes painel={p} recarregar={recarregar} /> : aba === 'atividade' ? <Atividade /> : <Inicio p={p} recarregar={recarregar} />}</div>
     </div>
@@ -60,16 +63,16 @@ function Inicio({ p, recarregar }: { p: Painel; recarregar: () => void }) {
     <div className="stack">
       <div className="card"><h2 style={{ fontSize: 24 }}>Crie o seu clone em poucos minutos</h2>
         <ol className="text2" style={{ lineHeight: 1.9, paddingLeft: 20 }}><li>Mostre o seu rosto para a câmera e siga as setas.</li><li>Leia alguns textos curtos em voz alta.</li><li>Conte como você trabalha e o que ele pode dizer.</li><li>Espere a criação. Pode fechar o app: a gente avisa.</li><li>Converse com ele, aprove e ligue.</li></ol>
-        <div className="row wrap mt16">{podeCriar && <button className="btn primary lg" disabled={!p.ligado} onClick={() => go('/clone/novo')}><Plus size={20} /> Criar meu clone</button>}<a className="btn ghost lg" href="#/clone/demonstracao">Ver demonstração</a></div></div>
+        <div className="row wrap mt16">{podeCriar && <button className="btn primary lg" disabled={!p.ligado || p.capacidade?.situacao === 'sem_servidor'} onClick={() => go('/clone/novo')}><Plus size={20} /> Criar meu clone</button>}<a className="btn ghost lg" href="#/clone/demonstracao">Ver demonstração</a></div></div>
     </div>
   );
   return (
     <div className="stack">
-      <div className="row between wrap"><button className="btn primary" onClick={() => setAgendar(true)}><CalendarPlus size={18} /> Mandar para uma reunião</button>{podeCriar && <button className="btn ghost" disabled={!p.ligado} onClick={() => go('/clone/novo')}><Plus size={18} /> Novo clone</button>}</div>
+      <div className="row between wrap"><button className="btn primary" onClick={() => setAgendar(true)}><CalendarPlus size={18} /> Mandar para uma reunião</button>{podeCriar && <button className="btn ghost" disabled={!p.ligado || p.capacidade?.situacao === 'sem_servidor'} onClick={() => go('/clone/novo')}><Plus size={18} /> Novo clone</button>}</div>
       <div className="grid g2">
         {p.clones.map((c) => (
           <div key={c.id} className="card row">
-            <a href={`#/clone/c/${c.id}`} className="cl-cartao grow"><Foto id={c.id} nome={c.nome} /><div className="grow"><b style={{ fontSize: 17 }}>{c.nome}</b><div><span className={`chip ${c.revogadoEm ? '' : ESTADO[c.estado][1]}`}>{c.revogadoEm ? 'Autorização retirada' : c.estado === 'aprovado' ? (c.ativo ? 'Ativo' : 'Desligado') : ESTADO[c.estado][0]}</span></div></div><ChevronRight size={20} /></a>
+            <a href={`#/clone/c/${c.id}`} className="cl-cartao grow"><Foto id={c.id} nome={c.nome} versao={c.estado === 'rascunho' ? 0 : 1} /><div className="grow"><b style={{ fontSize: 17 }}>{c.nome}</b><div><span className={`chip ${c.revogadoEm ? '' : ESTADO[c.estado][1]}`}>{c.revogadoEm ? 'Autorização retirada' : c.estado === 'aprovado' ? (c.ativo ? 'Ativo' : 'Desligado') : ESTADO[c.estado][0]}</span></div></div><ChevronRight size={20} /></a>
             {c.estado === 'aprovado' && !c.revogadoEm && c.posso && <Ligar id={c.id} nome={c.nome} on={c.ativo} feito={recarregar} />}
           </div>
         ))}
@@ -116,7 +119,7 @@ function UmClone({ id, aba, recarregar }: { id: string; aba: string; recarregar:
   useEffect(() => { void buscar(); }, [buscar]);
   useEffect(() => { if (!lendo) return; const t = setInterval(() => { if (!document.hidden) void buscar(); }, 2500); return () => clearInterval(t); }, [lendo, buscar]);
   if (!c) return <div className="card row">{erro || <><Spinner /> Abrindo…</>}</div>;
-  if (!c.posso) return <div className="card row"><Foto id={c.id} nome={c.nome} grande /><div><h2 style={{ fontSize: 21 }}>{c.nome}</h2><p className="text2">Você pode mandar este clone para reuniões. Só {c.nome} ou o dono da conta mudam as configurações.</p></div></div>;
+  if (!c.posso) return <div className="card row"><Foto id={c.id} nome={c.nome} versao={c.versao} grande /><div><h2 style={{ fontSize: 21 }}>{c.nome}</h2><p className="text2">Você pode mandar este clone para reuniões. Só {c.nome} ou o dono da conta mudam as configurações.</p></div></div>;
   if (c.revogadoEm) return <div className="card"><Empty icon={<UserRound size={22} />} title="Autorização retirada" text="O rosto e a voz deste clone foram apagados." action={<button className="btn danger" onClick={() => void gemeo.apagar(c.id, true).then(() => { recarregar(); go('/clone'); }, (e: Error) => toast.err(e.message))}>Apagar também o histórico</button>} /></div>;
   const rosto = ROSTO.every((x) => c.passos[x]?.pronto), voz = !!c.passos.autorizacao?.pronto && !!c.passos.natural?.pronto, criado = c.versao > 0;
   const feito = { rosto: rosto || criado, voz: voz || criado, personalidade: Object.keys(c.persona).length > 0, criacao: criado && c.estado !== 'criando', teste: c.estado === 'aprovado' };

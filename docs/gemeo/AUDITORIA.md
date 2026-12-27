@@ -1,0 +1,45 @@
+# CVS Digital Twin: auditoria do que existia
+
+O que foi examinado: o estúdio de clones que já existia (separado da CVS), o servidor e o app da CVS Facility e o agente Joe.
+Cada problema foi confirmado lendo o código ou medindo, e não por suposição. As correções estão na branch `claude/digital-twin`.
+
+**Prioridade.** Crítica: impede o uso em reuniões reais ou expõe dados. Alta: quebra em uso normal. Média: piora a experiência.
+
+## Rosto, voz e conversa
+
+| # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Crítica | O rosto era montado no navegador de quem assistia, depois de baixar de 8 a 11 MB de vídeo e as bocas | Celular antigo travava ou nem abria | O servidor monta cada quadro e envia vídeo pronto (H.264/VP8 por WebRTC) | Corrigido e medido |
+| 2 | Crítica | O estúdio atendia uma conversa por instalação | Nenhuma reunião em paralelo | Um processo por reunião, coordenado pelo Motor de Reuniões | Corrigido e medido com três ao mesmo tempo |
+| 3 | Crítica | Entrar numa reunião exigia alguém compartilhando uma aba | O clone nunca chegava sozinho | Sala própria da CVS, onde ele entra sem ajuda. Meet, Zoom e Teams: ver [PLATAFORMAS.md](PLATAFORMAS.md) | Corrigido na sala; plataformas dependem de terceiros |
+| 4 | Alta | A voz era um recurso só, sem fila: dois pedidos juntos se atropelavam | Falas cortadas com dois clones | Fila por ordem de chegada, dividida em blocos | Corrigido |
+| 5 | Alta | As frases de abertura gravadas eram ligadas ao número do perfil, e não ao clone | Recriar o clone perdia as aberturas | Vão junto com o pacote do clone | Corrigido |
+| 6 | Alta | As frases de abertura que faltavam eram geradas durante a reunião | Demoras de 20 a 50 s com três reuniões | São feitas na criação; na reunião, nunca | Corrigido |
+| 7 | Alta | O cérebro local relia toda a personalidade a cada troca de reunião | Primeira resposta lenta | O estado lido fica guardado e é recarregado | Corrigido |
+| 8 | Alta | O cérebro local disputava processador com a voz e podia parar | Silêncios longos | Prioridade menor e espera sem ocupar o processador | Corrigido |
+| 9 | Média | O modelo pequeno, às vezes, dizia ser “um modelo de linguagem” | Quebra a identidade do clone | Frase trocada antes de ser falada | Corrigido |
+| 10 | Média | Vídeo gravado com o celular em pé era reduzido inteiro, e o rosto ficava pequeno | Rosto com menos detalhe | Recorte em volta do rosto antes de reduzir | Corrigido |
+| 11 | Média | O cadastro só avisava no fim que uma gravação não servia | A pessoa refazia tudo | Cada passo é conferido logo depois de gravado, e só ele é refeito | Corrigido |
+| 12 | Média | Sorriso, olhar e cabeça vêm dos gestos que a própria pessoa gravou | Menos variedade que os serviços pagos | Limite do método atual. Ver [QUALIDADE.md](QUALIDADE.md) | Aberto |
+
+## Servidor, segurança e isolamento
+
+| # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
+| --- | --- | --- | --- | --- | --- |
+| 13 | Crítica | Rostos e vozes ficavam em arquivos abertos | Vazamento de dado biométrico | AES-256-GCM, uma chave por clone, protegida por uma chave de cada cliente | Corrigido e testado |
+| 14 | Crítica | A primeira versão do motor entregava avisos sem separar os clientes | Uma empresa veria reuniões de outra | Tudo é filtrado por cliente; há teste que tenta ler o do vizinho | Corrigido e testado |
+| 15 | Crítica | O Joe não distinguia o dono de um cliente | Qualquer pessoa no WhatsApp poderia dar ordens ao clone | Número do dono confirmado por código; ferramentas só existem para ele | Corrigido e testado |
+| 16 | Alta | Autorização era só uma caixa marcada | Clonagem de outra pessoa | Frase com três palavras sorteadas, lida na câmera, com conferência da fala e do movimento da boca | Corrigido. Não é prova contra um vídeo falso bem feito |
+| 17 | Alta | Programas auxiliares ficavam abertos quando o principal caía | Memória ocupada até reiniciar | Fecham junto com quem os abriu | Corrigido |
+| 18 | Alta | Portas fixas | Dois programas na mesma máquina brigavam | Portas livres escolhidas ao abrir | Corrigido |
+| 19 | Alta | Cada conexão de acompanhamento deixava um ouvinte para trás | Memória crescendo | Ouvintes retirados ao desconectar | Corrigido |
+| 20 | Alta | O plano atual do servidor (Render) não transmite vídeo por UDP nem tem processador para isso | O clone não roda ali | O motor fica em outra máquina; a CVS fala com ele por endereço e chave | Preparado; falta contratar a máquina |
+| 21 | Média | A CVS regrava o documento de estado inteiro a cada mudança | Lentidão com muita agenda | As reuniões do clone ficam em tabela própria | Contornado |
+| 22 | Média | As ferramentas do Joe eram imediatas, sem espera por outro serviço | Não dava para consultar agenda externa | Aceitam operações demoradas, com limite de tempo | Corrigido |
+
+## O que já estava bom e foi mantido
+
+- Cada cliente da revenda tem banco de dados separado.
+- As senhas e chaves já ficavam só no servidor.
+- O visual e os componentes do app foram reaproveitados; não há outro painel de usuários.
+- O estúdio instalado no computador continua funcionando, sem mudanças.

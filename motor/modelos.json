@@ -1,0 +1,210 @@
+[
+ {
+  "id": "qwen3-tts-0.6b",
+  "title": "Qwen3-TTS-12Hz-0.6B-Base (clonagem de voz)",
+  "license": "Apache-2.0",
+  "dir": "voice/Qwen3-TTS-12Hz-0.6B-Base",
+  "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+  "base_url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base/resolve/5d83992436eae1d760afd27aff78a71d676296fc/",
+  "files": [
+   {
+    "path": "config.json",
+    "size": 4494,
+    "sha256": "2e714c787c8edb98b05432685cddb634add2de4d4e645f653d68251ef72ba011"
+   },
+   {
+    "path": "generation_config.json",
+    "size": 245,
+    "sha256": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa"
+   },
+   {
+    "path": "merges.txt",
+    "size": 1671839,
+    "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 1829344272,
+    "sha256": "180b3b10eb1c9f1b4db7806d5475bae3071c0243c299d49926bab1da3b6946f6",
+    "becomes": "leve/meta.json"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 127,
+    "sha256": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119"
+   },
+   {
+    "path": "speech_tokenizer/config.json",
+    "size": 2336,
+    "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"
+   },
+   {
+    "path": "speech_tokenizer/configuration.json",
+    "size": 76,
+    "sha256": "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd"
+   },
+   {
+    "path": "speech_tokenizer/model.safetensors",
+    "size": 682293092,
+    "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+    "becomes": "leve/meta.json"
+   },
+   {
+    "path": "speech_tokenizer/preprocessor_config.json",
+    "size": 234,
+    "sha256": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "size": 7344,
+    "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"
+   },
+   {
+    "path": "vocab.json",
+    "size": 2776833,
+    "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+   }
+  ]
+ },
+ {
+  "id": "retrato",
+  "title": "LivePortrait em ONNX, do Ditto (boca da conversa ao vivo)",
+  "license": "Apache-2.0",
+  "dir": "avatar/retrato",
+  "source": "https://huggingface.co/digital-avatar/ditto-talkinghead",
+  "base_url": "https://huggingface.co/digital-avatar/ditto-talkinghead/resolve/e4a2f60328ee7c32af585ac4b3cce299e4c8e254/ditto_onnx/",
+  "files": [
+   {
+    "path": "appearance_extractor.onnx",
+    "size": 3355896,
+    "sha256": "9f5823888fc155209d69cf5b3ad69502c553eaa500d28f07fd39a340bc5b7eb6"
+   },
+   {
+    "path": "decoder.onnx",
+    "size": 221530139,
+    "sha256": "94fca15fe5b67885edebfacbcadcac29e79238ac0d9ffbf0d688391cefb890be"
+   },
+   {
+    "path": "motion_extractor.onnx",
+    "size": 112610626,
+    "sha256": "91bd0c05e9fa2cb4918d32cfe547db1d3f3fbbf79713ffbe207670f422e069a1"
+   },
+   {
+    "path": "stitch_network.onnx",
+    "size": 185542,
+    "sha256": "d3629a08268f1125d60c194e6dbd495126424e8de1112f2fc368170660dde043"
+   },
+   {
+    "path": "warp_network_ori.onnx",
+    "size": 199684283,
+    "sha256": "132e9cdbf0e208159d4fcea006272c3f24d7db9e5831e91e9b97fe16afcd40d5"
+   }
+  ]
+ },
+ {
+  "id": "parakeet-v3",
+  "title": "Parakeet TDT 0.6B v3 int8 (reconhecimento durante a conversa)",
+  "license": "CC-BY-4.0",
+  "dir": "asr/parakeet",
+  "source": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+  "base_url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/",
+  "files": [
+   {
+    "path": "encoder-model.int8.onnx",
+    "size": 636386400,
+    "sha256": "9aae7296cc0207f48dab8f983a8a359ec21cf7bdc224d0e70af1a817681cc441",
+    "becomes": "encoder.onnx"
+   },
+   {
+    "path": "decoder_joint-model.int8.onnx",
+    "size": 23543873,
+    "sha256": "4a4a463225c6fb65618ce2d26b4a38e825a372a170b7dcbc1cd23a3e6d6dc5b0"
+   },
+   {
+    "path": "nemo128.onnx",
+    "size": 138778,
+    "sha256": "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07"
+   },
+   {
+    "path": "vocab.txt",
+    "size": 93939,
+    "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+   }
+  ]
+ },
+ {
+  "id": "smart-turn",
+  "title": "Smart Turn v3.2 (a pessoa terminou de falar?)",
+  "license": "BSD-2-Clause",
+  "dir": "asr/vez",
+  "source": "https://huggingface.co/pipecat-ai/smart-turn-v3",
+  "base_url": "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/",
+  "files": [
+   {
+    "path": "smart-turn-v3.2-cpu.onnx",
+    "size": 8679182,
+    "sha256": "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f"
+   }
+  ]
+ },
+ {
+  "id": "gemma4-e2b-gguf",
+  "title": "Gemma 4 E2B Q4_0 (cérebro conversacional sem placa de vídeo)",
+  "license": "Apache-2.0",
+  "dir": "llm",
+  "source": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
+  "base_url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/",
+  "files": [
+   {
+    "path": "gemma-4-E2B_q4_0-it.gguf",
+    "size": 3349516256,
+    "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+   }
+  ]
+ },
+ {
+  "id": "yunet",
+  "title": "YuNet (detecção de rosto na validação)",
+  "license": "MIT",
+  "dir": "capture",
+  "source": "https://huggingface.co/opencv/face_detection_yunet",
+  "base_url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/",
+  "files": [
+   {
+    "path": "face_detection_yunet_2023mar.onnx",
+    "size": 232589,
+    "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+   }
+  ]
+ },
+ {
+  "id": "face-landmarker",
+  "title": "MediaPipe Face Landmarker (pontos do rosto e máscara da boca)",
+  "license": "Apache-2.0",
+  "dir": "capture",
+  "source": "https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker",
+  "base_url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/",
+  "files": [
+   {
+    "path": "face_landmarker.task",
+    "size": 3758596,
+    "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+   }
+  ]
+ },
+ {
+  "id": "silero-vad",
+  "title": "Silero VAD (percebe quando alguém fala)",
+  "license": "MIT",
+  "dir": "asr/vez",
+  "source": "https://github.com/snakers4/silero-vad",
+  "base_url": "https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/",
+  "files": [
+   {
+    "path": "silero_vad.onnx",
+    "size": 2204103,
+    "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+   }
+  ]
+ }
+]

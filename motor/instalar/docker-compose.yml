@@ -1,0 +1,46 @@
+# Servidor dos clones: motor de reuniões, vídeo (LiveKit) e trabalhador, numa máquina só.
+# Passo a passo em docs/gemeo/INSTALAR.md. Variáveis em um arquivo .env ao lado deste.
+name: cvs-clones
+services:
+  porta:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment: { DOMINIO: "${DOMINIO:?}" }
+  video:
+    image: livekit/livekit-server:v1.14.1
+    restart: unless-stopped
+    network_mode: host # o vídeo vai por UDP, direto para quem assiste
+    command: ["--node-ip", "${IP_PUBLICO:?}", "--udp-port", "7882"]
+    environment: { LIVEKIT_KEYS: "cvs: ${LIVEKIT_API_SECRET:?}" }
+  motor:
+    build: { context: ../.., dockerfile: motor/instalar/Motor.Dockerfile }
+    restart: unless-stopped
+    expose: ["8790"]
+    volumes: ["motor:/dados"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      MOTOR_CHAVE: "${MOTOR_CHAVE:?}"
+      TRABALHADOR_CHAVE: "${TRABALHADOR_CHAVE:?}"
+      LIVEKIT_API_KEY: cvs
+      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET:?}"
+      LIVEKIT_URL: "wss://video.${DOMINIO}"
+      LIVEKIT_URL_INTERNA: "ws://host.docker.internal:7880"
+      PUBLIC_URL: "${PUBLIC_URL:?}"
+      PONTE_TIPO: "${PONTE_TIPO:-}"
+      PONTE_URL: "${PONTE_URL:-}"
+      PONTE_CHAVE: "${PONTE_CHAVE:-}"
+      PONTE_PLATAFORMAS: "${PONTE_PLATAFORMAS:-meet,zoom,teams}"
+  trabalhador:
+    build: { context: .., dockerfile: instalar/Trabalhador.Dockerfile }
+    restart: unless-stopped
+    depends_on: [motor]
+    volumes: ["modelos:/modelos", "trabalho:/dados"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      MOTOR_URL: http://motor:8790
+      TRABALHADOR_CHAVE: "${TRABALHADOR_CHAVE:?}"
+      BAIXAR_OPCOES: "${BAIXAR_OPCOES:-}"
+volumes: { caddy: {}, motor: {}, modelos: {}, trabalho: {} }

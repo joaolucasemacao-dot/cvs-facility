@@ -1,0 +1,79 @@
+# Instalar o servidor dos clones
+
+O app e o Joe continuam onde estão. O trabalho pesado (rosto, voz, ouvido, cérebro e vídeo) fica numa máquina à parte,
+porque o plano atual do Render não transmite vídeo por UDP e não tem processador para isso.
+
+## A máquina
+
+| Reuniões ao mesmo tempo, com resposta rápida | Processador | Memória | Medido? |
+| --- | --- | --- | --- |
+| 1 | 4 núcleos | 16 GB | Sim, nesta configuração |
+| 3 | 4 núcleos | 16 GB | Funcionam ao mesmo tempo com vídeo estável, mas a resposta demora mais quando todos falam juntos |
+| 3 | 12 a 16 núcleos, em três trabalhadores | 32 a 48 GB | Estimativa pela conta abaixo |
+
+O app mostra quantos lugares há. Quando enche, a reunião nova é recusada com aviso, ou espera na fila; nunca é aceita em silêncio.
+
+Disco: 25 GB livres. Primeira abertura: baixa cerca de 7 GB de modelos e, depois da conversão, ocupa perto de 5,5 GB.
+
+**Como a capacidade é calculada.** O trabalhador mede, em uso, quanto custam a voz, o vídeo e a memória de uma reunião, e usa o
+menor dos três limites. Para forçar um número, defina `GEMEO_VAGAS`.
+
+**Mais capacidade.** Abra o mesmo trabalhador em outra máquina, com `MOTOR_URL` e `TRABALHADOR_CHAVE`. Ele se apresenta ao motor sozinho.
+
+## Passo a passo (Ubuntu com Docker)
+
+1. Aponte `motor.SEUDOMINIO` e `video.SEUDOMINIO` para o IP da máquina.
+2. Libere no firewall: 80 e 443 (TCP), 7881 (TCP) e 7882 (UDP).
+3. Dentro de `motor/instalar`, crie o arquivo `.env`:
+
+   ```
+   DOMINIO=seudominio.com.br
+   IP_PUBLICO=203.0.113.10
+   PUBLIC_URL=https://endereco-do-seu-app-cvs
+   MOTOR_CHAVE=      # openssl rand -hex 24
+   TRABALHADOR_CHAVE= # openssl rand -hex 24
+   LIVEKIT_API_SECRET= # openssl rand -hex 24
+   ```
+
+4. Suba tudo com `docker compose up -d --build` e acompanhe com `docker compose logs -f trabalhador`, até aparecer “pronto”.
+5. No servidor da CVS, defina `MOTOR_URL=https://motor.SEUDOMINIO` e a mesma `MOTOR_CHAVE`.
+
+**Guarde a `MOTOR_CHAVE` e faça cópia do volume `motor`.** Sem a chave, os rostos e as vozes guardados não abrem mais.
+Para trocar a chave depois, guarde antes o segredo do cofre em `MOTOR_COFRE`:
+
+```
+printf cofre | openssl dgst -sha256 -hmac "$MOTOR_CHAVE_ANTIGA"
+```
+
+## Cérebro
+
+Com a chave do Claude cadastrada na CVS, o clone pensa com ela (cobrado pela Anthropic, por uso). Sem a chave, usa o modelo que
+roda na própria máquina, sem custo por uso e menos capaz. Para não baixar esse modelo: `BAIXAR_OPCOES=--sem-cerebro`.
+
+## Sem Docker, para desenvolver
+
+O motor abre sozinho com a CVS no primeiro uso, se `MOTOR_URL` estiver vazio. Falta só o vídeo e o trabalhador:
+
+```
+LIVEKIT_PROGRAMA=/caminho/livekit-server npm run server
+```
+
+```
+cd motor && pip install -r requirements.txt && python baixar.py && TRABALHADOR_CHAVE=... python -m gemeo.trabalhador
+```
+
+## Licenças
+
+| Parte | Licença | Uso comercial |
+| --- | --- | --- |
+| Qwen3-TTS 0.6B (voz) | Apache-2.0 | Sim |
+| Gemma 4 E2B (cérebro local) | Apache-2.0 | Sim |
+| Parakeet TDT 0.6B v3 (ouvido) | CC BY 4.0, cite a NVIDIA | Sim |
+| Smart Turn v3.2 (vez de falar) | BSD-2-Clause | Sim |
+| Silero VAD, YuNet | MIT | Sim |
+| MediaPipe Face Landmarker | Apache-2.0 | Sim |
+| LivePortrait em ONNX, versão do Ditto (rosto) | MIT e Apache-2.0 | **Confirme antes de vender** |
+| LiveKit (vídeo) | Apache-2.0 | Sim |
+| llama.cpp | MIT | Sim |
+
+A lista com origem, revisão e assinatura de cada arquivo está em `motor/modelos.json`.

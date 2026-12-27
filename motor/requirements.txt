@@ -1,0 +1,16 @@
+# Trabalhador dos clones (Python 3.13). Versões usadas nos testes.
+fastapi==0.168.5
+httpx==0.29.0
+livekit==1.4.0
+mediapipe==1.5.0
+numpy==2.2.6
+onnx==1.24.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+psutil==7.2.2
+pypdf==7.4.2
+scipy==1.18.1
+soundfile==0.14.0
+tokenizers==0.22.2
+uvicorn==0.58.0
+websockets==17.4

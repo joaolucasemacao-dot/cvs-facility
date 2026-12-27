@@ -23,6 +23,7 @@ class FaceReading:
     pitch: float = 0.0
     roll: float = 0.0
     mouth_open: float = 0.0
+    mouth: tuple[float, ...] = ()  # todos os movimentos da boca, para saber se a pessoa está falando
     smile: float = 0.0
     blink: float = 0.0
     brightness: float = 0.0
@@ -107,6 +108,7 @@ class FaceAnalyzer:
 
         shapes = {s.category_name: s.score for s in result.face_blendshapes[0]}
         reading.mouth_open = float(shapes.get("jawOpen", 0))
+        reading.mouth = tuple(float(v) for k, v in sorted(shapes.items()) if k.startswith(("mouth", "jaw")) and "Smile" not in k)
         reading.smile = float((shapes.get("mouthSmileLeft", 0) + shapes.get("mouthSmileRight", 0)) / 2)
         reading.blink = float((shapes.get("eyeBlinkLeft", 0) + shapes.get("eyeBlinkRight", 0)) / 2)
 

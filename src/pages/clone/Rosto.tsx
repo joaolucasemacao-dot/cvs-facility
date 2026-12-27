@@ -44,7 +44,7 @@ export function Rosto({ clone, mudou, seguir }: { clone: Clone; mudou: (c: Clone
       s.getVideoTracks()[0].onended = () => { if (vivo.current) { setErro('A câmera foi desligada. Abra de novo para continuar.'); setFase('pronto'); } };
       setFase('camera');
       await pausa(30);
-      if (video.current) { video.current.srcObject = s; video.current.onloadedmetadata = () => setLarga((video.current?.videoWidth ?? 0) > (video.current?.videoHeight ?? 1)); await video.current.play().catch(() => undefined); }
+      if (video.current) { video.current.srcObject = s; video.current.onloadedmetadata = () => setLarga((video.current?.videoWidth ?? 0) > (video.current?.videoHeight ?? 1)); await video.current.play().catch(() => undefined); video.current.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     } catch (e) { setErro(erroDeCamera(e)); setFase('pronto'); }
   }
 

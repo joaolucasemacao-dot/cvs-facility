@@ -1,0 +1,8 @@
+motor.{$DOMINIO} {
+	reverse_proxy motor:8790 {
+		flush_interval -1
+	}
+}
+video.{$DOMINIO} {
+	reverse_proxy host.docker.internal:7880
+}
