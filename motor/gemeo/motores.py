@@ -37,6 +37,18 @@ def abrir_junto(comando: list[str], **opcoes) -> subprocess.Popen:
     return subprocess.Popen(comando, preexec_fn=_junto if sys.platform == "linux" else None, **opcoes)
 
 
+def ceder(pid: int, quanto: int) -> None:
+    """Quem passa na frente quando falta processador: cérebro (0), voz e ouvido (2), vídeo (10).
+
+    As linhas de trabalho do cérebro e da voz andam em passo: basta uma ficar esperando para todas esperarem. Com três vídeos
+    na mesma máquina, ler 25 palavras levava 10 s e falar uma frase, 60 s. Um quadro a menos por segundo não se nota; um
+    silêncio, sim. Baixar o vídeo, em vez de subir os outros, não pede permissão especial ao sistema nem ao contêiner.
+    Chame logo ao abrir: vale para as linhas criadas depois."""
+    with contextlib.suppress(psutil.Error, OSError, ValueError):
+        if quanto and sys.platform != "win32":
+            psutil.Process(pid).nice(quanto)
+
+
 def cerebro_local() -> tuple[str, Path] | None:
     """O llama.cpp e o arquivo do modelo, se estiverem neste computador."""
     programa = os.environ.get("GEMEO_LLAMA") or str(MODELOS.parent / "bin" / "llama" / "llama-server")
@@ -115,11 +127,7 @@ class Motores:
                 motor.comando, stdout=registro, stderr=registro, stdin=subprocess.DEVNULL, cwd=PASTA,
                 env={**os.environ, **motor.ambiente, "DHS_TOKEN": self.chave, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1"},
             )  # fmt: skip
-        # As linhas de trabalho deles andam em passo: basta uma ficar sem processador para todas esperarem. Com três vídeos
-        # na mesma máquina, ler 25 palavras levava 10 s e falar uma frase, 60 s. Um quadro a menos por segundo não se nota;
-        # um silêncio, sim. Sem permissão para isso, segue igual.
-        with contextlib.suppress(psutil.Error, OSError):
-            psutil.Process(motor.processo.pid).nice(-10 if motor.nome == "cerebro" else -8)
+        ceder(motor.processo.pid, 0 if motor.nome == "cerebro" else 2)
         motor.pronto, motor.bom_desde = False, 0.0
 
     async def ligar(self, espera: float = 240) -> None:

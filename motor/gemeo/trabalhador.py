@@ -30,7 +30,7 @@ except ImportError:  # Windows
     fcntl = None
 
 from .conferir import Conferente
-from .motores import PASTA, Motores, abrir_junto
+from .motores import PASTA, Motores, abrir_junto, ceder
 
 log = logging.getLogger("gemeo.trabalhador")
 FALA = 0.22  # parte do tempo em que um clone fala numa reunião: o que pesa na fila da voz
@@ -248,6 +248,7 @@ class Trabalhador:
                     [sys.executable, "-m", modulo, str(arquivo)], stdout=saida, stderr=saida, cwd=PASTA,
                     env={**ambiente, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "1"},
                 )  # fmt: skip
+            ceder(registro["processo"].pid, 10)
             registro["ps"] = psutil.Process(registro["processo"].pid)
             registro["ps"].cpu_percent()
             codigo = await asyncio.to_thread(registro["processo"].wait)
