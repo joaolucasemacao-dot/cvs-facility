@@ -151,12 +151,13 @@ class Palco:
         lista = []
         for p in self.sala.remote_participants.values():
             papel = p.attributes.get("papel", "convidado")
-            if papel != "observador":
+            # Depois de uma queda, a conexão antiga do próprio clone ainda aparece por alguns segundos: ela não é ninguém.
+            if papel not in ("observador", "clone"):
                 lista.append({"id": p.identity, "nome": p.name or p.identity, "papel": papel})
         return lista
 
     def _nova_faixa(self, faixa, publicacao, quem) -> None:
-        if faixa.kind == rtc.TrackKind.KIND_AUDIO:
+        if faixa.kind == rtc.TrackKind.KIND_AUDIO and quem.attributes.get("papel") != "clone":
             self._sem_faixa(quem.identity)
             self._entrada[quem.identity] = bytearray()
             self._leitores[quem.identity] = asyncio.create_task(self._ler(quem.identity, faixa))

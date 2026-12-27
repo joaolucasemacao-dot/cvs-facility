@@ -25,6 +25,7 @@ from dhs.store import ProfileStore
 from dhs.voice import SPEECH_DEFAULTS, VoiceStudio
 from dhs_avatar.lips import LipReader
 from dhs_brain.memory import Memory
+from dhs_brain.minutes import is_question
 from dhs_brain.persona import Persona
 from dhs_speech.turn import load as abrir_vez
 
@@ -158,6 +159,11 @@ class Reuniao(NaSala, Meeting):
         pessoas = self.palco.pessoas()
         if self.mode == "autonomo" and len(pessoas) == 1 and pessoas[0]["papel"] != "ponte":
             return True  # só os dois na sala: toda fala é para o clone
+        if self.mode == "autonomo" and pessoas and pessoas[0]["papel"] == "ponte" and len(self.voices.centers) < 2:
+            # Pela ponte não dá para contar as pessoas, só as vozes. Enquanto houver uma só, a pergunta é para ele;
+            # quando aparece a segunda, ele volta a esperar ser chamado.
+            if is_question(text):
+                return True
         return super()._should_speak(text)
 
     # ── apresentação ────────────────────────────────────────────────────
@@ -291,7 +297,7 @@ class Sessao:
             conversa.mic_on = False
             await conversa._interrupt(notify=False)
             if motivo not in ("trocou", "sala_caiu") and isinstance(conversa, Reuniao) and conversa.lines:
-                await self._ata(conversa)
+                await self._ata(conversa, motivo)
             principal.cancel()
             await asyncio.gather(principal, return_exceptions=True)
         except Exception as erro:  # noqa: BLE001 - o motor precisa saber por que esta sessão parou
@@ -397,8 +403,8 @@ class Sessao:
                 duracao=round(time.time() - self.comecou),
             )  # fmt: skip
 
-    async def _ata(self, conversa: Reuniao) -> None:
-        self.linha.contar("etapa", etapa="escrevendo_ata")
+    async def _ata(self, conversa: Reuniao, motivo: str) -> None:
+        self.linha.contar("etapa", etapa="escrevendo_ata", motivo=motivo)  # o motor já fecha a sala: ninguém fica olhando para um clone mudo
         with contextlib.suppress(Exception):
             await asyncio.wait_for(conversa._write_minutes(), 150)
 

@@ -135,11 +135,19 @@ export async function entrar(o: Opcoes): Promise<Sala> {
     else { ruins = 0; if (++bons >= 20 && teto !== VideoQuality.HIGH) { teto = teto === VideoQuality.LOW ? VideoQuality.MEDIUM : VideoQuality.HIGH; doClone.setVideoQuality(teto); bons = 0; } }
   }
   let ultima: Medidas | null = null;
+  /** O programa de vídeo leva uns 10 s para notar que a rede sumiu. A pessoa nota na hora: a imagem parou. */
+  let vistos = -1, parado = 0;
+  function vigiar() {
+    if (document.hidden || !doClone || sala?.state !== ConnectionState.Connected) { vistos = -1; parado = 0; return; }
+    const n = o.video.getVideoPlaybackQuality?.().totalVideoFrames ?? -1;
+    if (n < 0 || n !== vistos) { if (parado >= 2) o.estado('ligada'); parado = 0; vistos = n; } else if (++parado === 2) o.estado('voltando');
+  }
 
   o.estado('conectando');
   const naRede = () => { if (!sala && !saiu) tentativa = 0; };
   window.addEventListener('online', naRede);
-  relogio = window.setInterval(() => void cuidar(), 3000);
+  let tique = 0;
+  relogio = window.setInterval(() => { vigiar(); if (++tique % 3 === 0) void cuidar(); }, 1000);
   try { await ligar(); } catch (e) { clearInterval(relogio); window.removeEventListener('online', naRede); saiu = true; throw e; }
 
   return {

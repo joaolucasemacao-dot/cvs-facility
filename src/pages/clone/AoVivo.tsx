@@ -10,7 +10,7 @@ const dura = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 export function AoVivo({ id }: { id: string }) {
   const { r, falas, avisos, estado, proposta, ata, metricas, erro } = useReuniao(id), [c, setC] = useState<Controle | null>(null), [instrucao, setInstrucao] = useState(''), [dizer, setDizer] = useState(''), [papel, setPapel] = useState<'observador' | 'dono'>('observador');
   if (!r) return <div className="card row">{erro ? <span>{erro}</span> : <><Spinner /> Abrindo…</>}</div>;
-  const ligada = r.estado === 'ao_vivo' || r.estado === 'reconectando', m = r.medidas, resumo = r.ata ?? ata.ata;
+  const encerrando = r.estado === 'ao_vivo' && !!r.motivo, ligada = (r.estado === 'ao_vivo' && !encerrando) || r.estado === 'reconectando', m = r.medidas, resumo = r.ata ?? ata.ata;
   const mandar = (x: { type: string; [k: string]: unknown }, feito?: string) => gemeo.comando(id, x).then(() => { if (feito) toast.ok(feito); }, (e: Error) => toast.err(e.message));
   const assumir = async () => { await mandar({ type: 'take', on: !r.assumida }, r.assumida ? 'O clone voltou a responder.' : 'Você assumiu. O clone ficou em silêncio.'); setPapel(r.assumida ? 'observador' : 'dono'); };
   const encerrar = async () => { if (await confirmDialog(viva(r) ? 'Encerrar a participação do clone nesta reunião?' : 'Cancelar esta reunião?', { danger: true, okLabel: viva(r) ? 'Sim, encerrar' : 'Sim, cancelar' })) await (viva(r) ? gemeo.encerrar(id) : gemeo.cancelar(id)).catch((e: Error) => toast.err(e.message)); };
@@ -18,13 +18,13 @@ export function AoVivo({ id }: { id: string }) {
   return (
     <div className="stack">
       <div><a href="#/clone/reunioes" className="small bold row" style={{ textDecoration: 'none' }}><ArrowLeft size={16} /> Reuniões</a></div>
-      <div className="row between wrap"><div><h2 style={{ fontSize: 21 }}>{r.titulo}</h2><p className="small muted">{quando(r.inicio, r.fuso)} · {r.cloneNome} · {PLATAFORMAS[r.plataforma] ?? r.plataforma}</p></div><span className={`chip ${ESTADOS[r.estado].tom}`} role="status">{ESTADOS[r.estado].nome}{ligada && r.pausada ? ' · pausado' : ''}{ligada && r.assumida ? ' · você assumiu' : ''}</span></div>
+      <div className="row between wrap"><div><h2 style={{ fontSize: 21 }}>{r.titulo}</h2><p className="small muted">{quando(r.inicio, r.fuso)} · {r.cloneNome} · {PLATAFORMAS[r.plataforma] ?? r.plataforma}</p></div><span className={`chip ${ESTADOS[r.estado].tom}`} role="status">{encerrando ? 'Encerrando' : ESTADOS[r.estado].nome}{ligada && r.pausada ? ' · pausado' : ''}{ligada && r.assumida ? ' · você assumiu' : ''}</span></div>
       {erro && <div className="banner"><Spinner /> {erro} Tentando de novo…</div>}
       {r.motivo && <div className={`banner ${r.estado === 'falhou' ? 'bad' : 'info'}`}>{r.motivo}</div>}
       {avisos.slice(-3).map((a) => <div key={a.n} className={`banner ${a.tipo === 'alerta' || a.ok === false ? 'bad' : ''}`}>{a.tipo === 'attention' ? (a.reason === 'aprovacao' ? `Precisa da sua decisão (${String(a.topic)}): “${String(a.question)}”` : a.reason === 'nao_sabe' ? `Ele não soube responder: “${String(a.question)}”` : `Chamaram o clone: “${String(a.question)}”`) : a.tipo === 'ponte' && a.ok !== false ? 'A ponte está levando o clone para a reunião.' : String(a.mensagem ?? a.message ?? 'Atenção na reunião.')}</div>)}
       {proposta && ligada && <div className="card stack"><b>O clone quer dizer:</b><p className="cl-texto">{proposta}</p><div className="row wrap"><button className="btn good" onClick={() => void mandar({ type: 'approve' })}>Pode falar</button><button className="btn ghost" onClick={() => void mandar({ type: 'reject' })}>Não dizer</button></div></div>}
-      {!ligada && viva(r) && <div className="card row"><Spinner /> <span>{r.estado === 'fila' ? 'Na fila: o clone entra assim que houver lugar no servidor.' : 'O clone está entrando na sala…'}</span></div>}
-      {(viva(r) || r.estado === 'agendada') && <div className="card stack"><ComoEntra r={r} />{r.entrada === 'assistida' && viva(r) && <div><button className="btn primary" onClick={() => void levar(r)}><Share2 size={18} /> Levar para a reunião</button></div>}{r.estado === 'agendada' && <div><button className="btn danger" onClick={() => void encerrar()}>Cancelar reunião</button></div>}</div>}
+      {!ligada && viva(r) && <div className="card row"><Spinner /> <span>{encerrando ? 'O clone saiu da sala e está escrevendo o resumo.' : r.estado === 'fila' ? 'Na fila: o clone entra assim que houver lugar no servidor.' : 'O clone está entrando na sala…'}</span></div>}
+      {((viva(r) && !encerrando) || r.estado === 'agendada') && <div className="card stack"><ComoEntra r={r} />{r.entrada === 'assistida' && viva(r) && <div><button className="btn primary" onClick={() => void levar(r)}><Share2 size={18} /> Levar para a reunião</button></div>}{r.estado === 'agendada' && <div><button className="btn danger" onClick={() => void encerrar()}>Cancelar reunião</button></div>}</div>}
       {ligada && (
         <div className="cl-dupla">
           <div className="card stack">

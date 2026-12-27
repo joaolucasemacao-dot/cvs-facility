@@ -70,7 +70,6 @@ export function criarRotas(motor: Motor, chaves: Chaves, log: (t: string) => voi
   r.add('POST', '/motor/reunioes/:id/comando', cvs(async ({ req, params }, cl, quem) => { motor.comando(cl, quem, params.id, await readJson(req, 20_000)); }), semLogin);
   r.add('POST', '/motor/reunioes/:id/entrada', cvs(async ({ req, params }, cl, quem) => {
     const { papel } = await readJson<{ papel?: string }>(req), m = motor.reuniao(cl, params.id);
-    if (['concluida', 'cancelada', 'falhou'].includes(m.estado)) throw new HttpError(409, 'Essa reunião já terminou.');
     const p = (['dono', 'observador', 'ponte'] as const).find((x) => x === papel) ?? 'observador';
     return motor.entrar(m, { id: p === 'ponte' ? 'ponte' : `${p}-${Math.random().toString(36).slice(2, 8)}`, nome: p === 'ponte' ? 'Reunião' : quem, papel: p });
   }), semLogin);
@@ -78,7 +77,8 @@ export function criarRotas(motor: Motor, chaves: Chaves, log: (t: string) => voi
   r.add('POST', '/motor/convites/:convite', cvs(async ({ req, params }) => {
     const m = motor.porConvite(params.convite), { nome } = await readJson<{ nome?: string }>(req), v = motor.verReuniao(m);
     const resumo = { titulo: v.titulo, inicio: v.inicio, fim: v.fim, estado: v.estado, clone: v.cloneNome };
-    if (!nome || ['concluida', 'cancelada', 'falhou'].includes(m.estado)) return { ...resumo, entrada: null };
+    if (motor.acabou(m)) return { ...resumo, estado: m.estado === 'ao_vivo' ? 'concluida' : m.estado, entrada: null };
+    if (!nome) return { ...resumo, entrada: null };
     return { ...resumo, entrada: motor.entrar(m, { id: `convidado-${Math.random().toString(36).slice(2, 10)}`, nome: String(nome).trim().slice(0, 40) || 'Convidado', papel: 'convidado' }) };
   }), semLogin);
 

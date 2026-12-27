@@ -90,6 +90,19 @@ test('capacidade: nunca aceita além das vagas, e libera ao ligar outro servidor
   assert.equal(m.disponibilidade('c', z, ini, 60).pode, true);
 });
 
+test('capacidade: o servidor que reinicia não conta duas vezes, nem na hora nem para os próximos dias', (t) => {
+  const { m, relogio, pronto, pulso } = novo(t);
+  const [x, y] = [pronto('a', 'Ana'), pronto('b', 'Bruno')], amanha = relogio.t + 20 * HORA;
+  for (const vez of ['aaaaaaaa', 'bbbbbbbb', 'cccccccc']) { pulso(`t-0123456789ab-${vez}`, 1); assert.equal(m.capacidade().vagas, 1); relogio.t += 5000; }
+  assert.equal(m.agendar('a', 'd', { clone: x, inicio: amanha }).aceita, true);
+  assert.equal((m.agendar('b', 'd', { clone: y, inicio: amanha }) as { codigo: string }).codigo, 'capacidade');
+  relogio.t += HORA; // tudo desligado: vale a última capacidade real, com aviso
+  assert.equal((m.agendar('b', 'd', { clone: y, inicio: amanha }) as { codigo: string }).codigo, 'capacidade');
+  assert.match(String((m.disponibilidade('b', y, amanha + 2 * HORA, 60) as { aviso?: string }).aviso), /desligado/);
+  pulso('t-ba9876543210-dddddddd', 2); // outra máquina, maior
+  assert.equal(m.agendar('b', 'd', { clone: y, inicio: amanha }).aceita, true);
+});
+
 test('três reuniões de três clientes ao mesmo tempo: sessões, chaves e transcrições separadas', async (t) => {
   const { m, relogio, pronto, pulso, trabalho, contar } = novo(t);
   const trs = [];
@@ -256,4 +269,22 @@ test('a criação que cedeu a vez e terminou depois não desfaz a aprovação do
   const c = m.clone('a', id);
   assert.deepEqual([c.estado, c.ativo, c.versao], ['aprovado', 1, antes + 1]);
   assert.deepEqual([JSON.parse(c.relatorio!).segundos, JSON.parse(c.relatorio!).melhorando], [300, false]);
+});
+
+test('no fim, a sala fecha antes do resumo, e nada reabre uma reunião encerrada', async (t) => {
+  const pedidos: string[] = [];
+  const { m, relogio, pronto, pulso, trabalho, contar } = novo(t, null, (async (u: string | URL | Request) => { pedidos.push(String(u)); return new Response('{}'); }) as typeof fetch);
+  pulso('maq1', 1);
+  const r = m.agendar('a', 'dono', { clone: pronto('a', 'Ana') });
+  assert.ok(r.aceita);
+  const tr = await trabalho('maq1');
+  contar(tr, 'etapa', { etapa: 'na_sala' });
+  await m.encerrar(m.reuniao('a', r.reuniao.id), 'Encerrada pelo dono.', 'dono');
+  contar(tr, 'etapa', { etapa: 'escrevendo_ata', motivo: 'encerrada' });
+  assert.ok(pedidos.some((u) => u.endsWith('/DeleteRoom')), 'quem estava na sala sai na hora');
+  assert.throws(() => m.entrar(m.reuniao('a', r.reuniao.id), { id: 'x', nome: 'Rui', papel: 'convidado' }), erro(409));
+  const outra = m.agendar('a', 'dono', { clone: m.reuniao('a', r.reuniao.id).clone });
+  assert.equal(outra.aceita, true, 'o horário fica livre assim que ela acaba');
+  relogio.t += 60_000; pulso('maq2', 1); m.passo();
+  assert.deepEqual([m.reuniao('a', r.reuniao.id).estado, m.reuniao('a', r.reuniao.id).motivo], ['concluida', 'Encerrada pelo dono.'], 'o servidor caiu escrevendo o resumo');
 });

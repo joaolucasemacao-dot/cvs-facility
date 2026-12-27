@@ -30,8 +30,11 @@ const ANTECEDENCIA = 2 * MINUTO;
 /** depois do horário, quanto a fila ainda tenta achar vaga antes de avisar que não deu */
 const TOLERANCIA = 10 * MINUTO;
 const TENTATIVAS = 4;
+/** ocupa o horário: a que já acabou e só escreve o resumo não ocupa mais */
+const ACONTECE = "estado IN ('agendada','fila','preparando','ao_vivo','reconectando') AND NOT (estado = 'ao_vivo' AND motivo IS NOT NULL)";
 const VIVAS = ['preparando', 'ao_vivo', 'reconectando'];
 
+const FINS: Record<string, string> = { todos_sairam: 'Todos saíram.', ninguem_entrou: 'Ninguém entrou na sala.', tempo_esgotado: 'O tempo marcado acabou.' };
 export type Estado = 'agendada' | 'fila' | 'preparando' | 'ao_vivo' | 'reconectando' | 'concluida' | 'cancelada' | 'falhou';
 export type Modo = 'ouvir' | 'participar' | 'autonomo';
 
@@ -91,6 +94,7 @@ export class Motor {
       CREATE TABLE IF NOT EXISTS ordens (n INTEGER PRIMARY KEY AUTOINCREMENT, alvo TEXT NOT NULL, dado TEXT NOT NULL, em INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS ordens_alvo ON ordens (alvo, n);
       CREATE TABLE IF NOT EXISTS trabalhadores (id TEXT PRIMARY KEY, nome TEXT NOT NULL, vagas INTEGER NOT NULL, medido TEXT NOT NULL, visto_em INTEGER NOT NULL, saindo INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS oferta (id INTEGER PRIMARY KEY CHECK (id = 1), vagas INTEGER NOT NULL, em INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS auditoria (n INTEGER PRIMARY KEY AUTOINCREMENT, em INTEGER NOT NULL, cliente TEXT NOT NULL, quem TEXT NOT NULL, acao TEXT NOT NULL, alvo TEXT NOT NULL);
     `);
   }
@@ -383,7 +387,7 @@ export class Motor {
   }
 
   conflitos(cid: string, inicio: number, fim: number, menos = ''): Reuniao[] {
-    return this.muitos<Reuniao>("SELECT * FROM reunioes WHERE clone = ? AND tipo = 'reuniao' AND id <> ? AND estado IN ('agendada','fila','preparando','ao_vivo','reconectando') AND inicio < ? AND fim > ? ORDER BY inicio", cid, menos, fim, inicio);
+    return this.muitos<Reuniao>(`SELECT * FROM reunioes WHERE clone = ? AND tipo = 'reuniao' AND id <> ? AND ${ACONTECE} AND inicio < ? AND fim > ? ORDER BY inicio`, cid, menos, fim, inicio);
   }
 
   /** Pode ou não pode, com o motivo e as saídas. Não grava nada. */
@@ -408,13 +412,14 @@ export class Motor {
     return { pode: true as const };
   }
 
+  /** a última capacidade que esteve ligada de verdade, toda ao mesmo tempo: somar quem passou no dia contaria o mesmo servidor a cada reinício */
   private vagasRecentes(): number {
-    return this.um<{ n: number | null }>('SELECT sum(vagas) n FROM trabalhadores WHERE saindo = 0 AND visto_em > ?', this.agora() - 24 * 3600_000)!.n ?? 0;
+    return this.um<{ vagas: number }>('SELECT vagas FROM oferta WHERE em > ?', this.agora() - 24 * 3600_000)?.vagas ?? 0;
   }
 
   /** maior número de reuniões ao mesmo tempo dentro do intervalo, somando todos os clientes */
   private pico(inicio: number, fim: number, menos = ''): number {
-    const l = this.muitos<{ inicio: number; fim: number }>("SELECT inicio, fim FROM reunioes WHERE tipo = 'reuniao' AND id <> ? AND estado IN ('agendada','fila','preparando','ao_vivo','reconectando') AND inicio < ? AND fim > ?", menos, fim, inicio);
+    const l = this.muitos<{ inicio: number; fim: number }>(`SELECT inicio, fim FROM reunioes WHERE tipo = 'reuniao' AND id <> ? AND ${ACONTECE} AND inicio < ? AND fim > ?`, menos, fim, inicio);
     return Math.max(0, ...[inicio, ...l.map((r) => Math.max(inicio, r.inicio))].map((t) => l.filter((r) => r.inicio <= t && r.fim > t).length));
   }
 
@@ -498,7 +503,11 @@ export class Motor {
 
   // ── salas ───────────────────────────────────────────────────────────────
 
+  /** acabou, ou só falta o resumo dela */
+  acabou(r: Reuniao) { return ['concluida', 'cancelada', 'falhou'].includes(r.estado) || (r.estado === 'ao_vivo' && !!r.motivo); }
+
   entrar(r: Reuniao, quem: { id: string; nome: string; papel: Papel }) {
+    if (this.acabou(r)) throw new HttpError(409, 'Essa reunião já terminou.');
     return { url: this.o.livekit.url, token: cracha(this.o.livekit, r.id, quem) };
   }
 
@@ -532,9 +541,13 @@ export class Motor {
     if (r.sessao) { this.rodar('DELETE FROM ordens WHERE alvo = ?', `s:${r.sessao}`); this.rodar('DELETE FROM vistos WHERE sessao = ?', r.sessao); }
     this.evento(r, 'terminou', { estado, motivo, titulo: r.titulo, tipo: r.tipo }, r.tipo === 'reuniao' && (estado === 'falhou' || estado === 'concluida'));
     if (r.tipo === 'criacao' && estado !== 'concluida') this.rodar("UPDATE clones SET estado = CASE WHEN versao > 0 THEN 'pronto' ELSE 'falhou' END, relatorio = coalesce(relatorio, ?) WHERE id = ? AND estado = 'criando'", JSON.stringify({ ok: false, motivo }), r.clone);
+    this.fecharSala(r);
+    this.distribuir();
+  }
+
+  private fecharSala(r: Reuniao) {
     if (r.tipo !== 'criacao') void administrar(this.o.livekit, this.o.buscar ?? fetch, 'DeleteRoom', { room: r.id }).catch(() => undefined);
     if (r.ponte) void this.o.pontes.sair(r.ponte).catch(() => undefined);
-    this.distribuir();
   }
 
   // ── trabalhadores ───────────────────────────────────────────────────────
@@ -552,6 +565,11 @@ export class Motor {
     const novo = !this.um('SELECT 1 FROM trabalhadores WHERE id = ? AND visto_em > ?', d.id, this.agora() - SINAL);
     this.rodar('INSERT INTO trabalhadores (id, nome, vagas, medido, visto_em, saindo) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET nome = excluded.nome, vagas = excluded.vagas, medido = excluded.medido, visto_em = excluded.visto_em, saindo = excluded.saindo',
       d.id, String(d.nome).slice(0, 60), Math.max(0, Math.min(64, Math.floor(Number(d.vagas) || 0))), JSON.stringify(d.medido ?? {}), this.agora(), d.saindo ? 1 : 0);
+    // o mesmo servidor que reiniciou: o registro anterior dele não vale mais como vaga
+    const maquina = /^t-[0-9a-f]{12}-/.exec(d.id)?.[0];
+    if (novo && maquina) this.rodar('UPDATE trabalhadores SET visto_em = 0 WHERE substr(id, 1, ?) = ? AND id <> ?', maquina.length, maquina, d.id);
+    const ligadas = this.capacidade().vagas;
+    if (ligadas) this.rodar('INSERT INTO oferta (id, vagas, em) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET vagas = excluded.vagas, em = excluded.em', ligadas, this.agora());
     if (novo) this.o.log?.(`trabalhador ${d.nome} entrou com ${d.vagas} vagas`);
     // sessões que o trabalhador não tem mais: o processo morreu sem avisar
     for (const r of this.muitos<Reuniao>("SELECT * FROM reunioes WHERE trabalhador = ? AND estado IN ('preparando','ao_vivo','reconectando')", d.id)) {
@@ -636,8 +654,11 @@ export class Motor {
       const motivo = String(d.motivo ?? '');
       if (motivo === 'erro' || motivo === 'sala_caiu') return this.perdeu(r, motivo === 'erro' ? 'A sessão teve um erro.' : 'A conexão com a sala caiu.');
       if (motivo === 'trocou') return this.devolver(r, r.motivo === 'cedendo' ? 'Uma reunião precisou do servidor; a criação continua em seguida.' : 'O servidor foi reiniciado.', r.tipo === 'criacao' ? 5000 : 0, true);
-      const textos: Record<string, string> = { todos_sairam: 'Todos saíram.', ninguem_entrou: 'Ninguém entrou na sala.', tempo_esgotado: 'O tempo marcado acabou.' };
-      this.terminar(r, 'concluida', r.motivo ?? textos[motivo] ?? null);
+      this.terminar(r, 'concluida', r.motivo ?? FINS[motivo] ?? null);
+    } else if (d.etapa === 'escrevendo_ata') { // a reunião acabou: a sala fecha já, o resumo sai em seguida
+      if (!r.motivo) this.rodar('UPDATE reunioes SET motivo = ? WHERE id = ?', FINS[String(d.motivo ?? '')] ?? 'A reunião terminou.', r.id);
+      this.fecharSala(r);
+      this.evento(r, 'etapa', d);
     } else this.evento(r, 'etapa', d);
   }
 
@@ -671,6 +692,7 @@ export class Motor {
 
   /** O trabalhador caiu no meio: outra vaga assume, com a transcrição já feita. */
   private perdeu(r: Reuniao, porque: string) {
+    if (r.tipo !== 'criacao' && r.estado === 'ao_vivo' && r.motivo) return this.terminar(r, 'concluida', r.motivo); // já tinha acabado: só faltava o resumo
     this.evento(r, 'alerta', { mensagem: `${porque} Estou reconectando.`, tentativa: r.tentativas }, r.tipo === 'reuniao' && r.tentativas === 1);
     if (r.tentativas >= TENTATIVAS) return this.terminar(r, 'falhou', `${porque} Tentei ${r.tentativas} vezes e não consegui continuar.`);
     this.devolver(r, porque, 1000 * 2 ** (r.tentativas - 1));

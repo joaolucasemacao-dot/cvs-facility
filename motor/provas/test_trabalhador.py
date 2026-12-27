@@ -49,6 +49,27 @@ class Pulso(unittest.IsolatedAsyncioTestCase):
         self.t.medir = quebra
         self.assertTrue(await self.rodar(0.5))
 
+    async def test_dois_servidores_na_mesma_pasta_nao(self):
+        from pathlib import Path
+
+        from gemeo.trabalhador import sozinho
+
+        with self.assertRaises(SystemExit):
+            sozinho(Path(self.dados.name) / "trava", espera=0)
+        with tempfile.TemporaryDirectory() as outra:
+            sozinho(Path(outra) / "trava", espera=0).close()
+
+    async def test_reiniciar_mantem_a_maquina(self):
+        antes = self.t.id
+        self.t.trava.close()
+        from gemeo.trabalhador import Trabalhador
+
+        depois = Trabalhador()
+        self.addAsyncCleanup(depois.http.aclose)
+        self.assertEqual(antes.rsplit("-", 1)[0], depois.id.rsplit("-", 1)[0])
+        self.assertNotEqual(antes, depois.id)
+        self.assertRegex(depois.id, r"^t-[0-9a-f]{12}-[0-9a-f]{8}$")
+
 
 if __name__ == "__main__":
     unittest.main()

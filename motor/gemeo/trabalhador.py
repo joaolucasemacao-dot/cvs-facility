@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -22,6 +23,11 @@ from pathlib import Path
 
 import httpx
 import psutil
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 from .conferir import Conferente
 from .motores import PASTA, Motores, abrir_junto
@@ -43,11 +49,28 @@ def vagas_de(nucleos: int, livre_gb: float, m: dict) -> dict:
     return {"vagas": max(0, int(limites[qual])), "limite": qual, "confortavel": max(1, min(int(limites[qual]), int(0.5 / (FALA * ritmo)) or 1))}
 
 
+def sozinho(arquivo: Path, espera: float = 45):
+    """Um servidor por pasta: dois apagariam os arquivos abertos um do outro. Ao reiniciar, espera o anterior sair."""
+    trava = arquivo.open("w")
+    if fcntl is None:
+        return trava
+    limite = time.monotonic() + espera
+    while True:
+        try:
+            fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return trava
+        except OSError:
+            if time.monotonic() > limite:
+                raise SystemExit(f"Já existe um servidor de clones usando {arquivo.parent}. Feche o outro ou use outra pasta (GEMEO_DADOS).") from None
+            time.sleep(0.5)
+
+
 class Trabalhador:
     def __init__(self) -> None:
         self.url = os.environ.get("MOTOR_URL", "http://127.0.0.1:8790").rstrip("/")
         dados = Path(os.environ.get("GEMEO_DADOS") or PASTA / "dados")
         dados.mkdir(parents=True, exist_ok=True)
+        self.trava = sozinho(dados / "trava")
         # O rosto e a voz abertos só existem aqui, enquanto há sessão. O que sobrou de uma queda é apagado ao abrir.
         for velha in dados.glob("aberto-*"):
             shutil.rmtree(velha, ignore_errors=True)
@@ -56,7 +79,12 @@ class Trabalhador:
         self.perfis.mkdir(mode=0o700)
         self.registros = dados / "registros"
         self.guardado = dados / "medidas.json"
-        self.id = os.environ.get("GEMEO_ID") or f"t-{secrets.token_hex(6)}"
+        # O começo do nome é da máquina e o fim é desta vez: ao reiniciar, ela não conta em dobro.
+        marca = dados / "maquina"
+        if not marca.exists():
+            marca.write_text(secrets.token_hex(8))
+        maquina = hashlib.sha256(f"{platform.node()}|{marca.read_text()}".encode()).hexdigest()[:12]
+        self.id = os.environ.get("GEMEO_ID") or f"t-{maquina}-{secrets.token_hex(4)}"
         self.nome = os.environ.get("GEMEO_NOME") or platform.node()[:40] or "servidor"
         self.http = httpx.AsyncClient(
             base_url=f"{self.url}/motor", headers={"Authorization": f"Bearer {os.environ['TRABALHADOR_CHAVE']}"},
