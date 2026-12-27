@@ -120,6 +120,8 @@ class Criacao:
             if not await self.baixar(f"captura-{passo}", bruto):
                 raise Recusada(f"Falta a gravação do passo “{passo}”.")
             escala = f"scale={medidas[0]}:{medidas[1]}:force_original_aspect_ratio=increase:flags=lanczos,crop={medidas[0]}:{medidas[1]}" if medidas else "scale=-2:'min(1080,ih)':flags=lanczos"
+            # celular em pé: fica o quadrado em volta do rosto (a tela pede para ele ficar logo acima do meio)
+            escala = f"crop=iw:min(iw\\,ih):0:max(0\\,min(ih-oh\\,0.42*ih-oh/2)),{escala}"
             await asyncio.to_thread(
                 run_ffmpeg, "-i", str(bruto), "-an", "-vf", f"fps=25,{escala},format=yuv420p", "-c:v", "libx264",
                 "-preset", "veryfast", "-crf", "15", str(limpo),
@@ -236,7 +238,7 @@ class Criacao:
             await servicos.olhar()
             falas = Openers(voz)
             falas.intro = apresentacao(self.t["clone"]["nome"])
-            comecos = asyncio.create_task(falas.prepare(SPEECH_DEFAULTS | (self.t["clone"].get("fala") or {})))
+            comecos = asyncio.create_task(falas.prepare(SPEECH_DEFAULTS | (self.t["clone"].get("fala") or {}), phrases=True))
             await _todas(rosto, comecos, ate=(rosto, comecos))
             await self.guardar("pacote", FICA)
             self.linha.contar("melhorado")

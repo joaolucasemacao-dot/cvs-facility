@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 import { useApp } from './store/store';
-import { planoCliente, temNoPlano, type AgentId } from './agents/registry';
+import { planoCliente, temClone, temNoPlano, type AgentId } from './agents/registry';
 import { useHashRoute } from './components/router';
 import { Shell } from './components/Shell';
 import { ConfirmHost, Toasts } from './components/ui';
@@ -28,6 +28,7 @@ const FinnPage = lazy(() => import('./pages/agents/Finn').then((m) => ({ default
 const OpPage = lazy(() => import('./pages/agents/Op').then((m) => ({ default: m.OpPage })));
 const HarveyPage = lazy(() => import('./pages/agents/Harvey').then((m) => ({ default: m.HarveyPage })));
 const SherlockPage = lazy(() => import('./pages/agents/Sherlock').then((m) => ({ default: m.SherlockPage })));
+const ClonePage = lazy(() => import('./pages/clone').then((m) => ({ default: m.ClonePage })));
 const HamiltonPage = lazy(() => import('./pages/agents/Hamilton').then((m) => ({ default: m.HamiltonPage })));
 
 function Page({ route }: { route: string }) {
@@ -43,6 +44,7 @@ function Page({ route }: { route: string }) {
       case 'hamilton': return <HamiltonPage />;
     }
   }
+  if (route === '/clone' || route.startsWith('/clone/')) return temClone() ? <ClonePage route={route} /> : <Home />;
   switch (route) {
     case '/agentes': return <Team />;
     case '/aprovacoes': return <Approvals />;

@@ -14,7 +14,7 @@ import { cls } from '../lib/util';
 import { custoUS } from '../lib/consumo';
 
 interface Cliente {
-  id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
+  id: string; nome: string; agentes: Modulo[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
   instalar: string; usuario: string; senha: string; telefone: string; versao: number; revivido?: boolean; limiteReais: number; gastoReais: number;
   canais: { whatsapp: boolean; instagram: boolean };
   consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
@@ -28,6 +28,8 @@ const conta = (c: Cliente) => [c.agentes.includes('joe') && 'WhatsApp', c.agente
 const mensagem = (c: Cliente) => `Olá! O seu aplicativo com ${nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)))} está pronto. 🎉\n\n1) Abra este link no celular:\n${c.instalar}\n\n2) Toque em "Instalar" (no iPhone: abra no Safari › Compartilhar › Adicionar à Tela de Início).\n\n3) Abra o app instalado e entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n4) Conte por áudio como a sua empresa funciona${conta(c) ? ` e conecte o seu ${conta(c)}` : ''}. O app mostra o caminho.`;
 /** o que cada agente faz, em poucas palavras, para escolher rápido */
 const FAZ: Record<AgentId, string> = { joe: 'Atende e vende no WhatsApp', mac: 'Cria artes e posts', hamilton: 'Emite notas fiscais', finn: 'Cuida do dinheiro', op: 'Agenda e tarefas', harvey: 'Contratos', sherlock: 'Contratação e equipe' };
+/** o que o cliente contratou: os agentes e, à parte, o clone digital */
+type Modulo = AgentId | 'gemeo';
 const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'), agentes: ['joe'] }, { nome: nm('Joe + Jesse'), agentes: ['joe', 'mac'] }, { nome: 'Todos', agentes: [...AGENT_ORDER] }];
 const sugerir = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20);
 // servidor de demonstração (plano grátis) esquece tudo quando dorme: este aparelho lembra e devolve
@@ -39,7 +41,8 @@ const mostrarTel = (t: string) => t.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1)
 const lembrados = (): Lembrado[] => { try { return JSON.parse(localStorage.getItem(LEMBRA) || '[]') as Lembrado[]; } catch { return []; } };
 const lembrar = (l: Cliente[]) => { try { localStorage.setItem(LEMBRA, JSON.stringify(l.map(({ id, nome, agentes, usuario, senha, telefone, versao, ativo, limiteReais }) => ({ id, nome, agentes, usuario, senha, telefone, versao, ativo, limiteReais })))); } catch { /* sem espaço */ } };
 
-function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: AgentId[]) => void }) {
+function EscolherAgentes({ valor: tudo, onChange: mudar }: { valor: Modulo[]; onChange: (v: Modulo[]) => void }) {
+  const clone = tudo.includes('gemeo'), valor = tudo.filter((a): a is AgentId => a !== 'gemeo'), onChange = (v: AgentId[]) => mudar(clone ? [...v, 'gemeo'] : v);
   const igual = (x: AgentId[]) => x.length === valor.length && x.every((a) => valor.includes(a));
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -57,6 +60,7 @@ function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: 
           );
         })}
       </div>
+      <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" style={{ width: 22, height: 22, flex: 'none' }} checked={clone} onChange={() => mudar(clone ? valor : [...valor, 'gemeo'])} /><span className="small"><b>Clone digital</b> participa de reuniões com o rosto e a voz do cliente. Precisa do servidor de reuniões.</span></label>
     </div>
   );
 }
@@ -128,7 +132,7 @@ export function ClientesPage() {
   const [demora, setDemora] = useState(false);
   const [demo, setDemo] = useState(false);
   const [abertos, setAbertos] = useState<string[]>([]);
-  const [agentes, setAgentes] = useState<AgentId[]>(['joe']);
+  const [agentes, setAgentes] = useState<Modulo[]>(['joe']);
   const [editar, setEditar] = useState<Cliente | null>(null);
   const [qr, setQr] = useState<Cliente | null>(null);
   const [busy, setBusy] = useState(false);
@@ -162,7 +166,7 @@ export function ClientesPage() {
 
   const criar = async () => {
     if (!nome.trim()) return toast.err('Dê um nome ao cliente.');
-    if (!agentes.length) return toast.err('Escolha pelo menos um agente.');
+    if (!agentes.some((x) => x !== 'gemeo')) return toast.err('Escolha pelo menos um agente.');
     setBusy(true);
     try {
       const c = await cApi<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), agentes, usuario: usuario.trim() || undefined, telefone: telefone.trim() || undefined }) });
@@ -250,7 +254,7 @@ export function ClientesPage() {
       </Modal>
 
       <Modal open={!!editar} onClose={() => setEditar(null)} title="Editar cliente"
-        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.nome.trim()) return toast.err('Dê um nome ao cliente.'); if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); if (!(editar.limiteReais >= 0)) return toast.err('Limite inválido.'); if (await salvar(editar, { nome: editar.nome.trim(), telefone: editar.telefone, agentes: editar.agentes, limiteReais: editar.limiteReais, cotacao: cotacao() } as never)) setEditar(null); }}>Salvar</button></>}>
+        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.nome.trim()) return toast.err('Dê um nome ao cliente.'); if (!editar.agentes.some((x) => x !== 'gemeo')) return toast.err('Escolha pelo menos um agente.'); if (!(editar.limiteReais >= 0)) return toast.err('Limite inválido.'); if (await salvar(editar, { nome: editar.nome.trim(), telefone: editar.telefone, agentes: editar.agentes, limiteReais: editar.limiteReais, cotacao: cotacao() } as never)) setEditar(null); }}>Salvar</button></>}>
         {editar && <Field label="Nome do cliente"><input className="input" value={editar.nome} onChange={(e) => setEditar({ ...editar, nome: e.target.value })} /></Field>}
         {editar && <Field label="WhatsApp do cliente (opcional)"><input className="input" type="tel" inputMode="tel" value={mostrarTel(editar.telefone)} placeholder="(13) 99999-0000" onChange={(e) => setEditar({ ...editar, telefone: e.target.value })} /></Field>}
         {editar && <EscolherAgentes valor={editar.agentes} onChange={(v) => setEditar({ ...editar, agentes: v })} />}

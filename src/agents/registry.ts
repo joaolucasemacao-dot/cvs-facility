@@ -175,8 +175,9 @@ export const AGENTS: Record<AgentId, AgentDef> = {
 export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'];
 
 /** Plano do cliente da revenda (null = todos os agentes). */
-let liberados: AgentId[] | null = null;
+let liberados: AgentId[] | null = null, clone = true;
 export const definirPlano = (a: string[] | null | undefined) => {
+  clone = !a?.length || a.includes('gemeo');
   liberados = a?.length ? AGENT_ORDER.filter((id) => a.includes(id)) : null;
   if (liberados) {
     // cliente da revenda: o Joe atende só no WhatsApp
@@ -188,6 +189,8 @@ export const definirPlano = (a: string[] | null | undefined) => {
   }
 };
 export const planoCliente = () => liberados;
+/** Clone digital (CVS Digital Twin): um módulo do plano, e não um agente. */
+export const temClone = () => clone;
 /** Agente que assina um pedido à IA: o preferido, ou um que o cliente contratou (o servidor bloqueia os outros). */
 export const agenteDoPlano = (pref: AgentId): AgentId => (!liberados || liberados.includes(pref) ? pref : liberados[0]);
 export const agentList = () => (liberados ?? AGENT_ORDER).map((id) => AGENTS[id]);

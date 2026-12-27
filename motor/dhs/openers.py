@@ -77,8 +77,11 @@ class Openers:
     def slow(self) -> bool:
         return (self.voice.services.services["voice"].info.get("rtf") or 0) > SLOW_VOICE
 
-    async def prepare(self, speech: dict, stop=lambda: False) -> None:
-        """Gera o que faltar. `stop` interrompe quando alguém quer conversar."""
+    async def prepare(self, speech: dict, stop=lambda: False, phrases: bool | None = None) -> None:
+        """Gera o que faltar. `stop` interrompe quando alguém quer conversar.
+
+        `phrases`: na criação saem todas, porque a mesma voz pode ir para uma reunião num computador cheio; dentro da
+        reunião, nenhuma, porque a voz já está ocupada com quem está falando."""
         key = self._current(speech)
         if key is None:
             self._key, self.sounds = None, {}
@@ -93,7 +96,7 @@ class Openers:
         if not self.sounds and path.exists():
             with np.load(path) as data:
                 self.sounds = {name: data[name].astype(np.float32) for name in data.files}
-        for texts in ((self.intro,) if self.intro else (), WORDS, PHRASES if self.slow else ()):
+        for texts in ((self.intro,) if self.intro else (), WORDS, PHRASES if (self.slow if phrases is None else phrases) else ()):
             missing = [text for text in texts if text not in self.sounds]
             for text in missing:
                 takes = []

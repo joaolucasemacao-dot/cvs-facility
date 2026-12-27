@@ -249,7 +249,7 @@ class Sessao:
             )
             comecos = Openers(voz)
             comecos.intro = apresentacao(persona.name)
-            ajudantes.append(asyncio.create_task(comecos.prepare(fala)))  # já vêm prontos da criação; só faltam se a voz mudou
+            ajudantes.append(asyncio.create_task(comecos.prepare(fala, phrases=False)))  # já vêm prontos da criação; só faltam se a voz mudou
             painel = Painel(self.linha)
             memoria = Memory(Path(t["pasta"]))  # memória só desta sessão: nada passa de uma reunião para outra
             for doc in t.get("documentos") or []:
@@ -352,7 +352,7 @@ class Sessao:
                 if isinstance(conversa, Reuniao) and not conversa.introduced and conversa.mode != "ouvir":
                     await asyncio.sleep(1.2)  # o tempo de a pessoa abrir o som
                     if not conversa.introduced and not conversa._answering:
-                        await conversa.speak("Pode falar comigo normalmente.")
+                        await conversa.speak("")  # só a apresentação, que já está gravada: começa na hora e não ocupa a voz
             else:
                 vazia_desde = vazia_desde or time.time()
                 parada = time.time() - vazia_desde

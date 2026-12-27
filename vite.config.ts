@@ -3,7 +3,12 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
-  build: { chunkSizeWarningLimit: 1500 },
+  build: {
+    target: ['chrome87', 'edge88', 'firefox78', 'safari14'], // celulares antigos que já não atualizam o navegador
+    chunkSizeWarningLimit: 1500,
+    // sala.html: a página leve de quem entra numa reunião com o clone, sem o resto do app
+    rollupOptions: { input: { index: 'index.html', sala: 'sala.html' } },
+  },
   base: './',
   // o motor de fala usa o mesmo onnxruntime (só WebAssembly) das vozes
   resolve: { alias: { 'onnxruntime-web/webgpu': 'onnxruntime-web/wasm' } },
@@ -32,8 +37,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        navigateFallbackDenylist: [/sala\.html/],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js'],
+        globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js', '**/sala-*.js', '**/sala.html'],
         importScripts: ['push-sw.js'], // notificações do Joe (public/push-sw.js)
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }

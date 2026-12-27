@@ -22,7 +22,7 @@ from dhs_brain.base import Brain, BrainError
 from dhs_brain.calc import solve
 from dhs_brain.memory import Memory, clock_note, note_request
 from dhs_brain.mood import warm
-from dhs_brain.persona import Persona, approval_topic, build_messages, invented_detail, is_offer
+from dhs_brain.persona import Persona, approval_topic, build_messages, forgot_who, invented_detail, is_offer
 from dhs_brain.sentences import RepetitionGuard, SentenceStream
 from dhs_speech.recognizer import SpeechRecognizer
 from dhs_speech.turn import SmartTurn, patience
@@ -627,6 +627,9 @@ class Conversation:
             clean = speakable(sentence)
             if not any(c.isalnum() for c in clean):
                 return
+            if forgot_who(clean):
+                if (clean := f"Eu sou o clone digital de {self.persona.name or 'uma pessoa'}.") in reply.text:
+                    return
             if not (self.guard.accept(clean) or anyway) or (not anyway and reply.sentences and is_offer(clean)):
                 return
             if self.strict and invented_detail(clean, sources):

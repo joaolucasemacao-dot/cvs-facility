@@ -4,10 +4,10 @@ import { PrimeirosPassos } from '../components/PrimeirosPassos';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 import { FotoGuardada } from '../components/BusinessPhotos';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowRight, Sparkles, Inbox, CalendarDays, Activity as ActivityIcon, Plug, ImagePlus } from 'lucide-react';
+import { ArrowRight, Sparkles, Inbox, CalendarDays, Activity as ActivityIcon, Plug, ImagePlus, ScanFace } from 'lucide-react';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
-import { AGENTS, agentList, planoCliente, type AgentId } from '../agents/registry';
+import { AGENTS, agentList, planoCliente, temClone, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { agentVars, Empty, Stat } from '../components/ui';
 import { greeting, timeAgo, toYMD, addDays, fmtTime, relativeDay } from '../lib/dates';
@@ -126,6 +126,14 @@ function HomeRevenda() {
             <div className="metric"><span className="nav-dot" style={{ background: a.color, width: 8, height: 8 }} />{metrics[a.id]}</div>
           </a>
         ))}
+        {temClone() && (
+          <a href="#/clone" className="card agent-card" style={{ ['--agent' as string]: 'var(--ink)', ['--agent-soft' as string]: 'var(--surface-2)' }}>
+            <span className="bar" />
+            <span aria-hidden style={{ width: 60, height: 60, borderRadius: '50%', background: 'var(--ink)', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ScanFace size={30} /></span>
+            <div><b style={{ fontSize: 17 }}>Digital Twin</b><p className="small text2" style={{ marginTop: 2 }}>O seu clone, com o seu rosto e a sua voz, participa das reuniões por você.</p></div>
+            <div className="metric">Abrir meu clone</div>
+          </a>
+        )}
         <a href="#/integracoes" className="card agent-card" style={{ justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderStyle: 'dashed' }}>
           <span className="icon-btn" style={{ width: 48, height: 48 }}><Plug size={22} /></span>
           <b>Conectar suas contas</b>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
-import { AGENTS, agentList, planoCliente, type AgentId, temNoPlano } from '../agents/registry';
+import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen, ScanFace, Volume2, VolumeX } from 'lucide-react';
+import { AGENTS, agentList, planoCliente, type AgentId, temClone, temNoPlano } from '../agents/registry';
 import { syncNow, useSync } from '../services/sync';
 import { setVoz, useVozConfig } from '../lib/voz';
 import { useAiOn } from '../lib/ai';
@@ -49,6 +49,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
             <span className="xsmall" style={{ opacity: 0.7 }}>{a.area.split(' ')[0]}</span>
           </a>
         ))}
+        {temClone() && <><div className="nav-label">Clone digital</div>{navItem('/clone', 'Digital Twin', <ScanFace size={18} />)}</>}
         <div className="nav-label">Configurar</div>
         {navItem('/integracoes', 'Conexões', <Plug size={18} />)}
         {!planoCliente() && navItem('/clientes', 'Clientes', <Users size={18} />)}

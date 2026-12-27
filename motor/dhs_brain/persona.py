@@ -239,6 +239,18 @@ def _reminder(persona: Persona, question: str, learned: bool = False, strict: bo
 _OFFER = re.compile(r"\b(?:como|em que|no que) (?:eu )?posso (?:te |lhe |o |a )?ajudar|\bestou aqui para (?:te )?ajudar", re.I)
 
 
+_GENERIC = re.compile(
+    r"\bmodelo de (?:linguagem|ia|intelig[êe]ncia)|\bgrande modelo|\bassistente (?:virtual|de ia|digital)|\b(?:gemma|gemini|llama|qwen|chatgpt|openai|deepmind)\b"
+    r"|\b(?:treinad|desenvolvid|criad)[oa] (?:pel[oa]|por) (?:google|uma equipe|alibaba|meta)\b",
+    re.I,
+)
+
+
+def forgot_who(sentence: str) -> bool:
+    """O modelo pequeno às vezes escapa do papel e se diz um modelo de linguagem. "Usamos o Gemini" não conta."""
+    return bool(_GENERIC.search(sentence)) and bool(re.search(r"\b(?:sou|fui|chamo|como um|treinad|desenvolvid|criad)", sentence, re.I))
+
+
 def is_offer(sentence: str) -> bool:
     """"Como posso ajudar?" no fim de cada fala é cacoete de assistente virtual, não de gente."""
     return len(sentence) < 70 and bool(_OFFER.search(sentence))
