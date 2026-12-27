@@ -71,5 +71,22 @@ class Pulso(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(depois.id, r"^t-[0-9a-f]{12}-[0-9a-f]{8}$")
 
 
+class Vagas(unittest.TestCase):
+    def conta(self, nucleos, livre=14, **medido):
+        from gemeo.trabalhador import vagas_de
+
+        return vagas_de(nucleos, livre, medido)
+
+    def test_cada_video_a_mais_tira_processador_da_voz(self):
+        sem, com = self.conta(4, voz_ritmo=1.4, video_nucleos=0.6), self.conta(4, voz_ritmo=1.4, video_nucleos=0.6, voz_na_placa=True)
+        self.assertLess(sem["vagas"], 3)  # três vídeos e a voz em 4 núcleos: medido, a resposta passa de 30 s
+        self.assertGreaterEqual(com["vagas"], sem["vagas"])
+        self.assertEqual(sem["confortavel"], 1)
+
+    def test_maquina_maior_leva_mais_e_sem_memoria_nao_leva(self):
+        self.assertGreater(self.conta(16, voz_ritmo=0.7, video_nucleos=0.5)["vagas"], self.conta(4, voz_ritmo=0.7, video_nucleos=0.5)["vagas"])
+        self.assertEqual(self.conta(16, livre=1.2)["vagas"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

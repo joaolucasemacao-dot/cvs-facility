@@ -747,9 +747,11 @@ class Conversation:
                     first, early = time.perf_counter() - started, len(chunk)
                 held += chunk
                 made += len(chunk)
-                if cushion and made - early > SAMPLE_RATE * 2:
-                    # O ritmo desta frase, e não o da última medição: com a máquina cheia, a voz fica bem mais lenta.
-                    rtf = max(self._voice_rtf or 0, (time.perf_counter() - started - first) / ((made - early) / 2 / SAMPLE_RATE))
+                if cushion and made - early >= SAMPLE_RATE * 2:
+                    # O ritmo desta frase vale mais que o da última medição, para cima e para baixo: uma medida feita com a
+                    # máquina cheia fazia a pessoa esperar segundos à toa.
+                    now, sound = time.perf_counter() - started - first, (made - early) / 2 / SAMPLE_RATE
+                    rtf = (now + 0.5 * (self._voice_rtf or 1.0)) / (sound + 0.5)
                     cushion = reply.playback.cushion(self._left(text, said), rtf) * SAMPLE_RATE * 2
                 if waiting and (waiting := not skip_silence(held)):
                     continue

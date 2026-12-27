@@ -34,19 +34,29 @@ from .motores import PASTA, Motores, abrir_junto
 
 log = logging.getLogger("gemeo.trabalhador")
 FALA = 0.22  # parte do tempo em que um clone fala numa reunião: o que pesa na fila da voz
-ESTIMADO = {"voz_ritmo": 1.3, "video_nucleos": 0.55, "sessao_mb": 900}  # até haver medida desta máquina
+ESTIMADO = {"voz_ritmo": 1.7, "video_nucleos": 0.55, "sessao_mb": 900}  # até haver medida desta máquina
 
 
 def vagas_de(nucleos: int, livre_gb: float, m: dict) -> dict:
-    """Quantas reuniões cabem, e quantas cabem com resposta rápida. O menor dos limites manda."""
+    """Quantas reuniões cabem, e quantas cabem com resposta rápida. O menor dos limites manda.
+
+    Sem placa de vídeo, cada vídeo a mais tira processador da voz, e ela fica mais lenta para todos."""
     ritmo, video, memoria = (m.get(k) or v for k, v in ESTIMADO.items())
+    linhas = max(1, nucleos - 1)  # os núcleos que a voz usa quando tem todos
+
+    def cabe(n: int, folga: float) -> bool:
+        sobra = 1 if m.get("voz_na_placa") else min(1.0, (nucleos - (n - 1) * video) / linhas)  # o ritmo já é com um vídeo
+        return sobra > 0 and FALA * n * ritmo / sobra <= folga
+
+    ate = lambda folga: next((n - 1 for n in range(1, 65) if not cabe(n, folga)), 64)  # noqa: E731
     limites = {
-        "voz": 0.9 / (FALA * ritmo),
+        "voz": ate(0.9),
         "processador": 0.75 * nucleos / video,
         "memória": max(0.0, livre_gb - 1) * 1000 / memoria,
     }
     qual = min(limites, key=limites.get)
-    return {"vagas": max(0, int(limites[qual])), "limite": qual, "confortavel": max(1, min(int(limites[qual]), int(0.5 / (FALA * ritmo)) or 1))}
+    vagas = max(0, int(limites[qual]))
+    return {"vagas": vagas, "limite": qual, "confortavel": max(1, min(vagas, ate(0.5)))}
 
 
 def sozinho(arquivo: Path, espera: float = 45):
@@ -110,7 +120,7 @@ class Trabalhador:
         nucleos = psutil.cpu_count() or 4
         em_uso = sum(s["mb"] for s in self.sessoes.values()) / 1000
         livre = psutil.virtual_memory().available / 1e9 + em_uso
-        conta = vagas_de(nucleos, livre, self.medido)
+        conta = vagas_de(nucleos, livre, {**self.medido, "voz_na_placa": bool(placa())})
         if fixo := os.environ.get("GEMEO_VAGAS"):
             conta |= {"vagas": int(fixo), "limite": "definido por quem instalou"}
         if not self.ligado or self.motores.quebrado:
@@ -141,8 +151,9 @@ class Trabalhador:
             with contextlib.suppress(psutil.Error):
                 uso, sessao["mb"] = sessao["ps"].cpu_percent(), sessao["ps"].memory_info().rss / 1e6
                 if sessao["tipo"] != "criacao" and time.time() - sessao["desde"] > 30 and uso:
-                    antes = self.medido.get("video_nucleos") or uso / 100
-                    self.medido["video_nucleos"] = 0.9 * antes + 0.1 * uso / 100
+                    # Vale a reunião com gente assistindo: sala vazia gasta menos, e a média enganaria a conta das vagas.
+                    antes = self.medido.get("video_nucleos") or 0
+                    self.medido["video_nucleos"] = max(0.98 * antes + 0.02 * uso / 100, min(uso / 100, 0.8 * antes + 0.2 * uso / 100 if antes else uso / 100))
                     self.medido["sessao_mb"] = max(500, 0.9 * (self.medido.get("sessao_mb") or sessao["mb"]) + 0.1 * sessao["mb"])
                     mudou = True
         if mudou:

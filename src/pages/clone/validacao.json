@@ -1,1 +1,227 @@
-[]
+[
+ {
+  "funcao": "A. Criar o clone do zero",
+  "estado": "Testado",
+  "teste": "Cadastro inteiro pela tela, no tamanho de celular, com rosto e voz sintéticos passando pela câmera e pelo microfone.",
+  "resultado": "Pronto para conversar em 5 min 26 s, contados do envio. Gravação ruim é recusada na hora, e só ela é refeita.",
+  "evidencia": "docs/gemeo/AUDITORIA.md, itens 10, 11 e 23 a 27",
+  "erros": "A confirmação de autorização recusava quem abre pouco a boca; o progresso voltava para trás.",
+  "correcoes": "Os dois foram corrigidos. Falta testar com a câmera de um celular de verdade."
+ },
+ {
+  "funcao": "B. Voz parecida",
+  "estado": "Testado",
+  "teste": "Voz clonada comparada com a gravação original por um programa que reconhece vozes, e transcrita por outro.",
+  "resultado": "Semelhança de 0,989 (1 é a mesma voz). Todas as palavras entendidas.",
+  "evidencia": "docs/gemeo/QUALIDADE.md",
+  "erros": "Nenhum nesta etapa.",
+  "correcoes": "O dono ainda precisa ouvir a própria voz e julgar."
+ },
+ {
+  "funcao": "C. Semelhança do rosto",
+  "estado": "Testado",
+  "teste": "Vídeo recebido pelo convidado, medido quadro a quadro.",
+  "resultado": "Fora da boca, o rosto é a própria gravação: 10 a 14 piscadas por minuto e a cabeça gira 9 graus.",
+  "evidencia": "docs/gemeo/QUALIDADE.md",
+  "erros": "Rosto pequeno quando o celular gravava em pé.",
+  "correcoes": "Recorte em volta do rosto. O dono ainda precisa julgar o próprio clone."
+ },
+ {
+  "funcao": "D. Expressões e lábios",
+  "estado": "Testado",
+  "teste": "Movimento da boca comparado com o som, pelo horário em que cada um chega ao convidado.",
+  "resultado": "A boca chega 40 ms antes do som, diferença que não se percebe. Fica abaixo dos melhores serviços pagos em emoção e microexpressão.",
+  "evidencia": "docs/gemeo/QUALIDADE.md",
+  "erros": "O sorriso muda pouco, e o rosto não reage ao assunto.",
+  "correcoes": "Limite do método atual. A solução é um motor com placa de vídeo, ainda não integrado."
+ },
+ {
+  "funcao": "Comparação lado a lado com Tavus, Beyond Presence, HeyGen e D-ID",
+  "estado": "Bloqueado por dependência externa",
+  "teste": "Nenhum: exige conta paga e a mesma gravação nos dois lugares.",
+  "resultado": "A comparação que existe usa o que eles anunciam, e não uma medição.",
+  "evidencia": "docs/gemeo/QUALIDADE.md",
+  "erros": "",
+  "correcoes": "Precisa de uma conta em ao menos um deles."
+ },
+ {
+  "funcao": "E. Interromper o clone",
+  "estado": "Testado",
+  "teste": "Convidado fala por cima do clone, na sala de testes.",
+  "resultado": "Para de falar em 0,19 s.",
+  "evidencia": "Sala de testes, no app",
+  "erros": "Nenhum nesta etapa.",
+  "correcoes": ""
+ },
+ {
+  "funcao": "F. Mandar o link ao Joe",
+  "estado": "Implementado",
+  "teste": "Testes automáticos com WhatsApp de imitação: link, conflito, pessoa sem permissão e motor desligado.",
+  "resultado": "Todos passam. O Joe só confirma depois que o motor agenda.",
+  "evidencia": "tests/server/gemeo.test.ts",
+  "erros": "Número do dono não era conferido.",
+  "correcoes": "Confirmação por código. Falta testar no WhatsApp real, com a chave do Claude."
+ },
+ {
+  "funcao": "G. Agendar pelo WhatsApp",
+  "estado": "Implementado",
+  "teste": "Testes automáticos: agendar, remarcar, cancelar, conflito, fusos e resumo no fim.",
+  "resultado": "Todos passam.",
+  "evidencia": "tests/server/gemeo.test.ts e motor.test.ts",
+  "erros": "",
+  "correcoes": "Falta testar no WhatsApp real."
+ },
+ {
+  "funcao": "H. Três reuniões ao mesmo tempo, com três clones",
+  "estado": "Testado",
+  "teste": "Três salas reais, três empresas, cada uma com um clone e uma pessoa falando.",
+  "resultado": "Cada clone respondeu com a própria identidade, e nenhuma reunião parou a outra. Mas a resposta com conteúdo levou de 12 a 39 s, e um caso passou de 60 s. Não serve para venda nesta máquina de 4 núcleos.",
+  "evidencia": "docs/gemeo/QUALIDADE.md e INSTALAR.md",
+  "erros": "Falta de processador: a voz e os três vídeos disputam os mesmos 4 núcleos.",
+  "correcoes": "A voz ganhou prioridade, e o sistema passou a oferecer só as vagas que aguenta. Precisa de uma máquina maior."
+ },
+ {
+  "funcao": "I. Celular fraco",
+  "estado": "Testado",
+  "teste": "Tela de 360×640 num navegador com processador limitado a um quarto.",
+  "resultado": "Vídeo em 1,0 s, 25 quadros por segundo, nenhum perdido e 10 MB de memória do programa.",
+  "evidencia": "docs/gemeo/AUDITORIA.md, item 1",
+  "erros": "O rosto era montado no celular, com até 11 MB de arquivos.",
+  "correcoes": "Tudo passou para o servidor. Temperatura e bateria só se medem num aparelho real."
+ },
+ {
+  "funcao": "J. Queda da internet",
+  "estado": "Testado",
+  "teste": "Rede do convidado cortada de verdade por 9 e 12 s.",
+  "resultado": "Aviso na tela, e volta sozinha em 3,1 e 3,6 s.",
+  "evidencia": "docs/gemeo/AUDITORIA.md, item 37",
+  "erros": "A tela não avisava.",
+  "correcoes": "Aviso em 2 s."
+ },
+ {
+  "funcao": "K. Reunião de 30 minutos",
+  "estado": "Implementado",
+  "teste": "",
+  "resultado": "",
+  "evidencia": "",
+  "erros": "",
+  "correcoes": ""
+ },
+ {
+  "funcao": "L. Isolamento entre clientes",
+  "estado": "Testado",
+  "teste": "Uma empresa tenta ler, usar, desligar, encerrar, baixar e apagar o que é de outra.",
+  "resultado": "Tudo recusado. Sem senha, nada abre.",
+  "evidencia": "tests/server/motor.test.ts e gemeo.test.ts",
+  "erros": "Avisos do motor não separavam clientes.",
+  "correcoes": "Tudo é filtrado por cliente."
+ },
+ {
+  "funcao": "Queda do servidor no meio da reunião",
+  "estado": "Testado",
+  "teste": "Programa da reunião encerrado à força.",
+  "resultado": "Volta em 5,5 a 9,6 s, com a memória da conversa.",
+  "evidencia": "docs/gemeo/AUDITORIA.md, item 31",
+  "erros": "Voltava calado.",
+  "correcoes": "Corrigido."
+ },
+ {
+  "funcao": "Motor de Reuniões desligado",
+  "estado": "Testado",
+  "teste": "Pedido feito com o motor fora do ar.",
+  "resultado": "O app diz que ainda não está agendada, guarda o pedido e agenda sozinho 6 s depois da volta.",
+  "evidencia": "tests/server/gemeo.test.ts",
+  "erros": "Nenhum nesta etapa.",
+  "correcoes": ""
+ },
+ {
+  "funcao": "Falta de capacidade",
+  "estado": "Testado",
+  "teste": "Pedidos além das vagas.",
+  "resultado": "A reunião a mais é recusada, com o motivo.",
+  "evidencia": "tests/server/motor.test.ts e motor/provas/test_trabalhador.py",
+  "erros": "O servidor reiniciado contava as vagas duas vezes.",
+  "correcoes": "Corrigido, com teste."
+ },
+ {
+  "funcao": "Conflito de horário do mesmo clone",
+  "estado": "Testado",
+  "teste": "Dois pedidos no mesmo horário, pela tela.",
+  "resultado": "Avisa e oferece outro horário ou outro clone autorizado.",
+  "evidencia": "tests/server/gemeo.test.ts",
+  "erros": "A sugestão pulava horários livres.",
+  "correcoes": "Corrigido."
+ },
+ {
+  "funcao": "Painel ao vivo e controles",
+  "estado": "Testado",
+  "teste": "Reunião inteira conduzida pela tela: pausar, mandar uma frase, instruir, assumir, devolver e encerrar.",
+  "resultado": "Todos funcionaram, com resumo e decisão no fim.",
+  "evidencia": "Reunião de teste, no app",
+  "erros": "O painel dizia “ao vivo” enquanto o resumo era escrito.",
+  "correcoes": "Corrigido."
+ },
+ {
+  "funcao": "Retirar a autorização e apagar o clone",
+  "estado": "Implementado",
+  "teste": "",
+  "resultado": "",
+  "evidencia": "",
+  "erros": "",
+  "correcoes": ""
+ },
+ {
+  "funcao": "Google Meet, entrada automática",
+  "estado": "Bloqueado por dependência externa",
+  "teste": "Nenhum: o Google não oferece caminho oficial.",
+  "resultado": "A alternativa é levar o clone pela aba do navegador, testada com uma página de imitação.",
+  "evidencia": "docs/gemeo/PLATAFORMAS.md",
+  "erros": "No modo assistido, só respondia se chamado pelo nome.",
+  "correcoes": "Corrigido."
+ },
+ {
+  "funcao": "Zoom, entrada automática",
+  "estado": "Bloqueado por dependência externa",
+  "teste": "Nenhum: exige aplicativo aprovado pelo Zoom.",
+  "resultado": "Mesma alternativa do Meet.",
+  "evidencia": "docs/gemeo/PLATAFORMAS.md",
+  "erros": "",
+  "correcoes": ""
+ },
+ {
+  "funcao": "Teams, entrada automática",
+  "estado": "Bloqueado por dependência externa",
+  "teste": "Nenhum: exige conta paga na Microsoft.",
+  "resultado": "Mesma alternativa do Meet.",
+  "evidencia": "docs/gemeo/PLATAFORMAS.md",
+  "erros": "",
+  "correcoes": ""
+ },
+ {
+  "funcao": "Ponte paga ou própria (Recall.ai e Attendee)",
+  "estado": "Implementado",
+  "teste": "Pedidos conferidos contra um servidor de imitação.",
+  "resultado": "Nunca entrou numa reunião real.",
+  "evidencia": "docs/gemeo/PLATAFORMAS.md",
+  "erros": "",
+  "correcoes": "Precisa de conta ou de servidor próprio."
+ },
+ {
+  "funcao": "Instalação no servidor definitivo",
+  "estado": "Implementado",
+  "teste": "Os arquivos existem, mas a instalação nunca foi montada.",
+  "resultado": "",
+  "evidencia": "docs/gemeo/INSTALAR.md",
+  "erros": "",
+  "correcoes": "Falta contratar a máquina."
+ },
+ {
+  "funcao": "Voz e rosto em placa de vídeo",
+  "estado": "Implementado",
+  "teste": "Nenhum: não há placa neste ambiente.",
+  "resultado": "A troca da voz está no código. O rosto com expressão própria não está integrado.",
+  "evidencia": "docs/gemeo/QUALIDADE.md",
+  "erros": "",
+  "correcoes": ""
+ }
+]

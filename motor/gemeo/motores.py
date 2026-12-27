@@ -115,11 +115,11 @@ class Motores:
                 motor.comando, stdout=registro, stderr=registro, stdin=subprocess.DEVNULL, cwd=PASTA,
                 env={**os.environ, **motor.ambiente, "DHS_TOKEN": self.chave, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1"},
             )  # fmt: skip
-        if motor.nome == "cerebro":
-            # As linhas de trabalho dele andam em passo: basta uma ficar sem processador para todas esperarem. Com o vídeo
-            # de três reuniões na mesma máquina, ler 25 palavras chegava a levar 10 s. Sem permissão para isso, segue igual.
-            with contextlib.suppress(psutil.Error, OSError):
-                psutil.Process(motor.processo.pid).nice(-10)
+        # As linhas de trabalho deles andam em passo: basta uma ficar sem processador para todas esperarem. Com três vídeos
+        # na mesma máquina, ler 25 palavras levava 10 s e falar uma frase, 60 s. Um quadro a menos por segundo não se nota;
+        # um silêncio, sim. Sem permissão para isso, segue igual.
+        with contextlib.suppress(psutil.Error, OSError):
+            psutil.Process(motor.processo.pid).nice(-10 if motor.nome == "cerebro" else -8)
         motor.pronto, motor.bom_desde = False, 0.0
 
     async def ligar(self, espera: float = 240) -> None:

@@ -10,7 +10,7 @@ Cada problema foi confirmado lendo o código ou medindo, e não por suposição.
 | # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Crítica | O rosto era montado no navegador de quem assistia, depois de baixar de 8 a 11 MB de vídeo e as bocas | Celular antigo travava ou nem abria | O servidor monta cada quadro e envia vídeo pronto (H.264/VP8 por WebRTC) | Corrigido e medido |
-| 2 | Crítica | O estúdio atendia uma conversa por instalação | Nenhuma reunião em paralelo | Um processo por reunião, coordenado pelo Motor de Reuniões | Corrigido e medido com três ao mesmo tempo |
+| 2 | Crítica | O estúdio atendia uma conversa por instalação | Nenhuma reunião em paralelo | Um processo por reunião, coordenado pelo Motor de Reuniões | Corrigido. Três ao mesmo tempo funcionam, com resposta lenta nesta máquina (ver 40) |
 | 3 | Crítica | Entrar numa reunião exigia alguém compartilhando uma aba | O clone nunca chegava sozinho | Sala própria da CVS, onde ele entra sem ajuda. Meet, Zoom e Teams: ver [PLATAFORMAS.md](PLATAFORMAS.md) | Corrigido na sala; plataformas dependem de terceiros |
 | 4 | Alta | A voz era um recurso só, sem fila: dois pedidos juntos se atropelavam | Falas cortadas com dois clones | Fila por ordem de chegada, dividida em blocos | Corrigido |
 | 5 | Alta | As frases de abertura gravadas eram ligadas ao número do perfil, e não ao clone | Recriar o clone perdia as aberturas | Vão junto com o pacote do clone | Corrigido |
@@ -50,6 +50,24 @@ Testes no navegador, com rosto e voz sintéticos passando pela câmera e pelo mi
 | 27 | Média | O progresso do rosto voltava de 94% para 28% a cada posição da cabeça | Parecia ter recomeçado | A conta passou a ser do rosto inteiro | Corrigido |
 | 28 | Baixa | Falha do vídeo mostrava a mensagem técnica em inglês | O cliente não entendia | Mensagem simples, com o que conferir | Corrigido |
 | 29 | Baixa | Na lista da equipe não havia entrada para o Digital Twin | Difícil de achar no celular | Cartão na equipe, além do início | Corrigido |
+
+## Achados derrubando o sistema de propósito
+
+Reuniões reais, com a rede cortada, programas encerrados à força e três clones ao mesmo tempo.
+
+| # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
+| --- | --- | --- | --- | --- | --- |
+| 30 | Crítica | Um servidor reiniciado contava as vagas duas vezes: 18 em vez de 2 | Reuniões aceitas sem ter onde rodar | Cada máquina tem identidade fixa, e o registro antigo cai | Corrigido, com teste |
+| 31 | Alta | Depois de uma queda, o clone contava a própria conexão antiga como uma pessoa | Ficava calado achando que não era com ele | Conexões de clone não contam como pessoas | Corrigido e testado |
+| 32 | Alta | O convidado via um clone mudo por 13 s depois do fim, enquanto o resumo era escrito | Parecia travado | A sala fecha na hora; o resumo vem depois | Corrigido, com teste |
+| 33 | Alta | O horário seguia ocupado enquanto o resumo era escrito | Reunião seguinte recusada sem motivo | O horário fica livre no fim da reunião | Corrigido, com teste |
+| 34 | Alta | Quem chegava antes do clone esperava 10 s pela primeira reação | Má primeira impressão | As aberturas gravadas são carregadas antes de o clone entrar | Corrigido |
+| 35 | Alta | Com a voz lenta, a fala saía picada | Difícil de entender | Só toca pedaços de 2 s ou mais | Corrigido |
+| 36 | Alta | No Meet, pelo modo assistido, o clone só respondia se fosse chamado pelo nome | Não conversava | Com uma só voz na reunião, ele responde às perguntas | Corrigido e testado |
+| 37 | Média | A queda da internet não aparecia na tela do convidado | Pessoa falava sozinha | Aviso em 2 s e volta automática | Corrigido e testado com corte real de rede |
+| 38 | Média | Dois servidores na mesma pasta apagavam os arquivos um do outro | Reuniões caindo | O segundo se recusa a abrir | Corrigido, com teste |
+| 39 | Média | A conta de vagas ignorava que cada vídeo a mais deixa a voz mais lenta | Prometia vagas demais | A conta inclui essa disputa | Corrigido, com teste |
+| 40 | **Crítica** | Sem placa de vídeo, a resposta com conteúdo leva de 5 a 11 s, e mais com várias reuniões | Não é qualidade de venda | Máquina com mais núcleos ou placa. Ver [QUALIDADE.md](QUALIDADE.md) | **Aberto: depende de contratar a máquina** |
 
 ## O que já estava bom e foi mantido
 

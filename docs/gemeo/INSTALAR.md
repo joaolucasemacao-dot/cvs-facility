@@ -5,18 +5,19 @@ porque o plano atual do Render não transmite vídeo por UDP e não tem processa
 
 ## A máquina
 
-| Reuniões ao mesmo tempo, com resposta rápida | Processador | Memória | Medido? |
+| Reuniões ao mesmo tempo | Processador | Memória | Medido? |
 | --- | --- | --- | --- |
-| 1 | 4 núcleos | 16 GB | Sim, nesta configuração |
-| 3 | 4 núcleos | 16 GB | Funcionam ao mesmo tempo com vídeo estável, mas a resposta demora mais quando todos falam juntos |
-| 3 | 12 a 16 núcleos, em três trabalhadores | 32 a 48 GB | Estimativa pela conta abaixo |
+| 1 | 4 núcleos | 16 GB | Sim. Reage em até 1 s, mas a resposta com conteúdo leva de 5 a 11 s: serve para testar, não para vender |
+| 3 | 4 núcleos | 16 GB | Sim. Funcionam ao mesmo tempo, mas a resposta leva de 12 a 39 s. O sistema não oferece essa opção sozinho |
+| 3 | 16 núcleos, ou três máquinas de 8 | 32 a 48 GB | Não. Estimativa pela conta abaixo |
+| 3 ou mais | 8 núcleos e uma placa NVIDIA | 32 GB | Não. É a opção recomendada, e precisa ser testada antes de vender |
 
 O app mostra quantos lugares há. Quando enche, a reunião nova é recusada com aviso, ou espera na fila; nunca é aceita em silêncio.
 
 Disco: 25 GB livres. Primeira abertura: baixa cerca de 7 GB de modelos e, depois da conversão, ocupa perto de 5,5 GB.
 
 **Como a capacidade é calculada.** O trabalhador mede, em uso, quanto custam a voz, o vídeo e a memória de uma reunião, e usa o
-menor dos três limites. Para forçar um número, defina `GEMEO_VAGAS`.
+menor dos três limites. A conta inclui o quanto cada vídeo a mais deixa a voz mais lenta. Para forçar um número, defina `GEMEO_VAGAS`.
 
 **Mais capacidade.** Abra o mesmo trabalhador em outra máquina, com `MOTOR_URL` e `TRABALHADOR_CHAVE`. Ele se apresenta ao motor sozinho.
 
