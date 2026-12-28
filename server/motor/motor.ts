@@ -8,6 +8,7 @@ import { HttpError } from '../http.ts';
 import { calcular, type Capacidade, type Medido } from './capacidade.ts';
 import { Cofre } from './cofre.ts';
 import { administrar, cracha, type LiveKit, type Papel } from './salas.ts';
+import { Personagens } from './personagens.ts';
 import { lerLink, type Pontes, type Plataforma } from './pontes.ts';
 
 export const PASSOS = ['frente', 'esquerda', 'direita', 'cima', 'baixo', 'centro', 'sorriso'] as const;
@@ -41,18 +42,20 @@ export type Modo = 'ouvir' | 'participar' | 'autonomo';
 export interface Clone {
   id: string; cliente: string; nome: string; dono: string; estado: 'rascunho' | 'criando' | 'falhou' | 'pronto' | 'aprovado'; ativo: number;
   persona: string; fala: string; permissoes: string; consentimento: string; passos: string; documentos: string; relatorio: string | null; avaliacao: string | null;
-  chave: Uint8Array | null; versao: number; criado_em: number; aprovado_em: number | null; revogado_em: number | null; frase: string;
+  chave: Uint8Array | null; versao: number; criado_em: number; aprovado_em: number | null; revogado_em: number | null; frase: string; origem: 'pessoa' | 'sintetico';
 }
 export interface Reuniao {
-  id: string; cliente: string; clone: string; tipo: 'reuniao' | 'teste' | 'criacao'; titulo: string; plataforma: Plataforma; link: string; entrada: string;
+  id: string; cliente: string; clone: string; tipo: 'reuniao' | 'teste' | 'conversa' | 'criacao'; titulo: string; plataforma: Plataforma; link: string; entrada: string;
   inicio: number; fim: number; fuso: string; modo: Modo; estado: Estado; motivo: string | null; trabalhador: string | null; sessao: string | null; chave: string | null;
   tentativas: number; convite: string; cerebro: string | null; pessoas: string; medidas: string; ata: string | null; origem: string; criado_em: number;
   comecou_em: number | null; terminou_em: number | null; ponte: string | null; pausada: number; assumida: number; lembrada: number; tentar_em: number | null;
+  /** conversa com uma personagem: qual, e quem é a pessoa */
+  personagem: string | null; pessoa: string | null;
 }
 interface Trabalhador { id: string; nome: string; vagas: number; medido: string; visto_em: number; saindo: number }
 
 export interface Opcoes {
-  db?: DatabaseSync; pasta: string; segredo: string; livekit: LiveKit; pontes: Pontes; publico: string; buscar?: typeof fetch; agora?: () => number; log?: (t: string) => void;
+  db?: DatabaseSync; pasta: string; segredo: string; livekit: LiveKit; pontes: Pontes; publico: string; corpos?: Personagens['catalogo']; buscar?: typeof fetch; agora?: () => number; log?: (t: string) => void;
 }
 
 const id = (n = 10) => randomBytes(n).toString('hex');
@@ -67,6 +70,7 @@ export class Motor {
   private esperas = new Map<string, Set<() => void>>();
   private comecou: number;
   private conferencias = new Map<string, Conferencia>();
+  personagens: Personagens;
 
   constructor(o: Opcoes) {
     this.o = o;
@@ -95,15 +99,17 @@ export class Motor {
       CREATE INDEX IF NOT EXISTS ordens_alvo ON ordens (alvo, n);
       CREATE TABLE IF NOT EXISTS trabalhadores (id TEXT PRIMARY KEY, nome TEXT NOT NULL, vagas INTEGER NOT NULL, medido TEXT NOT NULL, visto_em INTEGER NOT NULL, saindo INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS oferta (id INTEGER PRIMARY KEY CHECK (id = 1), vagas INTEGER NOT NULL, em INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS avaliacoes (reuniao TEXT PRIMARY KEY, cliente TEXT NOT NULL, pessoa TEXT NOT NULL, com TEXT NOT NULL, dado TEXT NOT NULL, em INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS auditoria (n INTEGER PRIMARY KEY AUTOINCREMENT, em INTEGER NOT NULL, cliente TEXT NOT NULL, quem TEXT NOT NULL, acao TEXT NOT NULL, alvo TEXT NOT NULL);
     `);
+    this.personagens = new Personagens(this, o.corpos);
   }
 
   // ── apoio ───────────────────────────────────────────────────────────────
 
-  private um<T>(sql: string, ...v: unknown[]): T | undefined { return this.db.prepare(sql).get(...v as never[]) as T | undefined; }
-  private muitos<T>(sql: string, ...v: unknown[]): T[] { return this.db.prepare(sql).all(...v as never[]) as T[]; }
-  private rodar(sql: string, ...v: unknown[]) { return this.db.prepare(sql).run(...v as never[]); }
+  um<T>(sql: string, ...v: unknown[]): T | undefined { return this.db.prepare(sql).get(...v as never[]) as T | undefined; }
+  muitos<T>(sql: string, ...v: unknown[]): T[] { return this.db.prepare(sql).all(...v as never[]) as T[]; }
+  rodar(sql: string, ...v: unknown[]) { return this.db.prepare(sql).run(...v as never[]); }
 
   auditar(cliente: string, quem: string, acao: string, alvo: string) {
     this.rodar('INSERT INTO auditoria (em, cliente, quem, acao, alvo) VALUES (?, ?, ?, ?, ?)', this.agora(), cliente, quem.slice(0, 80), acao, alvo.slice(0, 200));
@@ -148,7 +154,8 @@ export class Motor {
     return c;
   }
 
-  clones(cliente: string) { return this.muitos<Clone>('SELECT * FROM clones WHERE cliente = ? ORDER BY criado_em', cliente); }
+  /** as pessoas clonadas; `todos` inclui os corpos sintéticos das personagens */
+  clones(cliente: string, todos = false) { return this.muitos<Clone>(`SELECT * FROM clones WHERE cliente = ? ${todos ? '' : "AND origem = 'pessoa'"} ORDER BY criado_em`, cliente); }
 
   verClone(c: Clone) {
     const criacao = this.um<Reuniao>("SELECT * FROM reunioes WHERE clone = ? AND tipo = 'criacao' ORDER BY criado_em DESC LIMIT 1", c.id);
@@ -194,7 +201,7 @@ export class Motor {
       this.rodar('UPDATE clones SET persona = ? WHERE id = ?', texto, c.id);
     }
     if (d.fala) this.rodar('UPDATE clones SET fala = ? WHERE id = ?', JSON.stringify(d.fala), c.id);
-    if (d.permissoes) this.rodar('UPDATE clones SET permissoes = ? WHERE id = ?', JSON.stringify(d.permissoes), c.id);
+    if (d.permissoes) { this.rodar('UPDATE clones SET permissoes = ? WHERE id = ?', JSON.stringify(d.permissoes), c.id); this.personagens.conferirCorpo(c.id); }
     this.auditar(cliente, quem, `clone.mudou:${Object.keys(d).join(',')}`, c.id);
     return this.verClone(this.clone(cliente, cid));
   }
@@ -358,7 +365,7 @@ export class Motor {
   }
 
   private pararTudo(c: Clone, quem: string, motivo: string) {
-    for (const r of this.muitos<Reuniao>("SELECT * FROM reunioes WHERE clone = ? AND estado IN ('agendada','fila','preparando','ao_vivo','reconectando')", c.id)) {
+    for (const r of this.muitos<Reuniao>("SELECT * FROM reunioes WHERE (clone = ? OR personagem IN (SELECT id FROM personagens WHERE rosto = ? OR voz = ?)) AND estado IN ('agendada','fila','preparando','ao_vivo','reconectando')", c.id, c.id, c.id)) {
       if (VIVAS.includes(r.estado)) void this.encerrar(r, motivo, quem); else this.terminar(r, 'cancelada', motivo);
     }
   }
@@ -376,9 +383,9 @@ export class Motor {
   verReuniao(r: Reuniao) {
     const c = this.um<Clone>('SELECT nome FROM clones WHERE id = ?', r.clone);
     return {
-      id: r.id, clone: r.clone, cloneNome: c?.nome ?? '', tipo: r.tipo, titulo: r.titulo, plataforma: r.plataforma, link: r.link, entrada: r.entrada, inicio: r.inicio, fim: r.fim, fuso: r.fuso, modo: r.modo,
+      id: r.id, clone: r.clone, cloneNome: (r.personagem ? this.um<{ nome: string }>('SELECT nome FROM personagens WHERE id = ?', r.personagem)?.nome : c?.nome) ?? '', tipo: r.tipo, titulo: r.titulo, plataforma: r.plataforma, link: r.link, entrada: r.entrada, inicio: r.inicio, fim: r.fim, fuso: r.fuso, modo: r.modo,
       estado: r.estado, motivo: r.motivo, tentativas: r.tentativas, convite: r.convite, convidar: `${this.o.publico}/sala.html#${r.convite}`, pessoas: j(r.pessoas, []), medidas: j(r.medidas, {}), ata: j(r.ata, null), origem: r.origem,
-      criadoEm: r.criado_em, comecouEm: r.comecou_em, terminouEm: r.terminou_em, pausada: !!r.pausada, assumida: !!r.assumida,
+      criadoEm: r.criado_em, comecouEm: r.comecou_em, terminouEm: r.terminou_em, personagem: r.personagem, pessoa: r.pessoa, pausada: !!r.pausada, assumida: !!r.assumida,
     };
   }
 
@@ -492,13 +499,48 @@ export class Motor {
     const c = this.clone(cliente, cid);
     if (c.estado !== 'pronto' && c.estado !== 'aprovado') throw new HttpError(409, 'O clone ainda não foi criado.');
     for (const r of this.muitos<Reuniao>("SELECT * FROM reunioes WHERE clone = ? AND tipo = 'teste' AND estado IN ('fila','preparando','ao_vivo','reconectando')", cid)) void this.encerrar(r, 'Outro teste foi aberto.', quem);
-    const cap = this.capacidade();
-    if (!cap.trabalhadores.length) throw new HttpError(503, 'O servidor dos clones está desligado agora. Tente de novo em alguns minutos.');
-    if (cap.livres < 1) throw new HttpError(503, 'Todos os lugares do servidor estão ocupados com reuniões agora. Tente de novo em alguns minutos.');
+    this.temVaga();
     const r = this.novaSessao({ cliente, clone: cid, tipo: 'teste', titulo: 'Sala de testes', plataforma: 'cvs', link: '', entrada: 'sala', inicio: this.agora(), fim: this.agora() + 45 * MINUTO, fuso: 'UTC', modo: 'autonomo', origem: quem, cerebro, estado: 'fila' });
     this.auditar(cliente, quem, 'clone.teste', cid);
     this.distribuir();
     return { reuniao: this.verReuniao(this.reuniao(cliente, r.id)), entrada: this.entrar(r, { id: 'dono', nome: quem, papel: 'dono' }) };
+  }
+
+  private temVaga() {
+    const cap = this.capacidade();
+    if (!cap.trabalhadores.length) throw new HttpError(503, 'O servidor dos clones está desligado agora. Tente de novo em alguns minutos.');
+    // quem já está de saída devolve o lugar em segundos: a conversa nova espera esse instante em vez de ser recusada
+    const saindo = this.um<{ n: number }>("SELECT count(*) n FROM reunioes WHERE estado IN ('ao_vivo','preparando','reconectando') AND motivo IS NOT NULL AND trabalhador IS NOT NULL")!.n, esperando = this.um<{ n: number }>("SELECT count(*) n FROM reunioes WHERE estado = 'fila' AND tipo IN ('teste','conversa')")!.n;
+    if (cap.livres + saindo - esperando < 1) throw new HttpError(503, 'Todos os lugares do servidor estão ocupados agora. Tente de novo em alguns minutos.');
+  }
+
+  /** uma pessoa e uma personagem; `personagens.ts` já conferiu quem pode */
+  abrirConversa(d: { cliente: string; clone: string; personagem: string; pessoa: string; titulo: string; minutos: number; quem: string; cerebro: unknown }): Reuniao {
+    this.temVaga();
+    const r = this.novaSessao({ cliente: d.cliente, clone: d.clone, tipo: 'conversa', titulo: d.titulo, plataforma: 'cvs', link: '', entrada: 'sala', inicio: this.agora(), fim: this.agora() + d.minutos * MINUTO, fuso: 'UTC', modo: 'autonomo', origem: d.quem, cerebro: d.cerebro, estado: 'fila' });
+    this.rodar('UPDATE reunioes SET personagem = ?, pessoa = ? WHERE id = ?', d.personagem, d.pessoa, r.id);
+    this.auditar(d.cliente, d.quem, 'personagem.conversa', d.personagem);
+    this.distribuir();
+    return this.reuniao(d.cliente, r.id);
+  }
+
+  /** uma conversa que já aconteceu em outro motor, só para o histórico */
+  guardarConversa(d: { cliente: string; personagem: string; pessoa: string; titulo: string; quem: string; comecou: number; medidas: Record<string, unknown> }): Reuniao {
+    const r = this.novaSessao({ cliente: d.cliente, clone: '', tipo: 'conversa', titulo: d.titulo, plataforma: 'cvs', link: '', entrada: 'nuance', inicio: d.comecou, fim: this.agora(), fuso: 'UTC', modo: 'autonomo', origem: d.quem, cerebro: null, estado: 'concluida' });
+    this.rodar('UPDATE reunioes SET personagem = ?, pessoa = ?, comecou_em = ?, terminou_em = ?, medidas = ? WHERE id = ?', d.personagem, d.pessoa, d.comecou, this.agora(), JSON.stringify(d.medidas).slice(0, 4000), r.id);
+    return this.reuniao(d.cliente, r.id);
+  }
+
+  /** o relatório de um teste: o que o aparelho mediu e as notas que a pessoa deu */
+  avaliar(cliente: string, pessoa: string, rid: string, d: Record<string, unknown>) {
+    const r = this.reuniao(cliente, rid), t = JSON.stringify({ medido: d.medido ?? {}, notas: d.notas ?? {}, observacao: String(d.observacao ?? '').slice(0, 1000) });
+    if (t.length > 8000) throw new HttpError(413, 'Relatório grande demais.');
+    this.rodar('INSERT OR REPLACE INTO avaliacoes (reuniao, cliente, pessoa, com, dado, em) VALUES (?, ?, ?, ?, ?, ?)', r.id, cliente, pessoa, r.titulo.slice(0, 120), t, this.agora());
+    return this.avaliacoes(cliente, pessoa);
+  }
+
+  avaliacoes(cliente: string, pessoa: string) {
+    return this.muitos<{ reuniao: string; com: string; dado: string; em: number }>('SELECT reuniao, com, dado, em FROM avaliacoes WHERE cliente = ? AND pessoa = ? ORDER BY em DESC LIMIT 30', cliente, pessoa).map((a) => ({ id: a.reuniao, com: a.com, em: a.em, ...j<Record<string, unknown>>(a.dado, {}) }));
   }
 
   // ── salas ───────────────────────────────────────────────────────────────
@@ -579,7 +621,7 @@ export class Motor {
     const dele = new Set(this.muitos<{ sessao: string }>('SELECT sessao FROM reunioes WHERE trabalhador = ? AND sessao IS NOT NULL', d.id).map((r) => r.sessao));
     this.distribuir();
     // Ele diz de quais clones ainda guarda alguma leitura; os que perderam a autorização saem, mesmo que ele tenha ficado dias desligado.
-    const vale = (id: string) => !!this.um<{ id: string }>('SELECT id FROM clones WHERE id = ? AND chave IS NOT NULL AND revogado_em IS NULL', id);
+    const vale = (id: string) => !!this.um<{ id: string }>('SELECT id FROM clones WHERE id = ? AND chave IS NOT NULL AND revogado_em IS NULL UNION SELECT id FROM personagens WHERE id = ?', id, id);
     const apagados = (Array.isArray(d.guardados) ? d.guardados : []).slice(0, 5000).filter((id) => typeof id === 'string' && !vale(id));
     return { largar: d.sessoes.filter((s) => !dele.has(s)), apagados };
   }
@@ -587,7 +629,7 @@ export class Motor {
   /** Entrega o que está na fila a quem tem vaga. Reuniões na frente; criação de clone só com máquina folgada. */
   distribuir() {
     const agora = this.agora();
-    const fila = this.muitos<Reuniao>("SELECT * FROM reunioes WHERE estado = 'fila' AND (tentar_em IS NULL OR tentar_em <= ?) ORDER BY CASE tipo WHEN 'reuniao' THEN 0 WHEN 'teste' THEN 1 ELSE 2 END, inicio", agora);
+    const fila = this.muitos<Reuniao>("SELECT * FROM reunioes WHERE estado = 'fila' AND (tentar_em IS NULL OR tentar_em <= ?) ORDER BY CASE tipo WHEN 'reuniao' THEN 0 WHEN 'criacao' THEN 2 ELSE 1 END, inicio", agora);
     for (const r of fila) {
       const ativas = this.muitos<Reuniao>("SELECT * FROM reunioes WHERE estado IN ('preparando','ao_vivo','reconectando') AND trabalhador IS NOT NULL");
       const livres = this.vivos().filter((t) => !t.saindo).map((t) => {
@@ -610,12 +652,20 @@ export class Motor {
 
   private trabalho(r: Reuniao, sessao: string, chave: string) {
     const c = this.um<Clone>('SELECT * FROM clones WHERE id = ?', r.clone)!;
+    const p = r.personagem ? this.personagens.paraSessao(r) : null;
     const linhas = this.muitos<{ dado: string }>("SELECT dado FROM eventos WHERE reuniao = ? AND tipo = 'line' ORDER BY n", r.id).map((l) => JSON.parse(l.dado)).slice(-400);
     return {
       id: sessao, reuniao: r.id, chave, tipo: r.tipo, titulo: r.titulo, modo: r.modo, fim_em: r.fim + 15 * MINUTO, linhas, pausada: !!r.pausada, assumida: !!r.assumida, versao: c.versao,
-      clone: { id: c.id, nome: c.nome, persona: j(c.persona, {}), fala: j(c.fala, {}), textos: { autorizacao: c.frase, ...TEXTOS } }, documentos: j<Documento[]>(c.documentos, []).filter((d) => d.estado === 'pronto').map((d) => ({ id: d.id, nome: d.nome })), cerebro: j(r.cerebro, null),
-      sala: r.tipo === 'criacao' ? null : { url: this.o.livekit.urlInterna, token: cracha(this.o.livekit, r.id, { id: `clone-${sessao}`, nome: `${c.nome} (clone de IA)`, papel: 'clone' }, 9 * 3600) },
+      clone: { id: c.id, nome: c.nome, persona: j(c.persona, {}), fala: j(c.fala, {}), textos: { autorizacao: c.frase, ...TEXTOS } }, documentos: j<Documento[]>(p ? '[]' : c.documentos, []).filter((d) => d.estado === 'pronto').map((d) => ({ id: d.id, nome: d.nome })), cerebro: j(r.cerebro, null),
+      sala: r.tipo === 'criacao' ? null : { url: this.o.livekit.urlInterna, token: cracha(this.o.livekit, r.id, { id: `clone-${sessao}`, nome: p ? `${p.clone.nome} (IA)` : `${c.nome} (clone de IA)`, papel: 'clone' }, 9 * 3600) },
+      ...(p ? { ...p, falas: this.falas(r.id) } : {}),
     };
+  }
+
+  /** o que já foi dito numa conversa, para outra máquina continuar de onde esta parou */
+  private falas(rid: string) {
+    return this.muitos<{ tipo: string; dado: string }>("SELECT tipo, dado FROM eventos WHERE reuniao = ? AND tipo IN ('user','assistant_done') ORDER BY n DESC LIMIT 200", rid).reverse()
+      .map((e) => ({ role: e.tipo === 'user' ? 'user' : 'assistant', content: String(JSON.parse(e.dado).text ?? '') })).filter((l) => l.content);
   }
 
   /** confere a chave de quem diz ser a sessão */
@@ -635,6 +685,7 @@ export class Motor {
       else if (tipo === 'pessoas') { this.rodar('UPDATE reunioes SET pessoas = ? WHERE id = ?', JSON.stringify(dado.pessoas ?? []), r.id); this.evento(r, tipo, dado); }
       else if (tipo === 'etapa') this.etapa(r, dado);
       else if (tipo === 'minutes') { if (dado.minutes) this.rodar('UPDATE reunioes SET ata = ? WHERE id = ?', JSON.stringify(dado.minutes), r.id); this.evento(r, 'ata', dado); }
+      else if (tipo === 'memorias') { const n = this.personagens.aprender(r, dado.itens); if (n) this.evento(r, tipo, { n }); }
       else if (tipo === 'criado') this.criado(r, dado);
       else if (tipo === 'melhorado') { this.melhorado(r); this.evento(r, tipo, dado); }
       else if (tipo === 'progresso') { // só o último de cada parte interessa
@@ -728,7 +779,7 @@ export class Motor {
       for (const r of this.muitos<Reuniao>("SELECT r.* FROM reunioes r LEFT JOIN trabalhadores t ON t.id = r.trabalhador WHERE r.estado IN ('preparando','ao_vivo','reconectando') AND (t.id IS NULL OR t.visto_em < ?)", agora - SINAL)) this.perdeu(r, 'O computador que rodava esta reunião parou de responder.');
     }
     for (const r of this.muitos<Reuniao>("SELECT * FROM reunioes WHERE estado = 'fila' AND tipo <> 'criacao'")) {
-      const limite = r.tipo === 'teste' ? r.criado_em + 2 * MINUTO : (r.comecou_em ? r.fim : Math.min(r.fim, Math.max(r.inicio, r.criado_em) + TOLERANCIA));
+      const limite = r.tipo !== 'reuniao' ? (r.comecou_em ? r.fim : r.criado_em + 2 * MINUTO) : (r.comecou_em ? r.fim : Math.min(r.fim, Math.max(r.inicio, r.criado_em) + TOLERANCIA));
       if (agora > limite) this.terminar(r, 'falhou', this.vivos().length ? 'Não houve vaga no servidor a tempo.' : 'O servidor das reuniões estava desligado.');
     }
     for (const r of this.muitos<Reuniao>("SELECT * FROM reunioes WHERE estado IN ('preparando','ao_vivo','reconectando') AND fim + ? < ?", 20 * MINUTO, agora)) this.terminar(r, 'concluida', r.motivo ?? 'O tempo marcado acabou.');

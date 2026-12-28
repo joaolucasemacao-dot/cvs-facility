@@ -88,6 +88,7 @@ const tem = (s: Situacao, k: string) => {
   if (k === 'FOCUS_TOKEN') return f.nfse;
   if (k === 'GEMINI_API_KEY') return !!f.imagem && !f.muse;
   if (k === 'MUSE_API_KEY') return !!f.muse;
+  if (k === 'NUANCE_API_KEY') return !!f.nuance;
   return false;
 };
 const servidorReq = (s: Situacao): Requisito => ({ label: 'Servidor da empresa (Passo 2)', ok: s.servidor });
@@ -227,6 +228,31 @@ export const INTEGRATIONS: IntegrationDef[] = [
     test: async () => {
       const r = await serverTest('/api/status', (d) => ((d.features as ConnectorInfo['features'])?.muse ? n('Muse ligado: a Jesse cria as imagens com a Meta.') : ''));
       if (r.ok && !r.message) return { ok: false, message: 'Falta a chave do Muse no servidor.' };
+      return r;
+    },
+  },
+  {
+    id: 'nuance',
+    name: 'Nuance Live (opcional, só em inglês)',
+    short: 'Conversas em vídeo com as personagens Sam, Sonia e Mira, da Nuance Labs. Hoje elas só falam inglês. Custa US$ 0,10 por minuto, cobrado pela Nuance.',
+    agents: [],
+    grupo: 'extra',
+    needsConnector: true,
+    worksWithout: 'Sem conectar: as suas personagens conversam em português pelo motor da própria CVS, sem custo por minuto.',
+    manual: 'Como ligar a Nuance',
+    fields: [
+      { key: 'key', ondeAchar: 'nuancelabs.ai › entrar › chaves de API › criar chave', label: 'Chave da API da Nuance', placeholder: 'Cole a chave inteira', secret: true, required: true, servidor: 'NUANCE_API_KEY', help: 'Fica guardada só no servidor, criptografada. O navegador recebe um passe que vale para uma conversa.' },
+    ],
+    steps: [
+      { title: 'Crie uma conta na Nuance Labs', text: 'Entre em nuancelabs.ai e crie a conta da empresa.', url: 'https://nuancelabs.ai' },
+      { title: 'Coloque créditos', text: 'A Nuance trabalha com créditos comprados antes, a partir de US$ 10. Eles valem 12 meses.' },
+      { title: 'Crie a chave da API', text: 'No painel da Nuance, crie uma chave de API e copie inteira.' },
+      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: 'Depois abra Clone digital › Personagens, crie uma personagem e escolha o motor Nuance.', ui: 'Enviar e ativar' },
+    ],
+    requisitos: (s) => [servidorReq(s), { label: 'Chave da Nuance', ok: tem(s, 'NUANCE_API_KEY') }],
+    test: async () => {
+      const r = await serverTest('/api/status', (d) => ((d.features as ConnectorInfo['features'])?.nuance ? 'A chave está guardada. Ela só é conferida pela Nuance quando você abrir a primeira conversa.' : ''));
+      if (r.ok && !r.message) return { ok: false, message: 'Falta a chave da Nuance no servidor.' };
       return r;
     },
   },

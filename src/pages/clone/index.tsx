@@ -14,6 +14,8 @@ import { AoVivo } from './AoVivo';
 import { Atividade, Privacidade, WhatsDoDono } from './Conta';
 import { Demo } from './Demo';
 import { Validacao } from './Validacao';
+import { Personagens, UmaPersonagem } from './Personagens';
+import { Testes } from './Testes';
 import './clone.css';
 
 const ESTADO: Record<CloneResumo['estado'], [string, string]> = { rascunho: ['Falta terminar', 'warn'], criando: ['Sendo criado', 'warn'], falhou: ['Precisa de atenção', 'bad'], pronto: ['Falta testar e aprovar', 'warn'], aprovado: ['Aprovado', 'good'] };
@@ -42,19 +44,20 @@ export function ClonePage({ route }: { route: string }) {
   if (a === 'novo') return <div className="page cl-tela"><Topo /><Novo recarregar={recarregar} /></div>;
   if (a === 'reuniao' && b) return <div className="page cl-tela"><Topo /><AoVivo key={b} id={b} /></div>;
   if (a === 'c' && b) return <div className="page cl-tela"><Topo /><UmClone key={b} id={b} aba={c} recarregar={recarregar} /></div>;
-  const aba = a === 'reunioes' || a === 'atividade' ? a : 'clones';
+  if (a === 'p' && b) return <div className="page cl-tela"><Topo /><UmaPersonagem key={b} id={b} aba={c} /></div>;
+  const aba = a === 'reunioes' || a === 'atividade' || a === 'personagens' || a === 'testes' ? a : 'clones';
   return (
     <div className="page cl-tela">
       <Topo />
       {!p.ligado && <div className="banner bad" role="status"><div><b>O servidor das reuniões está fora do ar.</b> O resto da CVS e o Joe continuam funcionando. Pedidos feitos agora ficam guardados e só são confirmados quando ele voltar.</div></div>}
       {p.ligado && p.capacidade?.situacao === 'sem_servidor' && <div className="banner bad" role="status">{p.capacidade.mensagem} Para criar um clone também é preciso ligá-lo.</div>}
-      <div className="mt16"><Tabs value={aba} onChange={(x) => go(x === 'clones' ? '/clone' : `/clone/${x}`)} items={[{ id: 'clones', label: 'Clones' }, { id: 'reunioes', label: 'Reuniões', count: p.pendentes.length }, ...(p.eu.papel === 'dono' ? [{ id: 'atividade' as const, label: 'Atividades' }] : [])]} /></div>
-      <div className="mt16">{aba === 'reunioes' ? <Reunioes painel={p} recarregar={recarregar} /> : aba === 'atividade' ? <Atividade /> : <Inicio p={p} recarregar={recarregar} />}</div>
+      <div className="mt16"><Tabs value={aba} onChange={(x) => go(x === 'clones' ? '/clone' : `/clone/${x}`)} items={[{ id: 'clones', label: 'Clones' }, ...(p.eu.papel !== 'consulta' ? [{ id: 'personagens' as const, label: 'Personagens' }, { id: 'testes' as const, label: 'Testes' }] : []), { id: 'reunioes', label: 'Reuniões', count: p.pendentes.length }, ...(p.eu.papel === 'dono' ? [{ id: 'atividade' as const, label: 'Atividades' }] : [])]} /></div>
+      <div className="mt16">{aba === 'reunioes' ? <Reunioes painel={p} recarregar={recarregar} /> : aba === 'atividade' ? <Atividade /> : aba === 'personagens' ? <Personagens dono={p.eu.papel === 'dono'} ligado={p.ligado} /> : aba === 'testes' ? <Testes painel={p} /> : <Inicio p={p} recarregar={recarregar} />}</div>
     </div>
   );
 }
 
-const Topo = () => <div className="topbar"><div><h1><a href="#/clone" style={{ textDecoration: 'none' }}>CVS Digital Twin</a></h1><div className="sub">O seu clone digital, com o seu rosto e a sua voz, nas reuniões que você mandar</div></div></div>;
+const Topo = () => <div className="topbar"><div><h1><a href="#/clone" style={{ textDecoration: 'none' }}>CVS Digital Twin</a></h1><div className="sub">Pessoas digitais que conversam por vídeo: o seu clone e as personagens da empresa</div></div></div>;
 
 function Inicio({ p, recarregar }: { p: Painel; recarregar: () => void }) {
   const [agendar, setAgendar] = useState(false), [prox, setProx] = useState<Reuniao[]>([]), podeCriar = p.eu.papel !== 'consulta';

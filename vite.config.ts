@@ -39,7 +39,7 @@ export default defineConfig({
       workbox: {
         navigateFallbackDenylist: [/sala\.html/],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js', '**/sala-*.js', '**/sala.html'],
+        globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js', '**/nuance-*.js', '**/sala-*.js', '**/sala.html'],
         importScripts: ['push-sw.js'], // notificações do Joe (public/push-sw.js)
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }

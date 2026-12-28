@@ -8,10 +8,13 @@ import { gemeo, quando, type Clone, type Painel } from '../../services/clone';
 export function Privacidade({ clone, mudou, recarregar }: { clone: Clone; mudou: (c: Clone) => void; recarregar: () => void }) {
   const equipe = !!clone.permissoes.usar?.includes('equipe'), temGravacoes = Object.keys(clone.passos).length > 0;
   const fazer = async (pergunta: string, okLabel: string, f: () => Promise<unknown>, feito: string) => { if (await confirmDialog(pergunta, { danger: true, okLabel })) await f().then(() => { toast.ok(feito); }, (e: Error) => toast.err(e.message)); };
+  const ps = !!clone.permissoes.usar?.includes('personagens');
+  const permitir = (quem: 'equipe' | 'personagens', v: boolean) => { const usar = (clone.permissoes.usar ?? ['dono']).filter((x) => x !== quem); void gemeo.mudar(clone.id, { permissoes: { usar: v ? [...usar, quem] : usar } }).then(mudou, (e: Error) => toast.err(e.message)); };
   return (
     <div className="card stack">
       <h2 style={{ fontSize: 21 }}>Segurança e privacidade</h2>
-      <div className="row between"><div className="grow"><b className="small">Minha equipe pode mandar este clone a reuniões</b><p className="small text2">Desligado, só você e o dono da conta podem usar.</p></div><Switch on={equipe} label="Equipe pode usar" onChange={(v) => void gemeo.mudar(clone.id, { permissoes: { usar: v ? ['dono', 'equipe'] : ['dono'] } }).then(mudou, (e: Error) => toast.err(e.message))} /></div>
+      <div className="row between"><div className="grow"><b className="small">Minha equipe pode mandar este clone a reuniões</b><p className="small text2">Desligado, só você e o dono da conta podem usar.</p></div><Switch on={equipe} label="Equipe pode usar" onChange={(v) => permitir('equipe', v)} /></div>
+      <div className="row between"><div className="grow"><b className="small">Minha equipe pode criar personagens com o meu rosto e a minha voz</b><p className="small text2">A personagem tem outro nome e outro jeito. Ao desligar, as que já usam param na hora.</p></div><Switch on={ps} label="Permitir personagens" onChange={(v) => permitir('personagens', v)} /></div>
       <div className="divider" />
       <div><b className="small">Autorização</b><p className="small text2">{clone.consentimento ? `Dada em ${new Date(clone.consentimento.em).toLocaleString('pt-BR')} por ${clone.consentimento.por}.` : ''} {clone.passos.autorizacao?.pronto ? 'A frase falada foi conferida.' : ''}</p></div>
       <p className="small text2 row" style={{ alignItems: 'flex-start' }}><ShieldCheck size={18} style={{ flex: 'none' }} /> Rosto, voz e documentos ficam criptografados no servidor da CVS, com uma chave só deste clone. O clone sempre avisa que é uma inteligência artificial, na fala e no vídeo.</p>
@@ -46,10 +49,11 @@ export function WhatsDoDono({ painel, recarregar }: { painel: Painel; recarregar
 const ACOES: Record<string, string> = {
   'clone.criado': 'criou o clone', 'clone.criacao': 'mandou criar o rosto e a voz', 'clone.aprovado': 'aprovou o clone', 'clone.ativado': 'ativou o clone', 'clone.desativado': 'desativou o clone', 'clone.teste': 'abriu a sala de testes',
   'clone.revogado': 'retirou a autorização', 'clone.apagado': 'apagou o clone', 'clone.documento': 'enviou um documento', 'clone.documento_apagado': 'apagou um documento', 'clone.gravacoes_apagadas': 'apagou as gravações',
+  'personagem.criada': 'criou uma personagem', 'personagem.mudou': 'mudou uma personagem', 'personagem.apagada': 'apagou uma personagem', 'personagem.liberada': 'colocou uma personagem no ar', 'personagem.recolhida': 'tirou uma personagem do ar', 'corpo.instalado': 'instalou um rosto pronto', 'memoria.autorizada': 'autorizou a memória de uma personagem', 'memoria.apagada': 'apagou o que uma personagem lembrava',
   'reuniao.agendada': 'agendou uma reunião', 'reuniao.reagendada': 'mudou o horário de uma reunião', 'reuniao.cancelada': 'cancelou uma reunião', 'reuniao.encerrada': 'encerrou uma reunião',
 };
 const COMANDOS: Record<string, string> = { pause: 'pausou ou continuou', take: 'assumiu ou devolveu', instruction: 'mandou um recado ao clone', say: 'fez o clone falar', interrupt: 'interrompeu a fala', approve: 'aprovou uma fala', reject: 'recusou uma fala', mode: 'mudou o modo', minutes: 'pediu o resumo', text: 'escreveu para o clone' };
-const emPalavras = (a: string) => { const [k, v] = a.split(':'); return k === 'reuniao.comando' ? `${COMANDOS[v] ?? v} numa reunião` : k === 'clone.mudou' ? 'mudou as configurações do clone' : ACOES[k]; };
+const emPalavras = (a: string) => { const [k, v] = a.split(':'); return k === 'reuniao.comando' ? `${COMANDOS[v] ?? v} numa reunião` : k === 'personagem.historico_apagado' ? 'apagou conversas com uma personagem' : k === 'clone.mudou' ? 'mudou as configurações do clone' : ACOES[k]; };
 
 export function Atividade() {
   const [l, setL] = useState<{ em: number; quem: string; acao: string; alvo: string }[] | null>(null), [erro, setErro] = useState('');

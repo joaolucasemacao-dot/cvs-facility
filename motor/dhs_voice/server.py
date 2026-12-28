@@ -30,7 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import match, prompts
+from . import match, prompts, ready
 from .numbers import spell
 from .params import SAMPLE_RATE, SpeechParams
 from .text import speakable, split_sentences
@@ -119,8 +119,9 @@ class Line:
 
 
 class VoiceService:
-    def __init__(self, engine, profiles: Path):
+    def __init__(self, engine, profiles: Path, ready_voices: Path | None = None):
         self.line = Line()
+        self._ready_model, self._ready, self._ready_of = ready_voices, None, {}
         self.engine = engine
         self.profiles = profiles.resolve()
         self._prompts: OrderedDict = OrderedDict()
@@ -167,6 +168,45 @@ class VoiceService:
     def forget(self) -> None:
         self._prompts.clear()
         self._tunings.clear()
+        self._ready_of.clear()
+
+    def ready_voice(self, profile: str) -> str | None:
+        """A voz pronta deste perfil, quando ele não usa a voz clonada de ninguém."""
+        if profile not in self._ready_of:
+            path = self.voice_dir(profile) / "refs" / ready.FILE
+            self._ready_of[profile] = json.loads(path.read_text(encoding="utf-8"))["voz"] if path.exists() else None
+        return self._ready_of[profile]
+
+    def open_ready(self) -> ready.ReadyVoices:
+        if self._ready is None:
+            if not (self._ready_model and ready.available(self._ready_model)):
+                raise HTTPException(409, "As vozes prontas não foram baixadas neste servidor. Rode baixar.py.")
+            self._ready = ready.ReadyVoices(self._ready_model, max(1, min(3, (os.cpu_count() or 4) - 1)))
+        return self._ready
+
+    def _speak_ready(self, request: SpeechRequest, voice: str, cancel: threading.Event) -> Iterator[np.ndarray]:
+        voices, started, made = self.open_ready(), time.perf_counter(), 0
+        entry = {"id": request.id, "first_audio_ms": None}
+        self.history.append(entry)
+        worked = 0.0
+        for index, sentence in enumerate(split_sentences(spell(speakable(request.text)))):
+            if index and request.pause:
+                yield np.zeros(int(request.pause * SAMPLE_RATE), np.float32)
+            for piece in ready.parts(sentence) if not index else [sentence]:
+                began = time.perf_counter()
+                sound = voices.say(piece, voice, request.speed, cancel, hurry=made == 0)
+                worked += time.perf_counter() - began
+                if cancel.is_set():
+                    break
+                entry["first_audio_ms"] = entry["first_audio_ms"] or round((time.perf_counter() - started) * 1000)
+                made += len(sound)
+                yield sound
+            if cancel.is_set():
+                break
+        seconds = made / SAMPLE_RATE
+        if seconds > 0.5 and not cancel.is_set():
+            voices.rtf = worked / seconds if voices.rtf is None else 0.5 * voices.rtf + 0.5 * worked / seconds
+        entry.update(total_ms=round((time.perf_counter() - started) * 1000), audio_ms=round(seconds * 1000), cancelled=cancel.is_set())
 
     def tune(self, profile: str, takes: list[tuple[np.ndarray, str, str]], texts: list[str]) -> dict:
         """Experimenta cada gravação como referência, fica com a fala mais parecida e corrige a diferença que sobrar.
@@ -208,6 +248,9 @@ class VoiceService:
         return tuning
 
     def speak(self, request: SpeechRequest, cancel: threading.Event) -> Iterator[np.ndarray]:
+        if voice := self.ready_voice(request.profile):
+            yield from self._speak_ready(request, voice, cancel)
+            return
         prompt = self.prompt_for(request)
         params = params_for(request)
         tuning = self.tuning_for(request.profile)
@@ -301,6 +344,7 @@ def build_app(service: VoiceService, token: str, warm: threading.Event) -> FastA
             "dtype": str(service.engine.dtype).removeprefix("torch."),
             "load_seconds": round(service.engine.load_seconds, 1),
             "rtf": round(service.rtf, 2) if service.rtf else None,
+            "rtf_pronta": round(service._ready.rtf, 2) if service._ready and service._ready.rtf else None,
             "warm": warm.is_set(),
             "fila": len(service.line),
         }
@@ -312,7 +356,10 @@ def build_app(service: VoiceService, token: str, warm: threading.Event) -> FastA
     @app.post("/stream")
     async def stream(body: SpeechRequest, request: Request):
         """PCM 16 bits, mono, 24 kHz. Fechar a conexão interrompe a geração."""
-        await run_in_threadpool(service.prompt_for, body)  # erro aparece antes de começar a resposta
+        if await run_in_threadpool(service.ready_voice, body.profile):
+            await run_in_threadpool(service.open_ready)
+        else:
+            await run_in_threadpool(service.prompt_for, body)  # erro aparece antes de começar a resposta
         cancel = threading.Event()
 
         async def stop_when_gone():
@@ -482,12 +529,13 @@ def main() -> None:
     parser.add_argument("--profiles", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8602)
     parser.add_argument("--device", default=None)
+    parser.add_argument("--ready", type=Path, default=None, help="pasta das vozes prontas (Supertonic 2)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     token = os.environ.get("DHS_TOKEN", "")
     if len(token) < 16:
         raise SystemExit("DHS_TOKEN ausente: inicie pelo Digital Human Studio.")
-    service = VoiceService(open_engine(args.model, args.device), args.profiles)
+    service = VoiceService(open_engine(args.model, args.device), args.profiles, args.ready)
     warm = threading.Event()
 
     def warm_up():
@@ -499,6 +547,15 @@ def main() -> None:
             except Exception:  # noqa: BLE001 - aquecimento é opcional
                 log.exception("aquecimento falhou")
             break
+        if args.ready and ready.available(args.ready):
+            try:
+                voices = service.open_ready()
+                for _ in range(2):  # a primeira conta sempre demora mais: não vale como medida
+                    began = time.perf_counter()
+                    sound = voices.say(MEASURE, "F1")
+                voices.rtf = (time.perf_counter() - began) / (len(sound) / SAMPLE_RATE)
+            except Exception:  # noqa: BLE001
+                log.exception("as vozes prontas não abriram")
         warm.set()
 
     threading.Thread(target=warm_up, daemon=True).start()

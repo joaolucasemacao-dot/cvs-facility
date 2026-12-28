@@ -73,9 +73,39 @@ export function criarRotas(motor: Motor, chaves: Chaves, log: (t: string) => voi
     const p = (['dono', 'observador', 'ponte'] as const).find((x) => x === papel) ?? 'observador';
     return motor.entrar(m, { id: p === 'ponte' ? 'ponte' : `${p}-${Math.random().toString(36).slice(2, 8)}`, nome: p === 'ponte' ? 'Reunião' : quem, papel: p });
   }), semLogin);
+  // ── personagens ──────────────────────────────────────────────────────────
+  const ps = motor.personagens, alguem = (c: Ctx) => String(c.url.searchParams.get('pessoa') ?? '').slice(0, 80) || 'dono';
+  r.add('GET', '/motor/corpos', cvs((c, cl) => ps.corpos(cl, alguem(c))), semLogin);
+  r.add('POST', '/motor/corpos', cvs(async ({ req }, cl, quem) => ps.instalarCorpo(cl, quem, await readRaw(req, 60 * 1024 * 1024))), semLogin);
+  r.add('GET', '/motor/personagens', cvs((_c, cl) => ps.listar(cl)), semLogin);
+  r.add('POST', '/motor/personagens', cvs(async (c, cl, quem) => ps.salvar(cl, quem, alguem(c), null, await readJson(c.req))), semLogin);
+  r.add('GET', '/motor/personagens/:id', cvs(({ params }, cl) => ps.ver(ps.personagem(cl, params.id))), semLogin);
+  r.add('PUT', '/motor/personagens/:id', cvs(async (c, cl, quem) => ps.salvar(cl, quem, alguem(c), c.params.id, await readJson(c.req))), semLogin);
+  r.add('DELETE', '/motor/personagens/:id', cvs(async ({ params }, cl, quem) => { await ps.apagar(cl, quem, params.id); }), semLogin);
+  r.add('POST', '/motor/personagens/:id/liberar', cvs(async ({ req, params }, cl, quem) => { const d = await readJson<{ ligado?: boolean; notas?: Record<string, unknown> }>(req); return ps.liberar(cl, quem, params.id, d.ligado === true, d.notas); }), semLogin);
+  r.add('POST', '/motor/personagens/:id/conversar', cvs(async (c, cl, quem) => ps.conversar(ps.personagem(cl, c.params.id), quem, alguem(c), (await readJson<{ cerebro?: unknown }>(c.req)).cerebro)), semLogin);
+  r.add('POST', '/motor/personagens/:id/registrar', cvs(async (c, cl, quem) => ps.registrar(ps.personagem(cl, c.params.id), quem, alguem(c), await readJson(c.req, 2 * 1024 * 1024))), semLogin);
+  /** sem `pessoa`: de todo mundo (a CVS só pede assim para quem cuida da personagem) */
+  r.add('GET', '/motor/personagens/:id/conversas', cvs(({ params, url }, cl) => ps.historico(ps.personagem(cl, params.id), url.searchParams.get('pessoa'))), semLogin);
+  r.add('DELETE', '/motor/personagens/:id/conversas', cvs(({ params, url }, cl, quem) => ps.apagarHistorico(ps.personagem(cl, params.id), quem, url.searchParams.get('pessoa'), url.searchParams.get('qual') ?? undefined)), semLogin);
+  r.add('GET', '/motor/personagens/:id/memorias', cvs((c, cl) => ps.memorias(ps.personagem(cl, c.params.id), alguem(c))), semLogin);
+  r.add('POST', '/motor/personagens/:id/memorias', cvs(async (c, cl, quem) => ps.autorizar(ps.personagem(cl, c.params.id), quem, alguem(c), (await readJson<{ ligada?: boolean }>(c.req)).ligada === true)), semLogin);
+  r.add('DELETE', '/motor/personagens/:id/memorias/:mem', cvs((c, cl) => ps.esquecer(ps.personagem(cl, c.params.id), alguem(c), c.params.mem)), semLogin);
+
+  r.add('GET', '/motor/avaliacoes', cvs((c, cl) => motor.avaliacoes(cl, alguem(c))), semLogin);
+  r.add('POST', '/motor/reunioes/:id/avaliar', cvs(async (c, cl) => motor.avaliar(cl, alguem(c), c.params.id, await readJson(c.req, 20_000))), semLogin);
+
   /** convidado: só o link, sem conta. Quem repassa é a CVS. */
   r.add('POST', '/motor/convites/:convite', cvs(async ({ req, params }) => {
-    const m = motor.porConvite(params.convite), { nome } = await readJson<{ nome?: string }>(req), v = motor.verReuniao(m);
+    const { nome, cerebro, aparelho } = await readJson<{ nome?: string; cerebro?: unknown; aparelho?: string }>(req), p = ps.porConvite(params.convite);
+    if (p) { // o link de uma personagem liberada: cada pessoa que entra tem a conversa dela
+      const agora = motor.agora(), porque = ps.impedimento(p), base = { personagem: true, titulo: p.nome, clone: p.nome, inicio: agora, fim: agora + p.minutos * 60_000, estado: porque ? 'falhou' : 'ao_vivo', minutos: p.minutos };
+      if (!nome || porque) return { ...base, entrada: null };
+      const quem = /^[\w-]{8,40}$/.test(aparelho ?? '') ? aparelho : Math.random().toString(36).slice(2, 12);
+      const { entrada, reuniao } = ps.conversar(p, String(nome).trim().slice(0, 40) || 'Convidado', `convidado-${quem}`, cerebro, 'convidado');
+      return { ...base, fim: reuniao.fim, entrada };
+    }
+    const m = motor.porConvite(params.convite), v = motor.verReuniao(m);
     const resumo = { titulo: v.titulo, inicio: v.inicio, fim: v.fim, estado: v.estado, clone: v.cloneNome };
     if (motor.acabou(m)) return { ...resumo, estado: m.estado === 'ao_vivo' ? 'concluida' : m.estado, entrada: null };
     if (!nome) return { ...resumo, entrada: null };
@@ -113,7 +143,7 @@ export function criarRotas(motor: Motor, chaves: Chaves, log: (t: string) => voi
     send(res, 200, { ordens });
   }, semLogin);
   r.add('GET', '/motor/sessoes/:id/arquivo/:nome', async (c) => {
-    const m = motor.daSessao(c.params.id, tokenFrom(c.req)), clone = motor.clone(m.cliente, m.clone), nome = c.params.nome;
+    const m = motor.daSessao(c.params.id, tokenFrom(c.req)), daVoz = c.params.nome === 'pacote-voz' ? ps.daVoz(m) : undefined, clone = daVoz ?? motor.clone(m.cliente, m.clone), nome = daVoz ? 'pacote' : c.params.nome;
     const pode = nome === 'pacote' || /^doc-\w+$/.test(nome) || (m.tipo === 'criacao' && (nome === 'andamento' || nome.startsWith('captura-')));
     if (!pode || !motor.cofre.existe(clone.id, nome)) throw new HttpError(404, 'Não existe.');
     await fluxo(c, motor.arquivo(clone, nome), 'application/octet-stream', motor.cofre.tamanho(clone.id, nome));

@@ -24,6 +24,7 @@
     "@fontsource/inter": "^5.3.1",
     "@fontsource/montserrat": "^5.3.1",
     "@fontsource/playfair-display": "^5.3.1",
+    "@nuancelabs/js-sdk": "0.44.0",
     "idb-keyval": "^6.3.0",
     "livekit-client": "^2.26.3",
     "lucide-react": "^1.89.0",

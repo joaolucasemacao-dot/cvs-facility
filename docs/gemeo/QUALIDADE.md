@@ -3,6 +3,8 @@
 Medido em dezembro de 2026, com pessoas sintéticas, numa máquina de 4 núcleos **sem placa de vídeo**. O vídeo medido é o que o
 convidado recebe pela internet, e não o que sai do gerador.
 
+> A conversa por vídeo refeita, com as medidas novas de resposta, voz pronta e escuta, está em [CONVERSA.md](CONVERSA.md). Os números de resposta desta página são da voz clonada e da versão anterior.
+
 **Resumo honesto.** O rosto é a própria gravação da pessoa. Por cima dela, são desenhados do mesmo rosto a boca que fala, as piscadas e o
 olhar que acompanham a conversa. O resultado é convincente numa chamada de vídeo, mas **fica abaixo dos melhores serviços pagos em
 expressão**: são quatro expressões que se misturam, e eles geram o rosto inteiro a cada instante. **A qualidade não está aprovada**: falta a comparação lado a lado e falta o dono julgar o próprio rosto.

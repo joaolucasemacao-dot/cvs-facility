@@ -20,13 +20,14 @@ import httpx
 import psutil
 from dhs.conversation import Conversation
 from dhs.meeting import MODES, Meeting
-from dhs.openers import Openers
+from dhs.openers import Openers, trim
 from dhs.store import ProfileStore
 from dhs.voice import SPEECH_DEFAULTS, VoiceStudio
 from dhs_avatar.lips import LipReader
-from dhs_brain.memory import Memory
+from dhs_brain.base import GenerationOptions
+from dhs_brain.memory import LEARN_SCHEMA, Memory, learn_messages, parse_notes
 from dhs_brain.minutes import is_question
-from dhs_brain.persona import Persona
+from dhs_brain.persona import Persona, disclosure
 from dhs_speech.turn import load as abrir_vez
 
 from .motores import MODELOS, Ouvido, Servicos, abrir_cerebro
@@ -35,6 +36,7 @@ from .rosto import Rosto
 
 log = logging.getLogger("gemeo.sessao")
 SO_PALCO = {"mouth", "audio_begin", "audio_end", "audio_complete", "pong", "flush", "gesture", "murmur", "partial"}
+DESPEDIU = 8  # segundos até liberar a personagem para o próximo, quando quem conversava saiu porque quis
 VAZIA = 60  # segundos com a sala vazia, depois de ter tido gente, até a reunião ser dada como encerrada
 NINGUEM = 15 * 60  # espera pelo primeiro participante
 
@@ -224,6 +226,97 @@ class Teste(NaSala, Conversation):
     pass
 
 
+class Conversa(NaSala, Conversation):
+    """Uma pessoa e uma personagem, como numa chamada de vídeo: ela cumprimenta, conversa e, com autorização, lembra."""
+
+    saudou = False
+    ola = ""
+    _gravando: asyncio.Task | None = None
+
+    def receber(self, pessoa: str, conhece: bool) -> None:
+        """Escolhe o cumprimento e já o grava enquanto a sala abre: a voz tem o processador só para ela, e ele sai na hora."""
+        nome = pessoa.split()[0] if pessoa else ""
+        oi = f"Oi, {nome}!" if nome else "Oi!"
+        self.ola = f"{oi} Que bom te ver de novo." if conhece else f"{oi} Eu sou {self.persona.identity}."
+        self._gravando = asyncio.create_task(self._gravar())
+
+    async def _gravar(self) -> None:
+        self.openers.load(self.speech)
+        if self.ola in self.openers.sounds:
+            return
+        with contextlib.suppress(RuntimeError, httpx.HTTPError):  # sem a gravação, ela fala do jeito comum
+            som, _ = await self.voice.synthesize(self.ola, self.speech)
+            if (som := trim(som, 12)) is not None:
+                self.openers.sounds[self.ola] = som
+
+    async def cumprimentar(self) -> None:
+        """Uma vez só. Quem chega pela primeira vez ouve, antes de tudo, que está falando com uma inteligência artificial."""
+        if self._gravando:
+            await asyncio.wait([self._gravando], timeout=15)
+        if not (self.saudou or self._answering or self.detector.active or self.history):
+            await self.say(self.ola)
+        self.saudou = True
+
+    async def _warm_up(self) -> None:
+        """O cérebro só começa a ler quem ela é depois que o cumprimento está gravado."""
+        if self._gravando:
+            await asyncio.wait([self._gravando], timeout=20)
+        await self._prepare_brain()
+
+    def _nome(self) -> str:
+        return self.persona.partner.strip() or "A pessoa"
+
+    async def aprender(self, sabidas: list[str]) -> list[dict]:
+        """O que vale lembrar do que A PESSOA disse. Nada do que a personagem falou vira fato, e nada que não foi dito entra."""
+        falas = [m["content"] for m in self.history if m["role"] == "user"]
+        itens = [{"tipo": i["kind"], "texto": i["text"]} for i in self.memory.view()["items"] if i["text"] not in sabidas]
+        inteiro = "\n".join(falas)
+        if len(inteiro) >= 40:
+            nome = self._nome()
+            pedido = learn_messages(falas[-80:])
+            pedido[0]["content"] += f" Quem fala é {nome}: escreva na terceira pessoa, começando por “{nome}”."
+            resposta = "".join([p async for p in self.brain.stream(pedido, GenerationOptions(500, 0.1, 1.0, LEARN_SCHEMA))])
+            itens += [{"tipo": tipo, "texto": texto} for tipo, texto in parse_notes(resposta, f"{nome}\n{inteiro}")]
+        return itens
+
+
+class Olhar:
+    """A câmera de quem conversa, se a pessoa ligar: um quadro por segundo diz se há alguém e se está sorrindo. Cada quadro é
+    lido na memória e esquecido. O leitor de rosto só é aberto quando a primeira câmera liga."""
+
+    def __init__(self, conversa: Conversa):
+        self.conversa, self.leitor, self.ocupado = conversa, None, False
+        conversa.look = self.ler
+
+    def ler(self, quadro) -> dict:
+        from dhs_capture.face import FaceAnalyzer
+
+        self.leitor = self.leitor or FaceAnalyzer()
+        leitura = self.leitor.read(quadro)
+        return {"faces": leitura.faces, "smile": leitura.smile}
+
+    async def ver(self, quadro) -> None:
+        if quadro is None:
+            self.conversa.sight = None
+            return
+        if self.ocupado:
+            return
+        self.ocupado = True
+        try:
+            leitura = await asyncio.to_thread(self.ler, quadro)
+        except Exception as erro:  # noqa: BLE001 - sem enxergar, a conversa continua
+            log.warning("não li a câmera: %s", erro)
+            return
+        finally:
+            self.ocupado = False
+        antes = self.conversa.sight
+        self.conversa.sight = {"at": time.monotonic(), **leitura}
+        if not antes or antes["faces"] != leitura["faces"] or (antes["smile"] >= 0.5) != (leitura["smile"] >= 0.5):
+            await self.conversa.send("sight", faces=leitura["faces"], smile=leitura["smile"] >= 0.5)
+        if leitura["smile"] >= 0.5:
+            await self.conversa.react("sorriso", 7)
+
+
 class Sessao:
     def __init__(self, trabalho: dict):
         self.t = trabalho
@@ -243,7 +336,7 @@ class Sessao:
         motivo = "erro"
         try:
             loja = ProfileStore(Path(t["perfis"]), t["perfil"])
-            servicos = Servicos(t["motores"])
+            servicos = Servicos(t["motores"], bool(t.get("voz_pronta")))
             ouvido = Ouvido(t["motores"]["ouvido"], t["motores"]["chave"])
             voz = VoiceStudio(loja, servicos, ouvido)
             fala = SPEECH_DEFAULTS | (t["clone"].get("fala") or {})
@@ -254,21 +347,31 @@ class Sessao:
                 servicos.olhar(),
             )
             comecos = Openers(voz)
-            comecos.intro = apresentacao(persona.name)
+            if (dela := voz.store.data["voice"]["clone"].get("pronta")) and t.get("guardados"):
+                comecos.guardados = Path(t["guardados"]) / dela  # voz de ninguém: o que já foi gravado serve para as próximas conversas
+            comecos.intro = f"Oi! {disclosure(persona, 'Quem é você?')}"
             comecos.load(fala)
             painel = Painel(self.linha)
             memoria = Memory(Path(t["pasta"]))  # memória só desta sessão: nada passa de uma reunião para outra
             for doc in t.get("documentos") or []:
                 memoria.add_document(doc["nome"], (Path(t["pasta"]) / f"doc-{doc['id']}").read_text(encoding="utf-8"))
-            tipo = Teste if t["tipo"] == "teste" else Reuniao
+            dela = t.get("personagem") or {}
+            for texto in dela.get("memorias") or []:
+                memoria.add(texto, "fato", "outra conversa")
+            sabidas = [i["text"] for i in memoria.view()["items"]]
+            tipo = {"teste": Teste, "conversa": Conversa}.get(t["tipo"], Reuniao)
             conversa = tipo(
                 painel, servicos, ouvido, abrir_cerebro(t["motores"], t.get("cerebro"), t.get("vaga"), t["clone"]["id"]), voz, persona, fala, 0.65,
                 lambda _: None, LipReader(), comecos, vez, None, memoria,
             )  # fmt: skip
             palco = conversa.palco = Palco(rosto, conversa._on_command)
             palco.ao_ouvir = conversa.ouvir
-            if tipo is Teste:
+            if tipo is not Reuniao:
                 painel.palco = palco
+                if tipo is Conversa:
+                    conversa.history = [dict(f) for f in t.get("falas") or []]  # outra máquina caiu: continua de onde estava
+                    palco.selo("Personagem de IA")
+                    palco.ao_ver = Olhar(conversa).ver
                 corrida = Conversation.run(conversa)
             else:
                 conversa.stage = palco
@@ -276,6 +379,10 @@ class Sessao:
                 conversa.mode = t.get("modo") if t.get("modo") in MODES else "autonomo"
                 self._retomar(conversa)
                 corrida = Conversation.run(conversa)  # o aviso aos participantes já foi exigido na criação da reunião
+            if isinstance(conversa, Conversa):
+                conversa.receber(dela.get("pessoa", ""), bool(dela.get("conhece")))
+                if persona.identity in conversa.ola:
+                    comecos.intro = conversa.ola
             await palco.entrar(t["sala"]["url"], t["sala"]["token"])
             palco.sala.on("disconnected", lambda *_: self.encerrar("sala_caiu"))
             self.linha.contar("etapa", etapa="na_sala")
@@ -298,6 +405,8 @@ class Sessao:
             await conversa._interrupt(notify=False)
             if motivo not in ("trocou", "sala_caiu") and isinstance(conversa, Reuniao) and conversa.lines:
                 await self._ata(conversa, motivo)
+            if motivo not in ("trocou", "sala_caiu") and isinstance(conversa, Conversa) and dela.get("lembrar"):
+                await self._aprender(conversa, motivo, sabidas)
             principal.cancel()
             await asyncio.gather(principal, return_exceptions=True)
         except Exception as erro:  # noqa: BLE001 - o motor precisa saber por que esta sessão parou
@@ -344,21 +453,26 @@ class Sessao:
 
     async def _ensaiar(self, comecos: Openers, conversa) -> None:
         """As palavrinhas já vêm prontas da criação; só faltam se a voz mudou. Quem está conversando passa na frente."""
+        leve = conversa.quick or comecos.guardados is not None
+        if isinstance(conversa, Conversa):
+            await asyncio.sleep(1 if leve else 12)  # primeiro o cumprimento e a primeira pergunta
         calmo_desde = 0.0
 
         def ocupado() -> bool:
             nonlocal calmo_desde
+            if leve:  # grava uma palavrinha em um ou dois décimos de segundo: só espera quando a resposta está sendo feita
+                return conversa.state == "pensando" or (conversa._answering and not conversa.reply.complete)
             if conversa.reply is not None or conversa._answering or conversa.detector.active:
                 calmo_desde = time.time()
             return time.time() - calmo_desde < 6
 
         while True:
             falta_dizer = not getattr(conversa, "introduced", True)
-            if not falta_dizer and not ocupado():
+            if not falta_dizer and not ocupado() and comecos.intro not in comecos.sounds:
                 comecos.intro = ""  # já se apresentou: gravar isso agora só ocuparia a voz
             if not ocupado() and not (falta_dizer and conversa.palco.pessoas()):  # com gente na sala, primeiro ele se apresenta
-                await comecos.prepare(conversa.speech, stop=ocupado, phrases=False)
-            await asyncio.sleep(2)
+                await comecos.prepare(conversa.speech, stop=ocupado, phrases=leve)
+            await asyncio.sleep(0.5 if leve and not comecos.ready else 2)
 
     async def _sala(self, palco: Palco, conversa) -> None:
         """Quem entrou, quem saiu, e o fim da reunião quando todos vão embora."""
@@ -378,12 +492,16 @@ class Sessao:
                     await asyncio.sleep(1.2)  # o tempo de a pessoa abrir o som
                     if not conversa.introduced and not conversa._answering:
                         await conversa.speak("")  # só a apresentação, que já está gravada: começa na hora e não ocupa a voz
+                if isinstance(conversa, Conversa) and not conversa.saudou:
+                    await asyncio.sleep(0.8)
+                    await conversa.cumprimentar()
             else:
                 vazia_desde = vazia_desde or time.time()
                 parada = time.time() - vazia_desde
-                if self.houve_gente and parada > self.t.get("vazia", VAZIA):
+                paciencia = DESPEDIU if isinstance(conversa, Conversa) and palco.saiu_porque_quis else self.t.get("vazia", VAZIA)
+                if self.houve_gente and parada > paciencia:
                     return self.encerrar("todos_sairam")
-                if not self.houve_gente and time.time() - self.comecou > self.t.get("ninguem", NINGUEM):
+                if not self.houve_gente and time.time() - self.comecou > self.t.get("ninguem", 45 if isinstance(conversa, Conversa) else NINGUEM):
                     return self.encerrar("ninguem_entrou")
             if fim_em and time.time() * 1000 > fim_em:
                 return self.encerrar("tempo_esgotado")
@@ -402,6 +520,15 @@ class Sessao:
                 cpu=round(eu.cpu_percent()), mb=round(eu.memory_info().rss / 1e6), conectado=palco.ligado,
                 duracao=round(time.time() - self.comecou),
             )  # fmt: skip
+
+    async def _aprender(self, conversa: Conversa, motivo: str, sabidas: list[str]) -> None:
+        self.linha.contar("etapa", etapa="escrevendo_ata", motivo=motivo)  # a sala fecha já; a memória sai em seguida
+        try:
+            if itens := await asyncio.wait_for(conversa.aprender(sabidas), 90):
+                self.linha.contar("memorias", itens=itens)
+        except Exception as erro:  # noqa: BLE001 - a conversa já terminou bem; a falha aparece no histórico
+            log.exception("não consegui guardar o que valia lembrar")
+            self.linha.contar("aviso", mensagem=f"A memória desta conversa não foi guardada ({type(erro).__name__}).")
 
     async def _ata(self, conversa: Reuniao, motivo: str) -> None:
         self.linha.contar("etapa", etapa="escrevendo_ata", motivo=motivo)  # o motor já fecha a sala: ninguém fica olhando para um clone mudo

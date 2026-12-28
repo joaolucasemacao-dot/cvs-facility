@@ -59,6 +59,7 @@ class Voices:
 class Meeting(Conversation):
     def __init__(self, *args, save_meeting=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.tone = None  # várias pessoas falam: não há um "normal" para comparar
         self.stage: WebSocket | None = None
         self.mode = "ouvir"
         self.preview = True  # mostra a resposta para a pessoa antes de falar

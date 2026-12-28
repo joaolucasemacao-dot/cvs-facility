@@ -30,3 +30,10 @@ button, input { font: inherit; }
 .erro { color: var(--mau) !important; }
 ol { text-align: left; padding-left: 20px; margin: 0; max-width: 460px; } ol li { margin: 6px 0; }
 @media (prefers-reduced-motion: no-preference) { .gira { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--linha); border-top-color: #fff; animation: gira 1s linear infinite; } @keyframes gira { to { transform: rotate(1turn); } } }
+.recado { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100% - 28px); border-radius: 16px; text-align: center; }
+.selo:empty { display: none; }
+.selo.ia { display: none; position: absolute; left: 12px; top: 12px; }
+@media (orientation: portrait) {
+  .palco { background: var(--fundo); } .palco > video { object-fit: cover; height: min(100%, 135vw); -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); } .selo.ia { display: block; } .aviso { left: auto; }
+  .barra { flex-wrap: nowrap; gap: 8px; } .barra .b { flex: 1 1 auto; padding: 0 10px; font-size: 13.5px; line-height: 1.2; }
+}

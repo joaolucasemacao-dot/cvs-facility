@@ -23,6 +23,8 @@ from pathlib import Path
 
 import httpx
 import psutil
+from dhs_voice.ready import FILE as VOZ_PRONTA
+from dhs_voice.ready import VOICES
 
 try:
     import fcntl
@@ -73,6 +75,18 @@ def sozinho(arquivo: Path, espera: float = 45):
             if time.monotonic() > limite:
                 raise SystemExit(f"Já existe um servidor de clones usando {arquivo.parent}. Feche o outro ou use outra pasta (GEMEO_DADOS).") from None
             time.sleep(0.5)
+
+
+def usar_voz_pronta(pasta: Path, voz: str) -> None:
+    """Troca a voz do pacote por uma das prontas: nada da voz do corpo fica nesta pasta."""
+    if voz not in VOICES:
+        raise RuntimeError("voz pronta desconhecida")
+    shutil.rmtree(pasta / "voice", ignore_errors=True)
+    (pasta / "voice" / "refs").mkdir(parents=True)
+    (pasta / "voice" / "refs" / VOZ_PRONTA).write_text(json.dumps({"voz": voz}), encoding="utf-8")
+    ficha = json.loads((pasta / "profile.json").read_text(encoding="utf-8"))
+    ficha["voice"] = {**ficha["voice"], "status": "concluido", "takes": [], "clone": {"created_at": 0, "model": "supertonic-2", "pronta": voz}}
+    (pasta / "profile.json").write_text(json.dumps(ficha), encoding="utf-8")
 
 
 class Trabalhador:
@@ -226,7 +240,7 @@ class Trabalhador:
 
     async def abrir(self, trabalho: dict) -> None:
         sessao, clone = trabalho["id"], trabalho["clone"]
-        perfil = f"{clone['id']}-v{trabalho['versao']}" if trabalho["tipo"] != "criacao" else f"{clone['id']}-novo"
+        perfil = trabalho.get("perfil") or f"{clone['id']}-v{trabalho['versao']}" if trabalho["tipo"] != "criacao" else f"{clone['id']}-novo"
         registro = {"perfil": perfil, "tipo": trabalho["tipo"], "desde": time.time(), "mb": 0, "processo": None, "ps": None}
         ocupadas = {s["vaga"] for s in self.sessoes.values()}
         registro["vaga"] = next(n for n in range(len(ocupadas) + 1) if n not in ocupadas)
@@ -235,7 +249,7 @@ class Trabalhador:
         try:
             pasta.mkdir(mode=0o700)
             if trabalho["tipo"] != "criacao":
-                await self._perfil(sessao, trabalho["chave"], perfil)
+                await self._perfil(sessao, trabalho["chave"], perfil, bool(trabalho.get("voz_separada")), trabalho.get("voz_pronta"))
                 for doc in trabalho.get("documentos") or []:
                     await self.baixar(f"/sessoes/{sessao}/arquivo/doc-{doc['id']}", trabalho["chave"], pasta / f"doc-{doc['id']}")
             if sessao not in self.sessoes:
@@ -243,7 +257,7 @@ class Trabalhador:
             arquivo = pasta / "trabalho.json"
             arquivo.touch(mode=0o600)
             arquivo.write_text(json.dumps({
-                **trabalho, "motor": self.url, "perfis": str(self.perfis), "perfil": perfil, "pasta": str(pasta),
+                **trabalho, "motor": self.url, "perfis": str(self.perfis), "perfil": perfil, "pasta": str(pasta), "guardados": str(self.guardado.parent / "prontas"),
                 "vaga": registro["vaga"],
                 "motores": self.motores.enderecos(),
             }), encoding="utf-8")  # fmt: skip
@@ -271,18 +285,28 @@ class Trabalhador:
                         self.motores.enderecos()["voz"] + "/forget", headers={"x-dhs-token": self.motores.chave}
                     )
 
-    async def _perfil(self, sessao: str, chave: str, perfil: str) -> None:
-        """Rosto e voz do clone, abertos numa pasta que só vale enquanto houver sessão dele."""
+    async def _perfil(self, sessao: str, chave: str, perfil: str, voz_separada: bool = False, voz_pronta: str | None = None) -> None:
+        """Rosto e voz do clone, abertos numa pasta que só vale enquanto houver sessão dele.
+        `voz_separada`: uma personagem com o rosto de um corpo e a voz de outro. `voz_pronta`: uma voz de ninguém."""
         destino = self.perfis / perfil
         if (destino / "profile.json").exists():
             return
         with tempfile.TemporaryDirectory(dir=self.pasta) as provisoria:
-            pacote = Path(provisoria) / "pacote.tar"
-            if not await self.baixar(f"/sessoes/{sessao}/arquivo/pacote", chave, pacote):
-                raise RuntimeError("o clone não tem rosto e voz guardados")
-            aberto = Path(provisoria) / "aberto"
-            with tarfile.open(pacote) as tar:
-                tar.extractall(aberto, filter="data")
+            async def buscar(nome: str) -> Path:
+                pacote, aberto = Path(provisoria) / f"{nome}.tar", Path(provisoria) / nome
+                if not await self.baixar(f"/sessoes/{sessao}/arquivo/{nome}", chave, pacote):
+                    raise RuntimeError("o clone não tem rosto e voz guardados")
+                with tarfile.open(pacote) as tar:
+                    tar.extractall(aberto, filter="data")
+                return aberto
+
+            aberto = await buscar("pacote")
+            if voz_separada:
+                rosto, aberto = aberto, await buscar("pacote-voz")
+                shutil.rmtree(aberto / "face", ignore_errors=True)
+                (rosto / "face").rename(aberto / "face")
+            if voz_pronta:
+                usar_voz_pronta(aberto, voz_pronta)
             if not destino.exists():
                 aberto.rename(destino)
 

@@ -51,6 +51,23 @@ printf cofre | openssl dgst -sha256 -hmac "$MOTOR_CHAVE_ANTIGA"
 Com a chave do Claude cadastrada na CVS, o clone pensa com ela (cobrado pela Anthropic, por uso). Sem a chave, usa o modelo que
 roda na própria máquina, sem custo por uso e menos capaz. Para não baixar esse modelo: `BAIXAR_OPCOES=--sem-cerebro`.
 
+## Variáveis de ambiente
+
+| Variável | Onde | Obrigatória | Para quê |
+| --- | --- | --- | --- |
+| `MOTOR_URL`, `MOTOR_CHAVE` | Servidor da CVS | Sim, quando o motor fica em outra máquina | Ligar o app ao Motor de Reuniões |
+| `TRABALHADOR_CHAVE`, `LIVEKIT_API_SECRET`, `DOMINIO`, `IP_PUBLICO` | Máquina do motor | Sim | Vídeo e trabalhador |
+| `ANTHROPIC_API_KEY` | Servidor da CVS, ou tela Conexões | Não. Paga por uso | Respostas mais inteligentes e mais rápidas que as do modelo local |
+| `NUANCE_API_KEY` | Servidor da CVS, ou tela Conexões | Não. US$ 0,10 por minuto | Conversa pela Nuance Labs, **só em inglês** |
+| `NUANCE_BASE_URL` | Servidor da CVS | Não | Só se a Nuance informar outro endereço |
+
+Nenhuma dessas chaves vai para o navegador.
+
+## Rostos prontos das personagens
+
+São pessoas que não existem. Os arquivos `corpo-helena.cvs` e `corpo-marcos.cvs` são entregues à parte, porque rostos não ficam no Git.
+No app, abra Digital Twin → Personagens → Instalar rosto pronto e escolha os dois. O servidor só aceita os arquivos originais, conferidos pela assinatura.
+
 ## Sem Docker, para desenvolver
 
 O motor abre sozinho com a CVS no primeiro uso, se `MOTOR_URL` estiver vazio. Falta só o vídeo e o trabalhador:
@@ -68,6 +85,8 @@ cd motor && pip install -r requirements.txt && python baixar.py && TRABALHADOR_C
 | Parte | Licença | Uso comercial |
 | --- | --- | --- |
 | Qwen3-TTS 0.6B (voz) | Apache-2.0 | Sim |
+| Supertonic 2 (vozes prontas das personagens) | OpenRAIL-M | Sim, com as proibições de uso da licença, que vai junto do modelo |
+| `@nuancelabs/js-sdk` | Apache-2.0 | Sim. O serviço tem contrato próprio |
 | Gemma 4 E2B (cérebro local) | Apache-2.0 | Sim |
 | Parakeet TDT 0.6B v3 (ouvido) | CC BY 4.0, cite a NVIDIA | Sim |
 | Smart Turn v3.2 (vez de falar) | BSD-2-Clause | Sim |

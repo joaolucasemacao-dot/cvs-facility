@@ -8,15 +8,20 @@ const el = <K extends keyof HTMLElementTagNameMap>(t: K, classe = '', texto = ''
 const botao = (texto: string, classe: string, ao: () => void) => { const b = el('button', `b ${classe}`, texto); b.type = 'button'; b.onclick = ao; return b; };
 const hora = (t: number) => new Date(t).toLocaleString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' });
 
-interface Convite { titulo: string; inicio: number; fim: number; estado: string; clone: string; entrada: Entrada | null }
+interface Convite { personagem?: boolean; minutos?: number; titulo: string; inicio: number; fim: number; estado: string; clone: string; entrada: Entrada | null }
 const chave = location.hash.slice(1);
 const p = new URLSearchParams(chave);
 
 /** as mensagens do programa de vídeo vêm em inglês e não ajudam ninguém */
 const motivo = (e: unknown) => (/[ãçéõáíúê]|reunião/i.test((e as Error).message) ? (e as Error).message : 'O vídeo não abriu. Confira a internet; algumas redes de empresa bloqueiam chamadas de vídeo.');
+/** o mesmo aparelho volta para a mesma conversa quando a internet cai; não identifica a pessoa em outro lugar */
+function aparelho(): string {
+  try { const antes = localStorage.getItem('sala-aparelho'); if (antes && /^[\w-]{8,40}$/.test(antes)) return antes; const novo = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('sala-aparelho', novo); return novo; } catch { return unico; }
+}
+const unico = Math.random().toString(36).slice(2, 12).padEnd(10, '0');
 async function convite(nome?: string): Promise<Convite> {
   let r: Response;
-  try { r = await fetch(`./api/gemeo/convite/${encodeURIComponent(chave)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nome ? { nome } : {}) }); } catch { throw new Error('Sem conexão. Confira a internet e tente de novo.'); }
+  try { r = await fetch(`./api/gemeo/convite/${encodeURIComponent(chave)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nome ? { nome, aparelho: aparelho() } : {}) }); } catch { throw new Error('Sem conexão. Confira a internet e tente de novo.'); }
   const d = await r.json().catch(() => ({})) as Convite & { mensagem?: string };
   if (!r.ok) throw new Error(d.mensagem || 'Não consegui abrir este convite.');
   return d;
@@ -44,6 +49,7 @@ function palco(cheio = false) {
 
 function convidado() {
   let sala: Sala | null = null, acordado: { release(): Promise<void> } | null = null;
+  let dela: { nome: string; minutos: number } | null = null; // quando quem atende é uma personagem
   const fim = () => { void acordado?.release().catch(() => undefined); sala = null; };
 
   async function entrarComo(nome: string) {
@@ -55,16 +61,20 @@ function convidado() {
     const mic = botao('', '', async () => { mudo = !mudo; await sala?.microfone(!mudo).catch(() => { mudo = true; }); rotulo.textContent = mudo ? 'Microfone desligado' : 'Microfone ligado'; mic.classList.toggle('desligado', mudo); });
     mic.append(nivel, rotulo);
     const cam = botao('Ligar câmera', '', async () => { camera = !camera; try { await sala?.camera(camera); } catch { camera = false; } cam.textContent = camera ? 'Desligar câmera' : 'Ligar câmera'; });
-    const sair = botao('Sair', 'sair', async () => { await sala?.sair(); fim(); tela({ titulo: 'Você saiu da sala', texto: 'Pode voltar quando quiser, pelo mesmo link.' }, botao('Voltar para a sala', 'forte', () => void entrarComo(nome))); });
+    const sair = botao('Sair', 'sair', async () => { await sala?.sair(); fim(); tela({ titulo: dela ? 'Conversa encerrada' : 'Você saiu da sala', texto: 'Pode voltar quando quiser, pelo mesmo link.' }, botao(dela ? `Falar com ${dela.nome} de novo` : 'Voltar para a sala', 'forte', () => void entrarComo(nome))); });
     barra.append(mic, cam, sair); raiz.replaceChildren(area, barra);
+    area.append(el('span', 'selo ia', dela ? 'Personagem de IA' : 'Clone de IA')); // em pé, o vídeo enche a tela e a etiqueta gravada nele fica de fora
+    const recado = el('span', 'selo recado'); recado.setAttribute('role', 'alert');
+    const avisar = (texto: string | null) => { recado.textContent = texto ?? ''; if (texto) area.append(recado); else recado.remove(); };
     let semClone = 0;
-    const esperando = () => mostrar(el('span', 'gira'), el('p', '', 'O clone está chegando…'));
+    const esperando = () => mostrar(el('span', 'gira'), el('p', '', `${dela?.nome ?? 'O clone'} está chegando…`));
     try {
       const { entrar } = await import('./sala');
       sala = await entrar({
         video,
         entrada: async () => { const c = await convite(nome); if (!c.entrada) throw new Error('A reunião já foi encerrada.'); return c.entrada; },
-        estado: (e, motivo) => { aoEstado(e, motivo); if (e === 'encerrada') { fim(); tela({ titulo: 'A reunião terminou', texto: 'Obrigado por participar.' }); } },
+        estado: (e, motivo) => { aoEstado(e, motivo); if (e === 'encerrada') { fim(); tela(dela ? { titulo: 'A conversa terminou', texto: `Cada conversa dura até ${dela.minutos} minutos. Você pode abrir outra pelo mesmo link.` } : { titulo: 'A reunião terminou', texto: 'Obrigado por participar.' }); } },
+        aviso: (texto) => avisar(texto),
         somPreso: (preso) => { if (preso) mostrar(botao('Tocar para ouvir', 'forte', () => { void sala?.liberarSom(); mostrar(); })); },
         pessoas: (l) => { const tem = l.some((x) => x.clone && x.camera); clearTimeout(semClone); if (tem) mostrar(); else semClone = window.setTimeout(esperando, 1500); },
         camera: (id, quem, e) => { figuras.get(id)?.remove(); figuras.delete(id); if (e) { const f = el('figure'); f.append(e, el('figcaption', '', quem)); cameras.append(f); figuras.set(id, f); } },
@@ -77,15 +87,15 @@ function convidado() {
 
   void (async () => {
     let c: Convite;
-    try { c = await convite(); } catch (e) { return tela({ titulo: 'Convite não encontrado', texto: (e as Error).message, erro: true }); }
-    if (['concluida', 'cancelada', 'falhou'].includes(c.estado)) return tela({ titulo: c.titulo, texto: c.estado === 'cancelada' ? 'Esta reunião foi cancelada.' : 'Esta reunião já terminou.' });
+    try { c = await convite(); if (c.personagem) dela = { nome: c.clone, minutos: c.minutos ?? 15 }; } catch (e) { return tela({ titulo: 'Convite não encontrado', texto: (e as Error).message, erro: true }); }
+    if (['concluida', 'cancelada', 'falhou'].includes(c.estado)) return tela({ titulo: c.titulo, texto: dela ? 'O atendimento por vídeo está desligado agora. Tente mais tarde.' : c.estado === 'cancelada' ? 'Esta reunião foi cancelada.' : 'Esta reunião já terminou.' });
     const aviso = el('p', 'ia'), forte = el('b', '', 'Você vai conversar com uma inteligência artificial. ');
-    aviso.append(forte, `Quem participa é o clone digital de ${c.clone}, com o rosto e a voz autorizados por essa pessoa. O que for dito vira um resumo por escrito para ela.`);
+    aviso.append(forte, dela ? `${dela.nome} não é uma pessoa de verdade: o rosto e a voz são gerados por computador. O que for dito fica registrado por escrito para a empresa. A imagem da sua câmera, se você ligar, não é gravada.` : `Quem participa é o clone digital de ${c.clone}, com o rosto e a voz autorizados por essa pessoa. O que for dito vira um resumo por escrito para ela.`);
     const rotulo = el('label', '', 'Seu nome'), nome = el('input'); nome.id = 'nome'; rotulo.htmlFor = 'nome'; nome.maxLength = 40; nome.autocomplete = 'name'; nome.placeholder = 'Como quer ser chamado';
     try { nome.value = localStorage.getItem('sala-nome') ?? ''; } catch { /* sem memória */ }
     const ir = () => { const n = nome.value.trim(); if (!n) { nome.focus(); return; } try { localStorage.setItem('sala-nome', n); } catch { /* sem memória */ } void entrarComo(n); };
     nome.onkeydown = (e) => { if (e.key === 'Enter') ir(); };
-    tela({ titulo: c.titulo, texto: c.inicio > Date.now() + 60_000 ? `Marcada para ${hora(c.inicio)}. O clone chega dois minutos antes.` : `Com o clone digital de ${c.clone}` }, aviso, rotulo, nome, botao('Entrar na sala', 'forte', ir));
+    tela({ titulo: c.titulo, texto: dela ? `Conversa por vídeo de até ${dela.minutos} minutos` : c.inicio > Date.now() + 60_000 ? `Marcada para ${hora(c.inicio)}. O clone chega dois minutos antes.` : `Com o clone digital de ${c.clone}` }, aviso, rotulo, nome, botao(dela ? `Conversar com ${dela.nome}` : 'Entrar na sala', 'forte', ir));
   })();
 }
 

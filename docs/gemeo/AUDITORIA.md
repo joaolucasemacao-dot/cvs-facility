@@ -75,6 +75,19 @@ Reuniões reais, com a rede cortada, programas encerrados à força e três clon
 | 45 | Alta | O servidor reiniciava sem se despedir, e o motor ainda mandava reuniões para ele por 30 s | Clone chegava 23 s atrasado | Ele avisa ao sair, e a reunião passa a outro na hora | Corrigido, com teste |
 | 46 | **Crítica** | Sem placa de vídeo, a resposta com conteúdo leva cerca de 10 s, e mais com várias reuniões | Não é qualidade de venda | Máquina com mais núcleos ou placa. Ver [QUALIDADE.md](QUALIDADE.md) | **Aberto: depende de contratar a máquina** |
 
+## Auditoria da conversa por vídeo em tempo real
+
+O diagnóstico completo, com o que foi medido em cada etapa e a comparação de tecnologias, está em [CONVERSA.md](CONVERSA.md).
+
+| # | Prioridade | Problema encontrado | Impacto | Solução | Situação |
+| --- | --- | --- | --- | --- | --- |
+| 47 | Crítica | A resposta com a voz pronta levava cerca de 3 s | Não parecia conversa | Voz dez vezes mais leve, primeira frase cortada na primeira pausa e começos já gravados | Corrigido: 1,1 s até o primeiro som |
+| 48 | Alta | Numa conversa longa ela esquecia o nome da pessoa | Quebrava a sensação de falar com alguém | O que a pessoa conta de si vai para o cérebro como anotação | Corrigido, com teste |
+| 49 | Alta | A cabeça repetia o mesmo caminho a cada 19,9 s | Parecia vídeo em repetição | Caminho sorteado a cada instante | Corrigido e medido |
+| 50 | Alta | O lugar ficava preso depois que a pessoa saía, e quem voltava na hora era recusado | Cliente sem atendimento | 8 s para liberar, e a conversa nova espera a antiga terminar | Corrigido, com teste |
+| 51 | Média | A diferença entre som e imagem nunca era medida | Indicador vazio | Conta feita pela espera de cada um no aparelho | Corrigido |
+| 52 | Média | “Adicionar pergunta” enviava o formulário | Personagem salva pela metade | Botão corrigido | Corrigido |
+
 ## O que já estava bom e foi mantido
 
 - Cada cliente da revenda tem banco de dados separado.

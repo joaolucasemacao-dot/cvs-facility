@@ -16,11 +16,42 @@ const REGRAS: { k: keyof Persona; titulo: string; dica: string }[] = [
   { k: 'limits', titulo: 'O que ele nunca deve dizer nem fazer?', dica: 'Ex.: falar de outros clientes, prometer data de entrega.' },
   { k: 'avoid', titulo: 'Assuntos para evitar', dica: 'Ex.: política, religião.' },
 ];
-const ESCOLHAS: { k: 'formality' | 'humor' | 'pace'; titulo: string; op: [string, string][] }[] = [
+export const ESCOLHAS: { k: 'formality' | 'humor' | 'pace'; titulo: string; op: [string, string][] }[] = [
   { k: 'formality', titulo: 'Jeito de falar', op: [['informal', 'Informal'], ['equilibrado', 'Equilibrado'], ['formal', 'Formal']] },
   { k: 'humor', titulo: 'Humor', op: [['serio', 'Sério'], ['leve', 'Leve'], ['divertido', 'Divertido']] },
   { k: 'pace', titulo: 'Tamanho das respostas', op: [['curta', 'Curtas'], ['normal', 'Médias'], ['detalhada', 'Detalhadas']] },
 ];
+
+/** Os campos do jeito de ser, dos limites e do que sabe: os mesmos para um clone e para uma personagem. */
+export function Jeito({ p, por }: { p: Persona; por: (k: keyof Persona, v: unknown) => void }) {
+  return (
+    <>
+      <div className="grid g3">
+        {ESCOLHAS.map((e) => (
+          <div key={e.k}><div className="small bold" style={{ marginBottom: 6 }}>{e.titulo}</div><div className="seg">{e.op.map(([v, r]) => <button key={v} type="button" className={`seg-b${p[e.k] === v ? ' on' : ''}`} aria-pressed={p[e.k] === v} onClick={() => por(e.k, v)}>{r}</button>)}</div></div>
+        ))}
+      </div>
+      <div className="grid g2">{LONGOS.map((l) => <Field key={l.k} label={l.titulo}><textarea className="textarea" value={String(p[l.k] ?? '')} placeholder={l.dica} maxLength={3000} onChange={(e) => por(l.k, e.target.value)} /></Field>)}</div>
+    </>
+  );
+}
+export function Limites({ p, por }: { p: Persona; por: (k: keyof Persona, v: unknown) => void }) {
+  return <div className="grid g3">{REGRAS.map((l) => <Field key={l.k} label={l.titulo}><textarea className="textarea" value={String(p[l.k] ?? '')} placeholder={l.dica} maxLength={2000} onChange={(e) => por(l.k, e.target.value)} /></Field>)}</div>;
+}
+export function Saberes({ p, por }: { p: Persona; por: (k: keyof Persona, v: unknown) => void }) {
+  const conhecimentos = p.knowledge ?? [];
+  return (
+    <>
+      {conhecimentos.map((k, i) => (
+        <div key={i} className="row" style={{ alignItems: 'flex-start' }}>
+          <div className="grow stack"><input className="input" value={k.title} placeholder="Pergunta ou assunto. Ex.: Quanto custa a visita técnica?" maxLength={200} onChange={(e) => por('knowledge', conhecimentos.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)))} /><textarea className="textarea" value={k.text} placeholder="Resposta. Ex.: A visita custa R$ 180 e é abatida se fechar o serviço." maxLength={4000} onChange={(e) => por('knowledge', conhecimentos.map((x, n) => (n === i ? { ...x, text: e.target.value } : x)))} /></div>
+          <button type="button" className="icon-btn plain" aria-label="Remover" onClick={() => por('knowledge', conhecimentos.filter((_x, n) => n !== i))}><Trash2 size={18} /></button>
+        </div>
+      ))}
+      <div><button type="button" className="btn ghost" onClick={() => por('knowledge', [...conhecimentos, { title: '', text: '' }])}><Plus size={18} /> Adicionar pergunta e resposta</button></div>
+    </>
+  );
+}
 
 export function Personalidade({ clone, mudou, seguir }: { clone: Clone; mudou: (c: Clone) => void; seguir?: () => void }) {
   const [p, setP] = useState<Persona>({ formality: 'equilibrado', humor: 'leve', pace: 'curta', ...clone.persona }), [salvando, setSalvando] = useState(false), [mandando, setMandando] = useState(false);
@@ -41,26 +72,15 @@ export function Personalidade({ clone, mudou, seguir }: { clone: Clone; mudou: (
       <div className="card stack">
         <h2 style={{ fontSize: 21 }}>Como {clone.nome.split(' ')[0]} é e o que sabe</h2>
         <p className="text2">Escreva como se explicasse para um colega novo. O clone só afirma o que você ensinar aqui; o resto ele diz que vai confirmar.</p>
-        <div className="grid g3">
-          {ESCOLHAS.map((e) => (
-            <div key={e.k}><div className="small bold" style={{ marginBottom: 6 }}>{e.titulo}</div><div className="seg">{e.op.map(([v, r]) => <button key={v} type="button" className={`seg-b${p[e.k] === v ? ' on' : ''}`} aria-pressed={p[e.k] === v} onClick={() => por(e.k, v)}>{r}</button>)}</div></div>
-          ))}
-        </div>
-        <div className="grid g2">{LONGOS.map((l) => <Field key={l.k} label={l.titulo}><textarea className="textarea" value={String(p[l.k] ?? '')} placeholder={l.dica} maxLength={3000} onChange={(e) => por(l.k, e.target.value)} /></Field>)}</div>
+        <Jeito p={p} por={por} />
       </div>
       <div className="card stack">
         <h3 style={{ fontSize: 17 }}>Limites</h3>
-        <div className="grid g3">{REGRAS.map((l) => <Field key={l.k} label={l.titulo}><textarea className="textarea" value={String(p[l.k] ?? '')} placeholder={l.dica} maxLength={2000} onChange={(e) => por(l.k, e.target.value)} /></Field>)}</div>
+        <Limites p={p} por={por} />
       </div>
       <div className="card stack">
         <h3 style={{ fontSize: 17 }}>O que ele precisa saber</h3>
-        {conhecimentos.map((k, i) => (
-          <div key={i} className="row" style={{ alignItems: 'flex-start' }}>
-            <div className="grow stack"><input className="input" value={k.title} placeholder="Pergunta ou assunto. Ex.: Quanto custa a visita técnica?" maxLength={200} onChange={(e) => por('knowledge', conhecimentos.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)))} /><textarea className="textarea" value={k.text} placeholder="Resposta. Ex.: A visita custa R$ 180 e é abatida se fechar o serviço." maxLength={4000} onChange={(e) => por('knowledge', conhecimentos.map((x, n) => (n === i ? { ...x, text: e.target.value } : x)))} /></div>
-            <button className="icon-btn plain" aria-label="Remover" onClick={() => por('knowledge', conhecimentos.filter((_x, n) => n !== i))}><Trash2 size={18} /></button>
-          </div>
-        ))}
-        <div><button className="btn ghost" onClick={() => por('knowledge', [...conhecimentos, { title: '', text: '' }])}><Plus size={18} /> Adicionar pergunta e resposta</button></div>
+        <Saberes p={p} por={por} />
         <div className="divider" />
         <b className="small">Documentos (PDF, Word ou texto)</b>
         {clone.documentos.map((d) => (

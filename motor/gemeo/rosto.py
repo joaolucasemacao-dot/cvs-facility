@@ -85,11 +85,12 @@ class Trecho:
         self.faixa = (0, 10**6)  # as colunas em que a pessoa aparece: fora delas só há fundo
         self.unicos = self.total // 2 + 1  # o resto é a volta dos mesmos quadros
         leitor, self._jpeg, self._recorte = cv2.VideoCapture(str(video)), [], []
-        usadas = 0
+        usadas, miudos = 0, []
         while len(self._jpeg) < self.unicos:
             ok, imagem = leitor.read()
             if not ok:
                 break
+            miudos.append(cv2.resize(cv2.cvtColor(imagem[:altura], cv2.COLOR_BGR2GRAY), None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA))
             self._jpeg.append(cv2.imencode(".jpg", imagem[:altura], [cv2.IMWRITE_JPEG_QUALITY, 94])[1])
             if len(imagem) > altura:  # embaixo da pessoa vem o recorte dela, em meia resolução
                 recorte = imagem[altura:, : imagem.shape[1] // 2, 1]
@@ -100,6 +101,7 @@ class Trecho:
             self.faixa = (int(onde[0]) * 2, int(onde[-1]) * 2 + 2)
         if len(self._jpeg) < 2:
             raise ValueError(f"trecho vazio: {video.name}")
+        self.miudos = miudos  # só para achar os momentos calmos; `Passeio` os solta
 
     def _unico(self, indice: int) -> int:
         indice %= self.total
@@ -110,6 +112,64 @@ class Trecho:
 
     def recorte(self, indice: int) -> np.ndarray:
         return cv2.imdecode(self._recorte[self._unico(indice)], cv2.IMREAD_GRAYSCALE)
+
+
+class Passeio:
+    """Por onde a gravação anda. Indo e voltando sempre inteira, ela repetiria as mesmas piscadas a cada 20 segundos, como um
+    GIF. Aqui ela muda de sentido em momentos calmos, em que a pessoa está quase parada e de olhos abertos: a emenda não se
+    vê, e a distância entre uma piscada e outra não forma um padrão. As piscadas e o olhar continuam sendo os da pessoa."""
+
+    CALMO, LONGE = 0.4, 10  # parte dos quadros que serve; distância mínima de uma piscada, em quadros
+    PISCA = (2.4, 8.0)  # segundos entre duas piscadas de quem conversa
+    ANDA = 1.6  # segundos, no mínimo, entre duas mudanças de sentido
+    AUREA = 0.6180339887
+
+    def __init__(self, muda: np.ndarray, abertos: np.ndarray | None, fps: float):
+        """`muda`: quanto a imagem anda de cada quadro para o seguinte. `abertos`: o contraste dos olhos em cada quadro."""
+        self.fim, self.fps, self.onde, self.sentido = len(muda), fps, 0, 1
+        self._andou, self._vez = 0, 0
+        perto = np.maximum(np.append(muda, muda[-1]), np.append(muda[0], muda))
+        self.calmos = perto <= np.quantile(perto, self.CALMO)
+        fechados = abertos < 0.925 * np.median(abertos) if abertos is not None else np.zeros(self.fim + 1, bool)
+        self.piscadas = np.flatnonzero(fechados)
+        for i in self.piscadas:
+            self.calmos[max(0, i - self.LONGE) : i + self.LONGE + 1] = False
+        self._desde = 0  # quadros desde a última piscada
+        self._sortear()
+
+    def _sortear(self) -> None:
+        """Quando deve vir a próxima piscada. A sequência da razão áurea se espalha por igual e nunca volta ao começo."""
+        self._vez += 1
+        parte = (self._vez * self.AUREA) % 1
+        self._alvo = (self.PISCA[0] + (self.PISCA[1] - self.PISCA[0]) * parte**1.4) * self.fps
+
+    def _ate_piscar(self, sentido: int) -> float:
+        frente = self.piscadas[self.piscadas > self.onde] - self.onde if sentido > 0 else self.onde - self.piscadas[self.piscadas < self.onde]
+        if len(frente):
+            return float(frente.min())
+        beirada = self.fim - self.onde if sentido > 0 else self.onde  # chega ao fim da gravação e volta
+        volta = np.abs(self.piscadas - (self.fim if sentido > 0 else 0))
+        return float(beirada + volta.min()) if len(volta) else 0.0
+
+    def andar(self) -> int:
+        aqui = self.onde
+        self._andou += 1
+        self._desde += 1
+        if aqui in self.piscadas:
+            if self._desde > 5:
+                self._sortear()
+            self._desde = 0
+        if self.calmos[aqui] and self._andou >= self.ANDA * self.fps:
+            segue, volta = (abs(self._desde + self._ate_piscar(s) - self._alvo) for s in (self.sentido, -self.sentido))
+            if volta < segue or not len(self.piscadas):
+                self.sentido, self._andou = -self.sentido, 0
+                if not len(self.piscadas):
+                    self._sortear()
+                    self._andou = -round(self._alvo)
+        if not 0 <= self.onde + self.sentido <= self.fim:
+            self.sentido = -self.sentido
+        self.onde += self.sentido if self.fim else 0
+        return aqui
 
 
 class Rosto:
@@ -127,6 +187,7 @@ class Rosto:
         self._tem_f = versao != SEM_F  # a última fileira é a do "f"
         self._por_vista = (len(self._aberturas) + self._tem_f) * len(self._larguras)
         self._cantos, self._cabeca = dados["at"], dados["head"]
+        self.centro = round(float(self._cabeca["center"][0]) / dados["width"], 3)  # onde está o rosto, de 0 a 1: a tela em pé corta em volta dele
         a, w = boca["height"], boca["width"]
         self._folha = []
         for i in range(self._por_vista * len(self._cantos)):
@@ -159,11 +220,26 @@ class Rosto:
         if dados.get("layers"):
             self._fundo = cv2.imread(str(pasta / "backdrop.webp"))
         self.trecho = Trecho(pasta / "falando.mp4", dados["clips"]["falando"]["frames"], self.altura)
-        self.posicao = 0
+        self.passeio, self.trecho.miudos = self._ler_o_trecho(olhos if self._olhos else None), []
+        self.posicao = self.passeio.andar()
         self.corpo = Corpo()
         self.mostrada = np.zeros(3)  # abertura, largura e lábio preso nos dentes
         self._presenca = 0.0
         self._pesos = [float(i == 0) for i in range(len(self._cantos))]
+
+    def _ler_o_trecho(self, olhos: dict | None) -> Passeio:
+        """Onde a pessoa está quieta e onde ela pisca. Com a pálpebra fechada, a região dos olhos perde o contraste."""
+        miudos = self.trecho.miudos
+        muda = np.array([cv2.absdiff(a[::2, ::2], b[::2, ::2]).mean() for a, b in zip(miudos, miudos[1:], strict=False)])
+        abertos = None
+        if olhos:
+            meio, medida, abertos = np.diag([0.5, 0.5]), (olhos["width"] // 2, olhos["height"] // 2), []
+            for miudo, (_, *encaixes) in zip(miudos, self.trecho.quadros, strict=False):
+                m = np.array(encaixes[:6], np.float64).reshape(2, 3) @ self._lugar_dos_olhos
+                m = np.column_stack([meio @ m[:, :2] * 2, meio @ m[:, 2]])
+                abertos.append(cv2.warpAffine(miudo, m, medida, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).std())
+            abertos = np.array(abertos)
+        return Passeio(muda, abertos, self.fps)
 
     @property
     def gesto(self) -> np.ndarray:
@@ -199,7 +275,7 @@ class Rosto:
         if self._presenca:
             self._por_boca(imagem, vista, encaixes)
         imagem = self._mover(imagem, encaixes[:6])
-        self.posicao = (self.posicao + 1) % self.trecho.total
+        self.posicao = self.passeio.andar()
         return imagem
 
     # ── encaixe da boca ─────────────────────────────────────────────────

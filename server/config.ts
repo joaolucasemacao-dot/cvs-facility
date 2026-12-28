@@ -23,6 +23,8 @@ export interface Config {
   gemini: { key: string; base: string; modelo: string; /** modelo que transcreve os áudios dos clientes */ modeloAudio: string };
   /** Muse Image (Meta Model API): gerador de imagens principal da Jesse quando tem chave */
   muse?: { key: string; base: string; modelo: string };
+  /** Nuance Live: motor de vídeo opcional das personagens (pago, só em inglês) */
+  nuance?: { key: string; base: string };
   timezone: string;
   /** Motor de Reuniões (clones digitais). `ligar` abre o motor neste servidor no primeiro uso; sem ele, só o endereço externo vale. */
   motor?: { url: string; chave: string; ligar?: () => void };
@@ -82,6 +84,7 @@ export function loadConfig(): Config {
       base: env('MUSE_BASE_URL', 'https://api.meta.ai/v1').replace(/\/$/, ''),
       modelo: env('MUSE_MODELO', 'muse-image-1.0'),
     },
+    nuance: { key: env('NUANCE_API_KEY'), base: env('NUANCE_BASE_URL', 'https://api.nuancelabs.ai').replace(/\/$/, '') },
     motor: { url: env('MOTOR_URL').replace(/\/$/, ''), chave: env('MOTOR_CHAVE') || createHmac('sha256', token).update('motor-de-reunioes').digest('hex') },
     timezone: env('TZ', 'America/Sao_Paulo'),
     demo: env('DEMO') === '1',
@@ -133,5 +136,6 @@ export function features(c: Config) {
     audio: Boolean(c.gemini.key), // o servidor transcreve o que o dono fala
     /** a Jesse cria as imagens com o Muse (Meta) */
     muse: Boolean(c.muse?.key),
+    nuance: Boolean(c.nuance?.key),
   };
 }

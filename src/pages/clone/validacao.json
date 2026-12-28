@@ -36,6 +36,51 @@
   "correcoes": "A boca foi refeita e vale para todos os clones; os antigos precisam ser criados de novo. As reações dependem de palavras claras: ele não lê a emoção na voz."
  },
  {
+  "funcao": "Conversa por vídeo com personagem",
+  "estado": "Testado",
+  "teste": "Conversa real pela tela do app, com microfone sintético, no computador e em tela de celular.",
+  "resultado": "1280×720 a 25 quadros por segundo, 0% de perda, imagem e som com cerca de 30 ms de diferença. O primeiro som sai em 1,1 s no meio de 35 respostas.",
+  "evidencia": "docs/gemeo/CONVERSA.md",
+  "erros": "A resposta demorava cerca de 3 s com a voz pronta.",
+  "correcoes": "Ela abre com algo já gravado que combina com o assunto. A resposta em si ainda leva de 2 a 4 s nesta máquina."
+ },
+ {
+  "funcao": "Conversa de 10 minutos",
+  "estado": "Testado",
+  "teste": "32 perguntas seguidas, com interrupções no meio.",
+  "resultado": "10 min 51 s sem erro, 0,2 s de vídeo parado ao todo, memória estável entre 486 e 516 MB.",
+  "evidencia": "docs/gemeo/CONVERSA.md",
+  "erros": "Depois de umas 15 trocas, ela esquecia o nome que a pessoa tinha contado.",
+  "correcoes": "O que a pessoa conta de si é guardado à parte durante a conversa: de 0 em 4 para 8 em 8 respostas certas."
+ },
+ {
+  "funcao": "Memória entre conversas",
+  "estado": "Testado",
+  "teste": "Ligar, conversar, ver, apagar um item e desligar, com pessoas diferentes.",
+  "resultado": "Só guarda com autorização, cada pessoa só vê a sua, e desligar apaga tudo.",
+  "evidencia": "tests/server/personagens.test.ts",
+  "erros": "",
+  "correcoes": "Falta uma pessoa de verdade usar por vários dias."
+ },
+ {
+  "funcao": "Personagem para clientes, por link",
+  "estado": "Testado",
+  "teste": "Entrada de um convidado sem conta, avisos, limite de pessoas e saída.",
+  "resultado": "O aviso de IA aparece antes, durante e na fala. O lugar fica livre cerca de 9 s depois que a pessoa sai.",
+  "evidencia": "docs/gemeo/CONVERSA.md",
+  "erros": "O lugar ficava preso por 60 s, ou por 15 min se ninguém entrasse.",
+  "correcoes": "Corrigido, com teste."
+ },
+ {
+  "funcao": "Nuance Labs, só em inglês",
+  "estado": "Implementado",
+  "teste": "O pedido do passe, os erros e o limite foram testados com um servidor de imitação.",
+  "resultado": "A chave fica no servidor e o navegador recebe um passe de uma conversa.",
+  "evidencia": "server/nuance.ts",
+  "erros": "A conversa de verdade nunca foi feita: falta a chave da Nuance.",
+  "correcoes": "Não serve para português enquanto a Nuance não oferecer o idioma."
+ },
+ {
   "funcao": "Comparação lado a lado com Tavus, Beyond Presence, HeyGen e D-ID",
   "estado": "Bloqueado por dependência externa",
   "teste": "Nenhum: exige conta paga e a mesma gravação nos dois lugares.",

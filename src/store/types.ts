@@ -545,6 +545,7 @@ export type IntegrationId =
   | 'whatsapp'
   | 'instagram'
   | 'muse'
+  | 'nuance'
   | 'imagens'
   | 'calendar'
   | 'nfse'
@@ -561,7 +562,7 @@ export interface IntegrationState {
 }
 
 export interface ConnectorInfo {
-  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; instagramDm?: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; audio?: boolean; voz?: boolean; imagem?: boolean; muse?: boolean };
+  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; instagramDm?: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; audio?: boolean; voz?: boolean; imagem?: boolean; muse?: boolean; nuance?: boolean };
   calendarUrl: string | null;
   checkedAt: string;
   /** espaço de cliente da revenda: agentes contratados */

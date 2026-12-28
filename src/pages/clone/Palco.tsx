@@ -8,9 +8,9 @@ export interface Fala { id: string; quem: string; texto: string; clone: boolean;
 /** Acompanha uma reunião pelo servidor: transcrição, situação e avisos. Volta sozinho se a internet cair. */
 export function useReuniao(id: string | null) {
   const [r, setR] = useState<Reuniao | null>(null), [falas, setFalas] = useState<Fala[]>([]), [avisos, setAvisos] = useState<Evento[]>([]), [estado, setEstado] = useState(''), [proposta, setProposta] = useState<string | null>(null);
-  const [ata, setAta] = useState<{ fazendo: boolean; ata: Ata | null }>({ fazendo: false, ata: null }), [metricas, setMetricas] = useState<Record<string, number>>({}), [erro, setErro] = useState('');
+  const [ata, setAta] = useState<{ fazendo: boolean; ata: Ata | null }>({ fazendo: false, ata: null }), [respostas, setRespostas] = useState<Record<string, number>[]>([]), [erro, setErro] = useState('');
   useEffect(() => {
-    setR(null); setFalas([]); setAvisos([]); setEstado(''); setProposta(null); setAta({ fazendo: false, ata: null }); setErro('');
+    setR(null); setFalas([]); setAvisos([]); setEstado(''); setProposta(null); setAta({ fazendo: false, ata: null }); setErro(''); setRespostas([]);
     if (!id) return;
     const parar = new AbortController();
     void (async () => {
@@ -19,12 +19,13 @@ export function useReuniao(id: string | null) {
         try {
           const { reuniao, eventos } = await gemeo.acompanhar(id, n, n ? 18 : 0, parar.signal);
           falhas = 0; setErro('');
+          const soDois = reuniao.tipo === 'teste' || reuniao.tipo === 'conversa';
           for (const e of eventos) {
             n = e.n;
             const t = String(e.text ?? '');
             if (e.tipo === 'line') setFalas((l) => [...l.filter((x) => x.id !== `l${String(e.id)}`), { id: `l${String(e.id)}`, quem: String(e.who), texto: t, clone: !!e.clone, em: Number(e.at) * 1000 || e.em }].slice(-400));
-            else if (e.tipo === 'user' && reuniao.tipo === 'teste') setFalas((l) => [...l, { id: `u${e.n}`, quem: 'Você', texto: t, clone: false, em: e.em }]);
-            else if (e.tipo === 'assistant_done') { if (t && reuniao.tipo === 'teste') setFalas((l) => [...l, { id: `a${e.n}`, quem: `${reuniao.cloneNome} (IA)`, texto: t, clone: true, em: e.em }]); if (e.metrics) setMetricas(e.metrics as Record<string, number>); }
+            else if (e.tipo === 'user' && soDois) setFalas((l) => [...(l.at(-1) && !l.at(-1)!.clone && t.startsWith(l.at(-1)!.texto) ? l.slice(0, -1) : l), { id: `u${e.n}`, quem: 'Você', texto: t, clone: false, em: e.em }]);
+            else if (e.tipo === 'assistant_done') { if (t && soDois) setFalas((l) => [...l, { id: `a${e.n}`, quem: `${reuniao.cloneNome} (IA)`, texto: t, clone: true, em: e.em }]); if (e.metrics) setRespostas((l) => [...l, e.metrics as Record<string, number>].slice(-300)); }
             else if (e.tipo === 'state') setEstado(String(e.state));
             else if (e.tipo === 'proposal') setProposta(e.text ? t : null);
             else if (e.tipo === 'minutes') setAta({ fazendo: !!e.working, ata: (e.minutes as Ata) ?? null });
@@ -42,7 +43,7 @@ export function useReuniao(id: string | null) {
     })();
     return () => parar.abort();
   }, [id]);
-  return { r, falas, avisos, estado, proposta, ata, metricas, erro };
+  return { r, falas, avisos, estado, proposta, ata, respostas, metricas: respostas.at(-1) ?? {}, erro };
 }
 
 export interface Controle { sala: Sala | null; ligada: Estado; pessoas: Pessoa[]; medidas: Medidas | null }

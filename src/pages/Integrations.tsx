@@ -45,7 +45,7 @@ export function StepIllustration({ step, n, color }: { step: ManualStep; n: numb
 }
 
 /** conexões de toda a equipe usam preto (neutro); as de um agente, a cor dele */
-const corDe = (def: IntegrationDef) => (def.agents.length >= 7 ? '#111827' : AGENTS[def.agents[0]].color);
+const corDe = (def: IntegrationDef) => (def.agents.length >= 7 ? '#111827' : AGENTS[def.agents[0]]?.color ?? '#111827');
 
 /** Mapa das chaves: qual chave, para quê, onde conseguir, onde colar e quanto custa. */
 const MAPA: { id: IntegrationId; chave: string; para: string; onde: string; url?: string; custo: string }[] = [

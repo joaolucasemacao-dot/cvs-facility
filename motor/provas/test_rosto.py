@@ -49,6 +49,43 @@ def rosto_de_teste(pasta: Path, olhos: bool = True, camadas: bool = False, versa
     (pasta / "live.json").write_text(json.dumps(dados))
 
 
+class Passeio(unittest.TestCase):
+    """A gravação de 10 s não pode virar um GIF: as piscadas vêm em intervalos irregulares e a emenda não dá tranco."""
+
+    def andar(self, minutos=10, com_olhos=True):
+        from gemeo.rosto import Passeio
+
+        t = np.arange(249) / 25
+        muda = 1 + np.abs(np.sin(2 * t)) + 0.5 * np.abs(np.sin(5.3 * t))
+        abertos = np.ones(250)
+        for i in (58, 145, 223):
+            abertos[i : i + 3] = 0.8
+        passeio = Passeio(muda, abertos if com_olhos else None, 25)
+        return passeio, muda, np.array([passeio.andar() for _ in range(25 * 60 * minutos)])
+
+    def test_as_piscadas_nao_formam_um_padrao(self):
+        passeio, _, onde = self.andar()
+        fechado = np.isin(onde, passeio.piscadas)
+        comecos = np.flatnonzero(fechado[1:] & ~fechado[:-1]) / 25
+        intervalos = np.diff(comecos)
+        self.assertTrue(9 <= len(comecos) / 10 <= 24, len(comecos) / 10)  # por minuto, como numa pessoa conversando
+        self.assertGreater(intervalos.std(), 0.8)
+        self.assertGreater(intervalos.min(), 0.6)
+        for volta in range(25 * 5, 25 * 60, 5):  # nenhum trecho de um minuto se repete em outro atraso
+            self.assertLess((onde[: 25 * 60] == onde[volta : volta + 25 * 60]).mean(), 0.75)
+
+    def test_so_muda_de_sentido_onde_a_pessoa_esta_quieta(self):
+        for com_olhos in (True, False):
+            passeio, muda, onde = self.andar(2, com_olhos)
+            passo = np.diff(onde)
+            self.assertLessEqual(np.abs(passo).max(), 1)
+            viradas = onde[1:-1][passo[1:] != passo[:-1]]
+            viradas = viradas[(viradas > 0) & (viradas < 249)]
+            self.assertGreater(len(viradas), 5)
+            self.assertTrue(passeio.calmos[viradas].all())
+            self.assertLess(muda[viradas].max(), np.quantile(muda, 0.6))
+
+
 class Corpo(unittest.TestCase):
     def setUp(self):
         self.pasta = tempfile.TemporaryDirectory()

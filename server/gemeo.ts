@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Conversation } from '../src/store/types';
+import { abrirPasse, NUANCE, type NaNuance } from './nuance.ts';
 import type { Deps } from './app.ts';
 import type { Atendimento } from './atendimento.ts';
 import { registrarConsumo, type Uso } from './consumo.ts';
@@ -172,7 +173,13 @@ export function registerGemeo(router: Router, deps: Deps, atendimento: Atendimen
     return c;
   }
   async function exigirReuniao(u: Quem, id: string) {
-    const { reuniao } = await motor<{ reuniao: ReuniaoResumo & { tipo: string } }>('GET', `/reunioes/${encodeURIComponent(id)}`);
+    const { reuniao } = await motor<{ reuniao: ReuniaoResumo & { tipo: string; personagem: string | null; pessoa: string | null } }>('GET', `/reunioes/${encodeURIComponent(id)}`);
+    if (reuniao.personagem) { // conversa com uma personagem: é de quem conversou; as dos clientes, de quem cuida dela
+      if (reuniao.pessoa === u.id) return reuniao;
+      const p = await motor<{ dono: string }>('GET', `/personagens/${encodeURIComponent(reuniao.personagem)}`);
+      if (reuniao.pessoa?.startsWith('convidado') && (p.dono === u.id || u.papel === 'dono')) return reuniao;
+      throw new HttpError(403, 'Esta conversa é de outra pessoa.');
+    }
     // a sala de testes é uma conversa particular com o próprio clone
     await exigirClone(u, reuniao.clone, reuniao.tipo === 'reuniao' ? 'usar' : 'cuidar');
     return reuniao;
@@ -312,6 +319,73 @@ export function registerGemeo(router: Router, deps: Deps, atendimento: Atendimen
   rota('POST', '/api/gemeo/reunioes/:id/comando', async (c) => { await exigirReuniao(eu(c), c.params.id); return motor('POST', `/reunioes/${cid(c)}/comando`, quemE(c), await readJson(c.req, 20_000)); });
   rota('POST', '/api/gemeo/reunioes/:id/entrada', async (c) => { await exigirReuniao(eu(c), c.params.id); return motor('POST', `/reunioes/${cid(c)}/entrada`, quemE(c), await readJson(c.req, 2000)); });
 
+  // ── personagens ─────────────────────────────────────────────────────────
+  // cuidar: quem criou ou o dono da conta. Conversar: quem tem acesso ao app (menos consulta). A memória e as conversas de cada
+  // pessoa da equipe são só dela; quem cuida vê, além das próprias, as dos clientes que entraram pelo link.
+
+  type Persona = NaNuance & { id: string; dono: string; rosto: string; motor: 'cvs' | 'nuance'; impedimento: string };
+  const cuida = (u: Quem, p: { dono: string }) => p.dono === u.id || u.papel === 'dono';
+  const soApp = (u: Quem) => { if (u.papel === 'consulta') throw new HttpError(403, 'Seu acesso é só de consulta.'); };
+  const naPersonagem = async (c: Ctx, acao: 'cuidar' | 'usar') => {
+    soApp(eu(c));
+    const p = await motor<Persona>('GET', `/personagens/${cid(c)}`);
+    if (acao === 'cuidar' && !cuida(eu(c), p)) throw new HttpError(403, 'Só quem criou esta personagem ou o dono da conta podem mudar.');
+    return p;
+  };
+  const minha = (c: Ctx) => `pessoa=${encodeURIComponent(eu(c).id)}`;
+  const verP = (c: Ctx, p: Persona) => ({ ...p, posso: cuida(eu(c), p) });
+  const imagem = async (c: Ctx, clone: string) => {
+    const r = await pedir('GET', `/clones/${encodeURIComponent(clone)}/arquivo/retrato`, 'CVS', undefined, 60_000), bytes = Buffer.from(await r.arrayBuffer());
+    c.res.writeHead(200, { 'Content-Type': r.headers.get('content-type') ?? 'image/jpeg', 'Cache-Control': 'private, max-age=600' }); c.res.end(bytes);
+  };
+
+  rota('GET', '/api/gemeo/personagens', async (c) => {
+    soApp(eu(c));
+    const [l, corpos] = await Promise.all([motor<Persona[]>('GET', '/personagens'), motor('GET', `/corpos?${minha(c)}`)]);
+    return { personagens: l.map((p) => verP(c, p)), ...corpos, nuance: { ligada: !!config.nuance?.key, ...NUANCE } };
+  });
+  rota('POST', '/api/gemeo/personagens', async (c) => { soApp(eu(c)); guardar('usado', '1'); return verP(c, await motor<Persona>('POST', `/personagens?${minha(c)}`, quemE(c), await readJson(c.req, 200_000))); });
+  rota('POST', '/api/gemeo/corpos', async (c) => {
+    if (eu(c).papel !== 'dono') throw new HttpError(403, 'Só o dono da conta instala corpos prontos.');
+    return (await pedir('POST', '/corpos', quemE(c), { bytes: await readRaw(c.req, 60 * 1024 * 1024), tipo: 'application/octet-stream' }, 120_000)).json();
+  });
+  rota('GET', '/api/gemeo/corpos/:id/retrato', async (c) => {
+    const { corpos } = await motor<{ corpos: { id: string }[] }>('GET', `/corpos?${minha(c)}`);
+    if (!corpos.some((x) => x.id === c.params.id)) throw new HttpError(404, 'Imagem não encontrada.');
+    await imagem(c, c.params.id);
+  });
+  rota('GET', '/api/gemeo/personagens/:id', async (c) => verP(c, await naPersonagem(c, 'usar')));
+  rota('GET', '/api/gemeo/personagens/:id/retrato', async (c) => { const p = await naPersonagem(c, 'usar'); if (!p.rosto || p.impedimento) throw new HttpError(404, 'Imagem não encontrada.'); await imagem(c, p.rosto); });
+  rota('PUT', '/api/gemeo/personagens/:id', async (c) => { await naPersonagem(c, 'cuidar'); return verP(c, await motor<Persona>('PUT', `/personagens/${cid(c)}?${minha(c)}`, quemE(c), await readJson(c.req, 200_000))); });
+  rota('DELETE', '/api/gemeo/personagens/:id', async (c) => { await naPersonagem(c, 'cuidar'); await motor('DELETE', `/personagens/${cid(c)}`, quemE(c)); });
+  rota('POST', '/api/gemeo/personagens/:id/liberar', async (c) => { await naPersonagem(c, 'cuidar'); return verP(c, await motor<Persona>('POST', `/personagens/${cid(c)}/liberar`, quemE(c), await readJson(c.req, 4000))); });
+  rota('POST', '/api/gemeo/personagens/:id/conversar', async (c) => { await naPersonagem(c, 'usar'); return motor('POST', `/personagens/${cid(c)}/conversar?${minha(c)}`, quemE(c), { cerebro: cerebro(Date.now() + 60 * MIN) }); });
+  rota('GET', '/api/gemeo/personagens/:id/conversas', async (c) => {
+    const p = await naPersonagem(c, 'usar'), todas = await motor<{ pessoa: string | null }[]>('GET', `/personagens/${cid(c)}/conversas${cuida(eu(c), p) ? '' : `?${minha(c)}`}`);
+    return todas.filter((r) => r.pessoa === eu(c).id || r.pessoa?.startsWith('convidado'));
+  });
+  rota('DELETE', '/api/gemeo/personagens/:id/conversas', async (c) => {
+    await naPersonagem(c, 'usar');
+    const qual = c.url.searchParams.get('qual');
+    if (!qual) return motor('DELETE', `/personagens/${cid(c)}/conversas?${minha(c)}`, quemE(c));
+    const r = await exigirReuniao(eu(c), qual);
+    return motor('DELETE', `/personagens/${cid(c)}/conversas?qual=${encodeURIComponent(r.id)}`, quemE(c));
+  });
+  rota('GET', '/api/gemeo/personagens/:id/memorias', async (c) => { await naPersonagem(c, 'usar'); return motor('GET', `/personagens/${cid(c)}/memorias?${minha(c)}`); });
+  rota('POST', '/api/gemeo/personagens/:id/memorias', async (c) => { await naPersonagem(c, 'usar'); return motor('POST', `/personagens/${cid(c)}/memorias?${minha(c)}`, quemE(c), await readJson(c.req, 1000)); });
+  rota('DELETE', '/api/gemeo/personagens/:id/memorias/:mem', async (c) => { await naPersonagem(c, 'usar'); return motor('DELETE', `/personagens/${cid(c)}/memorias/${encodeURIComponent(c.params.mem)}?${minha(c)}`, quemE(c)); });
+  /** Nuance: o servidor pede o passe com a chave dele; a página só recebe o passe */
+  rota('POST', '/api/gemeo/personagens/:id/nuance', async (c) => {
+    const p = await naPersonagem(c, 'usar'), { camera } = await readJson<{ camera?: boolean }>(c.req, 1000);
+    if (p.motor !== 'nuance') throw new HttpError(409, 'Esta personagem usa o motor da CVS.');
+    const m = await motor<{ ligada: boolean; itens: { texto: string }[] }>('GET', `/personagens/${cid(c)}/memorias?${minha(c)}`);
+    return abrirPasse(config, deps.fetch, p, { id: eu(c).id, nome: quemE(c) }, m.ligada ? m.itens.map((i) => i.texto) : [], camera === true);
+  });
+  rota('POST', '/api/gemeo/personagens/:id/registrar', async (c) => { await naPersonagem(c, 'usar'); return motor('POST', `/personagens/${cid(c)}/registrar?${minha(c)}`, quemE(c), await readJson(c.req, 2 * 1024 * 1024)); });
+
+  rota('GET', '/api/gemeo/avaliacoes', (c) => { soApp(eu(c)); return motor('GET', `/avaliacoes?${minha(c)}`); });
+  rota('POST', '/api/gemeo/reunioes/:id/avaliar', async (c) => { await exigirReuniao(eu(c), c.params.id); return motor('POST', `/reunioes/${cid(c)}/avaliar?${minha(c)}`, quemE(c), await readJson(c.req, 20_000)); });
+
   // convidado da Sala CVS: só tem o link. Limite por endereço para ninguém ficar tentando convites.
   const tentativas = new Map<string, { n: number; ate: number }>();
   const freio = (req: IncomingMessage) => {
@@ -322,8 +396,8 @@ export function registerGemeo(router: Router, deps: Deps, atendimento: Atendimen
   };
   router.add('POST', '/api/gemeo/convite/:convite', async ({ req, res, params }) => {
     freio(req);
-    const b = await readJson<{ nome?: string }>(req, 2000);
-    send(res, 200, await motor('POST', `/convites/${encodeURIComponent(params.convite)}`, 'convidado', b.nome ? { nome: String(b.nome) } : {}));
+    const b = await readJson<{ nome?: string; aparelho?: string }>(req, 2000);
+    send(res, 200, await motor('POST', `/convites/${encodeURIComponent(params.convite)}`, 'convidado', b.nome ? { nome: String(b.nome), aparelho: String(b.aparelho ?? ''), cerebro: cerebro(Date.now() + 60 * MIN) } : {}));
   }, { auth: false });
 
   // ── WhatsApp de quem manda no clone ─────────────────────────────────────

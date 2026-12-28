@@ -162,6 +162,7 @@ agenda pelo WhatsApp. O clone sempre avisa que é uma inteligência artificial e
 O trabalho pesado roda em outra máquina, o **Motor de Reuniões** (`server/motor` e `motor/`). Sem ele, o resto da CVS funciona igual.
 
 - [Instalar o servidor dos clones](docs/gemeo/INSTALAR.md)
+- [Conversa por vídeo em tempo real: diagnóstico, Nuance Labs e personagens](docs/gemeo/CONVERSA.md)
 - [Qualidade medida do rosto e da voz](docs/gemeo/QUALIDADE.md)
 - [Meet, Zoom e Teams: o que dá e o que não dá](docs/gemeo/PLATAFORMAS.md)
 - [Auditoria: problemas e correções](docs/gemeo/AUDITORIA.md)

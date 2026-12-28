@@ -38,7 +38,7 @@ def abrir_junto(comando: list[str], **opcoes) -> subprocess.Popen:
 
 
 def ceder(pid: int, quanto: int) -> None:
-    """Quem passa na frente quando falta processador: cérebro (0), voz e ouvido (2), vídeo (5). Com o vídeo em 10, ele caía a 11 quadros por segundo.
+    """Quem passa na frente quando falta processador: voz (0), cérebro (1), ouvido (2), vídeo (5). Com o vídeo em 10, ele caía a 11 quadros por segundo.
 
     As linhas de trabalho do cérebro e da voz andam em passo: basta uma ficar esperando para todas esperarem. Com três vídeos
     na mesma máquina, ler 25 palavras levava 10 s e falar uma frase, 60 s. Um quadro a menos por segundo não se nota; um
@@ -96,6 +96,7 @@ class Motores:
         self.lista = {
             "voz": Motor("voz", porta_voz, [
                 sys.executable, "-m", "dhs_voice.server", "--model", str(voz), "--profiles", str(perfis), "--port", str(porta_voz),
+                "--ready", str(MODELOS / "voice" / "supertonic-2"),
             ], {"DHS_VOICE_THREADS": str(max(1, nucleos - 1))}),
             "ouvido": Motor("ouvido", porta_ouvido, [
                 sys.executable, "-m", "gemeo.ouvido", "--modelo", str(MODELOS / "asr" / "parakeet"), "--porta", str(porta_ouvido),
@@ -106,6 +107,7 @@ class Motores:
             programa, arquivo = local
             self.estados = registros.parent / "estados"
             self.estados.mkdir(mode=0o700, exist_ok=True)
+            # Metade dos núcleos: sozinho, o cérebro rende mais com 3 linhas em 4 núcleos; com vídeo e voz juntos, rende menos (6,6 contra 7,7 pedaços de palavra por segundo).
             self.lista["cerebro"] = Motor("cerebro", porta_cerebro, [
                 programa, "-m", str(arquivo), "--host", "127.0.0.1", "--port", str(porta_cerebro), "-c", str(4096 * (vagas + 1)),
                 "-np", str(vagas + 1), "--slot-save-path", str(self.estados), "-t", str(max(1, nucleos // 2 if vagas > 1 else nucleos - 1)), "--poll", "0", "--offline", "--no-ui", "--swa-full", "--cache-ram", "0",
@@ -127,7 +129,7 @@ class Motores:
                 motor.comando, stdout=registro, stderr=registro, stdin=subprocess.DEVNULL, cwd=PASTA,
                 env={**os.environ, **motor.ambiente, "DHS_TOKEN": self.chave, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1"},
             )  # fmt: skip
-        ceder(motor.processo.pid, 0 if motor.nome == "cerebro" else 2)
+        ceder(motor.processo.pid, {"voz": 0, "cerebro": 1}.get(motor.nome, 2))
         motor.pronto, motor.bom_desde = False, 0.0
 
     async def ligar(self, espera: float = 240) -> None:
@@ -217,8 +219,8 @@ class _Servico:
 class Servicos:
     """O que a conversa enxerga dos motores."""
 
-    def __init__(self, enderecos: dict):
-        self.token = enderecos["chave"]
+    def __init__(self, enderecos: dict, voz_pronta: bool = False):
+        self.token, self.voz_pronta = enderecos["chave"], voz_pronta
         self.services = {"voice": _Servico(enderecos["voz"]), "avatar": _Servico("http://127.0.0.1:9")}
         self.http = httpx.AsyncClient(headers={"x-dhs-token": self.token}, timeout=30, trust_env=False)
 
@@ -239,7 +241,7 @@ class Servicos:
             info = (await self.http.get(self.services["voice"].url + "/health", timeout=3)).json()
         except (httpx.HTTPError, ValueError):
             return False
-        ritmo = info.get("rtf")
+        ritmo = info.get("rtf_pronta") or 0.2 if self.voz_pronta else info.get("rtf")  # cada motor de voz tem o seu
         self.services["voice"].info = {**info, "rtf": ritmo and ritmo * (1 + max(0, info.get("fila", 0) - 1))}
         return True
 

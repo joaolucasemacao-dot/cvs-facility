@@ -50,7 +50,10 @@ def slow_blink(frames: list[list[int]], second: float) -> list[list[int]]:
 
 # O rosto de quem ouve de boa vontade (sorriso, testa), e o que fica nele enquanto o assunto dura.
 FACE = (10, 0)
-HELD = {"alegre": (30, 4), "pesado": (-40, -14), "surpresa": (12, 10), "pergunta": (8, 14), "hesita": (18, 4)}
+HELD = {
+    "alegre": (30, 4), "pesado": (-40, -14), "surpresa": (12, 10), "pergunta": (8, 14), "hesita": (18, 4),
+    "animado": (20, 9), "abatido": (-10, -8),
+}  # fmt: skip
 
 
 def attention(side: int, surprised: bool = False) -> list[list[int]]:
@@ -110,6 +113,23 @@ def stress(side: int, face: tuple[int, int] = FACE) -> list[list[int]]:
     return curve(38, brow=[(0, brow), (0.28, brow + 24), (0.7, brow + 16), (1.45, brow)], smile=[(0, warm), (1.45, warm)],
                  down=[(0, 10), (0.25, 4), (0.62, 30), (1.1, 9), (1.45, 10)],
                  tilt=[(0, LEAN * side), (1.45, LEAN * side)])  # fmt: skip
+
+
+def lively(side: int) -> list[list[int]]:
+    """A voz da pessoa ficou mais viva: o rosto se abre e a cabeça chega um pouco para a frente."""
+    after, brow = HELD["animado"]
+    return curve(45, brow=[(0, 0), (0.5, 24), (1.75, brow)], smile=[(0, FACE[0]), (0.9, 28), (1.75, after)],
+                 down=[(0, 10), (0.7, 20), (1.75, 14)],
+                 tilt=[(0, LEAN * side), (0.9, 1.3 * LEAN * side), (1.75, 1.1 * LEAN * side)])  # fmt: skip
+
+
+def soften(side: int) -> list[list[int]]:
+    """A voz da pessoa baixou: o sorriso sai e a atenção fica mais quieta. Não é tristeza, é cuidado."""
+    after, brow = HELD["abatido"]
+    frames = curve(60, smile=[(0, FACE[0]), (1.2, -14), (2.35, after)], brow=[(0, 0), (1.0, -12), (2.35, brow)],
+                   down=[(0, 10), (1.2, 22), (2.35, 16)],
+                   tilt=[(0, LEAN * side), (1.3, 1.5 * LEAN * side), (2.35, 1.3 * LEAN * side)])  # fmt: skip
+    return slow_blink(frames, 0.9)
 
 
 def patient(side: int) -> list[list[int]]:
@@ -235,6 +255,13 @@ class Listener:
         self.said = mood
         acts = {"alegre": smile, "pesado": concern, "surpresa": surprise, "pergunta": curious, "hesita": patient}
         return acts[mood](self.side)
+
+    def tone(self, kind: str | None) -> list[list[int]] | None:
+        """O jeito de falar mudou. O que foi dito em palavras vale mais: o tom só mexe o rosto quando elas não mexeram."""
+        if kind is None or not self.speaking or kind == self.said or self.now - self.felt < self.SAME:
+            return None
+        self.said, self.felt, self.nodded = kind, self.now, self.now
+        return lively(self.side) if kind == "animado" else soften(self.side)
 
     def end(self) -> None:
         self.speaking = False

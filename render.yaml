@@ -48,5 +48,7 @@ services:
         sync: false
       - key: VOZ_TOKEN
         sync: false
+      - key: NUANCE_API_KEY       # opcional e pago (US$ 0,10/min): conversa por vídeo da Nuance Labs, só em inglês
+        sync: false
       - key: GEMINI_API_KEY       # opcional: gerador de imagens da Jesse (Google AI Studio)
         sync: false

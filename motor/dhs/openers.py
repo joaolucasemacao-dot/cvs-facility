@@ -43,12 +43,23 @@ ASIDES = {
 }
 MURMURS = tuple(dict.fromkeys(itertools.chain(*ASIDES.values())))
 PHRASES = (*ASKED, *TOLD, HELLO, THANK_YOU, *BRIDGES)
+QUICK_VOICE = 0.35  # leve a ponto de não disputar o processador com o cérebro
 INSTANT_VOICE = 0.5  # mais rápida que isso, a resposta chega antes de uma frase inteira fazer falta
 TRIES = 3
 LONGEST = {**dict.fromkeys(PHRASES, 4.2), "Pode falar.": 1.3, "Certo, pode continuar.": 2.2, "Que bom!": 1.1}
 GREETINGS = re.compile(r"^(oi+|olá|ola|opa|e aí|e ai|alô|bom dia|boa tarde|boa noite)\b", re.I)
 THANKS = re.compile(r"\b(obrigad[oa]|valeu|agradeço)\b", re.I)
+# Notícia da vida da pessoa: antes de qualquer resposta, ele reage como gente. Só o que não deixa dúvida ("cuido de um
+# hospital" não é notícia triste).
+SAD, GLAD = "Poxa.", "Que bom!"
+SAD_NEWS = re.compile(
+    r"\b(faleceu|morreu|falecimento|luto|c[âa]ncer|sofr(?:i|eu) um acidente|fui demitid[oa]|(?:est[áa]|t[áa]|foi|ficou) (?:no|pro|para o|internad[oa]\b.{0,8}) ?hospital"
+    r"|(?:t[ôo]|estou|ando) (?:muito |bem |t[ãa]o )?(?:triste|mal|arrasad[oa]|sem cabe[çc]a|desanimad[oa]))\b", re.I)
+GLAD_NEWS = re.compile(
+    r"\b(adivinha|(?:consegui|conseguimos|ganhei|ganhamos|passei|fui promovid[oa]|fui aprovad[oa]|nasceu)|fech(?:ei|amos) (?:o|um|mais|v[áa]rios)"
+    r"|(?:[óo]tima|boa) not[íi]cia|deu (?:tudo )?certo|(?:t[ôo]|estou) (?:muito |t[ãa]o )?feliz)\b", re.I)
 GOODBYES = re.compile(r"\b(tchau|até (mais|logo|amanhã|breve)|adeus|falou)\b", re.I)
+PLAIN = re.compile(r"\blembra|\bmeu nome\b|\bme chamo\b|\bseu nome\b|\bquem é você\b|\bque (?:horas|dia)\b", re.I)  # não há o que explicar nem pensar
 QUESTIONS = re.compile(
     r"\?|^(me |e )?(cont[ae]|expli(ca|que)|fal[ae]|diga|diz|quem|qual|quais|quando|onde|como|por ?qu[eê]|quanto|o que)\b"
     r"|^(e )?(voc[êe]s?|tu|será que|dá pra|dá para|posso|podemos|existe|tem como) "
@@ -78,11 +89,13 @@ class Openers:
         self.sounds: dict[str, np.ndarray] = {}
         self._key: str | None = None
         self._last, self._used, self._bridged, self._aside = "", [], "", ""
+        self.guardados: Path | None = None  # outra pasta para os começos, quando a voz não é de ninguém
+        self.waiting = False  # neste computador o cérebro demora: vale abrir com algo pronto mesmo na voz rápida
         self.intro = ""  # como ele se apresenta: longo e sempre igual, então também fica pronto
 
     @property
     def folder(self) -> Path:
-        return self.voice.store.voice_dir / "aberturas"
+        return self.guardados or self.voice.store.voice_dir / "aberturas"
 
     def _current(self, speech: dict) -> str | None:
         """Muda quando a voz é refeita ou quando os controles de fala mudam."""
@@ -99,7 +112,11 @@ class Openers:
     @property
     def slow(self) -> bool:
         """A voz demora o bastante para a pessoa perceber a espera."""
-        return (rhythm(self.voice.services.services["voice"].info) or 0) > INSTANT_VOICE
+        return self.waiting or (rhythm(self.voice.services.services["voice"].info) or 0) > INSTANT_VOICE
+
+    @property
+    def quick(self) -> bool:
+        return (rhythm(self.voice.services.services["voice"].info) or 9.0) < QUICK_VOICE
 
     def load(self, speech: dict) -> str | None:
         """O que já foi gravado nesta voz, sem gerar nada."""
@@ -132,7 +149,7 @@ class Openers:
             missing = [text for text in texts if text not in self.sounds]
             for text in missing:
                 takes = []
-                for _ in range(1 if text == self.intro else 2 if text in PHRASES else TRIES):
+                for _ in range(1 if text == self.intro or self.quick else 2 if text in PHRASES else TRIES):
                     if stop():
                         return
                     try:
@@ -157,6 +174,13 @@ class Openers:
         text = heard.strip()
         if GOODBYES.search(text):
             return None
+        news = "" if QUESTIONS.search(text) else SAD if SAD_NEWS.search(text) else GLAD if GLAD_NEWS.search(text) else ""
+        if news and len(self.sounds.get(news, ())):
+            self._last = news
+            return news, self.sounds[news]
+        if self.quick and self._last and not self.waiting:
+            self._last = ""  # com a voz rápida ele não precisa ganhar tempo: a palavrinha em toda resposta viraria um cacoete
+            return None
         if THANKS.search(text) and not QUESTIONS.search(text):
             options = [] if self._last in (WELCOME, THANK_YOU) else [THANK_YOU, WELCOME] if self.slow else [WELCOME]
         elif GREETINGS.match(text):
@@ -173,9 +197,11 @@ class Openers:
 
     def _fresh(self, phrases: tuple[str, ...], heard: str) -> list[str]:
         """As frases inteiras, da que faz mais tempo que não é usada. Para "sério?" ou "e aí?", elas seriam demais."""
-        if not self.slow or len(heard.split()) < 4:
+        if not self.slow or len(heard.split()) < 4 or (self.quick and self._last in PHRASES):  # na voz rápida, uma frase, uma palavra
             return []
         when = {phrase: index for index, phrase in enumerate(self._used)}
+        if PLAIN.search(heard):
+            phrases = tuple(p for p in phrases if "explicar" not in p and "pensar" not in p)
         return sorted((p for p in phrases if p != self._last), key=lambda p: when.get(p, -1))
 
     def aside(self, kind: str) -> np.ndarray | None:
@@ -188,7 +214,7 @@ class Openers:
 
     def bridge(self) -> tuple[str, np.ndarray] | None:
         """Mais uma frase curta para quem ainda está esperando."""
-        if not self.slow:
+        if not self.slow or self.quick:  # a voz rápida já está chegando: outra frase só atrasaria a resposta
             return None
         for phrase in sorted(BRIDGES, key=lambda p: p == self._bridged):
             if len(self.sounds.get(phrase, ())):

@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import time
+from collections import deque
 from dataclasses import dataclass, field, replace
 
 import httpx
@@ -22,17 +23,18 @@ from dhs_avatar.lips import CORDIAL, FPS, Head, LipReader, LipStream
 from dhs_avatar.manners import Listener
 from dhs_brain.base import Brain, BrainError
 from dhs_brain.calc import solve
-from dhs_brain.memory import Memory, clock_note, note_request
+from dhs_brain.memory import Index, Memory, clock_note, note_request
 from dhs_brain.mood import cue, feeling, warm
 from dhs_brain.persona import Persona, approval_topic, build_messages, disclosure, forgot_who, invented_detail, is_offer
 from dhs_brain.sentences import RepetitionGuard, SentenceStream
 from dhs_speech.recognizer import SpeechRecognizer, Transcript
+from dhs_speech.tone import Tone
 from dhs_speech.turn import SmartTurn, hanging, patience, telling
 from dhs_speech.vad import TurnDetector
 from dhs_voice.text import speakable
 from fastapi import WebSocket, WebSocketDisconnect
 
-from .openers import ASIDES, POLITE, Openers
+from .openers import ASIDES, POLITE, QUICK_VOICE, Openers
 from .voice import VoiceStudio, rhythm
 
 GOING_ON = 0.35  # pela entonação, abaixo disto a pessoa só respirou e vai continuar
@@ -49,6 +51,8 @@ def spoken_face(text: str, subject: str | None) -> tuple[float, float]:
         smile, brow = 0.4 * smile, 0.0  # o assunto é sério, mas a frase já é o conselho: sobra só o cuidado
     if text.rstrip().endswith("?"):
         brow = max(brow, 0.22)
+    elif _UNKNOWN.search(text):
+        smile, brow = min(smile, 0.04), 0.26  # a dúvida de quem não sabe: o sorriso sai e a sobrancelha sobe
     return smile, brow
 _UNKNOWN = re.compile(
     r"\bessa eu n[ãa]o sei|\bn[ãa]o (?:me )?(?:ensinaram|contaram)|\bningu[ée]m me (?:contou|ensinou)"
@@ -66,6 +70,15 @@ _HOLD = re.compile(
 log = logging.getLogger("dhs.conversation")
 MAX_HISTORY = 16  # mensagens enviadas ao modelo
 SAMPLE_RATE = 24_000
+# o que a pessoa conta de si, e as perguntas em que ela espera que isso tenha sido guardado
+_OF_SELF = re.compile(
+    r"\b(?:meu nome|me chamo|eu (?:sou|moro|trabalho|cuido|tenho|gosto|prefiro|nasci|vivo)|(?:meu|minha|meus|minhas) \w+ (?:é|são|se chama|mora|tem|fica))\b", re.I
+)
+_RECALL = re.compile(
+    r"\blembra|\besquec|\bmeu nome\b|\bme chamo\b|\b(?:eu|te) (?:disse|falei|contei|expliquei)\b|\bqual (?:é |era )?(?:o |a )?(?:meu|minha)\b|\bquem (?:é que )?eu sou\b"
+    r"|\bonde (?:é que )?(?:eu (?:moro|trabalho)|fica (?:o |a )?(?:meu|minha))\b|\b(?:sabe|sabia) (?:de|sobre) mim\b", re.I
+)
+SLOW_ANSWER = 1400  # ms até a resposta ficar pronta; acima disso a pessoa sente a espera, e um começo já pronto ajuda
 FIRST_STRETCH, STRETCH = 10, 45  # letras por trecho de fala: 45 são cerca de 3 segundos
 UNSURE = "Isso eu preciso confirmar antes de dizer."
 SLOW_VOICE = 0.8  # segundos de trabalho por segundo de fala, com a máquina livre: na conversa a voz divide o processador
@@ -216,8 +229,8 @@ class Conversation:
         self.mic_on = False
         self._save = save
         # Cérebro e voz no mesmo processador se atrapalham tanto que os dois ficam até cinco vezes mais lentos.
-        self.take_turns = getattr(brain, "resumable", False) and not brain.gpu
-        self.openers = openers if self.take_turns else None
+        self._shares = getattr(brain, "resumable", False) and not brain.gpu
+        self.openers = openers if self._shares else None
         self.lips = lips  # sem placa de vídeo: escolhe a boca de cada quadro
         self._task: asyncio.Task | None = None
         self._background: set[asyncio.Task] = set()
@@ -241,6 +254,12 @@ class Conversation:
         self._facts = False  # a resposta em andamento usa algo da memória
         self.instruction: str | None = None  # recado particular da pessoa para a próxima resposta
         self._joined = ""  # o que ela já tinha dito quando continuou a frase por cima da resposta
+        self.tone: Tone | None = Tone()  # o jeito de falar de uma pessoa só; numa reunião com várias, não vale
+        self._tone: str | None = None  # o que ele mostrou na fala em andamento
+        self._tone_at = 0.0
+        self._waits: deque[float] = deque(maxlen=5)  # quanto as últimas respostas levaram para ficar prontas, em ms
+        self._early: tuple[int, Index | None] = (0, None)  # o começo de uma conversa longa, que já saiu do histórico
+        self._told: list[str] = []  # o que a pessoa contou de si nesse começo
 
     # ── transporte ──────────────────────────────────────────────────────
 
@@ -335,7 +354,10 @@ class Conversation:
                 await self._interrupt()
                 self._begin(text=text, ended_at=time.perf_counter())
         elif kind == "interrupt":
+            began, speaking = time.perf_counter(), self._answering
             await self._interrupt()
+            if speaking:
+                await self.send("interrupted", by="botao", ms=round((time.perf_counter() - began) * 1000))
             await self._idle()
         elif kind == "playing":
             await self._sentence_started(str(data.get("id")), int(data.get("turn", -1)))
@@ -365,6 +387,19 @@ class Conversation:
         return rhythm(self.services.services["voice"].info)
 
     @property
+    def quick(self) -> bool:
+        """A voz é tão leve que não disputa o processador com o cérebro: cada frase sai assim que é escrita."""
+        return (self._voice_rtf or 9.0) < QUICK_VOICE
+
+    @property
+    def take_turns(self) -> bool:
+        return self._shares and not self.quick
+
+    @take_turns.setter
+    def take_turns(self, on: bool) -> None:
+        self._shares = on
+
+    @property
     def _answering(self) -> bool:
         return self._task is not None and not self._task.done()
 
@@ -375,17 +410,20 @@ class Conversation:
             return
         samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], "<i2").astype(np.float32) / 32768
         await self.gesture(self.listener.hear(samples))
+        await self._hear_tone(samples)
         for event in self.detector.feed(samples):
             if event.kind == "start":
-                self._known = (0, "")
+                self._known, self._tone = (0, ""), None
                 await self.gesture(self.listener.start(interrupted=self._answering and self.state == "falando"))
                 if self._answering:
                     speaking, began = self.state == "falando", time.perf_counter()
                     await self._interrupt(speaking=True)
-                    if self.monitor and speaking:
+                    if speaking:
                         # Da primeira sílaba da pessoa até a ordem de calar sair daqui.
-                        spent = self.detector.barge_in_speech + time.perf_counter() - began
-                        self.monitor.record({"interrupt_ms": round(spent * 1000)})
+                        spent = round((self.detector.barge_in_speech + time.perf_counter() - began) * 1000)
+                        await self.send("interrupted", by="voz", ms=spent)
+                        if self.monitor:
+                            self.monitor.record({"interrupt_ms": spent})
                 self._partial_at = 0
                 await self.set_state("escutando")
             elif event.kind == "pause":
@@ -407,6 +445,19 @@ class Conversation:
                 else:
                     self._begin(audio=event.audio, ended_at=ended_at)
         self._maybe_partial()
+
+    async def _hear_tone(self, samples: np.ndarray) -> None:
+        """Uma vez por segundo, enquanto a pessoa fala: a voz dela está mais viva ou mais para baixo que o normal dela?"""
+        if not self.tone or not self.detector.active:
+            return
+        self.tone.feed(samples)
+        if self.listener.now - self._tone_at < 1:
+            return
+        self._tone_at = self.listener.now
+        if (kind := self.tone.read()) and kind != self._tone:
+            self._tone = kind
+            await self.send("tone", kind=kind)
+            await self.gesture(self.listener.tone(kind))
 
     async def react(self, kind: str, pause: float) -> None:
         """Um sorriso leve, só com motivo e sem repetir toda hora."""
@@ -578,7 +629,7 @@ class Conversation:
     async def _record_reply(self, reply: Reply, interrupted: bool) -> None:
         """No histórico fica só o que o clone chegou a dizer em voz alta."""
         text = " ".join(reply.sentences[i] for i in reply.heard if i in reply.sentences) if interrupted else reply.text
-        if reply.opener and text == reply.opener[0] and "clone digital" not in text:
+        if reply.opener and reply.script is None and text == reply.opener[0] and "inteligência artificial" not in text:
             text = ""  # só o "Bom," não é uma resposta
         if text:
             self.history.append({"role": "assistant", "content": text})
@@ -597,7 +648,11 @@ class Conversation:
 
         try:
             if reply.script is not None:
-                await self._perform(reply, lambda queue: self._recite(reply, queue))
+                sound = self.openers.sounds.get(reply.script) if self.openers and not self.session else None
+                if sound is not None and len(sound):  # já gravado: começa na hora
+                    await self._perform(reply, lambda queue: self._replay(reply, queue, sound))
+                else:
+                    await self._perform(reply, lambda queue: self._recite(reply, queue))
                 await self._record_reply(reply, interrupted=False)
                 await self._idle()
                 return
@@ -622,6 +677,8 @@ class Conversation:
             self._set_pace()
             if not await self._wants_to_answer(reply, text, audio):
                 return
+            if self.openers:
+                self.openers.waiting = len(self._waits) > 0 and sorted(self._waits)[len(self._waits) // 2] > SLOW_ANSWER
             messages = self._messages(text)
             await later(self._record_user, reply, text, audio is not None)
 
@@ -693,6 +750,13 @@ class Conversation:
                 await self._announce(reply.turn, *reply.bridge)
             await self._play_ready(reply, reply.bridge[0], words[0], words[1])
 
+    async def _replay(self, reply: Reply, queue: asyncio.Queue, sound: np.ndarray) -> None:
+        first = f"{reply.turn}-0"
+        reply.opener = reply.script, sound
+        reply.text = reply.sentences[first] = reply.script
+        await self._announce(reply.turn, first, reply.script)
+        await queue.put((first, reply.script))
+
     async def _recite(self, reply: Reply, queue: asyncio.Queue) -> None:
         stream = SentenceStream()
         for sentence in [*stream.feed(reply.script + " "), *stream.flush()]:
@@ -726,15 +790,41 @@ class Conversation:
         return intro, sound
 
     def _messages(self, text: str) -> list[dict]:
-        notes = [note for note in (clock_note(text), self._sight_note(), self.instruction) if note]
+        notes = [note for note in (clock_note(text), self._sight_note(), self._tone_note(), self.instruction) if note]
+        earlier = self._earlier(text)
         if self.memory and (what := note_request(text)):
             self.memory.add(what, "tarefa", "conversa", approved=True)
             notes.append("Isso acabou de ser anotado de verdade na sua memória. Confirme em poucas palavras.")
         learned = self.memory.search(text) if self.memory else []
         if result := solve(text):
             learned = [{"text": f"Conta já feita: {result}."}]
+        if earlier and _RECALL.search(text):
+            # Medido: como nota, o cérebro local ignora e diz que não sabe; como anotação, ele responde com o que ouviu.
+            learned = [{"text": line} for line in dict.fromkeys((*self._told, *earlier))] + learned[:2]
+        else:
+            notes += earlier
         self._facts = bool(learned)
         return build_messages(self.persona, self._recent_history(), text, notes, learned, self.strict)
+
+    def _tone_note(self) -> str | None:
+        how = {"animado": "mais viva e animada", "abatido": "mais baixa e devagar"}.get(self._tone or "")
+        return f"Agora a voz da pessoa está {how} que o normal dela. Acompanhe o clima, sem comentar isso." if how else None
+
+    def _earlier(self, text: str) -> list[str]:
+        """Numa conversa longa, o começo sai do histórico do cérebro, mas não se perde: volta quando a pergunta tem a ver."""
+        cut = self._cut()
+        if self._early[0] != cut:
+            pairs, old = [], self.history[:cut]
+            for i, line in enumerate(old):
+                if line["role"] == "user":
+                    answer = old[i + 1]["content"] if i + 1 < len(old) and old[i + 1]["role"] == "assistant" else ""
+                    pairs.append({"text": f"a pessoa disse “{line['content'][:300]}”" + (f" e você respondeu “{answer[:200]}”" if answer else "")})
+            self._early = (cut, Index(pairs) if pairs else None)
+            told = [x.strip() for line in old if line["role"] == "user" for x in re.split(r"(?<=[.!?])\s+", line["content"]) if _OF_SELF.search(x) and not x.strip().endswith("?")]
+            self._told = [f"A pessoa contou de si: “{' '.join(dict.fromkeys(told))[-500:]}”"] if told else []
+        index = self._early[1]
+        found = [f"Mais cedo nesta conversa, {entry['text']}." for entry in index.search(text, 700, 2)] if index else []
+        return found or (self._told if _RECALL.search(text) else [])
 
     async def _check_limits(self, reply: Reply, question: str) -> None:
         """Avisa a pessoa quando o clone precisou dela: assunto que só ela decide ou algo que ele não sabe."""
@@ -767,11 +857,14 @@ class Conversation:
 
     def _recent_history(self) -> list[dict]:
         """Corta o histórico de 8 em 8 falas: enquanto o começo não muda, o cérebro não relê a conversa."""
+        return self.history[self._cut() :]
+
+    def _cut(self) -> int:
         excess = max(0, len(self.history) - self.max_history)
-        return self.history[-(-excess // 8) * 8 :]
+        return min(len(self.history), -(-excess // 8) * 8)
 
     async def _think(self, reply: Reply, messages: list[dict], queue: asyncio.Queue, question: str = "") -> None:
-        stream = SentenceStream()
+        stream = SentenceStream(clause=36 if self.quick else 60, joints=self.quick)
         started = time.perf_counter()
         ready: list[tuple[str, str]] = []
         sources = "\n".join(m["content"] for m in messages if m["role"] != "assistant") if self.strict else ""
@@ -800,7 +893,7 @@ class Conversation:
             if not any(c.isalnum() for c in clean):
                 return
             if forgot_who(clean):
-                if (clean := f"Eu sou o clone digital de {self.persona.name or 'uma pessoa'}.") in reply.text:
+                if (clean := f"Eu sou {self.persona.identity}.") in reply.text:
                     return
             if not (self.guard.accept(clean) or anyway) or (not anyway and reply.sentences and is_offer(clean)):
                 return
@@ -962,6 +1055,8 @@ class Conversation:
             raise RuntimeError("o motor de voz não gerou áudio")
         if (seconds := made / 2 / SAMPLE_RATE) > 1.5:
             self._rate = 0.6 * self._rate + 0.4 * min(18.0, max(11.0, len(text) / seconds))
+        if "tts_first_ms" not in reply.metrics and "llm_sentence_ms" in reply.metrics:
+            self._waits.append(reply.metrics.get("asr_ms", 0) + reply.metrics["llm_sentence_ms"] + first * 1000)
         reply.metrics.setdefault("tts_first_ms", round(first * 1000))
         reply.metrics.setdefault("tts_sentence_ms", round((time.perf_counter() - started) * 1000))
         if len(held) > 1:
@@ -993,6 +1088,11 @@ class Conversation:
             await self._when_confirmed(reply, self._last_mouths, reply, lips)
         await self._when_confirmed(reply, self._audio_end, reply.turn, sentence_id)
 
+    @property
+    def _unhurried(self) -> float:
+        """O ajuste "Pausas entre frases": 1 é o ritmo comum."""
+        return min(2.0, max(0.5, float(self.speech.get("pause", 0.25)) / 0.25))
+
     async def _take_breath(self, reply: Reply, pcm: bytes) -> None:
         """A pausa entre duas frases. Se a voz já demorou isso para chegar, ninguém espera mais."""
         left = min(reply.pause - quiet_edge(pcm), reply.pause) if reply.playback.ahead > 0 else 0.0
@@ -1001,7 +1101,7 @@ class Conversation:
             await self._play(reply, bytes(round(left * SAMPLE_RATE) * 2), None)
 
     async def _leave_pause(self, reply: Reply, text: str, pcm: bytes) -> None:
-        reply.pause = max(0.0, rest_after(text) - quiet_edge(pcm, end=True))
+        reply.pause = max(0.0, rest_after(text) * self._unhurried - quiet_edge(pcm, end=True))
 
     async def _audio_begin(self, turn: int, sentence_id: str) -> None:
         await self.send("audio_begin", turn=turn, id=sentence_id)

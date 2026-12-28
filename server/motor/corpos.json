@@ -1,0 +1,16 @@
+[
+  {
+    "arquivo": "corpo-helena.cvs",
+    "nome": "Helena",
+    "sha256": "ed273508937317cae515a643a48f69363303c37cab8d731d039c9755dfcd8f6e",
+    "descricao": "Mulher de uns 40 anos, cabelo castanho, blazer cinza. Voz feminina calma.",
+    "origem": "Pessoa que não existe. Rosto gerado com Z-Image-Turbo (Apache-2.0), gestos com Ditto (Apache-2.0), voz de partida Piper/Kokoro."
+  },
+  {
+    "arquivo": "corpo-marcos.cvs",
+    "nome": "Marcos",
+    "sha256": "d90a24e2fb1867bc8a361dede12a7fd79103f65628eea00d307688dcd4ae2b37",
+    "descricao": "Homem de uns 60 anos, cabelo grisalho, terno e gravata. Voz masculina firme.",
+    "origem": "Pessoa que não existe. Rosto gerado com Z-Image-Turbo (Apache-2.0), gestos com Ditto (Apache-2.0), voz de partida Piper/Kokoro."
+  }
+]

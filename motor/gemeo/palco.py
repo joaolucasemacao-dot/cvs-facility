@@ -95,10 +95,10 @@ class Som:
         return (saida if cheio else None), marcas
 
 
-def _selo(altura: int) -> tuple[np.ndarray, np.ndarray]:
+def _selo(altura: int, texto: str = "Clone de IA") -> tuple[np.ndarray, np.ndarray]:
     """O aviso que fica sempre na imagem: quem está ali é uma inteligência artificial."""
     a = max(22, altura // 24)
-    texto, fonte, escala = "Clone de IA", cv2.FONT_HERSHEY_SIMPLEX, a / 40
+    fonte, escala = cv2.FONT_HERSHEY_SIMPLEX, a / 40
     (w, h), _ = cv2.getTextSize(texto, fonte, escala, 1)
     caixa = np.zeros((a, w + a, 3), np.uint8)
     cv2.putText(caixa, texto, (a // 2, (a + h) // 2), fonte, escala, (255, 255, 255), 1, cv2.LINE_AA)
@@ -117,8 +117,10 @@ class Palco:
         self.largura = round(rosto.largura * self.altura / rosto.altura / 2) * 2
         self.video = rtc.VideoSource(self.largura, self.altura)
         self.audio = rtc.AudioSource(TAXA, 1, queue_size_ms=(ADIANTADO + 6) * 40)
+        self.ao_ver = None  # corrotina que recebe um quadro por segundo da câmera de quem conversa (None quando ela desliga)
         self.ao_ouvir = None  # corrotina que recebe o som da sala: 16 kHz, 16 bits
         self.mudou = asyncio.Event()  # alguém entrou ou saiu
+        self.saiu_porque_quis = False  # a última pessoa apertou “sair” (ou fechou a página), em vez de a internet cair
         self.falas: dict[str, deque] = {}  # quem falou em cada passo, para saber de quem é a fala
         self._entrada: dict[str, bytearray] = {}
         self._leitores: dict[str, asyncio.Task] = {}
@@ -128,17 +130,21 @@ class Palco:
         self.medidas = {"fps": 0.0, "atrasados": 0, "quadros": 0, "desenho_ms": 0.0}
         self.pausado = False
 
+    def selo(self, texto: str) -> None:
+        self._selo = _selo(self.altura, texto)
+
     # ── sala ────────────────────────────────────────────────────────────
 
     async def entrar(self, url: str, chave: str) -> None:
         sala = self.sala
         sala.on("track_subscribed", self._nova_faixa)
-        sala.on("track_unsubscribed", lambda faixa, pub, quem: self._sem_faixa(quem.identity))
+        sala.on("track_unsubscribed", lambda faixa, pub, quem: self._sem_faixa(self._de(faixa, quem)))
+        sala.on("participant_disconnected", self._foi_embora)
         for evento in ("participant_connected", "participant_disconnected", "disconnected", "reconnected"):
             sala.on(evento, lambda *_: self.mudou.set())
         await sala.connect(url, chave, rtc.RoomOptions(auto_subscribe=True, dynacast=True))
         voz = rtc.LocalAudioTrack.create_audio_track("voz", self.audio)
-        rosto = rtc.LocalVideoTrack.create_video_track("rosto", self.video)
+        rosto = rtc.LocalVideoTrack.create_video_track(f"rosto@{getattr(self.rosto, 'centro', 0.5)}", self.video)
         opcoes = rtc.TrackPublishOptions(
             source=rtc.TrackSource.SOURCE_CAMERA, simulcast=True, video_codec=rtc.VideoCodec.VP8, stream="clone",
             video_encoding=rtc.VideoEncoding(max_framerate=25, max_bitrate=1_800_000),
@@ -148,6 +154,9 @@ class Palco:
         )
         await sala.local_participant.publish_track(rosto, opcoes)
         self._tarefa = asyncio.create_task(self._relogio())
+
+    def _foi_embora(self, quem) -> None:
+        self.saiu_porque_quis = quem.disconnect_reason == rtc.DisconnectReason.CLIENT_INITIATED
 
     async def sair(self) -> None:
         if self._tarefa:
@@ -179,6 +188,27 @@ class Palco:
             self._sem_faixa(quem.identity)
             self._entrada[quem.identity] = bytearray()
             self._leitores[quem.identity] = asyncio.create_task(self._ler(quem.identity, faixa))
+        elif faixa.kind == rtc.TrackKind.KIND_VIDEO and self.ao_ver and quem.attributes.get("papel") not in ("clone", "observador"):
+            nome = self._de(faixa, quem)
+            self._sem_faixa(nome)
+            self._leitores[nome] = asyncio.create_task(self._olhar(faixa))
+
+    @staticmethod
+    def _de(faixa, quem) -> str:
+        return quem.identity + ("/camera" if faixa.kind == rtc.TrackKind.KIND_VIDEO else "")
+
+    async def _olhar(self, faixa) -> None:
+        """Um quadro por segundo; os outros são descartados sem abrir."""
+        video, ultimo = rtc.VideoStream(faixa, format=rtc.VideoBufferType.RGB24, capacity=1), 0.0
+        try:
+            async for evento in video:
+                if time.monotonic() - ultimo < 1:
+                    continue
+                ultimo, q = time.monotonic(), evento.frame
+                await self.ao_ver(cv2.cvtColor(np.frombuffer(q.data, np.uint8).reshape(q.height, q.width, 3), cv2.COLOR_RGB2BGR))
+        finally:
+            await self.ao_ver(None)
+            await video.aclose()
 
     def _sem_faixa(self, quem: str) -> None:
         if leitor := self._leitores.pop(quem, None):

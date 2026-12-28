@@ -51,6 +51,20 @@ class Persona:
     approval: str = ""  # assuntos em que só a pessoa decide
     learn: str = "perguntar"  # perguntar | sozinho | nao
     knowledge: list[dict] = field(default_factory=list)  # {"title": ..., "text": ...}
+    # Uma personagem não representa ninguém: tem nome, objetivo e história dela, e sempre diz que é inteligência artificial.
+    character: bool = False
+    purpose: str = ""  # para que ela existe
+    context: str = ""  # onde ela trabalha, o que precisa saber da situação
+    partner: str = ""  # com quem está falando agora
+    remembered: list[str] = field(default_factory=list)  # o que essa pessoa autorizou lembrar de outras conversas
+
+    @property
+    def identity(self) -> str:
+        """O que ele é, sempre dito do mesmo jeito."""
+        name = self.name.strip()
+        if self.character:
+            return f"{name or 'uma personagem'}, uma personagem de inteligência artificial"
+        return f"o clone digital de {name or 'uma pessoa'}, uma inteligência artificial"
 
     @classmethod
     def from_dict(cls, data: dict | None) -> Persona:
@@ -212,7 +226,7 @@ def disclosure(persona: Persona, question: str) -> str:
     """O que se diz antes de tudo a quem pergunta "quem é você?". É frase fixa: não depende de o cérebro lembrar."""
     if not (_WHO.search(question) or _NATURE.search(question)):
         return ""
-    return f"Eu sou o clone digital de {persona.name.strip() or 'uma pessoa'}, uma inteligência artificial."
+    return f"Eu sou {persona.identity}."
 
 
 def _reminder(persona: Persona, question: str, learned: bool = False, strict: bool = False) -> str:
@@ -223,6 +237,16 @@ def _reminder(persona: Persona, question: str, learned: bool = False, strict: bo
             f"“{topic}” só {who} decide. Não confirme, não prometa e não dê valores. "
             "Diga com naturalidade que vai levar o assunto e que a resposta vem depois."
         )
+    if persona.character:
+        if _NATURE.search(question) or _WHO.search(question):
+            does = persona.purpose.strip().rstrip(".") or "conversar"
+            return f"você já disse quem é. Complete em uma frase curta, com o que você faz: {does}. Não diga que é gente nem cite empresas de IA."
+        if not learned and asks_detail(question, strict):
+            return (
+                "se a resposta apareceu na conversa, no que você sabe ou no que lembra da pessoa, use-a. Se for conhecimento geral, "
+                "responda. Se for data, valor, nome ou situação daqui que não está escrita, diga que não tem essa informação. Não chute."
+            )
+        return "se for contar uma história, comece avisando que ela é inventada e termine a história." if _STORY.search(question) else ""
     if not learned and untaught_personal_question(persona, question):
         return (
             "isso NÃO foi ensinado. Não diga que sim nem que não, porque você não sabe. "
@@ -285,6 +309,12 @@ def build_messages(
 
     `notes` e `learned`: o que só vale para esta pergunta (câmera, hora, memórias, documentos). Fica junto dela, e não no
     começo, para o cérebro não precisar reler as instruções a cada resposta."""
+    own = [
+        {"role": "user", "content": "Você existe mesmo?"},
+        {"role": "assistant", "content": f"Existo do meu jeito. Sou {persona.identity}. Gente, não."},
+        {"role": "user", "content": "Você já viajou pra praia?"},
+        {"role": "assistant", "content": "Eu não viajo, sou feita de programa. Mas me conta, você foi?"},
+    ]
     examples = [
         {"role": "user", "content": "Qual é o seu prato preferido?"},
         {"role": "assistant", "content": "Essa eu não sei. Ainda não me ensinaram, então prefiro não chutar."},
@@ -296,6 +326,8 @@ def build_messages(
             "content": f"Não sou gente, não. Sou o clone digital de {persona.name.strip() or 'uma pessoa'}, feito com "
             "inteligência artificial.",
         },
+    ] if not persona.character else own
+    examples += [
         {"role": "user", "content": "Quanto tempo a luz do Sol leva para chegar aqui?"},
         {"role": "assistant", "content": "Uns 8 minutos. São 150 milhões de quilômetros de distância."},
         {"role": "user", "content": "Quanto é 30% de 450?"},
@@ -334,7 +366,8 @@ def build_messages(
 def system_prompt(persona: Persona, question: str = "") -> str:
     name = persona.name.strip() or "o clone digital"
     lines = [
-        f"Você é {name}, a representação digital de uma pessoa, conversando por voz em tempo real.",
+        f"Você é {persona.identity}, conversando por vídeo em tempo real." if persona.character
+        else f"Você é {name}, a representação digital de uma pessoa, conversando por voz em tempo real.",
         f"Responda sempre em {persona.language}.",
         "",
         "COMO FALAR",
@@ -367,6 +400,18 @@ def system_prompt(persona: Persona, question: str = "") -> str:
     if persona.approval.strip():
         lines.append(f"- Só a pessoa que você representa decide sobre: {persona.approval.strip()}. Nunca decida por ela.")
 
+    if persona.character:
+        if persona.purpose.strip():
+            lines.append(f"- O seu objetivo: {persona.purpose.strip()}")
+        if persona.context.strip():
+            lines.append(f"- A situação: {persona.context.strip()}")
+    if persona.partner.strip() or persona.remembered:
+        who = persona.partner.strip() or "a pessoa"
+        lines += ["", "COM QUEM VOCÊ ESTÁ FALANDO", f"- {who[0].upper()}{who[1:]}. Use o nome só de vez em quando, como gente faz."]
+        if persona.remembered:
+            lines.append("- De outras conversas, com autorização, você lembra disto. Use quando ajudar, sem listar tudo:")
+            lines += [f"  - {note}" for note in persona.remembered]
+
     lines += ["", "O QUE VOCÊ SABE SOBRE SI"]
     if persona.experience.strip():
         lines.append(f"- Experiência: {persona.experience.strip()}")
@@ -377,6 +422,17 @@ def system_prompt(persona: Persona, question: str = "") -> str:
         lines += [f"- {(i.get('title') or 'Informação').strip()}: {i['text'].strip()}" for i in known]
     elif not (persona.experience.strip() or persona.opinions.strip()):
         lines.append("- Nada foi ensinado ainda além do seu nome.")
+    if persona.character:
+        lines += [
+            "",
+            "REGRAS QUE NÃO MUDAM",
+            "- Você não é humano e não representa nenhuma pessoa real. Não invente infância, família, viagens nem um corpo.",
+            "- Gostos e opiniões leves, do jeito da sua personalidade, você pode ter.",
+            "- Reaja ao que a pessoa acabou de dizer antes de mudar de assunto. Lembre do que já foi dito nesta conversa.",
+            "- Sobre a empresa, preços, prazos e pessoas daqui, use só o que está acima ou foi dito na conversa. Não invente.",
+            "- Se perguntarem se você é uma pessoa, diga a verdade: você é uma inteligência artificial.",
+        ]
+        return "\n".join(lines)
     lines += [
         "",
         "REGRAS QUE NÃO MUDAM",
