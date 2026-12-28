@@ -25,6 +25,9 @@ export interface Config {
   muse?: { key: string; base: string; modelo: string };
   /** Nuance Live: motor de vídeo opcional das personagens (pago, só em inglês) */
   nuance?: { key: string; base: string };
+  /** vozes na nuvem, opcionais e pagas: a chave fica só no servidor */
+  cartesia?: { key: string; base: string; modelo: string };
+  elevenlabs?: { key: string; base: string; modelo: string };
   timezone: string;
   /** Motor de Reuniões (clones digitais). `ligar` abre o motor neste servidor no primeiro uso; sem ele, só o endereço externo vale. */
   motor?: { url: string; chave: string; ligar?: () => void };
@@ -85,6 +88,8 @@ export function loadConfig(): Config {
       modelo: env('MUSE_MODELO', 'muse-image-1.0'),
     },
     nuance: { key: env('NUANCE_API_KEY'), base: env('NUANCE_BASE_URL', 'https://api.nuancelabs.ai').replace(/\/$/, '') },
+    cartesia: { key: env('CARTESIA_API_KEY'), base: env('CARTESIA_BASE_URL', 'https://api.cartesia.ai').replace(/\/$/, ''), modelo: env('CARTESIA_MODELO', 'sonic-3.6') },
+    elevenlabs: { key: env('ELEVENLABS_API_KEY'), base: env('ELEVENLABS_BASE_URL', 'https://api.elevenlabs.io').replace(/\/$/, ''), modelo: env('ELEVENLABS_MODELO', 'eleven_v4_turbo') },
     motor: { url: env('MOTOR_URL').replace(/\/$/, ''), chave: env('MOTOR_CHAVE') || createHmac('sha256', token).update('motor-de-reunioes').digest('hex') },
     timezone: env('TZ', 'America/Sao_Paulo'),
     demo: env('DEMO') === '1',
@@ -137,5 +142,7 @@ export function features(c: Config) {
     /** a Jesse cria as imagens com o Muse (Meta) */
     muse: Boolean(c.muse?.key),
     nuance: Boolean(c.nuance?.key),
+    cartesia: Boolean(c.cartesia?.key),
+    elevenlabs: Boolean(c.elevenlabs?.key),
   };
 }

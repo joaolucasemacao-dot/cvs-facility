@@ -26,6 +26,8 @@ export const CHAVES = [
   'MUSE_API_KEY',
   'FOCUS_CAMPOS_EXTRAS',
   'NUANCE_API_KEY',
+  'CARTESIA_API_KEY',
+  'ELEVENLABS_API_KEY',
 ] as const;
 export type Chave = (typeof CHAVES)[number];
 
@@ -51,6 +53,8 @@ function ler(c: Config, k: Chave): string {
     case 'GEMINI_API_KEY': return c.gemini.key;
     case 'MUSE_API_KEY': return c.muse?.key ?? '';
     case 'NUANCE_API_KEY': return c.nuance?.key ?? '';
+    case 'CARTESIA_API_KEY': return c.cartesia?.key ?? '';
+    case 'ELEVENLABS_API_KEY': return c.elevenlabs?.key ?? '';
     case 'FOCUS_CAMPOS_EXTRAS': return Object.keys(c.focus.extra).length ? JSON.stringify(c.focus.extra) : '';
   }
 }
@@ -74,6 +78,8 @@ function gravar(c: Config, k: Chave, v: string) {
     case 'GEMINI_API_KEY': c.gemini.key = v; break;
     case 'MUSE_API_KEY': if (c.muse) c.muse.key = v; else c.muse = { key: v, base: 'https://api.meta.ai/v1', modelo: 'muse-image-1.0' }; break;
     case 'NUANCE_API_KEY': if (c.nuance) c.nuance.key = v; else c.nuance = { key: v, base: 'https://api.nuancelabs.ai' }; break;
+    case 'CARTESIA_API_KEY': if (c.cartesia) c.cartesia.key = v; else c.cartesia = { key: v, base: 'https://api.cartesia.ai', modelo: 'sonic-3.6' }; break;
+    case 'ELEVENLABS_API_KEY': if (c.elevenlabs) c.elevenlabs.key = v; else c.elevenlabs = { key: v, base: 'https://api.elevenlabs.io', modelo: 'eleven_v4_turbo' }; break;
     case 'FOCUS_CAMPOS_EXTRAS': try { const o = v ? JSON.parse(v) : {}; c.focus.extra = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { c.focus.extra = {}; } break;
   }
 }
@@ -85,6 +91,7 @@ export function chavePermitidaAoCliente(c: Config, k: Chave): boolean {
   if (k.startsWith('FOCUS_')) return ag.includes('hamilton');
   if (k === 'GEMINI_API_KEY' || k === 'MUSE_API_KEY') return ag.includes('mac');
   if (k === 'NUANCE_API_KEY') return ag.includes('gemeo');
+  if (k === 'CARTESIA_API_KEY' || k === 'ELEVENLABS_API_KEY') return true; // conta própria: as vozes clonadas de um cliente não aparecem para outro
   return false; // chave do Claude, voz e endereço público: da revenda
 }
 
@@ -101,6 +108,7 @@ function validar(k: Chave, v: string): string | null {
   }
   if (k === 'GEMINI_API_KEY' && !/^[A-Za-z0-9_-]{20,200}$/.test(v)) return 'a chave do Google tem só letras, números, - e _ (copie de novo)';
   if (k === 'NUANCE_API_KEY' && !/^\S{16,600}$/.test(v)) return 'a chave da Nuance não tem espaços (copie de novo)';
+  if ((k === 'CARTESIA_API_KEY' || k === 'ELEVENLABS_API_KEY') && !/^\S{16,300}$/.test(v)) return 'a chave não tem espaços (copie de novo, inteira)';
   if (k === 'MUSE_API_KEY' && !/^\S{20,600}$/.test(v)) return 'a chave do Muse começa com LLM e não tem espaços (copie de novo)';
   return null;
 }

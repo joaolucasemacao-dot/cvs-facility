@@ -102,7 +102,8 @@ export function limpar(texto: string): string {
   return t.replace(/[ \t]+/g, ' ').trim();
 }
 
-export function normalizarFala(texto: string): string {
+/** `soletrar`: escreve nomes e siglas como devem soar. É para o Kokoro; os serviços na nuvem já sabem ler "WhatsApp". */
+export function normalizarFala(texto: string, soletrar = true): string {
   let t = limpar(texto);
   for (const [re, v] of ABREV) t = t.replace(re, v);
   t = t.replace(/R\$\s?(\d[\d.]*(?:,\d{1,2})?)\s?(mil|milhões|milhão)\b/g, (_, n: string, u: string) => `${numeroPorExtenso(numeroBr(n))} ${u}${u !== 'mil' ? ' de' : ''} reais`);
@@ -135,7 +136,7 @@ export function normalizarFala(texto: string): string {
     const ehFem = FEMININO_PALAVRAS.has(depois) || (!FEM_EXC.has(depois) && /^\p{L}*(ões|ção|ções|são|sões|gem|gens|dade|dades)$/u.test(depois));
     return ehFem ? fem(palavras) : palavras;
   });
-  for (const [k, v] of Object.entries(PRONUNCIA)) {
+  if (soletrar) for (const [k, v] of Object.entries(PRONUNCIA)) {
     t = t.replace(new RegExp(`(?<![\\p{L}\\d-])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d-])`, 'gu'), v);
   }
   t = t.replace(/\s+([,.!?;:])/g, '$1');

@@ -656,10 +656,16 @@ export class Motor {
     const linhas = this.muitos<{ dado: string }>("SELECT dado FROM eventos WHERE reuniao = ? AND tipo = 'line' ORDER BY n", r.id).map((l) => JSON.parse(l.dado)).slice(-400);
     return {
       id: sessao, reuniao: r.id, chave, tipo: r.tipo, titulo: r.titulo, modo: r.modo, fim_em: r.fim + 15 * MINUTO, linhas, pausada: !!r.pausada, assumida: !!r.assumida, versao: c.versao,
-      clone: { id: c.id, nome: c.nome, persona: j(c.persona, {}), fala: j(c.fala, {}), textos: { autorizacao: c.frase, ...TEXTOS } }, documentos: j<Documento[]>(p ? '[]' : c.documentos, []).filter((d) => d.estado === 'pronto').map((d) => ({ id: d.id, nome: d.nome })), cerebro: j(r.cerebro, null),
+      clone: { id: c.id, nome: c.nome, persona: j(c.persona, {}), fala: j(c.fala, {}), textos: { autorizacao: c.frase, ...TEXTOS } }, documentos: j<Documento[]>(p ? '[]' : c.documentos, []).filter((d) => d.estado === 'pronto').map((d) => ({ id: d.id, nome: d.nome })), ...this.deFora(r.cerebro),
       sala: r.tipo === 'criacao' ? null : { url: this.o.livekit.urlInterna, token: cracha(this.o.livekit, r.id, { id: `clone-${sessao}`, nome: p ? `${p.clone.nome} (IA)` : `${c.nome} (clone de IA)`, papel: 'clone' }, 9 * 3600) },
       ...(p ? { ...p, falas: this.falas(r.id) } : {}),
     };
+  }
+
+  /** o que a empresa empresta à sessão: a inteligência e a voz, cada uma com o seu endereço */
+  private deFora(dado: string | null) {
+    const { voz, ...c } = j<{ url?: string; chave?: string; voz?: { url: string; chave: string } }>(dado, {});
+    return { cerebro: c.url ? c : null, voz_nuvem: voz ?? null };
   }
 
   /** o que já foi dito numa conversa, para outra máquina continuar de onde esta parou */

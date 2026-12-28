@@ -15,6 +15,7 @@ import { criarAtendimento } from './atendimento.ts';
 import { registerCalendar } from './calendar.ts';
 import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
+import { registerVozes } from './voz/rotas.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
 import { transcrever } from './transcricao.ts';
@@ -33,6 +34,8 @@ export interface Deps {
   log: (kind: string, text: string) => void;
   /** clone digital: o Joe usa para atender os pedidos do dono */
   gemeo?: Gemeo;
+  /** vozes na nuvem: o motor de reuniões também fala com elas */
+  vozes?: ReturnType<typeof registerVozes>;
 }
 
 export function createApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}): ReturnType<typeof criarApp> {
@@ -144,6 +147,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerCalendar(router, deps);
   registerAiProxy(router, deps);
   registerVoz(router, deps);
+  deps.vozes = registerVozes(router, deps);
   registerPush(router, deps);
   registerPrivacidade(router, deps);
   const gemeo = deps.gemeo = registerGemeo(router, deps, atendimento);

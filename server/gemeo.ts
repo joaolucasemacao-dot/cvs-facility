@@ -104,12 +104,13 @@ export function registerGemeo(router: Router, deps: Deps, atendimento: Atendimen
   // ── inteligência da empresa ─────────────────────────────────────────────
 
   const assinar = (ate: number) => `${ate}.${createHmac('sha256', config.token).update(`gemeo-cerebro|${cliente}|${ate}`).digest('hex')}`;
-  /** endereço e chave provisória para a sessão pensar com o Claude da empresa; sem ele, o motor usa o cérebro local */
+  /** endereço e chave provisória para a sessão pensar com o Claude da empresa e falar com as vozes da nuvem; sem eles, o motor usa os dele */
   function cerebro(ate: number) {
-    if (!config.anthropic.key) return undefined;
     const local = !!config.motor?.ligar; // motor aberto por este servidor: fala por dentro da máquina
     const base = local || !config.publicUrl ? `http://127.0.0.1:${config.port}${config.cliente ? `/c/${config.cliente.id}` : ''}` : config.publicUrl;
-    return { url: `${base}/api/gemeo/cerebro`, chave: assinar(ate + 60 * MIN) };
+    const voz = deps.vozes?.paraMotor(base, ate + 60 * MIN);
+    if (!config.anthropic.key && !voz) return undefined;
+    return { ...(config.anthropic.key ? { url: `${base}/api/gemeo/cerebro`, chave: assinar(ate + 60 * MIN) } : {}), voz };
   }
 
   router.add('POST', '/api/gemeo/cerebro', async ({ req, res }) => {
