@@ -68,7 +68,7 @@ class Corpo(unittest.TestCase):
         rosto.gesticular(manners.nod(2, 38, 1))
         quadros = [rosto.quadro(None).astype(int) for _ in range(60)]
         self.assertGreater(max(np.abs(q - parado).mean() for q in quadros[:20]), 0.4)
-        self.assertAlmostEqual(rosto.gesto[1], manners.LEAN / 100, places=2)  # segue inclinado, ouvindo
+        self.assertAlmostEqual(rosto.gesto[1], manners.LEAN / 100, delta=0.09)  # segue inclinado, ouvindo
 
     def test_o_corpo_inteiro_se_move_e_o_fundo_nao(self):
         rosto = self.abrir(camadas=True)
@@ -80,6 +80,17 @@ class Corpo(unittest.TestCase):
         self.assertGreater(np.abs(quadros[-1][205:235, 90:230] - parado[205:235, 90:230]).mean(), 1)  # os ombros vão junto
         self.assertGreater(rosto.corpo.tronco[0], 0.8)
 
+    def test_quem_escuta_nunca_congela(self):
+        from gemeo.rosto import Corpo as Tronco
+
+        corpo, poses = Tronco(), []
+        for _ in range(25 * 20):
+            corpo.andar(np.array([0.1, 0.2, 0, 0, 0.1]), False, 0.04)
+            poses.append(corpo.pose[:3])
+        faixa = np.ptp(poses[50:], axis=0)
+        self.assertTrue((faixa > 0.05).all() and (faixa < 0.2).all())
+        self.assertLess(np.abs(np.diff(poses[50:], axis=0)).max(), 0.01)
+
     def test_nada_da_tranco_e_o_peito_respira(self):
         rosto = self.abrir(camadas=True)
         rosto.gesticular([[0, 100, 0, 0, 0, 0]])
@@ -89,7 +100,7 @@ class Corpo(unittest.TestCase):
             poses.append(rosto.gesto[1])
             ar.append(rosto.corpo.ar)
         self.assertLess(np.abs(np.diff([0, *poses])).max(), 0.13)
-        self.assertLess(max(poses), 1.001)
+        self.assertLess(max(poses), 1.09)  # só o balanço de quem está sentado
         self.assertGreater(max(ar) - min(ar), 0.95)
 
     def test_a_piscada_cobre_os_olhos_e_some(self):

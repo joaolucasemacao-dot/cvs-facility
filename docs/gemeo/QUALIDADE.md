@@ -35,11 +35,12 @@ gera voz e rosto juntos, em servidores próprios. **O nosso não é igual por de
 
 | O que a Emma faz, segundo a empresa | O que o nosso faz | Quando |
 | --- | --- | --- |
-| Acena enquanto você fala | Aceno de 1 ou 2 descidas, maior quanto mais a pessoa falou | Na pausa de quem fala, ou quando a voz baixa depois de 8 s sem pausa; no máximo um a cada 4,5 s |
+| Acena enquanto você fala | Aceno de 1 ou 2 descidas, maior quanto mais a pessoa falou | Na pausa de quem fala, ou quando a voz baixa depois de 8 s sem pausa; no máximo um a cada 4 s, e nunca dois do mesmo tamanho seguidos |
 | Diz “mm-hm” | “Entendi.”, “Certo.”, “Pode falar.”, na voz da pessoa e baixinho. Nenhum som sem sentido | Só depois de 6 s de fala, se a entonação ou as palavras mostram que ela vai continuar; no máximo um a cada 14 s |
-| Sorri e reage ao tom | Sorriso, preocupação ou surpresa | Quando a transcrição parcial traz uma palavra clara. Ele não lê a emoção na voz |
+| Sorri e reage ao tom | Sorriso, preocupação ou surpresa | Quando a transcrição parcial traz uma palavra clara, uma pergunta, uma hesitação ou um número importante. Ele não lê a emoção na voz |
 | Olhos que se perdem e voltam | Olha para cima e para o lado, e volta | Ao pensar na resposta e ao começar algumas ideias |
 | Piscada longa para dar ênfase | Piscada demorada | Na sílaba mais forte, no máximo a cada 7 s |
+| Pausas de quem pensa no que diz | Pausa depois de cada frase conforme a pontuação, e um respiro antes de falar | Vírgula curta, pergunta e reticência mais longas |
 | Cabeça que acompanha o que ela diz | Desce na sílaba forte, muda de lado entre as frases | O tempo todo |
 | Responde no tempo de uma pessoa (89% das vezes, em teste deles) | 0,5 a 0,8 s | Se a pessoa avisa que vai contar algo, ele espera até 1,3 s e não toma a vez |
 

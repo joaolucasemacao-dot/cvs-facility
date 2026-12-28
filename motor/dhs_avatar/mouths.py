@@ -53,10 +53,12 @@ DRAWING = (0.25, 0.7)  # ... e a de desenhar: onde começa e quanto toma
 # Os olhos desenhados, na ordem de `manners.EYES`: pálpebra, direção e o aperto de quem sorri.
 GAZES = {
     manners.FALLING: {"shut": 0.35}, manners.ALMOST: {"shut": 0.66}, manners.SHUT: {"shut": 0.95},
-    manners.LEFT: {"right": -1}, manners.RIGHT: {"right": 1},
-    manners.UP_LEFT: {"right": -0.8, "up": 1}, manners.UP_RIGHT: {"right": 0.8, "up": 1},
+    # Longe o bastante para se notar que ele pensa, e não a ponto de olhar de rabo de olho.
+    manners.LEFT: {"right": -0.6}, manners.RIGHT: {"right": 0.6},
+    manners.UP_LEFT: {"right": -0.5, "up": 0.7}, manners.UP_RIGHT: {"right": 0.5, "up": 0.7},
     manners.LOW: {"right": -0.3, "up": -1}, manners.SMILING: {"shut": 0.12, "smiling": 1},
 }  # fmt: skip
+LOOK = 2  # muda quando os olhos são desenhados de outro jeito: os rostos prontos ganham os novos
 EYE_GAP = 0.049  # distância entre as pálpebras de um olho comum aberto, em alturas de rosto
 PRESSED = 0.9  # grossura dos lábios, em relação à de costume, abaixo da qual a pessoa está apertando a boca
 TURNED = 0.03  # desvio dos pontos firmes, em alturas de rosto: cerca de 15 graus
@@ -333,7 +335,7 @@ def eye_mask(points: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
     for ring in EYE_RINGS:
         outline = points[ring].astype(np.float64)
         low, high = outline.min(0), outline.max(0)
-        center, reach = (low + high) / 2, (high - low) / 2 + [0.028 * size, 0.034 * size]
+        center, reach = (low + high) / 2, (high - low) / 2 + [0.048 * size, 0.034 * size]  # os cílios passam do canto do olho
         cv2.ellipse(mask, np.round(center).astype(int).tolist(), np.round(reach).astype(int).tolist(), 0, 0, 360, 255, -1)
     return cv2.GaussianBlur(mask, (0, 0), 0.012 * size).astype(np.float32) / 255
 
@@ -520,14 +522,18 @@ def publish(
         "clips": {"falando": {"frames": place(plan.points, plan.order, views)}},
     }  # fmt: skip
     if eyes:
-        images, corner = eyes
-        if not cv2.imwrite(str(building / "eyes.webp"), sheet(images, 3), [cv2.IMWRITE_WEBP_QUALITY, 92]):
-            raise RuntimeError("não consegui gravar as imagens dos olhos")
-        live["eyes"] = {"columns": 3, "width": images.shape[2], "height": images.shape[1], "count": len(images), "at": corner}
+        live["eyes"] = write_eyes(building, *eyes)
     if moods:
         live["expressions"] = write_moods(building, *moods)
     (building / "live.json").write_text(json.dumps(live), encoding="utf-8")
     replace_folder(building, face_dir / "live")
+
+
+def write_eyes(folder: Path, images: np.ndarray, corner: tuple[int, int]) -> dict:
+    if not cv2.imwrite(str(folder / "eyes.webp"), sheet(images, 3), [cv2.IMWRITE_WEBP_QUALITY, 92]):
+        raise RuntimeError("não consegui gravar as imagens dos olhos")
+    size = {"width": images.shape[2], "height": images.shape[1]}
+    return {"look": LOOK, "columns": 3, **size, "count": len(images), "at": corner}
 
 
 def write_moods(folder: Path, page: np.ndarray, where: dict) -> dict:
@@ -537,7 +543,7 @@ def write_moods(folder: Path, page: np.ndarray, where: dict) -> dict:
 
 
 def complete(live_dir: Path) -> bool:
-    """Um rosto já pronto, feito antes de existirem as expressões ou as camadas, só precisa delas: leva poucos minutos."""
+    """Um rosto já pronto, feito antes das expressões, das camadas ou dos olhos de agora, só precisa deles: leva poucos minutos."""
     file = live_dir / "live.json"
     if not file.exists():
         return False
@@ -550,15 +556,22 @@ def complete(live_dir: Path) -> bool:
         fresh.write_text(json.dumps(live), encoding="utf-8")
         fresh.replace(file)
 
-    if not live.get("expressions"):
+    old_eyes = live["eyes"].get("look") != LOOK
+    if old_eyes or not live.get("expressions"):
         from . import landmarks
 
         frames = live["clips"]["falando"]["frames"]
         still = min(range(len(frames) // 2 + 1), key=lambda i: np.abs(np.subtract(frames[i][1:7], [1, 0, 0, 0, 1, 0])).max())
-        frame = read_frames(live_dir / "falando.mp4", {still}, (live["width"], live["height"]))[still]
+        wide, high = live["width"], live["height"]
+        tall = high * 3 // 2 if live.get("layers") else high  # embaixo da pessoa vem o recorte dela
+        frame = read_frames(live_dir / "falando.mp4", {still}, (wide, tall))[still][:high]
         if (points := landmarks.detect([frame])[0]) is None:
             return False
-        live["expressions"] = write_moods(live_dir, *expressions.draw(Portrait(MODELS), frame, points[:, :2]))
+        portrait = Portrait(MODELS)
+        if old_eyes:
+            live["eyes"] = write_eyes(live_dir, *draw_eyes(portrait, frame, points[:, :2], lambda: None))
+        if not live.get("expressions"):
+            live["expressions"] = write_moods(live_dir, *expressions.draw(portrait, frame, points[:, :2]))
         save()
     if not live.get("layers"):
         # Numa pasta nova, trocada de uma vez: vídeo novo com descrição antiga mostraria o recorte na tela.

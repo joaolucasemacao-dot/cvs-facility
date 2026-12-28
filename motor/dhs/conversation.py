@@ -23,7 +23,7 @@ from dhs_avatar.manners import Listener
 from dhs_brain.base import Brain, BrainError
 from dhs_brain.calc import solve
 from dhs_brain.memory import Memory, clock_note, note_request
-from dhs_brain.mood import feeling, warm
+from dhs_brain.mood import cue, feeling, warm
 from dhs_brain.persona import Persona, approval_topic, build_messages, disclosure, forgot_who, invented_detail, is_offer
 from dhs_brain.sentences import RepetitionGuard, SentenceStream
 from dhs_speech.recognizer import SpeechRecognizer, Transcript
@@ -86,6 +86,23 @@ def joined(before: str, after: str) -> str:
         before = before.rstrip(" .…,")
         after = after[0].lower() + after[1:]
     return f"{before} {after}".strip()
+
+
+def rest_after(text: str) -> float:
+    """O silêncio que uma pessoa deixa depois desta frase, em segundos. Depois de uma ideia longa, um pouco mais."""
+    end = text.rstrip(" \"'”)")[-1:]
+    pause = {",": 0.14, ";": 0.24, ":": 0.26, "?": 0.46, "!": 0.32, "…": 0.55}.get(end, 0.36)
+    return pause + (0.1 if len(text.split()) > 14 else 0.0)
+
+
+def quiet_edge(pcm: bytes, end: bool = False) -> float:
+    """Segundos de silêncio que já vêm no começo (ou no fim) deste som."""
+    step = 480  # 20 ms
+    samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], "<i2").astype(np.float32)
+    samples = samples[::-1] if end else samples
+    blocks = samples[: len(samples) // step * step].reshape(-1, step)
+    loud = np.flatnonzero(np.sqrt((blocks**2).mean(1)) > 300)
+    return (int(loud[0]) if len(loud) else len(blocks)) * step / SAMPLE_RATE
 
 
 def breath(pcm: bytearray, least: float = 0.9) -> int:
@@ -158,6 +175,7 @@ class Reply:
     bridge: tuple[str, str] | None = None  # frase de espera (código e texto): é ouvida, mas não faz parte da resposta
     voicing: asyncio.Lock = field(default_factory=asyncio.Lock)  # uma frase só entra no som depois de a outra acabar
     begun: bool = False  # a resposta de verdade já está tocando
+    pause: float = 0.0  # silêncio que ainda falta depois da última frase, para a próxima não sair colada nela
     unfinished: str = ""  # a pessoa parou no meio da história: ele espera mais um pouco antes de tomar a vez
     mood: str | None = None  # o sentimento do que a pessoa disse
     unsure: bool = False  # ia dizer um dado sem fonte e trocou por "vou confirmar"
@@ -246,7 +264,7 @@ class Conversation:
     async def _idle(self) -> None:
         await self.set_state("ouvindo" if self.mic_on else "pronto")
         if self._leaning and not self.detector.active:
-            await self.gesture(manners.rest(self.listener.side))
+            await self.gesture(manners.rest(self.listener.side, self.listener.face))
             self._leaning = False
 
     def _spawn(self, coroutine) -> asyncio.Task:
@@ -417,7 +435,7 @@ class Conversation:
             stream = self.lips.start()
             mouths = stream.feed(sound) + stream.finish()
         pcm = (sound.clip(-1, 1) * MURMUR_VOLUME * 32767).astype("<i2").tobytes()
-        await self.gesture(manners.nod(1, 34, self.listener.side))
+        await self.gesture(manners.nod(1, 20, self.listener.side, False, self.listener.face))
         await self.send("murmur", pcm=base64.b64encode(pcm).decode(), ids=mouths)
 
     async def _wait_for_more(self, reply: Reply, text: str) -> None:
@@ -432,12 +450,7 @@ class Conversation:
 
     async def _show_feeling(self, text: str) -> None:
         """O que a pessoa está contando muda o rosto dele na hora, antes mesmo de ela terminar."""
-        mood = feeling(text)
-        frames = self.listener.feel(mood)
-        if mood == "alegre":
-            await self.react("sorriso", 4)
-        else:
-            await self.gesture(frames)
+        await self.gesture(self.listener.feel(cue(self.listener.news(text))))
 
     async def _see(self, data: str) -> None:
         """Um quadro da câmera de quem conversa. É lido na memória e descartado; nada é gravado."""
@@ -627,7 +640,7 @@ class Conversation:
             self._spawn(self._prepare_brain())
             await self._idle()
             if reply.text.rstrip().endswith("?"):
-                await self.gesture(manners.ask(self.listener.side))
+                await self.gesture(manners.ask(self.listener.side, self.listener.face))
             elif warm(reply.text):
                 await self.react("sorriso", 4)
         except asyncio.CancelledError:
@@ -642,7 +655,7 @@ class Conversation:
     async def _ponder(self) -> None:
         await self.set_state("pensando")
         if self.listener.now - self.listener.nodded > 0.8:  # um gesto que mal começou não é cortado
-            await self.gesture(manners.ponder(self.listener.side))
+            await self.gesture(manners.ponder(self.listener.side, self.listener.face))
 
     async def _perform(self, reply: Reply, compose, queue: asyncio.Queue | None = None) -> None:
         """Diz em voz alta o que `compose` for pondo na fila."""
@@ -678,7 +691,7 @@ class Conversation:
             reply.bridge = f"{reply.turn}-espera", words[0]
             if len(reply.sentences) == bool(reply.opener):  # na tela, ela não entra depois de um texto que ainda vai ser dito
                 await self._announce(reply.turn, *reply.bridge)
-            await self._play_ready(reply, reply.bridge[0], words[1])
+            await self._play_ready(reply, reply.bridge[0], words[0], words[1])
 
     async def _recite(self, reply: Reply, queue: asyncio.Queue) -> None:
         stream = SentenceStream()
@@ -746,6 +759,7 @@ class Conversation:
         self._joined = ""
         reply.mood = feeling(text)
         if not spoken:
+            self.listener.renew()
             await self._show_feeling(text)
         self.history.append({"role": "user", "content": text})
         self.messages.append({"role": "user", "text": text, "at": time.time(), "spoken": spoken})
@@ -902,8 +916,10 @@ class Conversation:
             async with reply.voicing:
                 if not playing:
                     playing = reply.begun = True
+                    await self._when_confirmed(reply, self._take_breath, reply, pcm)
                     await self._when_confirmed(reply, self._audio_begin, reply.turn, sentence_id)
                 await self._when_confirmed(reply, self._play, reply, pcm, lips)
+                await self._when_confirmed(reply, self._leave_pause, reply, text, pcm)
 
         waiting = self.take_turns and reply.playback.ahead < 0.15  # alguém espera: a frase começa direto na voz
         async with self.services.http.stream(
@@ -960,20 +976,32 @@ class Conversation:
 
     async def _speak_opener(self, reply: Reply, sentence_id: str) -> None:
         async with reply.voicing:
-            await self._play_ready(reply, sentence_id, reply.opener[1])
+            await self._play_ready(reply, sentence_id, *reply.opener)
 
-    async def _play_ready(self, reply: Reply, sentence_id: str, sound: np.ndarray) -> None:
+    async def _play_ready(self, reply: Reply, sentence_id: str, text: str, sound: np.ndarray) -> None:
         """Toca uma frase já gravada na voz clonada. Nas de quem pensa em voz alta, o olhar se afasta e volta."""
         self._head.mood, self._head.brow = MOODS[reply.mood]
         if len(sound) > 1.6 * SAMPLE_RATE:
             self._head.away_in = 1 if reply.begun or reply.playback.total else 2
         lips = self.lips.start(self._head) if self.lips else None
         pcm = (sound.clip(-1, 1) * 32767).astype("<i2").tobytes()
+        await self._when_confirmed(reply, self._take_breath, reply, pcm)
         await self._when_confirmed(reply, self._audio_begin, reply.turn, sentence_id)
         await self._when_confirmed(reply, self._play, reply, pcm, lips)
+        await self._when_confirmed(reply, self._leave_pause, reply, text, pcm)
         if lips:
             await self._when_confirmed(reply, self._last_mouths, reply, lips)
         await self._when_confirmed(reply, self._audio_end, reply.turn, sentence_id)
+
+    async def _take_breath(self, reply: Reply, pcm: bytes) -> None:
+        """A pausa entre duas frases. Se a voz já demorou isso para chegar, ninguém espera mais."""
+        left = min(reply.pause - quiet_edge(pcm), reply.pause) if reply.playback.ahead > 0 else 0.0
+        reply.pause = 0.0
+        if left > 0.03:
+            await self._play(reply, bytes(round(left * SAMPLE_RATE) * 2), None)
+
+    async def _leave_pause(self, reply: Reply, text: str, pcm: bytes) -> None:
+        reply.pause = max(0.0, rest_after(text) - quiet_edge(pcm, end=True))
 
     async def _audio_begin(self, turn: int, sentence_id: str) -> None:
         await self.send("audio_begin", turn=turn, id=sentence_id)

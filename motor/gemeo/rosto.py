@@ -27,6 +27,8 @@ CANTO, ESTICA, AFLITA = 0.024, 0.015, 0.02  # os cantos da boca no sorriso; o me
 PENDE, RESPIRA, APROXIMA = 0.15, 0.014, 0.045  # o tronco: para o lado, o ar no peito e para a frente
 # Pressa de cada parte: cabeça para baixo, para o lado, giro, sobrancelha e sorriso; e a do tronco.
 PRESSA, TRONCO, INSPIRA = np.array([13.0, 7, 8, 11, 7]), 2.6, 0.4
+# Ninguém fica imóvel: a cabeça de quem está sentado balança um grau ou menos, devagar, em volta do lugar dela.
+BALANCO = np.array([[0.05, 0.13, 0.31], [0.08, 0.09, 0.23], [0.09, 0.07, 0.19]])
 
 SEM_F = 4  # os clones criados antes da boca do "f" continuam conversando; refazer a criação dá a boca nova a eles
 
@@ -43,19 +45,26 @@ def _degrau(valor, de: float, ate: float):
     return parte * parte * (3 - 2 * parte)
 
 
+def _balanco(tempo: float) -> np.ndarray:
+    k, volta = np.arange(3), 2 * np.pi * tempo
+    onda = lambda v: 0.65 * np.sin(BALANCO[:, 1] * v + k) + 0.35 * np.sin(BALANCO[:, 2] * v + 2 * k)  # noqa: E731
+    return np.append(BALANCO[:, 0] * (onda(volta) - onda(0) * np.exp(-tempo)), [0, 0])
+
+
 class Corpo:
     """Dá peso ao corpo: nada muda de lugar de uma vez, e o tronco vai atrás da cabeça, mais devagar."""
 
     def __init__(self):
         self.pose, self._ritmo = np.zeros(5), np.zeros(5)  # cabeça: desce, inclina, vira; sobrancelha: sobe; boca: sorri
         self.tronco, self._deriva = np.zeros(2), np.zeros(2)  # pende, aproxima
-        self.ar = self._folego = 0.0
+        self.ar = self._folego = self._tempo = 0.0
 
     def andar(self, alvo: np.ndarray, falando: bool, segundos: float) -> None:
         vezes = ceil(segundos / 0.02)
         parte = segundos / vezes
         for _ in range(vezes):
-            self._ritmo += (PRESSA**2 * (alvo - self.pose) - 2 * PRESSA * self._ritmo) * parte
+            self._tempo += parte
+            self._ritmo += (PRESSA**2 * (alvo + _balanco(self._tempo) - self.pose) - 2 * PRESSA * self._ritmo) * parte
             self.pose = self.pose + self._ritmo * parte
             desce, inclina, vira = self.pose[:3]
             la = np.array([0.5 * inclina + 0.45 * vira, 0.7 * desce])
@@ -143,7 +152,7 @@ class Rosto:
             medida = (folha.astype(np.float32) - 128) / 127 * np.array([onde["shade"], onde["reach"], onde["reach"]], np.float32)
             self._expressoes = onde
             self._mapas = [medida[:, i * n : (i + 1) * n].copy() for i in range(folha.shape[1] // n)]
-        self._olho, self._palpebra = 0, 0.0  # o desenho nos olhos e quanto ele aparece
+        self._olho = 0  # o desenho nos olhos; 0 é o da gravação
         self._gesto: list[list[int]] = []  # o corpo de quem escuta; o último quadro fica
         self._passo = 0
         self._fundo = None
@@ -173,9 +182,8 @@ class Rosto:
             gesto = self._gesto[min(self._passo, len(self._gesto) - 1)]
             self._passo += 1
         olho = gesto[5] if gesto and self._olhos else 0
-        olho = 0 if olho == SMILING and self._mapas else olho  # o mapa do sorriso já aperta os olhos
-        self._olho = olho or self._olho
-        self._palpebra = _suave(self._palpebra, float(bool(olho)), 0.5 if olho else 0.34)
+        # O mapa do sorriso já aperta os olhos. A troca é de uma vez, como o olho faz: dois olhares misturados são um borrão.
+        self._olho = 0 if olho == SMILING and self._mapas else olho
         triste = not falando and not self._mapas and bool(gesto) and gesto[4] < -30
         # Num sorriso largo os dentes aparecem: é uma das bocas desenhadas, levada para cima pelo mapa.
         ri = min(1.0, max(0.0, (self.gesto[4] - 0.35) / 0.5)) if self._mapas and not falando else 0.0
@@ -186,7 +194,7 @@ class Rosto:
         self._presenca = _suave(self._presenca, float(falando or triste or ri > 0), 1 / 3 if falando else 1 / 8)
         imagem = self.trecho.imagem(self.posicao)
         vista, *encaixes = self.trecho.quadros[self.posicao]
-        if self._palpebra:
+        if self._olho:
             self._por_olhos(imagem, encaixes[:6])
         if self._presenca:
             self._por_boca(imagem, vista, encaixes)
@@ -238,7 +246,7 @@ class Rosto:
         if x1 <= x0 or y1 <= y0:
             return
         m[:, 2] -= [x0, y0]
-        tinta = cv2.warpAffine(peca, m, (int(x1 - x0), int(y1 - y0)), flags=cv2.INTER_LINEAR) * self._palpebra
+        tinta = cv2.warpAffine(peca, m, (int(x1 - x0), int(y1 - y0)), flags=cv2.INTER_LINEAR)
         area = imagem[y0:y1, x0:x1].astype(np.float32) * (1 - tinta[..., 3:]) + tinta[..., :3]
         imagem[y0:y1, x0:x1] = np.clip(area, 0, 255).astype(np.uint8)
 
