@@ -17,7 +17,7 @@ eles **anunciam**, e não de medição nossa. Para uma comparação justa, a mes
 | Ponto | Como o nosso faz | Medido aqui | O que as referências anunciam | Avaliação |
 | --- | --- | --- | --- | --- |
 | Semelhança facial | Vídeo da própria pessoa | Fora da boca, os pixels são da gravação | Cópia treinada com cerca de 2 min de vídeo | Forte |
-| Textura da pele | Gravação; a boca vem de quadros da pessoa | 720 linhas. Boca um pouco mais suave que o resto | HeyGen pede gravação em 1080p. Beyond Presence: 1080p, segundo listas de terceiros | Boa, com resolução menor |
+| Textura da pele | Gravação; a boca é desenhada a partir de um quadro da própria pessoa | 720 linhas. Boca um pouco mais suave que o resto | HeyGen pede gravação em 1080p. Beyond Presence: 1080p, segundo listas de terceiros | Boa, com resolução menor |
 | Olhos | Da gravação | Não seguem quem fala | Tavus: olhar e emoção gerados na hora | Naturais, mas não reagem |
 | Lábios | Movimento contínuo, desenhado com a boca da pessoa: 35 posições por posição da cabeça e o caminho entre elas. O som diz a abertura e a largura a cada 40 ms | Em vozes que o programa nunca ouviu: correspondência de 0,79 na abertura e 0,81 na largura; 87% dos fechamentos de “p”, “b” e “m” pegos | Boca e rosto inteiro gerados juntos | Boa. A língua não é desenhada à parte |
 | Cabeça | Trechos da gravação e, por cima, o gesto que acompanha a força da voz: desce na sílaba forte e muda de inclinação entre as frases | 9° de giro e 5° de inclinação da gravação, mais 2° a 3° do gesto | Movimento gerado conforme a fala | Natural. O fundo colado à cabeça cede um pouco |
@@ -42,9 +42,14 @@ Abaixo de 1 s, a conversa flui. Esta máquina fica pouco acima disso, e o motor 
 
 | Situação, na máquina de 4 núcleos | Primeira reação | Resposta com conteúdo |
 | --- | --- | --- |
-| 1 reunião, 30 minutos, 80 perguntas | 0,8 s no meio da lista; 1,2 s na pior | 10 s no meio da lista; de 4,5 a 17 s |
+| 1 reunião, versão atual, 6 perguntas a 2 clones | 0,5 a 0,8 s | 4,5 a 8,7 s |
+| 1 reunião, versão anterior, 30 minutos, 80 perguntas | 0,8 s no meio da lista; 1,2 s na pior | 10 s no meio da lista; de 4,5 a 17 s |
 | 2 reuniões | 0,9 a 1,1 s | 14 a 15 s |
 | 3 reuniões, na instalação final | 0,7 a 2,2 s | 9 a 33 s |
+
+Na versão atual, a primeira reação é uma frase inteira na voz da pessoa (“Entendi o que você quis dizer. Deixa eu te explicar.”), e uma
+segunda frase entra se a resposta ainda não ficou pronta. Ainda assim, nas reuniões medidas sobrou uma pausa de 1,5 a 3,7 s na maioria das
+respostas. No estúdio instalado no computador, sem transmitir vídeo, a maior pausa em 6 respostas foi de 0,4 s.
 
 Uma conversa natural pede a resposta em 1 a 2 s. **Esta máquina não serve para venda.** O sistema sabe disso: aceita uma reunião,
 ou duas quando há folga, e recusa a seguinte com aviso.

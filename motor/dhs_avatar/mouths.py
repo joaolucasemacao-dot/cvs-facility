@@ -42,6 +42,7 @@ WIDE_OPEN = 0.09  # distância entre os lábios em um "á" bem dito, em alturas 
 LONGEST, SHORTEST = 10 * FPS, 5 * FPS // 2
 VIEWS = 3  # posições da cabeça em que a boca é desenhada
 COLUMNS = 9
+PRESSED = 0.9  # grossura dos lábios, em relação à de costume, abaixo da qual a pessoa está apertando a boca
 TURNED = 0.03  # desvio dos pontos firmes, em alturas de rosto: cerca de 15 graus
 MODELS = Path(os.environ.get("GEMEO_MODELOS") or Path(__file__).resolve().parents[1] / "modelos") / "avatar" / "retrato"
 # Pontos que acompanham a cabeça e quase não mexem quando a boca abre.
@@ -68,6 +69,7 @@ class Movement:
     turned: np.ndarray  # quanto a cabeça girou em relação à pose mais comum
     opening: np.ndarray
     smile: np.ndarray
+    lips: np.ndarray  # grossura dos lábios em relação à de costume: cai quando a pessoa os aperta
     place: np.ndarray  # [n, 2]
 
 
@@ -79,7 +81,8 @@ def movement(points: np.ndarray) -> Movement:
     turned = np.sqrt(((shape - np.median(shape, 0)) ** 2).sum(-1).mean(-1))
     opening = np.linalg.norm(points[:, 13] - points[:, 14], axis=1) / size
     smile = np.linalg.norm(points[:, 61] - points[:, 291], axis=1) / np.linalg.norm(points[:, 234] - points[:, 454], axis=1)
-    return Movement(shape, turned, opening, smile, center[:, 0] / size.mean())
+    lips = sum(np.linalg.norm(points[:, a] - points[:, b], axis=1) for a, b in ((0, 13), (14, 17))) / size
+    return Movement(shape, turned, opening, smile, lips / max(1e-6, np.median(lips)), center[:, 0] / size.mean())
 
 
 def runs(good: np.ndarray, shortest: int = SHORTEST, longest: int = LONGEST) -> list[tuple[int, int]]:
@@ -93,7 +96,7 @@ def runs(good: np.ndarray, shortest: int = SHORTEST, longest: int = LONGEST) -> 
 
 
 def choose_clips(points: np.ndarray, speaking: np.ndarray, script: dict | None = None) -> tuple[tuple[int, int], tuple[int, int]]:
-    """(falando, ouvindo). Falando: boca fechada e cabeça em movimento, para a boca nova entrar limpa.
+    """(falando, ouvindo). Falando: boca fechada, sem apertar, e cabeça em movimento, para a boca nova entrar limpa.
     Ouvindo: o trecho calado mais simpático, com sorriso e gestos.
 
     `script` diz em que segundos do escaneamento cada um foi pedido; o resto da gravação é a reserva."""
@@ -119,7 +122,7 @@ def choose_clips(points: np.ndarray, speaking: np.ndarray, script: dict | None =
         inside[round(start * FPS) : round(stop * FPS)] = True
         return runs(good & inside) or runs(good)
 
-    closed = asked("falando", quiet & (m.opening < rest))
+    closed = asked("falando", quiet & (m.opening < rest) & (m.lips > PRESSED))
     if closed:
         talk = max(closed, key=lambda r: length(*r) + 0.6 * lively(*r) - 0.4 * max(0.0, smiling(*r)))
     else:

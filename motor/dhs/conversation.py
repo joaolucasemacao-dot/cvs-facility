@@ -569,7 +569,8 @@ class Conversation:
             if reply.begun or not (words := self.openers.bridge()):
                 return
             reply.bridge = f"{reply.turn}-espera", words[0]
-            await self._announce(reply.turn, *reply.bridge)
+            if len(reply.sentences) == bool(reply.opener):  # na tela, ela não entra depois de um texto que ainda vai ser dito
+                await self._announce(reply.turn, *reply.bridge)
             await self._play_ready(reply, reply.bridge[0], words[1])
 
     async def _recite(self, reply: Reply, queue: asyncio.Queue) -> None:
