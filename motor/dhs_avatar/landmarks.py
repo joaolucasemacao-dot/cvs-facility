@@ -80,6 +80,21 @@ def follow(video: Path, on_progress=lambda _: None) -> tuple[np.ndarray, np.ndar
     return gaussian_filter1d(full, sigma=1.2, axis=0, mode="nearest"), seen
 
 
+def detect(images: list[np.ndarray]) -> list[np.ndarray | None]:
+    """Pontos [478, 2] de cada imagem solta, ou None onde nenhum rosto foi visto."""
+    landmarker, mp = create_landmarker(video=False)
+    found = []
+    try:
+        for image in images:
+            result = landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(image, cv2.COLOR_BGR2RGB)))
+            size = [image.shape[1], image.shape[0]]
+            seen = result.face_landmarks
+            found.append(np.array([(p.x, p.y) for p in seen[0]], np.float32) * size if seen else None)
+    finally:
+        landmarker.close()
+    return found
+
+
 def as_face_recognition(points: np.ndarray) -> dict[str, list[tuple[float, float]]]:
     """Mesmo formato que `face_recognition.face_landmarks` devolve."""
     return {name: [tuple(map(float, points[i])) for i in index] for name, index in POINTS_68.items()}

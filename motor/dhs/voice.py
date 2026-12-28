@@ -24,6 +24,7 @@ from .store import ProfileStore
 
 log = logging.getLogger("dhs.voice")
 VOICE_RATE = 24_000
+USUAL_CPU = 1.3  # ritmo medido num computador de 4 núcleos sem placa de vídeo
 CONSENT_STYLE = "autorizacao"
 # Medido com 4 vozes sintéticas: mesma voz de 0,983 a 0,997; vozes diferentes de 0,944 a 0,977.
 # O corte barra vozes claramente diferentes sem recusar quem variou o tom. É uma verificação
@@ -120,6 +121,15 @@ def resample(audio: np.ndarray, source: int, target: int) -> np.ndarray:
         return audio
     divisor = int(np.gcd(source, target))
     return resample_poly(audio, target // divisor, source // divisor).astype(np.float32)
+
+
+def rhythm(info: dict) -> float | None:
+    """Segundos de trabalho por segundo de fala. Antes da primeira fala, vale o que um processador comum costuma levar."""
+    return info.get("rtf") or (USUAL_CPU if info.get("device") == "cpu" else None)
+
+
+class NoSound(RuntimeError):
+    """O motor respondeu, mas sem nenhuma fala: acontece com textos muito curtos."""
 
 
 class VoiceStudio:
@@ -372,7 +382,7 @@ class VoiceStudio:
                 parts.append(chunk)
         audio = np.frombuffer(b"".join(parts), "<i2").astype(np.float32) / 32768
         if len(audio) < VOICE_RATE * 0.2 or np.abs(audio).max() < 0.01:
-            raise RuntimeError("O motor de voz não gerou áudio.")
+            raise NoSound("O motor de voz não gerou áudio.")
         elapsed = time.perf_counter() - started
         seconds = len(audio) / VOICE_RATE
         return audio, {

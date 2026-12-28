@@ -1,11 +1,12 @@
 """Prepara o rosto para conversar ao vivo em qualquer computador.
 
 Tudo sai da gravação da pessoa. Quando ouve, o clone é o próprio vídeo dela: piscadas, sorriso e movimentos de
-cabeça de verdade. Quando fala, são outros segundos da gravação, com a boca redesenhada uma única vez, aqui, para
-cada som da fala e para mais de uma posição da cabeça. O navegador só encaixa a imagem certa em cada quadro.
+cabeça de verdade. Quando fala, são outros segundos da gravação, com a boca redesenhada uma única vez, aqui, em todo o
+caminho entre fechada e aberta, entre o bico do "u" e o "i" esticado, e para mais de uma posição da cabeça. Na conversa a
+boca percorre esse caminho de forma contínua: posições vizinhas diferem em um ou dois pontos da imagem.
 Gera em `face/live/`:
   ouvindo.mp4 e falando.mp4  trechos da gravação, em vai e vem, sem emenda visível
-  mouths.webp                todas as bocas numa folha só, com a borda transparente
+  mouths.webp                o caminho da boca numa folha só, com a borda transparente
   live.json                  onde encaixar a boca em cada quadro e por onde passar de um trecho ao outro
 
   python -m dhs_avatar.mouths --face-dir profiles/<id>/face
@@ -13,6 +14,7 @@ Gera em `face/live/`:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import shutil
@@ -27,13 +29,19 @@ import cv2
 import numpy as np
 from dhs_capture.media import run_ffmpeg, tool
 
-from .lips import FPS, WEIGHTS
+from .lips import FPS, OPEN, WIDE
 from .portrait import Portrait
 
-VERSION = 2
+VERSION = 3
+# Posições desenhadas pela rede (medidas de `lips.py`). Entre elas o caminho é completado pelo próprio movimento dos pontos.
+OPENS = (OPEN[0], 0.0, 0.15, 0.35, 0.6, 0.85, OPEN[1])
+WIDES = (WIDE[0], -0.6, 0.0, 0.5, WIDE[1])
+SHAPES = [(opening, width) for opening in OPENS for width in WIDES]
+REST = SHAPES.index((0.0, 0.0))
+WIDE_OPEN = 0.09  # distância entre os lábios em um "á" bem dito, em alturas de rosto
 LONGEST, SHORTEST = 10 * FPS, 5 * FPS // 2
 VIEWS = 3  # posições da cabeça em que a boca é desenhada
-COLUMNS = 8
+COLUMNS = 9
 TURNED = 0.03  # desvio dos pontos firmes, em alturas de rosto: cerca de 15 graus
 MODELS = Path(os.environ.get("GEMEO_MODELOS") or Path(__file__).resolve().parents[1] / "modelos") / "avatar" / "retrato"
 # Pontos que acompanham a cabeça e quase não mexem quando a boca abre.
@@ -266,14 +274,72 @@ def sheet(images: np.ndarray, columns: int = COLUMNS) -> np.ndarray:
     return page
 
 
-def draw(portrait: Portrait, frame: np.ndarray, points: np.ndarray, lips: np.ndarray, rest: int, done) -> tuple:
+def halfway(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """A posição no meio do caminho: cada ponto anda metade, em vez de uma imagem aparecer por cima da outra."""
+    gray = [cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) for image in (a, b)]
+    finder = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    ys, xs = np.mgrid[: a.shape[0], : a.shape[1]].astype(np.float32)
+    moved = []
+    for image, flow in ((a, finder.calc(*gray, None)), (b, finder.calc(*gray[::-1], None))):
+        flow = cv2.GaussianBlur(flow, (0, 0), 2) / 2
+        moved.append(cv2.remap(image, xs - flow[..., 0], ys - flow[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE))
+    return cv2.addWeighted(moved[0], 0.5, moved[1], 0.5, 0)
+
+
+def finer(values: tuple[float, ...]) -> list[float]:
+    """As posições desenhadas e a do meio de cada par."""
+    return [round(v, 4) for a, b in itertools.pairwise(values) for v in (a, (a + b) / 2)] + [values[-1]]
+
+
+def whole_path(crops: list[np.ndarray]) -> list[np.ndarray]:
+    """Das posições desenhadas para o caminho completo: linhas de `finer(OPENS)`, colunas de `finer(WIDES)`."""
+
+    def fill(line: list[np.ndarray]) -> list[np.ndarray]:
+        return [image for a, b in itertools.pairwise(line) for image in (a, halfway(a, b))] + [line[-1]]
+
+    wide = len(WIDES)
+    rows = [fill(crops[i : i + wide]) for i in range(0, len(crops), wide)]
+    columns = [fill(list(column)) for column in zip(*rows, strict=True)]
+    return [column[n] for n in range(len(columns[0])) for column in columns]
+
+
+def measured(crops: list[np.ndarray]) -> list[float]:
+    """Quanto cada linha do caminho abre de verdade a boca *desta* pessoa, na medida de `lips.py`.
+
+    O mesmo deslocamento abre muito uma boca grande e quase nada uma pequena; com a medida, um "á" é um "á" em qualquer rosto."""
+    from . import landmarks
+
+    middle = finer(WIDES).index(0.0)
+    knots = finer(OPENS)
+    for row, points in enumerate(landmarks.detect(crops[middle :: len(finer(WIDES))])):
+        if knots[row] <= 0 or points is None:
+            continue
+        gap = np.linalg.norm(points[13] - points[14]) / np.linalg.norm(points[10] - points[152])
+        knots[row] = round(float(np.clip(gap / WIDE_OPEN, 0.5 * knots[row], 1.5 * knots[row])), 4)
+    for row in range(1, len(knots)):
+        knots[row] = max(knots[row], round(knots[row - 1] + 0.02, 4))
+    return knots
+
+
+def draw(portrait: Portrait, frame: np.ndarray, points: np.ndarray, done) -> tuple:
     face = portrait.read(frame, points)
     crops = []
-    for change in lips:
-        crops.append(portrait.draw(face, face.with_lips(change - lips[rest])))
+    for shape in SHAPES:
+        crops.append(portrait.draw(face, face.with_mouth(*shape)))
         done()
-    crops = same_light(crops, rest, face.crop)
-    return cut_out(crops, face.matrix, mouth_mask(points, frame.shape[:2]))
+    crops = whole_path(same_light(crops, REST, face.crop))
+    return *cut_out(crops, face.matrix, mouth_mask(points, frame.shape[:2])), measured(crops)
+
+
+def head(points: np.ndarray) -> dict:
+    """Onde ficam a cabeça, o pescoço e as sobrancelhas, para o rosto acompanhar a fala."""
+    size = float(np.linalg.norm(points[10] - points[152]))
+    down = (points[152] - points[10]) / size
+    where = {
+        "center": (points[10] + points[152]) / 2, "neck": points[152] + 0.3 * size * down, "nose": points[4],
+        "brows": points[[105, 334]].mean(0),
+    }  # fmt: skip
+    return {"size": round(size, 1), **{name: np.round(place, 1).tolist() for name, place in where.items()}}
 
 
 # ── arquivos ────────────────────────────────────────────────────────────
@@ -386,10 +452,10 @@ def load_plan(face_dir: Path, draft: Path, tallest: int) -> Plan:
     return plan
 
 
-def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], count: int, rest: int) -> None:
-    high, wide = (max(images.shape[axis] for images, _ in parts) for axis in (1, 2))
+def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple]) -> None:
+    high, wide = (max(images.shape[axis] for images, *_ in parts) for axis in (1, 2))
     images = np.concatenate([
-        np.pad(p, ((0, 0), (0, high - p.shape[1]), (0, wide - p.shape[2]), (0, 0))) for p, _ in parts
+        np.pad(p, ((0, 0), (0, high - p.shape[1]), (0, wide - p.shape[2]), (0, 0))) for p, *_ in parts
     ])  # fmt: skip
     building = face_dir / "live.parcial"
     shutil.rmtree(building, ignore_errors=True)
@@ -401,9 +467,10 @@ def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], count: 
         shutil.copyfile(draft / f"{name}.mp4", building / f"{name}.mp4")
     views = plan.views[: len(parts)]
     live = {
-        "version": VERSION, "fps": FPS, "width": plan.size[0], "height": plan.size[1], "rest": rest,
-        "mouth": {"count": count, "columns": COLUMNS, "width": wide, "height": high},
-        "at": [corner for _, corner in parts],
+        "version": VERSION, "fps": FPS, "width": plan.size[0], "height": plan.size[1],
+        "mouth": {"open": parts[0][2], "wide": finer(WIDES), "columns": COLUMNS, "width": wide, "height": high},
+        "head": head(plan.points[plan.views[0]]),
+        "at": [corner for _, corner, _ in parts],
         "clips": {
             name: {"frames": place(plan.points, orders[name], views), "meet": meeting(plan.points, orders[name], orders[other])}
             for name, other in zip(names, names[::-1], strict=True)
@@ -435,8 +502,6 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
     if front_only:
         plan.views = plan.views[:1]
     todo = [n for n in range(len(plan.views)) if not (draft / f"vista{n}.npz").exists()]
-    with np.load(WEIGHTS) as weights:
-        lips, rest = weights["lips"].astype(np.float64), int(weights["rest"])
     clips = [draft / f"{name}.mp4" for name in plan.orders]
     if not all(clip.exists() for clip in clips):
         tell(0.12, "Montando os seus gestos")
@@ -451,7 +516,7 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
         found = []
         for n in range(count):
             with np.load(draft / f"vista{n}.npz") as view:
-                found.append((view["images"], tuple(map(int, view["corner"]))))
+                found.append((view["images"], tuple(map(int, view["corner"])), view["open"].tolist()))
         return found
 
     if todo:
@@ -468,20 +533,20 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
             # Só o ritmo de agora: no começo a voz também usa o processador, e a conta sairia pessimista.
             # Com a primeira posição da cabeça já dá para conversar; é esse tempo que interessa a quem espera.
             views = 1 if ready == 0 else len(plan.views) - ready
-            left = (recent[-1] - recent[0]) / (len(recent) - 1) * (len(lips) * views - done)
+            left = (recent[-1] - recent[0]) / (len(recent) - 1) * (len(SHAPES) * views - done)
             what = "dá para testar em" if ready == 0 else "falta"
             wait = f", {what} cerca de {round(left / 60)} min" if left >= 90 and done >= 6 else ""
-            tell(0.15 + 0.8 * (ready + done / len(lips)) / len(plan.views), f"Desenhando a sua boca em cada som da fala{wait}")
+            tell(0.15 + 0.8 * (ready + done / len(SHAPES)) / len(plan.views), f"Desenhando a sua boca falando{wait}")
 
         frame = read_frames(face_dir / plan.video, {plan.views[n]}, plan.size)[plan.views[n]]
-        images, corner = draw(portrait, frame, plan.points[plan.views[n]], lips, rest, drawn)
-        np.savez(draft / "parte.npz", images=images, corner=corner)
+        images, corner, opening = draw(portrait, frame, plan.points[plan.views[n]], drawn)
+        np.savez(draft / "parte.npz", images=images, corner=corner, open=opening)
         (draft / "parte.npz").replace(draft / f"vista{n}.npz")
         if n == 0 and len(plan.views) > 1:
-            publish(face_dir, draft, plan, parts(1), len(lips), rest)
+            publish(face_dir, draft, plan, parts(1))
             report(stage="conversa", frames=sum(map(len, plan.orders.values())))
     tell(0.95, "Montando o rosto da conversa")
-    publish(face_dir, draft, plan, parts(len(plan.views)), len(lips), rest)
+    publish(face_dir, draft, plan, parts(len(plan.views)))
     shutil.rmtree(draft, ignore_errors=True)
     report(stage="concluido", progress=1.0, frames=sum(map(len, plan.orders.values())))
 

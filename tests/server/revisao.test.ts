@@ -238,26 +238,36 @@ test('Joe retoma UMA vez quem parou de responder (horário comercial, dentro das
   } finally { await s.close(); }
 });
 
-test('limite de gasto por cliente: a revenda recebe aviso no celular em 100% (uma vez) e o Joe continua atendendo', async () => {
+test('limite de gasto por cliente: a revenda recebe aviso no celular em 80% e em 100% (uma vez cada) e o Joe continua atendendo', async () => {
   const pushes: string[] = [];
-  const s = await start(cfg(), (c) => {
+  const s = await start(cfg(), async (c) => {
     if (c.url.startsWith('https://push.test/')) { pushes.push(c.url); return new Response('', { status: 201 }); }
-    if (c.url === 'https://api.anthropic.test/v1/messages') return msg([{ type: 'text', text: 'ok' }], 'end_turn');
+    if (c.url === 'https://api.anthropic.test/v1/messages') return json({ ...(await msg([{ type: 'text', text: 'ok' }], 'end_turn').json() as object), usage: { input_tokens: 1_000_000, output_tokens: 5 } });
   });
   try {
     await s.api('/api/push/inscrever', { method: 'POST', body: JSON.stringify({ inscricao: inscricao('https://push.test/revenda') }) });
+    s.app.tarefas(); // depois das 19h sai antes o resumo do dia, que não entra na conta
+    await new Promise((r) => setTimeout(r, 200));
+    pushes.length = 0;
     const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Loja Limite', agentes: ['joe'] }) })).json() as { id: string; usuario: string; senha: string };
     assert.equal((await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ limiteReais: -1 }) })).status, 400);
-    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ limiteReais: 0.00001, cotacao: 5.5 }) });
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ limiteReais: 1000, cotacao: 5.5 }) });
     const { token } = await (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', body: JSON.stringify({ usuario: c.usuario, senha: c.senha }) })).json() as { token: string };
     const ia = () => fetch(`${s.url}/c/${c.id}/api/ai/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'x-cvs-agente': 'joe', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 5, messages: [{ role: 'user', content: 'oi' }] }) });
     await ia();
+    const { gastoReais: gasto } = (await (await s.api('/api/clientes')).json() as { clientes: { gastoReais: number }[] }).clientes[0];
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ limiteReais: gasto * 1.2 }) });
     s.app.tarefas(); s.app.tarefas();
     await until(() => pushes.length >= 1);
     await new Promise((r) => setTimeout(r, 100));
-    assert.equal(pushes.length, 1, 'avisa uma vez só');
+    assert.equal(pushes.length, 1, 'avisa uma vez só em 80%');
+    await ia();
+    s.app.tarefas(); s.app.tarefas();
+    await until(() => pushes.length >= 2);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(pushes.length, 2, 'e uma vez só em 100%, mesmo já tendo avisado em 80%');
     assert.equal((await ia()).status, 200, 'o Joe continua funcionando acima do limite');
     const lista = await (await s.api('/api/clientes')).json() as { clientes: { limiteReais: number; gastoReais: number }[] };
-    assert.equal(lista.clientes[0].limiteReais, 0.00001);
+    assert.equal(lista.clientes[0].limiteReais, gasto * 1.2);
   } finally { await s.close(); }
 });

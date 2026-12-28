@@ -2,7 +2,8 @@
 
 O celular recebe só o vídeo pronto. Os trechos e as bocas foram feitos uma única vez, na criação do clone
 (`dhs_avatar/mouths.py`), a partir da gravação da própria pessoa; aqui eles são escolhidos e encaixados.
-Os gestos (aceno, sorriso, piscadas) são sempre os que a pessoa fez: nada é sorteado para parecer vivo.
+Os gestos (aceno, sorriso, piscadas) são sempre os que a pessoa fez, e enquanto o clone fala a cabeça acompanha a força
+da voz (`dhs_avatar/lips.py`): nada é sorteado para parecer vivo.
 """
 from __future__ import annotations
 
@@ -12,8 +13,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from dhs_avatar.lips import decode
+from dhs_avatar.mouths import VERSION
+
 TROCA = 7  # quadros para passar de um trecho ao outro
 ADIANTE = 1
+MALHA = 8  # o movimento da cabeça é calculado de 8 em 8 pontos e completado entre eles
+# Com o gesto no máximo: inclinação em radianos; o resto em alturas de rosto.
+INCLINA, DESCE, VIRA, FUNDO, SOBRANCELHA = 0.04, 0.02, 0.014, 0.018, 0.017
 
 
 def _suave(valor: float, alvo: float, passo: float) -> float:
@@ -47,22 +54,24 @@ class Trecho:
 class Rosto:
     def __init__(self, pasta: Path):
         dados = json.loads((pasta / "live.json").read_text(encoding="utf-8"))
+        if dados.get("version") != VERSION:
+            raise ValueError("Este clone foi criado em uma versão anterior do rosto. Refaça a criação para conversar com ele.")
         self.fps, self.largura, self.altura = dados["fps"], dados["width"], dados["height"]
-        self.descanso = dados["rest"]
         folha = cv2.imread(str(pasta / "mouths.webp"), cv2.IMREAD_UNCHANGED)
         if folha is None or folha.shape[2] != 4:
             raise ValueError("as imagens da boca não abriram")
         boca = dados["mouth"]
-        self.bocas = boca["count"]
-        self._cantos = dados["at"]
+        self._aberturas, self._larguras = boca["open"], boca["wide"]
+        self._por_vista = len(self._aberturas) * len(self._larguras)
+        self._cantos, self._cabeca = dados["at"], dados["head"]
         a, w = boca["height"], boca["width"]
-        # Cor já multiplicada pela transparência: a borda não ganha um halo escuro ao ser girada.
         self._folha = []
-        for i in range(self.bocas * len(self._cantos)):
+        for i in range(self._por_vista * len(self._cantos)):
             y, x = i // boca["columns"] * a, i % boca["columns"] * w
-            peca = folha[y : y + a, x : x + w].astype(np.float32)
-            alfa = peca[..., 3:] / 255
-            self._folha.append(np.dstack([peca[..., :3] * alfa, alfa]).astype(np.float32))
+            self._folha.append(folha[y : y + a, x : x + w, :3].copy())
+            if i % self._por_vista == 0:  # a borda é a mesma para todas as bocas de uma posição da cabeça
+                alfa = folha[y : y + a, x : x + w, 3:].astype(np.float32) / 255
+                self._alfas = [*getattr(self, "_alfas", []), alfa]
         self.trechos = {
             nome: Trecho(pasta / f"{nome}.mp4", t["frames"], t["meet"]) for nome, t in dados["clips"].items()
         }  # fmt: skip
@@ -72,7 +81,8 @@ class Rosto:
         self._indo: tuple[str, int, int] | None = None  # trecho, quadro, quantos já passaram
         self._reacao: str | None = None
         self._calado = 10**6
-        self.mostrada = self._antes = self.descanso
+        self.mostrada = np.zeros(2)  # abertura e largura da boca
+        self.gesto = np.zeros(4)  # cabeça: desce, inclina, vira; sobrancelha: sobe
         self._presenca = 0.0
         self._pesos = [float(i == 0) for i in range(len(self._cantos))]
 
@@ -83,12 +93,15 @@ class Rosto:
             return True
         return False
 
-    def quadro(self, boca: int | None) -> np.ndarray:
-        """O próximo quadro em BGR. `boca`: índice, ou None quando o clone está calado."""
-        falando = boca is not None and 0 <= boca < self.bocas
+    def quadro(self, boca: int | None, gesto: list[int] | None = None) -> np.ndarray:
+        """O próximo quadro em BGR. `boca` e `gesto` como em `LipStream`; None quando o clone está calado."""
+        falando = boca is not None and boca >= 0
         self._calado = 0 if falando else self._calado + 1
         self._escolher(falando)
-        self._antes, self.mostrada = self.mostrada, boca if falando else self.descanso
+        self.mostrada = np.array(decode(boca)) if falando else self.mostrada * 0.55
+        # Entre uma frase e outra a cabeça volta ao lugar devagar, sem tranco.
+        alvo = np.array(gesto, float) / 100 if gesto else np.zeros(4)
+        self.gesto += (alvo - self.gesto) * (0.5 if gesto else 0.12)
         self._presenca = _suave(self._presenca, float(falando), 1 / 3 if falando else 1 / 8)
         imagem = self._pintar(self.atual, self.posicao)
         if self._indo:
@@ -125,7 +138,7 @@ class Rosto:
         trecho = self.trechos[nome]
         imagem = trecho.imagem(indice)
         if not self._presenca:
-            return imagem
+            return self._mover(imagem, trecho.quadros[indice % trecho.total][1:7])
         vista, *encaixes = trecho.quadros[indice % trecho.total]
         self._pesos = [_suave(p, float(i == vista), 0.25) for i, p in enumerate(self._pesos)]
         soma = sum(self._pesos) or 1.0
@@ -146,10 +159,9 @@ class Rosto:
         for (i, peso), m in zip(partes, cantos, strict=True):
             m = m.copy()
             m[:, 2] -= [x0, y0]
-            base = i * self.bocas
-            peca = self._folha[base + self.mostrada]
-            if self._antes != self.mostrada:  # meio caminho no quadro da troca: a boca desliza em vez de saltar
-                peca = cv2.addWeighted(peca, 0.65, self._folha[base + self._antes], 0.35, 0)
+            base = i * self._por_vista
+            peca = self._boca(base) * self._alfas[i]
+            peca = np.dstack([peca, self._alfas[i]])
             camada = cv2.warpAffine(peca, m, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR) * peso
             tinta = camada if tinta is None else tinta + camada
         tinta *= self._presenca
@@ -157,4 +169,47 @@ class Rosto:
         area *= 1 - tinta[..., 3:]
         area += tinta[..., :3]
         imagem[y0:y1, x0:x1] = np.clip(area, 0, 255).astype(np.uint8)
+        return self._mover(imagem, encaixes[:6])
+
+    def _boca(self, base: int) -> np.ndarray:
+        """A boca na posição exata, entre as quatro vizinhas da folha."""
+        n = len(self._larguras)
+        linha = float(np.interp(self.mostrada[0], self._aberturas, range(len(self._aberturas))))
+        coluna = float(np.interp(self.mostrada[1], self._larguras, range(n)))
+        a, c = min(int(linha), len(self._aberturas) - 2), min(int(coluna), n - 2)
+        lado = lambda k: cv2.addWeighted(  # noqa: E731
+            self._folha[base + k * n + c], 1 - (coluna - c), self._folha[base + k * n + c + 1], coluna - c, 0
+        )
+        return cv2.addWeighted(lado(a), 1 - (linha - a), lado(a + 1), linha - a, 0, dtype=cv2.CV_32F)
+
+    # ── cabeça ──────────────────────────────────────────────────────────
+
+    def _mover(self, imagem: np.ndarray, encaixe: list[float]) -> np.ndarray:
+        """Inclina e desloca a cabeça em torno do pescoço. O corpo e o fundo ficam; no meio, a imagem cede aos poucos."""
+        if np.abs(self.gesto).max() < 0.02:
+            return imagem
+        desce, inclina, vira, sobe = self.gesto
+        c, tamanho = self._cabeca, self._cabeca["size"]
+        m = np.array(encaixe, np.float64).reshape(2, 3)
+        volta = cv2.invertAffineTransform(m)
+        alcance = 1.25 * tamanho * np.sqrt(abs(np.linalg.det(m[:, :2])))
+        meio = m[:, :2] @ c["center"] + m[:, 2]
+        x0, y0 = np.maximum((meio - alcance) // MALHA * MALHA, 0).astype(int)
+        x1, y1 = min(self.largura, int(meio[0] + alcance)), min(self.altura, int(meio[1] + alcance))
+        xs, ys = np.meshgrid(np.arange(x0, x1 + MALHA, MALHA), np.arange(y0, y1 + MALHA, MALHA))
+        ponto = np.stack([xs, ys], -1) @ volta[:, :2].T + volta[:, 2]
+        d = lambda onde, largo, alto: (((ponto - onde) / tamanho / [largo, alto]) ** 2).sum(-1)  # noqa: E731
+        longe = np.sqrt(d(c["center"], 0.62, 0.68))
+        peso = np.clip((1.75 - longe) / 0.75, 0, 1)
+        peso = (peso * peso * (3 - 2 * peso))[..., None]
+        frente = np.exp(-d(c["nose"], 0.3, 0.36))[..., None]
+        testa = np.exp(-d(c["brows"], 0.34, 0.09))[..., None]
+        giro = (ponto - c["neck"]) @ np.array([[0, 1], [-1, 0]]) * INCLINA * inclina
+        anda = peso * (giro + tamanho * np.array([VIRA * vira, DESCE * desce]))
+        anda = anda + tamanho * (frente * [FUNDO * vira, FUNDO * desce] - testa * [0, SOBRANCELHA * max(0, sobe)])
+        mapa = np.stack([xs, ys], -1) - [x0, y0] - anda @ m[:, :2].T
+        amplia = np.array([[MALHA, 0, 0], [0, MALHA, 0]], np.float64)
+        mapa = cv2.warpAffine(mapa.astype(np.float32), amplia, (x1 - x0, y1 - y0), borderMode=cv2.BORDER_REPLICATE)
+        area = imagem[y0:y1, x0:x1]
+        imagem[y0:y1, x0:x1] = cv2.remap(area, mapa, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
         return imagem

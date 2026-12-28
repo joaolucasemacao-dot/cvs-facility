@@ -19,8 +19,8 @@ eles **anunciam**, e não de medição nossa. Para uma comparação justa, a mes
 | Semelhança facial | Vídeo da própria pessoa | Fora da boca, os pixels são da gravação | Cópia treinada com cerca de 2 min de vídeo | Forte |
 | Textura da pele | Gravação; a boca vem de quadros da pessoa | 720 linhas. Boca um pouco mais suave que o resto | HeyGen pede gravação em 1080p. Beyond Presence: 1080p, segundo listas de terceiros | Boa, com resolução menor |
 | Olhos | Da gravação | Não seguem quem fala | Tavus: olhar e emoção gerados na hora | Naturais, mas não reagem |
-| Lábios | 56 posições da boca da pessoa, escolhidas pelo som a cada 40 ms | Boca 40 ms antes do som; correspondência de 0,63 com o volume da fala. Abertura mais comum: 1,7 a 2,9% da altura do rosto | Boca e rosto inteiro gerados juntos | Boa; perde em sons rápidos |
-| Cabeça | Trechos da gravação, trocados quando a posição coincide | 9° de giro e 5° de inclinação numa conversa | Movimento gerado conforme a fala | Natural, mas se repete |
+| Lábios | Movimento contínuo, desenhado com a boca da pessoa: 35 posições por posição da cabeça e o caminho entre elas. O som diz a abertura e a largura a cada 40 ms | Em vozes que o programa nunca ouviu: correspondência de 0,79 na abertura e 0,81 na largura; 87% dos fechamentos de “p”, “b” e “m” pegos | Boca e rosto inteiro gerados juntos | Boa. A língua não é desenhada à parte |
+| Cabeça | Trechos da gravação e, por cima, o gesto que acompanha a força da voz: desce na sílaba forte e muda de inclinação entre as frases | 9° de giro e 5° de inclinação da gravação, mais 2° a 3° do gesto | Movimento gerado conforme a fala | Natural. O fundo colado à cabeça cede um pouco |
 | Microexpressões | Só as gravadas | Sorriso leve quase constante (0,62 a 0,77 de 1) | Tavus Phoenix-4: emoção controlada ao vivo | **Abaixo** |
 | Piscadas | Da gravação | 10 a 14 por minuto; uma pessoa pisca de 10 a 20 | Geradas | Forte |
 | Expressão ao escutar | Trecho “escutando”, com aceno | Acena em pausas do outro | HeyGen usa também um trecho gravado escutando. Tavus reage ao que ouve | Igual ao HeyGen, abaixo do Tavus |

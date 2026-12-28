@@ -18,6 +18,8 @@ import threading
 import time
 from collections import OrderedDict, deque
 from collections.abc import Iterator
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -75,6 +77,19 @@ def params_for(request: SpeechRequest) -> SpeechParams:
         top_k=int(20 + 60 * request.expressiveness),
         language=request.language,
     )
+
+
+# Às vezes o motor sorteia um começo mudo e a frase inteira sai vazia; quem ouve só percebe um buraco.
+QUIET = 0.008  # volume (rms) abaixo do qual ainda não há voz
+MUTE = 0.7  # segundos sem voz no começo da frase que mostram que ela saiu muda
+TAKES = 5  # vezes que a mesma frase é tentada
+LEAD = int(0.04 * SAMPLE_RATE)
+
+
+def voice_starts(block: np.ndarray) -> int | None:
+    """Onde a voz começa em `block`, em amostras, ou None se ele é todo silêncio."""
+    steps = [i for i in range(0, len(block), LEAD) if np.sqrt(np.mean(block[i : i + LEAD] ** 2)) > QUIET]
+    return max(0, steps[0] - LEAD) if steps else None
 
 
 class Line:
@@ -208,7 +223,7 @@ class VoiceService:
                 yield np.zeros(int(request.pause * SAMPLE_RATE), np.float32)
             shaper = match.Shaper(request.speed * tuning.get("speed", 1.0), guide, tuning.get("gains"))
             fade = np.linspace(0, 1, 240, dtype=np.float32)  # 10 ms: evita estalo no início
-            for block in self.engine.stream(sentence, prompt, params, cancel):
+            for block in self._audible(sentence, prompt, params, cancel):
                 entry["first_audio_ms"] = entry["first_audio_ms"] or round((time.perf_counter() - started) * 1000)
                 if fade is not None:
                     block = block.copy()
@@ -230,6 +245,26 @@ class VoiceService:
             current = (elapsed - entry["first_audio_ms"] / 1000) / seconds
             self.rtf = current if self.rtf is None else 0.5 * self.rtf + 0.5 * current
         entry.update(total_ms=round(elapsed * 1000), audio_ms=round(seconds * 1000), cancelled=cancel.is_set())
+
+    def _audible(self, sentence: str, prompt, params: SpeechParams, cancel: threading.Event) -> Iterator[np.ndarray]:
+        """A frase a partir da primeira voz: a espera muda do começo não sai, e um começo que não vira voz é refeito."""
+        for take in range(1, TAKES + 1):
+            silent, speaking = 0, False
+            with closing(self.engine.stream(sentence, prompt, params, cancel)) as blocks:
+                for block in blocks:
+                    if not speaking:
+                        start = voice_starts(block)
+                        if start is None:
+                            silent += len(block)
+                            if silent >= MUTE * SAMPLE_RATE:
+                                break
+                            continue
+                        speaking, block = True, block[start:]
+                    yield block
+            if speaking or cancel.is_set():
+                return
+            log.info("frase muda, refeita (%d de %d)", take, TAKES)
+            params = replace(params, temperature=0.9)  # o mesmo sorteio tende a dar no mesmo silêncio
 
     def measure(self, profile: str) -> None:
         """Descobre o ritmo deste computador antes da primeira conversa, que já precisa dele para não engasgar."""

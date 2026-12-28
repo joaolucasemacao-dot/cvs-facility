@@ -1,9 +1,9 @@
-"""Da voz para a boca, em tempo real e sem placa de vídeo.
+"""Da voz para o rosto, em tempo real e sem placa de vídeo.
 
-O MuseTalk desenha uma boca nova por quadro, e isso só é rápido em placa de vídeo. Aqui ele trabalha uma única
-vez, quando o rosto é criado: desenha a boca da própria pessoa em cada uma das posições de `lips.npz`
-(ver `mouths.py`). Na conversa, uma rede pequena lê o som e diz qual dessas posições mostrar a cada 40 ms.
-A rede foi treinada por `train_lips.py` para imitar o que o MuseTalk faria com o mesmo som.
+Uma rede pequena lê o som e diz, a cada 40 ms, quanto a boca está aberta e quão larga ou arredondada ela está
+("i" estica, "u" arredonda, "p" fecha). São duas medidas contínuas: a boca passa por todas as posições do caminho,
+como a de uma pessoa, em vez de saltar entre imagens. A cabeça e as sobrancelhas acompanham a força da voz.
+Quem desenha é `mouths.py`, uma única vez, quando o rosto é criado. A rede foi treinada por `train_lips.py`.
 """
 from __future__ import annotations
 
@@ -19,9 +19,25 @@ HOP = 240  # 10 ms
 WINDOW = 720  # 30 ms
 MELS = 48
 BEFORE, AFTER = 14, 12  # contexto de cada quadro, em passos de 10 ms
-STICKINESS = 0.5  # quanto custa trocar de boca: evita tremedeira
 PAUSE = 5.5  # quão abaixo da fala (em log de energia, ~24 dB) o som conta como pausa
+# Abertura: 0 é a boca em descanso, 1 um "á" bem dito, negativo os lábios apertados de "p" e "m".
+# Largura: 0 é o descanso, -1 o bico de "u", 1 o "i" esticado.
+OPEN, WIDE = (-0.3, 1.2), (-1.25, 1.0)
+ARTICULATION = 1.65  # a rede acerta o som e encolhe o movimento, como toda média; aqui ele volta ao tamanho da fala
+RELAXED = -0.3  # quem fala solta um pouco os cantos: sem isso, o sorriso da gravação ficaria preso na fala inteira
+STEPS = 63  # cada medida viaja como um número de 0 a 63
 WEIGHTS = Path(__file__).with_name("lips.npz")
+
+
+def encode(opening: float, width: float) -> int:
+    parts = ((min(max(v, low), high) - low) / (high - low) for v, (low, high) in ((opening, OPEN), (width, WIDE)))
+    first, second = (round(p * STEPS) for p in parts)
+    return first * (STEPS + 1) + second
+
+
+def decode(code: int) -> tuple[float, float]:
+    first, second = divmod(code, STEPS + 1)
+    return OPEN[0] + first / STEPS * (OPEN[1] - OPEN[0]), WIDE[0] + second / STEPS * (WIDE[1] - WIDE[0])
 
 
 @lru_cache(1)
@@ -50,10 +66,10 @@ class LipReader:
             part = lambda name: data[name].astype(np.float32)  # noqa: E731
             self.layers = [(part(f"w{i}"), part(f"b{i}")) for i in range(int(data["layers"]))]
             self.mean, self.scale = data["mean"], data["scale"]
-            self.poses = data["poses"].astype(np.float32)  # posição de cada boca no espaço das bocas
-            self.rest = int(data["rest"])  # boca fechada
+        self.rest = encode(0, 0)  # boca em descanso
 
-    def pose(self, windows: np.ndarray) -> np.ndarray:
+    def shape(self, windows: np.ndarray) -> np.ndarray:
+        """[quadros, 2]: abertura e largura."""
         x = (windows - self.mean) / self.scale
         for index, (weight, bias) in enumerate(self.layers):
             x = x @ weight + bias
@@ -61,19 +77,24 @@ class LipReader:
                 x = np.maximum(x, 0.1 * x)
         return x
 
-    def start(self) -> LipStream:
-        return LipStream(self)
+    def start(self, head: Head | None = None) -> LipStream:
+        """`head`: o movimento da cabeça de uma frase continua na seguinte."""
+        return LipStream(self, head)
 
 
 class LipStream:
-    """Recebe o som de uma frase aos pedaços e devolve as bocas dos quadros já decididos."""
+    """Recebe o som de uma frase aos pedaços e devolve as bocas dos quadros já decididos.
 
-    def __init__(self, reader: LipReader):
+    `heads` acompanha as bocas: para cada quadro, o quanto a cabeça desce, inclina e vira e a sobrancelha sobe (-100 a 100)."""
+
+    def __init__(self, reader: LipReader, head: Head | None = None):
         self.reader = reader
         self.done = 0  # quadros já devolvidos
         self.began: float | None = None  # em que segundo da resposta esta frase começa
+        self.heads: list[list[int]] = []  # os gestos dos últimos quadros devolvidos
         self._received = 0
-        self._mouth = reader.rest
+        self._mouth = np.zeros(2)
+        self._head = head or Head()
         self._loudest = -4.0  # a fala mais forte até agora; o começo vale para uma voz bem baixa
         # Silêncio antes do começo, na conta exata para o quadro 0 ter contexto.
         self._audio = np.zeros(BEFORE * HOP + WINDOW // 2, np.float32)
@@ -89,6 +110,7 @@ class LipStream:
         return self._decide(np.zeros((AFTER + 5) * HOP + WINDOW, np.float32), total)
 
     def _decide(self, audio: np.ndarray, limit: int) -> list[int]:
+        self.heads = []
         self._audio = np.concatenate([self._audio, audio])
         fresh = spectrum(self._audio)
         self._audio = self._audio[len(fresh) * HOP :]
@@ -101,16 +123,53 @@ class LipStream:
         windows = np.stack([self._mels[i * step : i * step + size] for i in range(count)]).reshape(count, -1)
         self._mels = self._mels[count * step :]
         self.done += count
-        poses, chosen = self.reader.poses, []
+        chosen = []
         # Em volta do instante mostrado: uma consoante muda (p, t, k) é curta demais para contar como pausa.
         near = windows.reshape(count, size, MELS)[:, BEFORE - 5 : BEFORE + 8].mean(2).max(1)
-        for pose, loud in zip(self.reader.pose(windows), near, strict=True):
-            self._loudest = max(self._loudest, float(loud))
-            if loud < self._loudest - PAUSE:
-                self._mouth = self.reader.rest
-                chosen.append(self._mouth)
-                continue
-            cost = ((poses - pose) ** 2).sum(1) + STICKINESS * ((poses - poses[self._mouth]) ** 2).sum(1)
-            self._mouth = int(cost.argmin())
-            chosen.append(self._mouth)
+        for (opening, width), loud in zip(self.reader.shape(windows).astype(float), near.astype(float), strict=True):
+            self._loudest = max(self._loudest - 0.004, loud)
+            strength = min(1.0, max(0.0, 1 + (loud - self._loudest) / PAUSE))  # 0 na pausa, 1 na sílaba mais forte
+            if strength:
+                # Quem fala mais forte abre mais a boca; os lábios que se fecham não dependem disso.
+                opening *= ARTICULATION * (0.72 + 0.4 * strength) if opening > 0 else 1.0
+                target = np.array([opening, width * (0.75 if width > 0 else 1.25) + RELAXED * min(1.0, 2 * strength)])
+            else:
+                target = np.zeros(2)
+            # Diferenças pequenas são amaciadas; um "p" depois de um "a" acontece por inteiro.
+            step_size = np.abs(target - self._mouth)
+            self._mouth = self._mouth + (target - self._mouth) * np.clip(0.45 + step_size * [2.5, 1.2], 0, [1.0, 0.8])
+            chosen.append(encode(*self._mouth))
+            self.heads.append(self._head.next(strength))
         return chosen
+
+
+class Head:
+    """O corpo acompanha a fala: a cabeça desce na sílaba forte e muda de inclinação de uma frase para a outra.
+
+    Tudo sai da força da voz, quadro a quadro; nada é sorteado."""
+
+    def __init__(self):
+        self.fast = self.slow = 0.0
+        self.quiet = 8  # quadros de pausa até agora
+        self.phrase = 0
+        self.pose, self.speed = np.zeros(4), np.zeros(4)
+
+    def next(self, strength: float) -> list[int]:
+        if strength < 0.25:
+            self.quiet += 1
+        else:
+            if self.quiet >= 5:
+                self.phrase += 1
+            self.quiet = 0
+        self.fast += (strength - self.fast) * 0.35
+        self.slow += (strength - self.slow) * 0.06
+        beat = max(0.0, self.fast - self.slow)  # uma sílaba que se destaca do que vinha sendo dito
+        talking = min(1.0, self.slow * 1.6)
+        side = 1 if self.phrase % 2 else -1
+        turn = (1, -0.4, -1, 0.5)[self.phrase % 4]
+        target = np.array([1.9 * beat - 0.35 * talking, 0.75 * side * talking, 0.8 * turn * talking, 2.2 * max(0.0, beat - 0.16)])
+        # Molas: a cabeça tem peso, e a sobrancelha quase nenhum.
+        force, brake = np.array([0.11, 0.018, 0.022, 0.2]), np.array([0.62, 0.26, 0.28, 0.85])
+        self.speed += force * (target - self.pose) - brake * self.speed
+        self.pose = np.clip(self.pose + self.speed, -1, 1)
+        return [round(100 * v) for v in self.pose]

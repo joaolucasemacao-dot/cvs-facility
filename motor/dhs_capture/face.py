@@ -38,7 +38,7 @@ class FaceReading:
 
 def _without_drawing() -> None:
     """O MediaPipe importa o Matplotlib só para desenhar pontos na tela, o que o estúdio não faz. Sem ele, 100 MB a menos."""
-    if importlib.util.find_spec("matplotlib") is None:
+    if "matplotlib" not in sys.modules and importlib.util.find_spec("matplotlib") is None:
         for name in ("matplotlib", "matplotlib.pyplot"):
             sys.modules.setdefault(name, types.ModuleType(name))
 

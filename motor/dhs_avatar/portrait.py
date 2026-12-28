@@ -1,7 +1,7 @@
 """Redesenha o rosto da pessoa com outra posição de boca, nítido e na mesma luz.
 
 Usa as redes do LivePortrait (MIT) na versão ONNX do Ditto (Apache-2.0). A foto de partida é sempre um quadro da
-gravação: pele, barba, olhos e cabelo são os da pessoa. Só os seis pontos da boca mudam.
+gravação: pele, barba, olhos e cabelo são os da pessoa. Só os pontos da boca e do queixo mudam.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 SIZE = 512
-LIPS = [6, 12, 14, 17, 19, 20]
+JAW_DROP, SMILE, UPPER_LIP = 0.052, 0.006, 0.0035  # quanto cada movimento desloca os pontos do rosto
 # Contorno que define o enquadramento: sobrancelhas, laterais e queixo.
 OUTLINE = [70, 63, 105, 66, 107, 336, 296, 334, 293, 300, 234, 93, 132, 58, 172, 136, 149, 152, 378, 365, 397, 288, 361, 323, 454]
 EYES, MOUTH = [33, 133, 362, 263], [61, 291]
@@ -95,7 +95,20 @@ class Face:
         points[:, :2] += self.shift[:2]
         return points[None].astype(np.float32)
 
-    def with_lips(self, change: np.ndarray) -> np.ndarray:
+    def with_mouth(self, opening: float, width: float) -> np.ndarray:
+        """A mesma pessoa com a boca noutra posição, nas medidas de `lips.py`. O resto do rosto fica como está.
+
+        Os pontos são os do LivePortrait: 19 é o queixo, 17 e 20 os lábios, 14 os cantos, 3 e 7 as bochechas."""
         expression = self.expression.copy()
-        expression[LIPS] += change.reshape(len(LIPS), 3)
+        jaw = JAW_DROP * (opening if opening > 0 else 0.35 * opening)
+        expression[19] += [0, jaw, 0.1 * jaw]
+        expression[17, 1] -= 0.1 * jaw
+        # Ao abrir, o lábio de cima também sobe um pouco: aparecem os dentes de cima, como em quem fala.
+        stretch = SMILE * max(0.0, width) + UPPER_LIP * max(0.0, opening)
+        expression[20] += [0, -stretch, -stretch]
+        expression[14, 1] -= stretch
+        pucker = max(0.0, -width)
+        expression[14, 1] += 0.015 * pucker
+        expression[[3, 7], 1] -= 0.0075 * pucker
+        expression[17, 2] -= 0.0075 * pucker
         return expression

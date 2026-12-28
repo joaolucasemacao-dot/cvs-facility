@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 
 import httpx
 import numpy as np
-from dhs_avatar.lips import FPS, LipReader, LipStream
+from dhs_avatar.lips import FPS, Head, LipReader, LipStream
 from dhs_brain.base import Brain, BrainError
 from dhs_brain.calc import solve
 from dhs_brain.memory import Memory, clock_note, note_request
@@ -31,7 +31,7 @@ from dhs_voice.text import speakable
 from fastapi import WebSocket, WebSocketDisconnect
 
 from .openers import Openers
-from .voice import VoiceStudio
+from .voice import VoiceStudio, rhythm
 
 _UNKNOWN = re.compile(
     r"\bessa eu n[ãa]o sei|\bn[ãa]o (?:me )?(?:ensinaram|contaram)|\bningu[ée]m me (?:contou|ensinou)"
@@ -51,7 +51,7 @@ MAX_HISTORY = 16  # mensagens enviadas ao modelo
 SAMPLE_RATE = 24_000
 FIRST_STRETCH, STRETCH = 10, 45  # letras por trecho de fala: 45 são cerca de 3 segundos
 UNSURE = "Isso eu preciso confirmar antes de dizer."
-SLOW_VOICE = 1.5  # segundos de trabalho por segundo de fala: acima disso, só respostas curtas
+SLOW_VOICE = 0.8  # segundos de trabalho por segundo de fala, com a máquina livre: na conversa a voz divide o processador
 
 
 def skip_silence(pcm: bytearray) -> bool:
@@ -80,12 +80,12 @@ class Playback:
     """Quanto áudio o navegador ainda tem para tocar e quanto falta juntar para a fala não engasgar."""
 
     CHARS_PER_SECOND = 13.0
-    BREATHLESS = 1.6  # segundos de trabalho por segundo de fala a partir dos quais não dá para falar aos pedacinhos
-    WORTH = 2.0  # nesse caso, o menor pedaço que sai sozinho, em segundos
+    LONGEST_BREATH = 0.9  # segundos: pausa que ainda parece de quem respira no meio da frase
     RESERVE = 0.3  # os pedaços não chegam em ritmo certo nem quando a voz é mais rápida que a fala
 
     def __init__(self, clock=time.perf_counter):
         self._clock = clock
+        self.rate = self.CHARS_PER_SECOND  # cada pessoa fala num ritmo: a conversa aprende o deste clone
         self._ends = 0.0
         self.total = 0.0  # segundos enviados nesta resposta
 
@@ -97,17 +97,23 @@ class Playback:
         self._ends = max(self._ends, self._clock()) + seconds
         self.total += seconds
 
+    def pause_after(self, piece: float, rest: float, chars: int, rtf: float | None) -> float:
+        """Segundos de silêncio se `piece` sair agora, com `rest` segundos já prontos e `chars` letras por falar."""
+        rtf = rtf or 1.0
+        need = chars / self.rate * (1 - 1 / max(1.0, 1.12 * rtf)) + self.RESERVE
+        return max(0.0, need - rest) * rtf - piece
+
     def cushion(self, chars: int, rtf: float | None) -> float:
         """Segundos de áudio a juntar antes de tocar a frase, para o som nunca alcançar a geração."""
         pace = max(1.0, 1.12 * (rtf or 1.0))  # folga: o processador também cuida de outras coisas
         reserve = 0.0 if rtf and rtf < 0.5 else self.RESERVE
-        return max(0.0, chars / self.CHARS_PER_SECOND * (1 - 1 / pace) + reserve - self.ahead)
+        return max(0.0, chars / self.rate * (1 - 1 / pace) + reserve - self.ahead)
 
 
 def paced(persona: Persona, rtf: float | None) -> Persona:
     """Com voz lenta, respostas longas travariam a conversa. Vale desde antes da primeira pergunta: mudar as instruções
     no meio obrigaria o cérebro a reler tudo."""
-    return replace(persona, pace="curta") if persona.pace == "normal" and (rtf or 0) > SLOW_VOICE else persona
+    return replace(persona, pace="ligeira") if persona.pace in ("normal", "curta") and (rtf or 0) > SLOW_VOICE else persona
 
 
 @dataclass
@@ -124,6 +130,9 @@ class Reply:
     script: str | None = None  # texto pronto para ser dito como está, sem passar pelo cérebro
     guard: RepetitionGuard | None = None  # o que já tinha sido dito antes desta resposta
     opener: tuple[str, np.ndarray] | None = None  # palavra inicial já gravada na voz clonada
+    bridge: tuple[str, str] | None = None  # frase de espera (código e texto): é ouvida, mas não faz parte da resposta
+    voicing: asyncio.Lock = field(default_factory=asyncio.Lock)  # uma frase só entra no som depois de a outra acabar
+    begun: bool = False  # a resposta de verdade já está tocando
     unsure: bool = False  # ia dizer um dado sem fonte e trocou por "vou confirmar"
     text: str = ""
     sentences: dict[str, str] = field(default_factory=dict)
@@ -149,6 +158,9 @@ class Conversation:
         self.speech = speech
         self.detector = TurnDetector(end_silence=end_silence)
         self.end_silence = end_silence
+        self._head = Head()  # o movimento da cabeça continua de uma frase para a outra
+        self._pace_set = False
+        self._rate = Playback.CHARS_PER_SECOND  # letras por segundo na voz deste clone
         self.history: list[dict] = []
         self.messages: list[dict] = []
         self.guard = RepetitionGuard()
@@ -247,7 +259,7 @@ class Conversation:
 
     async def _prepare_brain(self) -> None:
         """O cérebro relê a conversa enquanto ninguém fala; na próxima pergunta, só falta ler a pergunta."""
-        self.persona = paced(self.persona, self._voice_rtf)
+        self._set_pace()
         with contextlib.suppress(BrainError):
             await self.brain.warm_up(build_messages(self.persona, self._recent_history(), "Oi"))
 
@@ -292,9 +304,14 @@ class Conversation:
             known = ("fps", "target_fps", "rtt_ms", "connect_ms", "gaps", "loss", "jitter_ms")
             self.monitor.client = {k: float(data[k]) for k in known if isinstance(data.get(k), int | float)}
 
+    def _set_pace(self) -> None:
+        """Uma vez só: mudar as instruções no meio da conversa obrigaria o cérebro a reler tudo, uns 5 segundos."""
+        if not self._pace_set and self._voice_rtf:
+            self.persona, self._pace_set = paced(self.persona, self._voice_rtf), True
+
     @property
     def _voice_rtf(self) -> float | None:
-        return self.services.services["voice"].info.get("rtf")
+        return rhythm(self.services.services["voice"].info)
 
     @property
     def _answering(self) -> bool:
@@ -396,6 +413,7 @@ class Conversation:
         self.reply = Reply(self.turn, ended_at, confirmed, script=script)
         self.reply.voice_idle.set()
         self.reply.guard = copy.deepcopy(self.guard)
+        self.reply.playback.rate = self._rate
         if confirmed:
             self.reply.released.set()
         self._task = asyncio.create_task(self._answer(self.reply, text, audio))
@@ -490,7 +508,7 @@ class Conversation:
                     self.detector.wait = patience(self._finished, text, self.end_silence)
                 if self._joined:
                     text = f"{self._joined} {text}"
-            self.persona = paced(self.persona, self._voice_rtf)
+            self._set_pace()
             if not await self._wants_to_answer(reply, text, audio):
                 return
             messages = self._messages(text)
@@ -525,14 +543,34 @@ class Conversation:
         """Diz em voz alta o que `compose` for pondo na fila."""
         queue = queue or asyncio.Queue()
         speaker = asyncio.create_task(self._speak(reply, queue))
+        filler = asyncio.create_task(self._fill_the_wait(reply)) if reply.opener and reply.script is None else None
         try:
             await compose(queue)
             await queue.put(None)
             await speaker
         finally:
+            if filler:
+                filler.cancel()
+                await asyncio.gather(filler, return_exceptions=True)
             if not speaker.done():
                 speaker.cancel()
                 await asyncio.gather(speaker, return_exceptions=True)
+
+    async def _fill_the_wait(self, reply: Reply) -> None:
+        """O começo acabou e a resposta ainda não veio: ele diz mais uma frase curta, uma vez só."""
+        await reply.released.wait()
+        while not reply.playback.total:
+            await asyncio.sleep(0.05)
+        # Uma pausa pequena depois do começo é natural; se a resposta chegar nela, a frase de espera não sai.
+        while not reply.begun and reply.playback.ahead > 0:
+            await asyncio.sleep(0.03)
+        await asyncio.sleep(0.35)
+        async with reply.voicing:
+            if reply.begun or not (words := self.openers.bridge()):
+                return
+            reply.bridge = f"{reply.turn}-espera", words[0]
+            await self._announce(reply.turn, *reply.bridge)
+            await self._play_ready(reply, reply.bridge[0], words[1])
 
     async def _recite(self, reply: Reply, queue: asyncio.Queue) -> None:
         stream = SentenceStream()
@@ -561,9 +599,10 @@ class Conversation:
     def _who_i_am(self, text: str) -> tuple[str, np.ndarray] | None:
         """A apresentação já está gravada na voz do clone: a quem pergunta quem ele é, ela sai na hora."""
         intro = getattr(self.openers, "intro", "")
-        if intro and (truth := disclosure(self.persona, text)) and truth in intro and (sound := self.openers.sounds.get(intro)) is not None:
-            return intro, sound
-        return None
+        truth = disclosure(self.persona, text)
+        if not intro or not truth or truth not in intro or (sound := self.openers.sounds.get(intro)) is None or not len(sound):
+            return None
+        return intro, sound
 
     def _messages(self, text: str) -> list[dict]:
         notes = [note for note in (clock_note(text), self._sight_note(), self.instruction) if note]
@@ -744,10 +783,18 @@ class Conversation:
         body = self.voice.request_body(text, self.speech, sentence_id)
         cushion = reply.playback.cushion(len(text), self._voice_rtf) * SAMPLE_RATE * 2  # em bytes
         held, said, made, rtf = bytearray(), 0, 0, self._voice_rtf
-        lips = self.lips.start() if self.lips else None
+        lips = self.lips.start(self._head) if self.lips else None
         started = time.perf_counter()
-        first, early = None, 0
-        await self._when_confirmed(reply, self._audio_begin, reply.turn, sentence_id)
+        first, early, playing = None, 0, False
+
+        async def play(pcm: bytes) -> None:
+            nonlocal playing
+            async with reply.voicing:
+                if not playing:
+                    playing = reply.begun = True
+                    await self._when_confirmed(reply, self._audio_begin, reply.turn, sentence_id)
+                await self._when_confirmed(reply, self._play, reply, pcm, lips)
+
         waiting = self.take_turns and reply.playback.ahead < 0.15  # alguém espera: a frase começa direto na voz
         async with self.services.http.stream(
             "POST", self.voice.url + "/stream", json=body, timeout=httpx.Timeout(180, connect=5)
@@ -759,7 +806,8 @@ class Conversation:
                     first, early = time.perf_counter() - started, len(chunk)
                 held += chunk
                 made += len(chunk)
-                if cushion and made - early >= SAMPLE_RATE * 2:
+                dry = playing and reply.playback.ahead <= 0  # o som acabou no meio da frase: junta de novo, para não picotar
+                if (cushion or dry) and made - early >= SAMPLE_RATE * 2:
                     # O ritmo desta frase vale mais que o da última medição, para cima e para baixo: uma medida feita com a
                     # máquina cheia fazia a pessoa esperar segundos à toa.
                     now, sound = time.perf_counter() - started - first, (made - early) / 2 / SAMPLE_RATE
@@ -771,35 +819,43 @@ class Conversation:
                 # a espera pelo resto cai onde qualquer pessoa pararia.
                 whole = len(held) >= cushion
                 cut = len(held) // 2 * 2 if whole else breath(held) if reply.playback.ahead < 0.1 else 0
-                # Muito lenta, cada pausa viraria um buraco maior que a fala: só sai um pedaço que valha a espera.
-                if not whole and (rtf or 0) > Playback.BREATHLESS and cut < Playback.WORTH * SAMPLE_RATE * 2:
-                    cut = 0
+                if cut and not whole:
+                    # Duas palavras e um buraco são piores que esperar: antes do começo, a frase de espera cobre o silêncio.
+                    piece, rest = cut / 2 / SAMPLE_RATE, (len(held) - cut) / 2 / SAMPLE_RATE
+                    if reply.playback.pause_after(piece, rest, self._left(text, said + cut), rtf) > Playback.LONGEST_BREATH:
+                        cut = 0
                 if cut:
-                    await self._when_confirmed(reply, self._play, reply, bytes(held[:cut]), lips)
+                    await play(bytes(held[:cut]))
                     del held[:cut]
+                    said += cut
                     if not whole:
-                        said += cut
                         cushion = reply.playback.cushion(self._left(text, said), rtf) * SAMPLE_RATE * 2
                     else:
                         cushion = 0
         if first is None:
             raise RuntimeError("o motor de voz não gerou áudio")
+        if (seconds := made / 2 / SAMPLE_RATE) > 1.5:
+            self._rate = 0.6 * self._rate + 0.4 * min(18.0, max(11.0, len(text) / seconds))
         reply.metrics.setdefault("tts_first_ms", round(first * 1000))
         reply.metrics.setdefault("tts_sentence_ms", round((time.perf_counter() - started) * 1000))
         if len(held) > 1:
-            await self._when_confirmed(reply, self._play, reply, bytes(held[: len(held) // 2 * 2]), lips)
+            await play(bytes(held[: len(held) // 2 * 2]))
         if lips:
             await self._when_confirmed(reply, self._last_mouths, reply, lips)
         await self._when_confirmed(reply, self._audio_end, reply.turn, sentence_id)
 
-    @staticmethod
-    def _left(text: str, said: int) -> int:
+    def _left(self, text: str, said: int) -> int:
         """Letras que ainda faltam falar, pelo som que já saiu."""
-        return max(0, len(text) - round(said / 2 / SAMPLE_RATE * Playback.CHARS_PER_SECOND))
+        return max(0, len(text) - round(said / 2 / SAMPLE_RATE * self._rate))
 
     async def _speak_opener(self, reply: Reply, sentence_id: str) -> None:
-        lips = self.lips.start() if self.lips else None
-        pcm = (reply.opener[1].clip(-1, 1) * 32767).astype("<i2").tobytes()
+        async with reply.voicing:
+            await self._play_ready(reply, sentence_id, reply.opener[1])
+
+    async def _play_ready(self, reply: Reply, sentence_id: str, sound: np.ndarray) -> None:
+        """Toca uma frase já gravada na voz clonada."""
+        lips = self.lips.start(self._head) if self.lips else None
+        pcm = (sound.clip(-1, 1) * 32767).astype("<i2").tobytes()
         await self._when_confirmed(reply, self._audio_begin, reply.turn, sentence_id)
         await self._when_confirmed(reply, self._play, reply, pcm, lips)
         if lips:
@@ -828,18 +884,19 @@ class Conversation:
 
     async def _send_mouths(self, reply: Reply, lips: LipStream, first: int, mouths: list[int]) -> None:
         if mouths:
-            await self.send("mouth", turn=reply.turn, at=round(lips.began + first / FPS, 4), ids=mouths)
+            await self.send("mouth", turn=reply.turn, at=round(lips.began + first / FPS, 4), ids=mouths, heads=lips.heads)
 
     async def _sentence_started(self, sentence_id: str, turn: int | None = None) -> None:
         reply = self.reply
-        if not reply or sentence_id not in reply.sentences or (turn is not None and turn != reply.turn):
+        waiting = bool(reply and reply.bridge and reply.bridge[0] == sentence_id)
+        if not reply or not (waiting or sentence_id in reply.sentences) or (turn is not None and turn != reply.turn):
             return
         if not reply.heard:
             reply.metrics["first_audio_ms"] = round((time.perf_counter() - reply.ended_at) * 1000)
             if self.session:
                 await self._voice_timing(reply, sentence_id)
             await self.send("metrics", turn=reply.turn, metrics=reply.metrics)
-        if sentence_id not in reply.heard:
+        if not waiting and sentence_id not in reply.heard:
             reply.heard.append(sentence_id)
         await self.set_state("falando")
 

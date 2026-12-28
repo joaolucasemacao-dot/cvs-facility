@@ -24,6 +24,8 @@ HUMOR = {
 }
 PACE = {
     "curta": ("Responda em uma ou duas frases curtas.", 90),
+    # Para voz lenta: o conteúdo começa uns 2 segundos antes. Em 18 perguntas, acertou o mesmo que "curta".
+    "ligeira": ("Responda em uma ou duas frases, cada uma com no máximo doze palavras.", 90),
     "normal": ("Responda em duas a quatro frases.", 190),
     "detalhada": ("Pode se estender quando o assunto pedir, em até oito frases.", 380),
 }

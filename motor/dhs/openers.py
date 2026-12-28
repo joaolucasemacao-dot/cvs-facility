@@ -13,16 +13,27 @@ from pathlib import Path
 
 import numpy as np
 
-from .voice import VOICE_RATE, VoiceStudio
+from .voice import VOICE_RATE, NoSound, VoiceStudio, rhythm
 
 log = logging.getLogger("dhs.openers")
 THINKING = ("Bom,", "Então,", "Olha,")
 GREETING, REACTION, FOLLOWING, WELCOME = "Oi!", "Ah,", "Entendi.", "Imagina!"
 WORDS = (*THINKING, REACTION, FOLLOWING, GREETING, WELCOME)
-# Num processador lento a palavrinha acaba antes de a resposta chegar: o clone pensa em voz alta, como todo mundo.
-PHRASES = ("Bom, deixa eu ver.", "Olha, deixa eu pensar.", "Então, vamos lá.")
-SLOW_VOICE = 1.1  # segundos de trabalho por segundo de fala
+# Sem placa de vídeo a palavrinha acaba antes de a resposta chegar: o clone mostra que entendeu e pensa em voz alta,
+# como todo mundo. Nenhuma destas frases responde, concorda ou promete nada: isso fica para o cérebro.
+ASKED = (
+    "Entendi o que você quis dizer. Deixa eu te explicar.",
+    "Boa pergunta. Deixa eu pensar um pouquinho.",
+    "Certo, entendi a sua pergunta. Vamos lá.",
+    "Olha, deixa eu te responder direitinho.",
+)
+TOLD = ("Entendi o que você quis dizer.", "Certo, entendi o seu ponto.", "Ah, sim, entendi. Deixa eu pensar nisso.")
+# Se nem assim o resto chegou, ele preenche a espera uma vez, em vez de ficar parado olhando.
+BRIDGES = ("Deixa eu organizar a ideia aqui, pra ficar bem claro.", "É só um instantinho, que eu já te respondo.")
+PHRASES = (*ASKED, *TOLD, *BRIDGES)
+INSTANT_VOICE = 0.5  # mais rápida que isso, a resposta chega antes de uma frase inteira fazer falta
 TRIES = 3
+LONGEST = dict.fromkeys(PHRASES, 4.2)
 GREETINGS = re.compile(r"^(oi+|olá|ola|opa|e aí|e ai|alô|bom dia|boa tarde|boa noite)\b", re.I)
 THANKS = re.compile(r"\b(obrigad[oa]|valeu|agradeço)\b", re.I)
 GOODBYES = re.compile(r"\b(tchau|até (mais|logo|amanhã|breve)|adeus|falou)\b", re.I)
@@ -54,7 +65,7 @@ class Openers:
         self.voice = voice
         self.sounds: dict[str, np.ndarray] = {}
         self._key: str | None = None
-        self._last = self._before = ""
+        self._last, self._used, self._bridged = "", [], ""
         self.intro = ""  # como ele se apresenta: longo e sempre igual, então também fica pronto
 
     @property
@@ -75,7 +86,8 @@ class Openers:
 
     @property
     def slow(self) -> bool:
-        return (self.voice.services.services["voice"].info.get("rtf") or 0) > SLOW_VOICE
+        """A voz demora o bastante para a pessoa perceber a espera."""
+        return (rhythm(self.voice.services.services["voice"].info) or 0) > INSTANT_VOICE
 
     def load(self, speech: dict) -> str | None:
         """O que já foi gravado nesta voz, sem gerar nada."""
@@ -103,23 +115,27 @@ class Openers:
         if not (key := self.load(speech)):
             return
         path = self.folder / f"{key}.npz"
-        for texts in ((self.intro,) if self.intro else (), WORDS, PHRASES if (self.slow if phrases is None else phrases) else ()):
+        sayings = PHRASES if (self.slow if phrases is None else phrases) else ()
+        for texts in ((self.intro,) if self.intro else (), WORDS, sayings):
             missing = [text for text in texts if text not in self.sounds]
             for text in missing:
                 takes = []
-                for _ in range(1 if text == self.intro else TRIES):
+                for _ in range(1 if text == self.intro else 2 if text in PHRASES else TRIES):
                     if stop():
                         return
                     try:
                         audio, _ = await self.voice.synthesize(text, speech)
-                    except RuntimeError:
+                    except NoSound:
                         continue  # às vezes o modelo engole uma palavra tão curta; a próxima tentativa vale
-                    if (take := trim(audio, 12 if text == self.intro else 2.4 if text in PHRASES else 0.85)) is not None:
+                    except RuntimeError as error:  # guardar "vazio" agora calaria estas frases para sempre
+                        log.warning("começos de resposta ficam para depois: %s", error)
+                        return
+                    if (take := trim(audio, 12 if text == self.intro else LONGEST.get(text, 0.85))) is not None:
                         takes.append(take)
                 if self._current(speech) != key:
                     return
                 # A do meio em duração: nem engolida, nem arrastada. Vazio quando nenhuma serviu, para não tentar sempre.
-                self.sounds[text] = sorted(takes, key=len)[len(takes) // 2] if takes else np.zeros(0, np.float32)
+                self.sounds[text] = sorted(takes, key=len)[(len(takes) - 1) // 2] if takes else np.zeros(0, np.float32)
             if missing:
                 np.savez(path, **self.sounds)
                 log.info("começos de resposta prontos: %s", " | ".join(t for t in missing if len(self.sounds[t])))
@@ -134,12 +150,28 @@ class Openers:
         elif GREETINGS.match(text):
             options = [GREETING]
         elif QUESTIONS.search(text):
-            options = [w for w in (*(PHRASES if self.slow else ()), *THINKING) if w != self._last]
-            options.sort(key=lambda w: (w in THINKING, w == self._before))
+            options = self._fresh(ASKED, text) + [w for w in THINKING if w != self._last]
         else:
-            options = [w for w in (REACTION, FOLLOWING) if w != self._last]
+            options = self._fresh(TOLD, text) + [w for w in (REACTION, FOLLOWING) if w != self._last]
         for word in options:
             if len(self.sounds.get(word, ())):
-                self._last, self._before = word, self._last
+                self._last, self._used = word, [*self._used, word][-6:]
                 return word, self.sounds[word]
+        return None
+
+    def _fresh(self, phrases: tuple[str, ...], heard: str) -> list[str]:
+        """As frases inteiras, da que faz mais tempo que não é usada. Para "sério?" ou "e aí?", elas seriam demais."""
+        if not self.slow or len(heard.split()) < 4:
+            return []
+        when = {phrase: index for index, phrase in enumerate(self._used)}
+        return sorted((p for p in phrases if p != self._last), key=lambda p: when.get(p, -1))
+
+    def bridge(self) -> tuple[str, np.ndarray] | None:
+        """Mais uma frase curta para quem ainda está esperando."""
+        if not self.slow:
+            return None
+        for phrase in sorted(BRIDGES, key=lambda p: p == self._bridged):
+            if len(self.sounds.get(phrase, ())):
+                self._bridged = phrase
+                return phrase, self.sounds[phrase]
         return None

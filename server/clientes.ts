@@ -390,8 +390,10 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
         if (l.limite_reais && l.limite_reais > 0) {
           const gasto = gastoUS(a.db) * (l.cotacao || 5.5);
           const nivel = gasto >= l.limite_reais ? 100 : gasto >= l.limite_reais * 0.8 ? 80 : 0;
-          const marca = `${new Date().toISOString().slice(0, 7)}:${nivel}`;
-          if (nivel && (l.alerta ?? '') < marca) {
+          const mes = new Date().toISOString().slice(0, 7);
+          const marca = `${mes}:${nivel}`;
+          const [mesAvisado, avisado] = (l.alerta ?? '').split(':');
+          if (nivel && (mesAvisado !== mes || Number(avisado) < nivel)) {
             db.prepare('UPDATE clientes SET alerta = ? WHERE id = ?').run(marca, id);
             const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             avisar(nivel === 100 ? `💸 ${l.nome} passou do limite de IA` : `⚠️ ${l.nome} usou 80% do limite de IA`, `Gasto no mês: ${brl(gasto)} de ${brl(l.limite_reais)}. O Joe continua atendendo; ajuste o plano se precisar.`);

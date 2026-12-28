@@ -34,7 +34,7 @@ class Som:
         self.turno = -1
         self.itens: deque = deque()
         self.tocado = 0  # amostras desta resposta que já saíram
-        self.bocas: list[tuple[float, list[int]]] = []
+        self.bocas: list[tuple[float, list[int], list]] = []
 
     def limpar(self, turno: int) -> None:
         self.turno = turno
@@ -46,12 +46,13 @@ class Som:
         if turno > self.turno:
             self.limpar(turno)
 
-    def boca(self) -> int | None:
+    def boca(self) -> tuple[int, list[int] | None] | None:
+        """A boca e o gesto da cabeça no som que está saindo agora."""
         agora = self.tocado / TAXA + PASSO / 2
-        for comeco, ids in reversed(self.bocas):
+        for comeco, ids, gestos in reversed(self.bocas):
             if agora >= comeco:
                 indice = int((agora - comeco) / PASSO)
-                return ids[indice] if indice < len(ids) else None
+                return (ids[indice], gestos[indice] if indice < len(gestos) else None) if indice < len(ids) else None
         return None
 
     def puxar(self) -> tuple[np.ndarray | None, list[tuple]]:
@@ -249,8 +250,8 @@ class Palco:
     async def _tocar(self, pedaco: np.ndarray) -> None:
         await self.audio.capture_frame(rtc.AudioFrame(pedaco.tobytes(), TAXA, 1, AMOSTRAS))
 
-    def _desenhar(self, boca: int | None) -> rtc.VideoFrame:
-        imagem = self.rosto.quadro(boca)
+    def _desenhar(self, boca: tuple | None) -> rtc.VideoFrame:
+        imagem = self.rosto.quadro(*(boca or (None,)))
         if imagem.shape[0] != self.altura:
             imagem = cv2.resize(imagem, (self.largura, self.altura), interpolation=cv2.INTER_AREA)
         selo, forca = self._selo
@@ -288,7 +289,7 @@ class Palco:
         elif tipo in ("mouth", "audio_begin", "audio_end", "audio_complete") and turno >= self.som.turno:
             self.som.novo_turno(turno)
             if tipo == "mouth":
-                self.som.bocas.append((dado["at"], dado["ids"]))
+                self.som.bocas.append((dado["at"], dado["ids"], dado.get("heads") or []))
             elif tipo == "audio_begin":
                 self.som.itens.append(("inicio", turno, dado["id"]))
             elif tipo == "audio_complete":
