@@ -920,7 +920,7 @@ class Conversation:
             if deal and (instead := deal.fix(clean, self._pushes, question)):
                 if instead in reply.text:
                     return
-                clean = instead
+                clean, lost = instead, True  # o resto continuaria uma oferta que não existe
             if self.strict and invented_detail(clean, sources):
                 if reply.unsure:
                     return

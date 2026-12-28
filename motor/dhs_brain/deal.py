@@ -120,9 +120,12 @@ class Deal:
         elif now == before:
             say = f"Mantenha {money(now)}, o valor que você já ofereceu, com simpatia.{no} Diga que já é o melhor que consegue e ofereça levar o pedido para a equipe."
         else:
-            trade = self.trades[min(pushes - 2, len(self.trades) - 1)] if self.trades else ""
+            trade = self.trade(pushes)
             say = f"Comece por “Olha...”.{no} Ofereça {money(now)}{f', em troca disto: {trade}' if trade else ''}. Pergunte se assim fica bom." + (" Diga que é o melhor que consegue." if now == self.floor else "")
         return say + SPOKEN
+
+    def trade(self, pushes: int) -> str:
+        return self.trades[min(pushes - 2, len(self.trades) - 1)] if self.trades and pushes > 1 else ""
 
     def fix(self, sentence: str, pushes: int, question: str) -> str | None:
         """O que dizer no lugar de uma frase que prometeria menos do que o permitido agora; None se ela está certa."""
@@ -133,7 +136,12 @@ class Deal:
         off = re.search(r"\b(?:descont|abat|tir|menos)\w*", plain) and (cut or [v for v in amounts(sentence) if 0 < v < 0.2 * self.price and self.price - v < now])
         bid = next((v for v in amounts(question) if 0.2 * self.price <= v < now), None)
         gives_in = bid is not None and _ACCEPTS.search(plain) and not denies and not any(v >= now for v in amounts(sentence))
-        back = now < self.price and self.price in amounts(sentence) and now not in amounts(sentence)  # voltou atrás no que ofereceu
+        back = now < self.price and any(now < v <= self.price for v in amounts(sentence)) and now not in amounts(sentence)  # voltou atrás no que ofereceu
+        # Cedeu no preço e esqueceu, ou trocou, o que pediria de volta: o modelo pequeno já deu a visita extra em vez de tirar.
+        if now < self.allowed(pushes - 1) and now in amounts(sentence) and _PRESSURE.search(_plain(question)):
+            words = [w[:3] for w in re.findall(r"\w{3,}", _plain(self.trade(pushes)))]
+            if not all(re.search(rf"\b{w}", plain) for w in words):
+                return self.stand(pushes)
         if denies and not off or not (low or off or gives_in or back):
             return None
         return self.stand(pushes)
@@ -141,4 +149,6 @@ class Deal:
     def stand(self, pushes: int) -> str:
         """O valor que vale agora, dito sem depender do modelo."""
         now = self.allowed(pushes)
+        if trade := now < self.price and self.trade(pushes):
+            return f"Olha... consigo fazer por {money(now)}, com uma condição: {trade}. Fica bom assim?"
         return f"Olha... o melhor que eu consigo agora é {money(now)}." if now < self.price else f"Esse valor eu não consigo. O preço é {money(now)}."

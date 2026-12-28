@@ -32,7 +32,7 @@
   "teste": "Movimento da boca comparado com o som, pelo horário em que cada um chega ao convidado.",
   "resultado": "A boca se move de forma contínua. Em vozes que o programa nunca ouviu, pega 87% dos momentos de lábios fechados. O rosto inteiro muda conforme a conversa: sorri mostrando os dentes, se preocupa, se surpreende, acena e pisca. Nas falas longas ele diz “Entendi.” ou “Pode falar.”. O fundo fica parado enquanto cabeça, ombros e tronco se mexem. Fica abaixo dos melhores serviços pagos em variedade de expressão.",
   "evidencia": "docs/gemeo/QUALIDADE.md",
-  "erros": "A boca antiga trocava entre poucas imagens e parecia uma sequência de fotos. O rosto não reagia ao assunto.",
+  "erros": "A boca antiga dava trancos em 5,7% dos quadros e o “u” parecia um beijo. Medida contra gente falando, caiu para 2,2%; em gente é 1,1%. O rosto não reagia ao assunto.",
   "correcoes": "A boca foi refeita e vale para todos os clones; os antigos precisam ser criados de novo. As reações dependem de palavras claras: ele não lê a emoção na voz."
  },
  {

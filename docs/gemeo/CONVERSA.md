@@ -51,6 +51,32 @@ modular: ouvido, cérebro, voz e rosto são peças diferentes, que trabalham ao 
 não espera uma etapa inteira acabar para começar a outra. Mas a expressão é escolhida por regras a partir do que foi dito e do tom, e não
 criada por um modelo. Não é a mesma tecnologia, e não dizemos que é.
 
+## A boca, medida contra gente falando
+
+O defeito estava em dois lugares. A **forma** de cada boca saía de uma conta feita à mão, e o “u” virava beijo. E o **ritmo** dava trancos:
+a boca pulava mais de um terço da abertura de um quadro para o outro.
+
+As duas coisas foram refeitas a partir do Ditto (Apache-2.0), uma rede que aprendeu com pessoas falando. Ela ouviu 28 minutos de vozes
+sintéticas, e medimos quanto cada ponto do rosto anda. O Ditto só ensinou: ele não roda na conversa, que continua leve.
+Conferido em 22 falas de vozes que não entraram em treino nenhum:
+
+| | Antes | Agora | Gente (Ditto) |
+| --- | --- | --- | --- |
+| Quadros com tranco | 5,7% | 2,2% | 1,1% |
+| Velocidade média da boca | 0,099 | 0,084 | 0,081 |
+| Largura no “u” / no “i” | -0,64 / 0,12 | -0,71 / 0,51 | -0,95 / 0,93 |
+| Lábios fechados pegos em “p”, “b” e “m” | 80% | 79% | não se aplica |
+
+**O que ainda falta para a Nuance.** Ela cria o rosto inteiro a cada instante. Aqui a boca é desenhada antes, em 35 posições por posição da
+cabeça, e o programa percorre o caminho entre elas. Por isso a língua não aparece sozinha, os dentes de baixo mudam pouco, e o “i” ainda estica
+menos do que em gente. Gerar o rosto inteiro ao vivo, como ela, pede placa de vídeo.
+
+**Conferido em conversa de verdade**, com os rostos novos, na mesma máquina de 4 núcleos e sem placa de vídeo: 25 quadros por segundo, nenhuma
+travada, primeiro som em 1,04 s no meio de 5 respostas e 2,0 s no pior de cada dez, resposta em si em 2,6 s, imagem 25 ms antes do som.
+Gravar a tela na mesma máquina derruba para 12 quadros por segundo e 1,9 s: é o peso da gravação, e mostra que a máquina trabalha no limite.
+
+Rostos criados antes continuam conversando com a boca antiga. Refazer a criação dá a eles a boca nova.
+
 ## Como a conversa funciona
 
 1. **Ouvir.** O microfone chega sem parar, com eco e ruído reduzidos no aparelho. A transcrição parcial sai enquanto a pessoa fala.

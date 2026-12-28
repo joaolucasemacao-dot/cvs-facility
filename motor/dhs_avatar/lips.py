@@ -31,11 +31,12 @@ OPEN, WIDE = (-0.3, 1.0), (-1.0, 1.0)
 ARTICULATION = 1.12
 AJAR = 0.08  # entre um som e outro os lábios não se encostam: só o "p", o "b" e o "m" fecham
 HOLD = 10  # quadros em que a boca ainda fica entreaberta depois da última sílaba
-PULL, SPRING = np.array([0.65, 0.55, 0.65]), 0.3  # a boca acelera e freia, em vez de partir de repente
+PULL, SPRING = np.array([0.65, 0.7, 0.65]), 0.3  # a boca acelera e freia, em vez de partir de repente
 CLOSING = 0.85  # e fecha mais depressa do que abre
-RELAXED = -0.12  # quem fala solta um pouco os cantos: sem isso, o sorriso da gravação ficaria preso na fala inteira
+# A média da rede também encolhe a largura: aqui ela volta ao tamanho de gente, que arredonda o "o" e o "u" e estica o "i".
+ROUND_OR_WIDE, RELAXED = 1.3, 0.1
 # Numa conversa a boca quase nunca chega ao "á" inteiro nem ao bico fechado: perto destes limites ela vai cedendo.
-WIDEST, ROUNDEST = 0.95, 0.85
+WIDEST, ROUNDEST = 0.95, 0.95
 # Quem dá os pêsames não estica a boca: os cantos se juntam, na fala e na pausa, conforme o rosto fica sério.
 GRAVE = 0.7
 CORDIAL = 0.2  # o rosto de quem conversa de boa vontade, sem chegar a sorrir
@@ -161,10 +162,10 @@ class LipStream:
                 if not shuts:
                     ajar = AJAR * strength
                     opening = ajar + (1 - ajar) * ease(opening * ARTICULATION * (0.72 + 0.4 * strength), WIDEST)
-                width = 0.75 * width if width > 0 else 0.95 * width
-                width += RELAXED * min(1.0, 2 * strength) - grave
+                width = ROUND_OR_WIDE * width + RELAXED * min(1.0, 2 * strength)
                 bitten = min(1.0, max(0.0, (bitten - 0.2) / 0.45))
-                target = np.array([opening * (1 - bitten), max(width, -ease(-width, ROUNDEST)), bitten])
+                width = ease(width, WIDEST) if width > 0 else -ease(-width, ROUNDEST)
+                target = np.array([opening * (1 - bitten), max(-1.0, width - grave), bitten])
             else:
                 self._quiet += 1
                 target = np.array([AJAR * max(0.0, 1 - self._quiet / HOLD), -grave, 0.0])

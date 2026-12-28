@@ -87,6 +87,9 @@ O diagnóstico completo, com o que foi medido em cada etapa e a comparação de 
 | 50 | Alta | O lugar ficava preso depois que a pessoa saía, e quem voltava na hora era recusado | Cliente sem atendimento | 8 s para liberar, e a conversa nova espera a antiga terminar | Corrigido, com teste |
 | 51 | Média | A diferença entre som e imagem nunca era medida | Indicador vazio | Conta feita pela espera de cada um no aparelho | Corrigido |
 | 52 | Média | “Adicionar pergunta” enviava o formulário | Personagem salva pela metade | Botão corrigido | Corrigido |
+| 53 | Alta | A forma da boca era uma conta feita à mão, e o movimento pulava de um quadro para o outro | A fala parecia travada, e o “u” parecia um beijo | Forma e ritmo medidos em gente falando (ver CONVERSA.md) | Corrigido: trancos de 5,7% para 2,2% dos quadros |
+| 54 | Alta | O cérebro local às vezes escrevia o próprio raciocínio e ele era falado | A pessoa ouviria “o usuário está tentando negociar” | A frase é reconhecida e cortada antes da voz | Corrigido, com teste |
+| 55 | Alta | Nada impedia o cérebro de oferecer um desconto que a empresa não autorizou | Prejuízo e promessa falsa | Uma conta decide o menor valor de cada momento. A frase abaixo dele, ou que esquece a troca combinada, é substituída | Corrigido, com teste |
 
 ## O que já estava bom e foi mantido
 
