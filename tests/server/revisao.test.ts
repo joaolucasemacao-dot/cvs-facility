@@ -1,11 +1,13 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import webpush from 'web-push';
 import { createECDH, createHmac, randomBytes } from 'node:crypto';
-import { digitando, json, start, until } from './helpers.ts';
+import { digitando, json, start, until, wait } from './helpers.ts';
 import { parseWebhook } from '../../server/whatsapp.ts';
 import { parseInstagram } from '../../server/igdm.ts';
 import { resumoDoDia } from '../../server/push.ts';
 import { readState } from '../../server/state.ts';
+import { custoUS } from '../../src/lib/precos.ts';
 
 process.env.TZ = 'America/Sao_Paulo';
 process.env.NODE_ENV = 'test';
@@ -16,6 +18,12 @@ const cfg = () => ({ anthropic: { key: 'sk-ant-revenda', base: 'https://api.anth
 const msg = (content: unknown[], stop: string) => json({ id: 'm', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } });
 // inscrição de notificação válida (chave pública P-256 de verdade, como um navegador gera)
 const inscricao = (endpoint: string) => { const e = createECDH('prime256v1'); e.generateKeys(); return { endpoint, keys: { p256dh: e.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') } }; };
+// títulos dos avisos de limite enviados (o corpo vai cifrado, então lê antes de cifrar); ignora os outros avisos,
+// como o resumo do dia, que também sai pelas tarefas de fundo depois das 19h
+const avisosDeLimite = (t: TestContext) => {
+  const m = t.mock.method(webpush, 'generateRequestDetails');
+  return () => m.mock.calls.map((c) => (JSON.parse(String(c.arguments[1])) as { titulo: string }).titulo).filter((x) => x.includes('limite de IA'));
+};
 
 test('cliente entra com usuário e senha (gerados no painel); senha errada não entra; senha nova derruba a antiga', async () => {
   const s = await start(cfg());
@@ -238,7 +246,8 @@ test('Joe retoma UMA vez quem parou de responder (horário comercial, dentro das
   } finally { await s.close(); }
 });
 
-test('limite de gasto por cliente: a revenda recebe aviso no celular em 100% (uma vez) e o Joe continua atendendo', async () => {
+test('limite de gasto por cliente: a revenda recebe aviso no celular em 100% (uma vez) e o Joe continua atendendo', async (t) => {
+  const avisos = avisosDeLimite(t);
   const pushes: string[] = [];
   const s = await start(cfg(), (c) => {
     if (c.url.startsWith('https://push.test/')) { pushes.push(c.url); return new Response('', { status: 201 }); }
@@ -253,11 +262,53 @@ test('limite de gasto por cliente: a revenda recebe aviso no celular em 100% (um
     const ia = () => fetch(`${s.url}/c/${c.id}/api/ai/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'x-cvs-agente': 'joe', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 5, messages: [{ role: 'user', content: 'oi' }] }) });
     await ia();
     s.app.tarefas(); s.app.tarefas();
-    await until(() => pushes.length >= 1);
-    await new Promise((r) => setTimeout(r, 100));
-    assert.equal(pushes.length, 1, 'avisa uma vez só');
+    await until(() => avisos().length >= 1 && pushes.length >= 1);
+    await wait(100);
+    assert.deepEqual(avisos(), ['💸 Loja Limite passou do limite de IA'], 'avisa uma vez só');
     assert.equal((await ia()).status, 200, 'o Joe continua funcionando acima do limite');
     const lista = await (await s.api('/api/clientes')).json() as { clientes: { limiteReais: number; gastoReais: number }[] };
     assert.equal(lista.clientes[0].limiteReais, 0.00001);
+  } finally { await s.close(); }
+});
+
+test('limite de gasto: avisa em 80% e depois em 100% no mesmo mês, uma vez cada, e recomeça no mês seguinte', async (t) => {
+  // última noite do mês em Brasília (em UTC já é janeiro) e depois das 19h (o resumo do dia também sai)
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-31T21:30:00-03:00') });
+  const avisos = avisosDeLimite(t);
+  let entrada = 0;
+  const s = await start(cfg(), (c) => {
+    if (c.url.startsWith('https://push.test/')) return new Response('', { status: 201 });
+    if (c.url === 'https://api.anthropic.test/v1/messages') return json({ id: 'm', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: entrada, output_tokens: 0 } });
+  });
+  try {
+    await s.api('/api/push/inscrever', { method: 'POST', body: JSON.stringify({ inscricao: inscricao('https://push.test/revenda') }) });
+    const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Loja Limite', agentes: ['joe'] }) })).json() as { id: string; usuario: string; senha: string };
+    // limite = o custo de 1 milhão de tokens de entrada
+    const limiteReais = custoUS({ modelo: 'claude-haiku-5-5', entrada: 1_000_000, saida: 0, cache_lido: 0, cache_criado: 0 }) * 5.5;
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ limiteReais, cotacao: 5.5 }) });
+    const { token } = await (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', body: JSON.stringify({ usuario: c.usuario, senha: c.senha }) })).json() as { token: string };
+    const gastar = async (tokens: number) => {
+      entrada = tokens;
+      const r = await fetch(`${s.url}/c/${c.id}/api/ai/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'x-cvs-agente': 'joe', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 5, messages: [{ role: 'user', content: 'oi' }] }) });
+      assert.equal(r.status, 200);
+      await r.text();
+      s.app.tarefas(); s.app.tarefas();
+      await wait(50);
+    };
+    const marca = () => (s.db.prepare('SELECT alerta FROM clientes WHERE id = ?').get(c.id) as { alerta: string | null }).alerta;
+    const de80 = '⚠️ Loja Limite usou 80% do limite de IA', de100 = '💸 Loja Limite passou do limite de IA';
+    await gastar(500_000);
+    assert.deepEqual(avisos(), [], '50%: ainda não avisa');
+    await gastar(350_000);
+    assert.deepEqual(avisos(), [de80]);
+    assert.equal(marca(), '2026-12:80');
+    await gastar(200_000);
+    assert.deepEqual(avisos(), [de80, de100], 'quem já recebeu o de 80% recebe o de 100%');
+    assert.equal(marca(), '2026-12:100');
+    await gastar(200_000);
+    assert.equal(avisos().length, 2, 'não repete no mesmo mês');
+    t.mock.timers.setTime(new Date('2027-01-02T10:00:00-03:00').getTime());
+    await gastar(850_000);
+    assert.deepEqual(avisos(), [de80, de100, de80], 'mês novo, conta nova');
   } finally { await s.close(); }
 });

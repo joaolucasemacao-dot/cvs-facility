@@ -4,6 +4,7 @@ import { custoUS } from '../src/lib/precos.ts';
 // do Claude da revenda (o cliente usa, mas não vê nem troca). O cliente instala o app pelo link.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cifrar, decifrar } from './credenciais.ts';
+import { mesAtual } from './consumo.ts';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -124,7 +125,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   if (!cols.includes('limite_reais')) db.exec('ALTER TABLE clientes ADD COLUMN limite_reais REAL; ALTER TABLE clientes ADD COLUMN cotacao REAL; ALTER TABLE clientes ADD COLUMN alerta TEXT;');
   if (!cols.includes('telefone')) db.exec('ALTER TABLE clientes ADD COLUMN telefone TEXT; ALTER TABLE clientes ADD COLUMN revivido INTEGER;');
   /** gasto de IA do cliente no mês, em US$ (preços da API) */
-  const gastoUS = (cdb: DB) => { try { const mes = new Date().toISOString().slice(0, 7); return (cdb.prepare('SELECT modelo, entrada, saida, cache_lido, cache_criado FROM consumo WHERE dia LIKE ?').all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[]).reduce((a, r) => a + custoUS(r), 0); } catch { return 0; } };
+  const gastoUS = (cdb: DB) => { try { const mes = mesAtual(); return (cdb.prepare('SELECT modelo, entrada, saida, cache_lido, cache_criado FROM consumo WHERE dia LIKE ?').all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[]).reduce((a, r) => a + custoUS(r), 0); } catch { return 0; } };
   const tentativas = new Map<string, { n: number; desde: number }>();
   /** define usuário (se ainda não tem) e uma senha nova; guarda a senha cifrada para o painel poder mostrar de novo */
   function darAcesso(id: string, nome: string, escolhido?: string, senhaPronta?: string): void {
@@ -175,7 +176,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     let empresa = '';
     let conversas = 0;
     if (app) {
-      const mes = new Date().toISOString().slice(0, 7);
+      const mes = mesAtual();
       try {
         const rows = app.db.prepare("SELECT modelo, SUM(entrada) entrada, SUM(saida) saida, SUM(cache_lido) cache_lido, SUM(cache_criado) cache_criado, SUM(chamadas) chamadas FROM consumo WHERE dia LIKE ? GROUP BY modelo").all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number; chamadas: number }[];
         consumo = {
@@ -388,9 +389,11 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
         if (l.limite_reais && l.limite_reais > 0) {
           const gasto = gastoUS(a.db) * (l.cotacao || 5.5);
           const nivel = gasto >= l.limite_reais ? 100 : gasto >= l.limite_reais * 0.8 ? 80 : 0;
-          const marca = `${new Date().toISOString().slice(0, 7)}:${nivel}`;
-          if (nivel && (l.alerta ?? '') < marca) {
-            db.prepare('UPDATE clientes SET alerta = ? WHERE id = ?').run(marca, id);
+          // último aviso, gravado como AAAA-MM:nivel; o nível é comparado como número (como texto, '80' > '100')
+          const mes = mesAtual();
+          const [mesAvisado = '', nivelAvisado = '0'] = (l.alerta ?? '').split(':');
+          if (nivel && (mesAvisado < mes || (mesAvisado === mes && Number(nivelAvisado) < nivel))) {
+            db.prepare('UPDATE clientes SET alerta = ? WHERE id = ?').run(`${mes}:${nivel}`, id);
             const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             avisar(nivel === 100 ? `💸 ${l.nome} passou do limite de IA` : `⚠️ ${l.nome} usou 80% do limite de IA`, `Gasto no mês: ${brl(gasto)} de ${brl(l.limite_reais)}. O Joe continua atendendo; ajuste o plano se precisar.`);
             log('clientes', `${l.nome}: ${nivel}% do limite de IA do mês.`);

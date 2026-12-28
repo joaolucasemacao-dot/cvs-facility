@@ -8,6 +8,8 @@ const hoje = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+/** mês corrente (AAAA-MM) no mesmo fuso em que o consumo é gravado: em UTC, a última noite do mês já contaria como o mês seguinte */
+export const mesAtual = () => hoje().slice(0, 7);
 
 export function prepararConsumo(db: DB) {
   db.exec(`CREATE TABLE IF NOT EXISTS consumo (

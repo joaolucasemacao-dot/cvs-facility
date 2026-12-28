@@ -54,7 +54,7 @@ export const digitando = (c: Call) => c.url.endsWith('/messages') && c.url.inclu
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function until(fn: () => boolean | Promise<boolean>, ms = 3000) {
-  const t0 = Date.now();
-  while (Date.now() - t0 < ms) { if (await fn()) return; await wait(20); }
+  const t0 = performance.now(); // não usa Date: o teste pode ter fixado o relógio
+  while (performance.now() - t0 < ms) { if (await fn()) return; await wait(20); }
   throw new Error('condição não atingida a tempo');
 }
