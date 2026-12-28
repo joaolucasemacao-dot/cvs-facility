@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 FPS = 25
+# `smile` negativo é preocupação; `brow` positivo é a sobrancelha no alto, e negativo a testa de quem presta atenção.
 FIELDS = ("down", "tilt", "turn", "brow", "smile", "eyes")
 # Os olhos desenhados por `mouths.py` a partir do rosto da pessoa. 0 é o olhar da própria gravação.
 EYES = ("gravacao", "caindo", "quase", "fechado", "esquerda", "direita", "cima_esquerda", "cima_direita", "baixo", "sorrindo")
@@ -45,7 +46,7 @@ def attention(side: int, surprised: bool = False) -> list[list[int]]:
     """A pessoa começou a falar: a sobrancelha sobe um instante e a cabeça se inclina para ouvir."""
     brow = 70 if surprised else 38
     back = -45 if surprised else 0
-    return curve(30, brow=[(0, 0), (0.2, brow), (0.5, brow), (1.1, 6)], down=[(0, 0), (0.24, back), (1.1, 14)],
+    return curve(30, brow=[(0, 0), (0.2, brow), (0.5, brow), (1.1, -8)], down=[(0, 0), (0.24, back), (1.1, 14)],
                  tilt=[(0, 0), (1.1, 34 * side)])  # fmt: skip
 
 
@@ -57,11 +58,11 @@ def nod(times: int, deep: float, side: int, blink: bool = False) -> list[list[in
         down += [(beat * (i + 0.5), 14 + deep * 0.68**i), (beat * (i + 1), 4)]
     end = beat * times + 0.3
     lean = [(0, 34 * side), (end, 34 * side)]
-    frames = curve(round(end * FPS) + 1, down=[*down, (end, 14)], tilt=lean, brow=[(0, 6), (end, 6)])
+    frames = curve(round(end * FPS) + 1, down=[*down, (end, 14)], tilt=lean, brow=[(0, 6), (beat, -22), (end, -10)])
     return look(frames, 0.04, LONG_BLINK if deep > 85 else BLINK) if blink else frames
 
 
-def smile(side: int, size: float = 85) -> list[list[int]]:
+def smile(side: int, size: float = 90) -> list[list[int]]:
     """Sobe rápido, demora a ir embora, e chega aos olhos."""
     frames = curve(70, smile=[(0, 0), (0.45, size), (1.7, size), (2.75, 14)],
                    tilt=[(0, 34 * side), (0.6, 60 * side), (2.7, 34 * side)], brow=[(0, 6), (0.35, 26), (1.2, 6)],
@@ -71,13 +72,13 @@ def smile(side: int, size: float = 85) -> list[list[int]]:
 
 def concern(side: int) -> list[list[int]]:
     """Algo ruim foi contado: o sorriso some, o meio da testa sobe e a cabeça cai um pouco para o lado."""
-    frames = curve(75, smile=[(0, 0), (0.5, -80), (2.2, -80), (2.95, -25)],
+    frames = curve(75, smile=[(0, 0), (0.5, -100), (2.2, -95), (2.95, -30)],
                    tilt=[(0, 34 * side), (0.7, 75 * side), (2.9, 50 * side)], down=[(0, 14), (0.6, 42), (2.9, 24)])  # fmt: skip
     return look(frames, 0.45, LONG_BLINK)
 
 
 def surprise(side: int) -> list[list[int]]:
-    return curve(38, brow=[(0, 6), (0.14, 95), (0.7, 80), (1.45, 8)], down=[(0, 14), (0.16, -55), (0.8, -20), (1.45, 14)],
+    return curve(38, brow=[(0, 6), (0.16, 100), (1.0, 90), (1.45, 8)], down=[(0, 14), (0.16, -55), (0.8, -20), (1.45, 14)],
                  tilt=[(0, 34 * side), (1.45, 34 * side)])  # fmt: skip
 
 
@@ -85,7 +86,7 @@ def ponder(side: int) -> list[list[int]]:
     """Antes de responder: o olhar sobe para o lado, procura, e volta para a pessoa."""
     frames = curve(48, turn=[(0, 0), (0.3, 55 * side), (1.2, 55 * side), (1.8, 0)],
                    tilt=[(0, 34 * side), (0.4, -40 * side), (1.8, -14 * side)], down=[(0, 14), (0.35, -28), (1.8, 0)],
-                   brow=[(0, 6), (0.3, 30), (1.2, 22), (1.7, 0)])  # fmt: skip
+                   brow=[(0, 0), (0.35, -48), (1.1, -40), (1.6, 0)])  # fmt: skip
     look(frames, 0.1, UP_RIGHT if side > 0 else UP_LEFT, 1.15)
     return look(frames, 1.25, BLINK)
 

@@ -27,7 +27,7 @@ PAUSE = 5.5  # quão abaixo da fala (em log de energia, ~24 dB) o som conta como
 OPEN, WIDE = (-0.3, 1.2), (-1.25, 1.0)
 ARTICULATION = 1.65  # a rede acerta o som e encolhe o movimento, como toda média; aqui ele volta ao tamanho da fala
 RELAXED = -0.3  # quem fala solta um pouco os cantos: sem isso, o sorriso da gravação ficaria preso na fala inteira
-CORDIAL = 0.16  # o rosto de quem conversa de boa vontade, sem chegar a sorrir
+CORDIAL = 0.32  # o rosto de quem conversa de boa vontade, sem chegar a sorrir
 STEPS = 63  # cada medida viaja como um número de 0 a 63
 WEIGHTS = Path(__file__).with_name("lips.npz")
 
@@ -160,6 +160,7 @@ class Head:
         self.phrase = 0
         self.pose, self.speed = np.zeros(4), np.zeros(4)
         self.mood = CORDIAL  # de -1, preocupado, a 1, sorrindo: vem do sentido do que é dito
+        self.brow = 0.0  # a testa que vai com a frase: no alto na surpresa e na pergunta, franzida no assunto sério
         self.away_in = 0  # daqui a quantas frases ele olha para o lado, pensando; 0 é nunca
         self.smile = 0.0
         self.eyes: list[int] = []  # o que os olhos vão fazer nos próximos quadros
@@ -201,7 +202,10 @@ class Head:
         talking = min(1.0, self.slow * 1.6)
         side = 1 if self.phrase % 2 else -1
         turn = (1, -0.4, -1, 0.5)[self.phrase % 4]
-        target = np.array([1.5 * beat - 0.3 * talking, 0.75 * side * talking, 0.8 * turn * talking, 2.2 * max(0.0, beat - 0.16)])
+        # Quem explica muda a testa de uma ideia para a outra: levanta ao apresentar, fecha um pouco ao detalhar.
+        brow = self.brow or (0.15, 0.5, -0.4, 0.35)[self.phrase % 4]
+        lift = min(0.75, 2.2 * max(0.0, beat - 0.14) + brow * talking)  # falando, o espanto nunca é total
+        target = np.array([1.8 * beat - 0.3 * talking, 0.9 * side * talking, 0.95 * turn * talking, lift])
         eye = self.eyes.pop(0) if self.eyes else 0
         if eye >= manners.LEFT and eye != manners.SMILING:
             target[2] += self.glance
@@ -209,5 +213,5 @@ class Head:
         force, brake = np.array([0.11, 0.018, 0.022, 0.2]), np.array([0.62, 0.26, 0.28, 0.85])
         self.speed += force * (target - self.pose) - brake * self.speed
         self.pose = np.clip(self.pose + self.speed, -1, 1)
-        self.smile += (self.mood - self.smile) * 0.05
+        self.smile += (self.mood - self.smile) * 0.09
         return [*(round(100 * v) for v in self.pose), round(100 * self.smile), eye]

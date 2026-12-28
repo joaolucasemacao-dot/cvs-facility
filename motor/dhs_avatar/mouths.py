@@ -7,6 +7,7 @@ boca percorre esse caminho de forma contínua: posições vizinhas diferem em um
 Gera em `face/live/`:
   ouvindo.mp4 e falando.mp4  trechos da gravação, em vai e vem, sem emenda visível
   mouths.webp                o caminho da boca numa folha só, com a borda transparente
+  expressions.png            como a pele anda e escurece em cada expressão do rosto inteiro (`expressions.py`)
   eyes.webp                  as pálpebras e o olhar, para piscar e desviar os olhos na hora certa
   live.json                  onde encaixar a boca em cada quadro e por onde passar de um trecho ao outro
 
@@ -30,7 +31,7 @@ import cv2
 import numpy as np
 from dhs_capture.media import run_ffmpeg, tool
 
-from . import manners
+from . import expressions, manners
 from .lips import FPS, OPEN, WIDE
 from .portrait import Portrait
 
@@ -497,7 +498,7 @@ def load_plan(face_dir: Path, draft: Path, tallest: int) -> Plan:
     return plan
 
 
-def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: tuple | None = None) -> None:
+def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: tuple | None = None, moods: tuple | None = None) -> None:
     high, wide = (max(images.shape[axis] for images, *_ in parts) for axis in (1, 2))
     images = np.concatenate([
         np.pad(p, ((0, 0), (0, high - p.shape[1]), (0, wide - p.shape[2]), (0, 0))) for p, *_ in parts
@@ -526,9 +527,40 @@ def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: t
         if not cv2.imwrite(str(building / "eyes.webp"), sheet(images, 3), [cv2.IMWRITE_WEBP_QUALITY, 92]):
             raise RuntimeError("não consegui gravar as imagens dos olhos")
         live["eyes"] = {"columns": 3, "width": images.shape[2], "height": images.shape[1], "count": len(images), "at": corner}
+    if moods:
+        live["expressions"] = write_moods(building, *moods)
     live["reactions"] = reactions(plan.points, orders["ouvindo"], orders["falando"])
     (building / "live.json").write_text(json.dumps(live), encoding="utf-8")
     replace_folder(building, face_dir / "live")
+
+
+def write_moods(folder: Path, page: np.ndarray, where: dict) -> dict:
+    if not cv2.imwrite(str(folder / "expressions.png"), page):  # sem perda: são medidas, e não uma foto
+        raise RuntimeError("não consegui gravar as expressões do rosto")
+    return where
+
+
+def complete(live_dir: Path) -> bool:
+    """Um rosto já pronto, feito antes de existirem as expressões, só precisa delas: leva cerca de meio minuto."""
+    file = live_dir / "live.json"
+    if not file.exists():
+        return False
+    live = json.loads(file.read_text(encoding="utf-8"))
+    if live.get("version") != VERSION or not live.get("eyes"):
+        return False
+    if not live.get("expressions"):
+        from . import landmarks
+
+        frames = live["clips"]["falando"]["frames"]
+        still = min(range(len(frames) // 2 + 1), key=lambda i: np.abs(np.subtract(frames[i][1:7], [1, 0, 0, 0, 1, 0])).max())
+        frame = read_frames(live_dir / "falando.mp4", {still}, (live["width"], live["height"]))[still]
+        if (points := landmarks.detect([frame])[0]) is None:
+            return False
+        live["expressions"] = write_moods(live_dir, *expressions.draw(Portrait(MODELS), frame, points[:, :2]))
+        fresh = file.with_suffix(".novo")
+        fresh.write_text(json.dumps(live), encoding="utf-8")
+        fresh.replace(file)
+    return True
 
 
 def replace_folder(new: Path, target: Path) -> None:
@@ -548,6 +580,9 @@ def replace_folder(new: Path, target: Path) -> None:
 def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> None:
     """Com a primeira posição de cabeça já dá para conversar; as outras entram depois e só refinam."""
     draft = face_dir / "rascunho"
+    if not draft.exists() and complete(face_dir / "live"):
+        report(stage="concluido", progress=1.0, frames=1)
+        return
     plan = load_plan(face_dir, draft, tallest)
     if front_only:
         plan.views = plan.views[:1]
@@ -575,22 +610,33 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
         with np.load(draft / "olhos.npz") as saved:
             return saved["images"], tuple(map(int, saved["corner"]))
 
-    if todo or not eyes():
+    def moods() -> tuple | None:
+        if not (draft / "expressoes.npz").exists():
+            return None
+        with np.load(draft / "expressoes.npz") as saved:
+            return saved["page"], json.loads(str(saved["where"]))
+
+    if todo or not moods():
         tell(0.15 + 0.8 * (len(plan.views) - len(todo)) / len(plan.views), "Carregando o desenhista da boca")
         portrait = Portrait(MODELS)
 
     def look() -> None:
-        """Os olhos entram logo depois da primeira posição da cabeça: já dá para conversar enquanto são desenhados."""
-        tell(0.15 + 0.8 / len(plan.views), "Desenhando as suas piscadas e o seu olhar")
+        """Olhos e expressões entram depois da primeira posição da cabeça: já dá para conversar enquanto são desenhados."""
+        tell(0.15 + 0.8 / len(plan.views), "Desenhando as suas piscadas e as suas expressões")
         frame = read_frames(face_dir / plan.video, {plan.views[0]}, plan.size)[plan.views[0]]
-        images, corner = draw_eyes(portrait, frame, plan.points[plan.views[0]], lambda: None)
-        np.savez(draft / "parte.npz", images=images, corner=corner)
-        (draft / "parte.npz").replace(draft / "olhos.npz")
+        points = plan.points[plan.views[0]]
+        if not eyes():
+            images, corner = draw_eyes(portrait, frame, points, lambda: None)
+            np.savez(draft / "parte.npz", images=images, corner=corner)
+            (draft / "parte.npz").replace(draft / "olhos.npz")
+        page, where = expressions.draw(portrait, frame, points)
+        np.savez(draft / "parte.npz", page=page, where=json.dumps(where))
+        (draft / "parte.npz").replace(draft / "expressoes.npz")
 
     for n in todo:
-        if n and not eyes():
+        if n and not moods():
             look()
-            publish(face_dir, draft, plan, parts(n), eyes())
+            publish(face_dir, draft, plan, parts(n), eyes(), moods())
         moments = [time.monotonic()]
 
         ready = len(plan.views) - len(todo) + todo.index(n)  # a conta é do rosto inteiro, e não desta posição da cabeça
@@ -613,10 +659,10 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
         if n == 0 and len(plan.views) > 1:
             publish(face_dir, draft, plan, parts(1))
             report(stage="conversa", frames=sum(map(len, plan.orders.values())))
-    if not eyes():
+    if not moods():
         look()
     tell(0.95, "Montando o rosto da conversa")
-    publish(face_dir, draft, plan, parts(len(plan.views)), eyes())
+    publish(face_dir, draft, plan, parts(len(plan.views)), eyes(), moods())
     shutil.rmtree(draft, ignore_errors=True)
     report(stage="concluido", progress=1.0, frames=sum(map(len, plan.orders.values())))
 

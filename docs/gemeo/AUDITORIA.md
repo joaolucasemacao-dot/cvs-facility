@@ -20,7 +20,7 @@ Cada problema foi confirmado lendo o código ou medindo, e não por suposição.
 | 9 | Média | O modelo pequeno, às vezes, dizia ser “um modelo de linguagem” | Quebra a identidade do clone | Frase trocada antes de ser falada | Corrigido |
 | 10 | Média | Vídeo gravado com o celular em pé era reduzido inteiro, e o rosto ficava pequeno | Rosto com menos detalhe | Recorte em volta do rosto antes de reduzir | Corrigido |
 | 11 | Média | O cadastro só avisava no fim que uma gravação não servia | A pessoa refazia tudo | Cada passo é conferido logo depois de gravado, e só ele é refeito | Corrigido |
-| 12 | Média | Sorriso, olhar e cabeça vinham só dos gestos que a própria pessoa gravou | Menos variedade que os serviços pagos | Agora respondem à conversa, com repertório pequeno. Ver [QUALIDADE.md](QUALIDADE.md) | Em parte |
+| 12 | Média | Sorriso, olhar e cabeça vinham só dos gestos que a própria pessoa gravou | Menos variedade que os serviços pagos | Agora respondem à conversa, com quatro expressões do rosto inteiro que se misturam. Ver [QUALIDADE.md](QUALIDADE.md) | Em parte |
 
 ## Servidor, segurança e isolamento
 

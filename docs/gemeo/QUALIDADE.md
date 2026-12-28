@@ -5,7 +5,7 @@ convidado recebe pela internet, e não o que sai do gerador.
 
 **Resumo honesto.** O rosto é a própria gravação da pessoa. Por cima dela, são desenhados do mesmo rosto a boca que fala, as piscadas e o
 olhar que acompanham a conversa. O resultado é convincente numa chamada de vídeo, mas **fica abaixo dos melhores serviços pagos em
-expressão**: o repertório de gestos é pequeno, e eles geram o rosto inteiro a cada instante. **A qualidade não está aprovada**: falta a comparação lado a lado e falta o dono julgar o próprio rosto.
+expressão**: são quatro expressões que se misturam, e eles geram o rosto inteiro a cada instante. **A qualidade não está aprovada**: falta a comparação lado a lado e falta o dono julgar o próprio rosto.
 
 ## O que não foi possível comparar
 
@@ -21,10 +21,10 @@ eles **anunciam**, e não de medição nossa. Para uma comparação justa, a mes
 | Olhos | Da gravação e, por cima, 9 desenhos do mesmo rosto: pálpebra, direção do olhar e aperto de quem sorri | Desviam ao pensar e voltam; piscada demorada na ênfase | Emma: olhar que se perde e volta, piscada longa. Tavus: olhar gerado na hora | Boa. Não seguem a posição de quem fala |
 | Lábios | Movimento contínuo, desenhado com a boca da pessoa: 35 posições por posição da cabeça e o caminho entre elas. O som diz a abertura e a largura a cada 40 ms | Em vozes que o programa nunca ouviu: correspondência de 0,79 na abertura e 0,81 na largura; 87% dos fechamentos de “p”, “b” e “m” pegos | Boca e rosto inteiro gerados juntos | Boa. A língua não é desenhada à parte |
 | Cabeça | Trechos da gravação e, por cima, o gesto que acompanha a força da voz: desce na sílaba forte e muda de inclinação entre as frases | 9° de giro e 5° de inclinação da gravação, mais até 4° do gesto | Movimento gerado conforme a fala | Natural. O fundo colado à cabeça cede um pouco |
-| Microexpressões | Sorriso, preocupação, surpresa e dúvida, feitos do rosto da pessoa | Mudam com o que é dito, por palavras claras | Tavus Phoenix-4: emoção controlada ao vivo | **Abaixo** |
+| Microexpressões | Sorriso largo, surpresa, preocupação e atenção, desenhados no rosto inteiro da pessoa ao criar o clone | Bochecha, testa, olhos e boca mudam juntos, com força contínua. Dependem de palavras claras | Tavus Phoenix-4: emoção controlada ao vivo | **Abaixo** |
 | Piscadas | Da gravação | 10 a 14 por minuto; uma pessoa pisca de 10 a 20 | Geradas | Forte |
 | Expressão ao escutar | Acena, sorri, estranha e diz “aham” na voz da pessoa enquanto o outro ainda fala | Ver “Como ele se comporta” | Emma e Tavus reagem ao que ouvem e veem | Perto no comportamento, abaixo na variedade |
-| Expressão ao falar | Cabeça, sobrancelha, olhar e sorriso acompanham a voz e o sentido da frase | Três estados: cordial, alegre e preocupado | Tavus e D-ID: emoção escolhida | **Abaixo** |
+| Expressão ao falar | Cabeça, sobrancelha, olhar e sorriso acompanham a voz e o sentido da frase | Cordial, alegre, preocupado e surpreso, frase a frase, sem parar a boca | Tavus e D-ID: emoção escolhida | **Abaixo** |
 | Continuidade | Emendas com a cabeça na mesma posição | 25 quadros por segundo; no máximo 1 perdido em 5 s. Maior parada: 0,4 s | 25 a 35 quadros por segundo | Boa |
 
 ## Como ele se comporta

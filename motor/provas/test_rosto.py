@@ -100,6 +100,40 @@ class Corpo(unittest.TestCase):
         self.assertGreater(rosto.gesto[4], 0.7)
 
 
+    def com_expressoes(self):
+        rosto_de_teste(Path(self.pasta.name))
+        n = 192
+        folha = np.full((n, n * 4, 3), 128, np.uint8)
+        folha[60:130, 60:130] = (64, 90, 128)  # sorriso: a pele sobe e escurece no meio do rosto
+        cv2.imwrite(str(Path(self.pasta.name) / "expressions.png"), folha)
+        arquivo = Path(self.pasta.name) / "live.json"
+        dados = json.loads(arquivo.read_text())
+        dados["expressions"] = {"at": [58, 18], "step": 204 / n, "side": n, "reach": 12, "shade": 0.4}
+        arquivo.write_text(json.dumps(dados))
+        from gemeo.rosto import Rosto
+
+        return Rosto(Path(self.pasta.name))
+
+    def test_a_expressao_desenhada_muda_o_rosto_e_volta(self):
+        rosto = self.com_expressoes()
+        parado = rosto.quadro(None).astype(int)
+        rosto.gesticular([[0, 0, 0, 0, 100, 0]] * 30)
+        rindo = [rosto.quadro(None).astype(int) for _ in range(12)][-1]
+        meio = np.s_[95:135, 135:185]
+        self.assertLess(rindo[meio].mean(), parado[meio].mean() - 8)  # a dobra do sorriso escurece
+        self.assertLess(np.abs(rindo[:20] - parado[:20]).mean(), 0.5)  # o fundo não se mexe
+        rosto.gesticular([[0] * 6])
+        volta = [rosto.quadro(None).astype(int) for _ in range(40)][-1]
+        self.assertLess(np.abs(volta - parado).mean(), 0.5)
+
+    def test_a_expressao_continua_enquanto_ele_fala(self):
+        rosto = self.com_expressoes()
+        parado = rosto.quadro(None).astype(int)
+        for _ in range(15):
+            quadro = rosto.quadro(0, [0, 0, 0, 0, 80, 0]).astype(int)
+        self.assertLess(quadro[95:125, 135:185].mean(), parado[95:125, 135:185].mean() - 6)
+
+
 class Aham(unittest.TestCase):
     def test_sai_fora_da_fila_da_resposta(self):
         from gemeo.palco import AMOSTRAS, Som

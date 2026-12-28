@@ -14,7 +14,9 @@ import cv2
 import numpy as np
 
 from dhs_avatar.lips import decode
+from dhs_avatar.manners import SMILING
 from dhs_avatar.mouths import VERSION
+from dhs_avatar.portrait import MOUTH_OF_SMILE
 
 TROCA = 7  # quadros para passar de um trecho ao outro
 ADIANTE = 1
@@ -23,6 +25,7 @@ MALHA = 8  # o movimento da cabeça é calculado de 8 em 8 pontos e completado e
 INCLINA, DESCE, VIRA, FUNDO, SOBRANCELHA = 0.07, 0.036, 0.026, 0.032, 0.02
 CANTO, ESTICA, AFLITA = 0.024, 0.015, 0.02  # os cantos da boca no sorriso; o meio da testa na preocupação
 
+# Rostos sem as expressões desenhadas:
 TRISTE = (0.0, -0.5)  # a boca de quem ouve algo ruim: tira o sorriso que havia na gravação
 
 
@@ -86,6 +89,12 @@ class Rosto:
                 peca[..., 3] /= 255
                 self._olhos.append(peca)
             self._lugar_dos_olhos = np.array([[1, 0, olhos["at"][0]], [0, 1, olhos["at"][1]], [0, 0, 1.0]])
+        self._expressoes = self._mapas = None
+        if (onde := dados.get("expressions")) and (folha := cv2.imread(str(pasta / "expressions.png"))) is not None:
+            n = onde["side"]
+            medida = (folha.astype(np.float32) - 128) / 127 * np.array([onde["shade"], onde["reach"], onde["reach"]], np.float32)
+            self._expressoes = onde
+            self._mapas = [medida[:, i * n : (i + 1) * n].copy() for i in range(folha.shape[1] // n)]
         self._olho, self._palpebra = 0, 0.0  # o desenho nos olhos e quanto ele aparece
         self._gesto: list[list[int]] = []  # o corpo de quem escuta; o último quadro fica
         self._passo = 0
@@ -107,8 +116,10 @@ class Rosto:
         self._gesto, self._passo = quadros, 0
 
     def reagir(self, nome: str, quadros: list[list[int]] = ()) -> bool:
-        """O sorriso que a pessoa gravou. Sem ele na gravação, o próprio rosto dela sorri de leve (`quadros`)."""
-        if quadros and nome not in self.reacoes:
+        """O sorriso que a pessoa gravou, e o gesto que vai com ele. Sem ele na gravação, só o gesto (`quadros`)."""
+        if quadros and nome in self.reacoes:
+            quadros = [[*q[:4], round(q[4] * 0.55), q[5]] for q in quadros]
+        if quadros:
             self.gesticular(quadros)
         if nome in self.reacoes and self._reacao is None and self._indo is None and self._presenca == 0:
             self._reacao = nome
@@ -125,17 +136,20 @@ class Rosto:
             gesto = self._gesto[min(self._passo, len(self._gesto) - 1)]
             self._passo += 1
         olho = gesto[5] if gesto and self._olhos else 0
+        olho = 0 if olho == SMILING and self._mapas else olho  # o mapa do sorriso já aperta os olhos
         self._olho = olho or self._olho
         self._palpebra = _suave(self._palpebra, float(bool(olho)), 0.5 if olho else 0.34)
         self._calado = 0 if falando else self._calado + 1
         self._escolher(falando)
-        triste = not falando and bool(gesto) and gesto[4] < -30
-        alvo_da_boca = np.array(TRISTE) if triste else np.zeros(2)
+        triste = not falando and not self._mapas and bool(gesto) and gesto[4] < -30
+        # Num sorriso largo os dentes aparecem: é uma das bocas desenhadas, levada para cima pelo mapa.
+        ri = min(1.0, max(0.0, (self.gesto[4] - 0.35) / 0.5)) if self._mapas and not falando else 0.0
+        alvo_da_boca = np.array(TRISTE) if triste else np.array(MOUTH_OF_SMILE) * ri
         self.mostrada = np.array(decode(boca)) if falando else alvo_da_boca + (self.mostrada - alvo_da_boca) * 0.55
         # Entre uma frase e outra a cabeça volta ao lugar devagar, sem tranco.
         alvo = np.array(gesto[:5], float) / 100 if gesto else np.zeros(5)
         self.gesto += (alvo - self.gesto) * (0.5 if gesto else 0.12)
-        self._presenca = _suave(self._presenca, float(falando or triste), 1 / 3 if falando else 1 / 8)
+        self._presenca = _suave(self._presenca, float(falando or triste or ri > 0), 1 / 3 if falando else 1 / 8)
         imagem = self._pintar(self.atual, self.posicao)
         if self._indo:
             nome, indice, passados = self._indo
@@ -256,7 +270,10 @@ class Rosto:
         testa = np.exp(-d(c["brows"], 0.34, 0.09))[..., None]
         giro = (ponto - c["neck"]) @ np.array([[0, 1], [-1, 0]]) * INCLINA * inclina
         anda = peso * (giro + tamanho * np.array([VIRA * vira, DESCE * desce]))
-        anda = anda + tamanho * (frente * [FUNDO * vira, FUNDO * desce] - testa * [0, SOBRANCELHA * max(0, sobe)])
+        anda = anda + tamanho * frente * [FUNDO * vira, FUNDO * desce]
+        if self._mapas:
+            return self._exprimir(imagem, (x0, y0, x1, y1), m, ponto - anda, ri, sobe)
+        anda = anda - tamanho * testa * [0, SOBRANCELHA * max(0, sobe)]
         lados = [np.exp(-d(canto, 0.11, 0.1))[..., None] for canto in c["corners"]]
         for lado, canto in zip((-1, 1), lados, strict=True):
             anda = anda + tamanho * ri * (1 if ri > 0 else 0.7) * canto * [ESTICA * lado, -CANTO]
@@ -267,4 +284,28 @@ class Rosto:
         mapa = cv2.warpAffine(mapa.astype(np.float32), amplia, (x1 - x0, y1 - y0), borderMode=cv2.BORDER_REPLICATE)
         area = imagem[y0:y1, x0:x1]
         imagem[y0:y1, x0:x1] = cv2.remap(area, mapa, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        return imagem
+
+    def _exprimir(self, imagem: np.ndarray, area: tuple, m: np.ndarray, ponto: np.ndarray, ri: float, sobe: float) -> np.ndarray:
+        """A pele anda e escurece como no rosto que a rede desenhou, com a força deste instante. `ponto`: de onde vem cada
+        nó da malha, no rosto parado, já descontado o movimento da cabeça."""
+        x0, y0, x1, y1 = area
+        soma = None
+        for mapa, forca in zip(self._mapas, (ri, sobe, -ri, -sobe), strict=True):
+            if forca > 0.02:
+                soma = mapa * float(forca) if soma is None else cv2.scaleAdd(mapa, float(forca), soma)
+        amplia = np.array([[MALHA, 0, 0], [0, MALHA, 0]], np.float64)
+        tamanho = (x1 - x0, y1 - y0)
+        cresce = lambda q: cv2.warpAffine(q.astype(np.float32), amplia, tamanho, borderMode=cv2.BORDER_REPLICATE)  # noqa: E731
+        luz = None
+        if soma is not None:
+            onde = ((ponto - self._expressoes["at"]) / self._expressoes["step"] - 0.5).astype(np.float32)
+            medida = cv2.remap(soma, onde, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            ponto = ponto - medida[..., [2, 1]]
+            luz = cv2.remap(soma[..., 0], cresce(onde), None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT) + 1
+        origem = cresce(ponto @ m[:, :2].T + m[:, 2] - [x0, y0])
+        pele = cv2.remap(imagem[y0:y1, x0:x1], origem, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        if luz is not None:
+            pele = cv2.multiply(pele, cv2.merge([luz, luz, luz]), dtype=cv2.CV_8U)
+        imagem[y0:y1, x0:x1] = pele
         return imagem

@@ -37,7 +37,19 @@ from .voice import VoiceStudio, rhythm
 
 GOING_ON = 0.35  # pela entonação, abaixo disto a pessoa só respirou e vai continuar
 MURMUR_VOLUME = 0.5
-MOODS = {None: CORDIAL, "alegre": 0.75, "pesado": -0.4, "surpresa": 0.3}  # o rosto de quem fala, pelo sentido da frase
+# O rosto de quem fala, pelo sentido da frase: sorriso (ou preocupação) e testa.
+MOODS = {None: (CORDIAL, 0.0), "alegre": (0.8, 0.2), "pesado": (-0.75, -0.1), "surpresa": (0.4, 0.75)}
+
+
+def spoken_face(text: str, subject: str | None) -> tuple[float, float]:
+    """O sorriso e a testa de quem diz esta frase, dentro de uma resposta sobre `subject`."""
+    own = feeling(text)
+    smile, brow = MOODS[own or subject]
+    if own is None and subject == "pesado":
+        smile, brow = 0.4 * smile, 0.0  # o assunto é sério, mas a frase já é o conselho: sobra só o cuidado
+    if text.rstrip().endswith("?"):
+        brow = max(brow, 0.5)
+    return smile, brow
 _UNKNOWN = re.compile(
     r"\bessa eu n[ãa]o sei|\bn[ãa]o (?:me )?(?:ensinaram|contaram)|\bningu[ée]m me (?:contou|ensinou)"
     r"|\bn[ãa]o (?:foi|fui) ensinad|\b(?:vou|preciso) (?:confirmar|checar|verificar)"
@@ -881,7 +893,7 @@ class Conversation:
         body = self.voice.request_body(text, self.speech, sentence_id)
         cushion = reply.playback.cushion(len(text), self._voice_rtf) * SAMPLE_RATE * 2  # em bytes
         held, said, made, rtf = bytearray(), 0, 0, self._voice_rtf
-        self._head.mood = MOODS[feeling(text) or reply.mood]
+        self._head.mood, self._head.brow = spoken_face(text, reply.mood)
         lips = self.lips.start(self._head) if self.lips else None
         started = time.perf_counter()
         first, early, playing = None, 0, False
@@ -953,7 +965,7 @@ class Conversation:
 
     async def _play_ready(self, reply: Reply, sentence_id: str, sound: np.ndarray) -> None:
         """Toca uma frase já gravada na voz clonada. Nas de quem pensa em voz alta, o olhar se afasta e volta."""
-        self._head.mood = MOODS[reply.mood]
+        self._head.mood, self._head.brow = MOODS[reply.mood]
         if len(sound) > 1.6 * SAMPLE_RATE:
             self._head.away_in = 1 if reply.begun or reply.playback.total else 2
         lips = self.lips.start(self._head) if self.lips else None

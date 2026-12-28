@@ -12,6 +12,7 @@ import numpy as np
 
 SIZE = 512
 JAW_DROP, SMILE, UPPER_LIP = 0.052, 0.006, 0.0035  # quanto cada movimento desloca os pontos do rosto
+MOUTH_OF_SMILE = (0.32, 1.0)  # abertura e largura da boca de quem sorri mostrando os dentes, nas medidas de `lips.py`
 # Contorno que define o enquadramento: sobrancelhas, laterais e queixo.
 OUTLINE = [70, 63, 105, 66, 107, 336, 296, 334, 293, 300, 234, 93, 132, 58, 172, 136, 149, 152, 378, 365, 397, 288, 361, 323, 454]
 EYES, MOUTH = [33, 133, 362, 263], [61, 291]

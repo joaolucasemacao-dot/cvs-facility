@@ -30,7 +30,7 @@
   "funcao": "D. Expressões e lábios",
   "estado": "Testado",
   "teste": "Movimento da boca comparado com o som, pelo horário em que cada um chega ao convidado.",
-  "resultado": "A boca se move de forma contínua. Em vozes que o programa nunca ouviu, pega 87% dos momentos de lábios fechados. O rosto acena, sorri, estranha e pisca conforme a conversa, e diz “aham” enquanto a pessoa fala. Fica abaixo dos melhores serviços pagos em variedade de expressão.",
+  "resultado": "A boca se move de forma contínua. Em vozes que o programa nunca ouviu, pega 87% dos momentos de lábios fechados. O rosto inteiro muda conforme a conversa: sorri mostrando os dentes, se preocupa, se surpreende, acena e pisca. Ele diz “aham” enquanto a pessoa fala. Fica abaixo dos melhores serviços pagos em variedade de expressão.",
   "evidencia": "docs/gemeo/QUALIDADE.md",
   "erros": "A boca antiga trocava entre poucas imagens e parecia uma sequência de fotos. O rosto não reagia ao assunto.",
   "correcoes": "A boca foi refeita e vale para todos os clones; os antigos precisam ser criados de novo. As reações dependem de palavras claras: ele não lê a emoção na voz."
