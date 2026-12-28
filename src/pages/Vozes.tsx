@@ -198,7 +198,7 @@ export function VozesPage() {
       <Resultado d={d} mudou={mudou} tudo={setD} />
       <div className="card stack"><h2 style={{ fontSize: 21 }}>A voz de cada agente</h2><ul className="vz-lista">{agentList().map((a) => <VozDoAgente key={a.id} a={a.id} d={d} tudo={setD} />)}</ul></div>
       {d.cuido && <Clonar d={d} tudo={setD} />}
-      {d.uso.length > 0 && <div className="card stack"><h2 style={{ fontSize: 21 }}>Uso nos últimos 30 dias</h2>{d.uso.map((u) => <p key={u.fornecedor} className="small">{d.fornecedores.find((f) => f.id === u.fornecedor)?.nome}: {u.falas} falas, {um(u.audio / 60_000)} min de áudio, cerca de {dolar(u.custo, 2)}.</p>)}</div>}
+      {d.uso.length > 0 && <div className="card stack"><h2 style={{ fontSize: 21 }}>Uso nos últimos 30 dias</h2>{d.uso.map((u) => <p key={u.fornecedor} className="small">{d.fornecedores.find((f) => f.id === u.fornecedor)?.nome}: {u.falas} {u.falas === 1 ? 'fala' : 'falas'}, {um(u.audio / 60_000)} min de áudio, cerca de {dolar(u.custo, 2)}.</p>)}</div>}
     </div>
   );
 }
