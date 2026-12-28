@@ -40,7 +40,7 @@ from .voice import VoiceStudio, rhythm
 GOING_ON = 0.35  # pela entonação, abaixo disto a pessoa só respirou e vai continuar
 MURMUR_VOLUME = 0.7
 # O rosto de quem fala, pelo sentido da frase: sorriso (ou preocupação) e testa.
-MOODS = {None: (CORDIAL, 0.0), "alegre": (0.45, 0.08), "pesado": (-0.34, -0.05), "surpresa": (0.28, 0.3)}
+MOODS = {None: (CORDIAL, 0.0), "alegre": (0.45, 0.08), "pesado": (-0.5, -0.06), "surpresa": (0.28, 0.3)}
 
 
 def spoken_face(text: str, subject: str | None) -> tuple[float, float]:
@@ -48,7 +48,7 @@ def spoken_face(text: str, subject: str | None) -> tuple[float, float]:
     own = feeling(text)
     smile, brow = MOODS[own or subject]
     if own is None and subject == "pesado":
-        smile, brow = 0.4 * smile, 0.0  # o assunto é sério, mas a frase já é o conselho: sobra só o cuidado
+        smile, brow = 0.7 * smile, 0.0  # o assunto é sério, mas a frase já é o conselho: sobra o cuidado, sem sorriso
     if text.rstrip().endswith("?"):
         brow = max(brow, 0.22)
     elif _UNKNOWN.search(text):
@@ -999,7 +999,7 @@ class Conversation:
         body = self.voice.request_body(text, self.speech, sentence_id)
         cushion = reply.playback.cushion(len(text), self._voice_rtf) * SAMPLE_RATE * 2  # em bytes
         held, said, made, rtf = bytearray(), 0, 0, self._voice_rtf
-        self._head.mood, self._head.brow = spoken_face(text, reply.mood)
+        self._wear(reply, *spoken_face(text, reply.mood))
         lips = self.lips.start(self._head) if self.lips else None
         started = time.perf_counter()
         first, early, playing = None, 0, False
@@ -1075,7 +1075,7 @@ class Conversation:
 
     async def _play_ready(self, reply: Reply, sentence_id: str, text: str, sound: np.ndarray) -> None:
         """Toca uma frase já gravada na voz clonada. Nas de quem pensa em voz alta, o olhar se afasta e volta."""
-        self._head.mood, self._head.brow = MOODS[reply.mood]
+        self._wear(reply, *MOODS[reply.mood])
         if len(sound) > 1.6 * SAMPLE_RATE:
             self._head.away_in = 1 if reply.begun or reply.playback.total else 2
         lips = self.lips.start(self._head) if self.lips else None
@@ -1102,6 +1102,12 @@ class Conversation:
 
     async def _leave_pause(self, reply: Reply, text: str, pcm: bytes) -> None:
         reply.pause = max(0.0, rest_after(text) * self._unhurried - quiet_edge(pcm, end=True))
+
+    def _wear(self, reply: Reply, smile: float, brow: float) -> None:
+        """O rosto da próxima frase. A primeira parte da cara com que ele ouviu, e não da que ficou da resposta anterior."""
+        if not (reply.begun or reply.playback.total):
+            self._head.smile = self.listener.face[0] / 100
+        self._head.mood, self._head.brow = smile, brow
 
     async def _audio_begin(self, turn: int, sentence_id: str) -> None:
         await self.send("audio_begin", turn=turn, id=sentence_id)

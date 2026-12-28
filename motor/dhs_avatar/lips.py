@@ -30,6 +30,8 @@ ARTICULATION = 1.45  # a rede acerta o som e encolhe o movimento, como toda méd
 RELAXED = -0.12  # quem fala solta um pouco os cantos: sem isso, o sorriso da gravação ficaria preso na fala inteira
 # Numa conversa a boca quase nunca chega ao "á" inteiro nem ao bico fechado: perto destes limites ela vai cedendo.
 WIDEST, ROUNDEST = 0.95, 0.85
+# Quem dá os pêsames não estica a boca: os cantos se juntam, na fala e na pausa, conforme o rosto fica sério.
+GRAVE = 0.7
 CORDIAL = 0.2  # o rosto de quem conversa de boa vontade, sem chegar a sorrir
 STEPS = 63  # cada medida viaja como um número de 0 a 63
 BITES = 7  # e o lábio preso, de 0 a 7
@@ -144,16 +146,17 @@ class LipStream:
         for (opening, width, bitten), loud in zip(self.reader.shape(windows).astype(float), near.astype(float), strict=True):
             self._loudest = max(self._loudest - 0.004, loud)
             strength = min(1.0, max(0.0, 1 + (loud - self._loudest) / PAUSE))  # 0 na pausa, 1 na sílaba mais forte
+            grave = GRAVE * max(0.0, -self._head.smile)
             if strength:
                 # Quem fala mais forte abre mais a boca; os lábios que se fecham não dependem disso.
                 if opening > 0:
                     opening = ease(opening * ARTICULATION * (0.72 + 0.4 * strength), WIDEST)
                 width = 0.75 * width if width > 0 else 0.95 * width
-                width += RELAXED * min(1.0, 2 * strength)
+                width += RELAXED * min(1.0, 2 * strength) - grave
                 bitten = min(1.0, max(0.0, (bitten - 0.2) / 0.45))
                 target = np.array([opening * (1 - bitten), max(width, -ease(-width, ROUNDEST)), bitten])
             else:
-                target = np.zeros(3)
+                target = np.array([0.0, -grave, 0.0])
             # Um "p" depois de um "a" fecha por inteiro; abrir e mudar de largura levam dois ou três quadros, como na pessoa.
             step_size = np.abs(target - self._mouth)
             closing = target[0] < self._mouth[0]
