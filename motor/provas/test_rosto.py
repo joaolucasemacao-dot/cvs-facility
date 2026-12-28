@@ -14,7 +14,7 @@ L, A = 320, 240
 RAPIDO = [1, 0, 0, 0, 1, 0]
 
 
-def rosto_de_teste(pasta: Path, olhos: bool = True, camadas: bool = False) -> None:
+def rosto_de_teste(pasta: Path, olhos: bool = True, camadas: bool = False, versao: int = VERSION) -> None:
     fundo = np.random.default_rng(0).integers(60, 190, (A // 8, L // 8, 3), np.uint8)
     fundo = cv2.resize(fundo, (L, A), interpolation=cv2.INTER_CUBIC)
     pagina = fundo
@@ -32,9 +32,9 @@ def rosto_de_teste(pasta: Path, olhos: bool = True, camadas: bool = False) -> No
     saida.release()
     boca = np.zeros((40, 40, 4), np.uint8)
     boca[8:32, 8:32] = (40, 40, 200, 255)
-    cv2.imwrite(str(pasta / "mouths.webp"), np.vstack([np.hstack([boca, boca])] * 2))
+    cv2.imwrite(str(pasta / "mouths.webp"), np.vstack([np.hstack([boca, boca])] * (3 if versao > 4 else 2)))
     dados = {
-        "version": VERSION, "fps": 25, "width": L, "height": A, "at": [[140, 140]],
+        "version": versao, "fps": 25, "width": L, "height": A, "at": [[140, 140]],
         "mouth": {"open": [0.0, 1.0], "wide": [0.0, 1.0], "columns": 2, "width": 40, "height": 40},
         "head": {"size": 120, "center": [160, 120], "neck": [160, 215], "nose": [160, 125], "brows": [160, 85],
                  "mouth": [160, 155], "corners": [[142, 155], [178, 155]]},
@@ -104,6 +104,19 @@ class Corpo(unittest.TestCase):
         rosto = self.abrir(olhos=False)
         rosto.gesticular(manners.ponder(1))
         self.assertEqual(rosto.quadro(None).shape, (A, L, 3))
+
+    def test_o_clone_feito_antes_da_boca_do_f_continua_falando(self):
+        from gemeo.rosto import Rosto
+
+        presa = (63 * 64 + 20) * 64 + 32
+        rosto_de_teste(Path(self.pasta.name), versao=4)
+        antigo = Rosto(Path(self.pasta.name))
+        for _ in range(10):
+            quadro = antigo.quadro(presa, [0, 0, 0, 0, 0, 0])
+        self.assertGreater(int(quadro[160, 160, 2]), 180)  # a boca está desenhada
+        rosto_de_teste(Path(self.pasta.name), versao=3)
+        with self.assertRaises(ValueError):
+            Rosto(Path(self.pasta.name))
 
     def test_quem_fala_larga_o_gesto_e_o_entendi_nao(self):
         rosto = self.abrir()

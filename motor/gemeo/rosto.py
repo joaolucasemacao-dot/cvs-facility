@@ -28,8 +28,10 @@ PENDE, RESPIRA, APROXIMA = 0.15, 0.014, 0.045  # o tronco: para o lado, o ar no 
 # Pressa de cada parte: cabeça para baixo, para o lado, giro, sobrancelha e sorriso; e a do tronco.
 PRESSA, TRONCO, INSPIRA = np.array([13.0, 7, 8, 11, 7]), 2.6, 0.4
 
+SEM_F = 4  # os clones criados antes da boca do "f" continuam conversando; refazer a criação dá a boca nova a eles
+
 # Rostos sem as expressões desenhadas:
-TRISTE = (0.0, -0.5)  # a boca de quem ouve algo ruim: tira o sorriso que havia na gravação
+TRISTE = (0.0, -0.5, 0.0)  # a boca de quem ouve algo ruim: tira o sorriso que havia na gravação
 
 
 def _suave(valor: float, alvo: float, passo: float) -> float:
@@ -104,7 +106,8 @@ class Trecho:
 class Rosto:
     def __init__(self, pasta: Path):
         dados = json.loads((pasta / "live.json").read_text(encoding="utf-8"))
-        if dados.get("version") != VERSION:
+        versao = dados.get("version")
+        if versao not in (VERSION, SEM_F):
             raise ValueError("Este clone foi criado em uma versão anterior do rosto. Refaça a criação para conversar com ele.")
         self.fps, self.largura, self.altura = dados["fps"], dados["width"], dados["height"]
         folha = cv2.imread(str(pasta / "mouths.webp"), cv2.IMREAD_UNCHANGED)
@@ -112,7 +115,8 @@ class Rosto:
             raise ValueError("as imagens da boca não abriram")
         boca = dados["mouth"]
         self._aberturas, self._larguras = boca["open"], boca["wide"]
-        self._por_vista = len(self._aberturas) * len(self._larguras)
+        self._tem_f = versao != SEM_F  # a última fileira é a do "f"
+        self._por_vista = (len(self._aberturas) + self._tem_f) * len(self._larguras)
         self._cantos, self._cabeca = dados["at"], dados["head"]
         a, w = boca["height"], boca["width"]
         self._folha = []
@@ -148,7 +152,7 @@ class Rosto:
         self.trecho = Trecho(pasta / "falando.mp4", dados["clips"]["falando"]["frames"], self.altura)
         self.posicao = 0
         self.corpo = Corpo()
-        self.mostrada = np.zeros(2)  # abertura e largura da boca
+        self.mostrada = np.zeros(3)  # abertura, largura e lábio preso nos dentes
         self._presenca = 0.0
         self._pesos = [float(i == 0) for i in range(len(self._cantos))]
 
@@ -175,7 +179,7 @@ class Rosto:
         triste = not falando and not self._mapas and bool(gesto) and gesto[4] < -30
         # Num sorriso largo os dentes aparecem: é uma das bocas desenhadas, levada para cima pelo mapa.
         ri = min(1.0, max(0.0, (self.gesto[4] - 0.35) / 0.5)) if self._mapas and not falando else 0.0
-        alvo_da_boca = np.array(TRISTE) if triste else np.array(MOUTH_OF_SMILE) * ri
+        alvo_da_boca = np.array(TRISTE) if triste else np.array([*MOUTH_OF_SMILE, 0.0]) * ri
         self.mostrada = np.array(decode(boca)) if falando else alvo_da_boca + (self.mostrada - alvo_da_boca) * 0.55
         alvo = np.array(gesto[:5], float) / 100 if gesto else np.zeros(5)
         self.corpo.andar(alvo, falando and not aparte, 1 / self.fps)
@@ -247,7 +251,10 @@ class Rosto:
         lado = lambda k: cv2.addWeighted(  # noqa: E731
             self._folha[base + k * n + c], 1 - (coluna - c), self._folha[base + k * n + c + 1], coluna - c, 0
         )
-        return cv2.addWeighted(lado(a), 1 - (linha - a), lado(a + 1), linha - a, 0, dtype=cv2.CV_32F)
+        solta = cv2.addWeighted(lado(a), 1 - (linha - a), lado(a + 1), linha - a, 0, dtype=cv2.CV_32F)
+        if not self._tem_f or not (presa := float(self.mostrada[2])):
+            return solta
+        return cv2.addWeighted(solta, 1 - presa, lado(len(self._aberturas)), presa, 0, dtype=cv2.CV_32F)
 
     # ── corpo ───────────────────────────────────────────────────────────
 

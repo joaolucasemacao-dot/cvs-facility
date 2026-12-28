@@ -1,9 +1,9 @@
 """Prepara o rosto para conversar ao vivo em qualquer computador.
 
 Tudo sai da gravação da pessoa: são alguns segundos dela, com as piscadas e os movimentos de verdade, separados do fundo.
-A boca é redesenhada uma única vez, aqui, em todo o caminho entre fechada e aberta, entre o bico do "u" e o "i" esticado,
-e para mais de uma posição da cabeça. Na conversa ela percorre esse caminho de forma contínua: posições vizinhas diferem
-em um ou dois pontos da imagem.
+A boca é redesenhada uma única vez, aqui, em todo o caminho entre fechada e aberta, entre o bico do "u" e o "i" que mostra os
+dentes, mais o lábio preso do "f", e para mais de uma posição da cabeça. Na conversa ela percorre esse caminho de forma
+contínua: posições vizinhas diferem em um ou dois pontos da imagem.
 Gera em `face/live/`:
   falando.mp4                um trecho da gravação, em vai e vem, sem emenda visível, com o recorte da pessoa embaixo
   backdrop.webp              o fundo sem a pessoa (`layers.py`)
@@ -35,14 +35,15 @@ from dhs_capture.media import run_ffmpeg, tool
 
 from . import expressions, layers, manners
 from .lips import FPS, OPEN, WIDE
-from .portrait import Portrait
+from .portrait import Face, Portrait
 
-VERSION = 4
+VERSION = 5
 # Posições desenhadas pela rede (medidas de `lips.py`). Entre elas o caminho é completado pelo próprio movimento dos pontos.
-OPENS = (OPEN[0], 0.0, 0.15, 0.35, 0.6, 0.85, OPEN[1])
-WIDES = (WIDE[0], -0.6, 0.0, 0.5, WIDE[1])
-SHAPES = [(opening, width) for opening in OPENS for width in WIDES]
-REST = SHAPES.index((0.0, 0.0))
+OPENS = (OPEN[0], 0.0, 0.15, 0.35, 0.62, OPEN[1])
+WIDES = (WIDE[0], -0.45, 0.0, 0.5, WIDE[1])
+# A última fileira é a do "f" e do "v": o lábio de baixo preso nos dentes de cima.
+SHAPES = [(opening, width, 0.0) for opening in OPENS for width in WIDES] + [(0.04, width, 1.0) for width in WIDES]
+REST = SHAPES.index((0.0, 0.0, 0.0))
 WIDE_OPEN = 0.09  # distância entre os lábios em um "á" bem dito, em alturas de rosto
 LONGEST, SHORTEST = 10 * FPS, 5 * FPS // 2
 VIEWS = 3  # posições da cabeça em que a boca é desenhada
@@ -264,15 +265,36 @@ def finer(values: tuple[float, ...]) -> list[float]:
 
 
 def whole_path(crops: list[np.ndarray]) -> list[np.ndarray]:
-    """Das posições desenhadas para o caminho completo: linhas de `finer(OPENS)`, colunas de `finer(WIDES)`."""
+    """Das posições desenhadas para o caminho todo: linhas de `finer(OPENS)`, colunas de `finer(WIDES)`, e a fileira do "f"."""
 
     def fill(line: list[np.ndarray]) -> list[np.ndarray]:
         return [image for a, b in itertools.pairwise(line) for image in (a, halfway(a, b))] + [line[-1]]
 
     wide = len(WIDES)
     rows = [fill(crops[i : i + wide]) for i in range(0, len(crops), wide)]
+    *rows, bitten = rows
     columns = [fill(list(column)) for column in zip(*rows, strict=True)]
-    return [column[n] for n in range(len(columns[0])) for column in columns]
+    return [column[n] for n in range(len(columns[0])) for column in columns] + bitten
+
+
+def gap_of(crop: np.ndarray) -> float | None:
+    """Distância entre os lábios, em alturas de rosto."""
+    from . import landmarks
+
+    points = landmarks.detect([crop])[0]
+    return None if points is None else float(np.linalg.norm(points[13] - points[14]) / np.linalg.norm(points[10] - points[152]))
+
+
+def reach(portrait: Portrait, face: Face) -> tuple[float, float]:
+    """Quanto o queixo *desta* pessoa precisa descer: lábios grossos ou bem fechados demoram mais a se soltar, e o mesmo
+    deslocamento abre muito uma boca grande e quase nada uma pequena."""
+    low, high = 0.35, 0.85
+    gaps = [gap_of(portrait.draw(face, face.with_mouth(opening, 0.0))) for opening in (low, high)]
+    if None in gaps or gaps[1] - gaps[0] < 0.01:
+        return 0.0, 1.0
+    pace = (gaps[1] - gaps[0]) / (high - low)
+    stuck = low - gaps[0] / pace  # a abertura em que os lábios começam a se separar
+    return round(float(np.clip(stuck, 0, 0.35)), 3), round(float(np.clip(WIDE_OPEN / pace, 0.7, 1.5)), 3)
 
 
 def measured(crops: list[np.ndarray]) -> list[float]:
@@ -283,7 +305,7 @@ def measured(crops: list[np.ndarray]) -> list[float]:
 
     middle = finer(WIDES).index(0.0)
     knots = finer(OPENS)
-    for row, points in enumerate(landmarks.detect(crops[middle :: len(finer(WIDES))])):
+    for row, points in enumerate(landmarks.detect(crops[middle :: len(finer(WIDES))][: len(knots)])):
         if knots[row] <= 0 or points is None:
             continue
         gap = np.linalg.norm(points[13] - points[14]) / np.linalg.norm(points[10] - points[152])
@@ -293,14 +315,15 @@ def measured(crops: list[np.ndarray]) -> list[float]:
     return knots
 
 
-def draw(portrait: Portrait, frame: np.ndarray, points: np.ndarray, done) -> tuple:
+def draw(portrait: Portrait, frame: np.ndarray, points: np.ndarray, done, size: tuple[float, float] | None = None) -> tuple:
     face = portrait.read(frame, points)
+    size = size or reach(portrait, face)
     crops = []
     for shape in SHAPES:
-        crops.append(portrait.draw(face, face.with_mouth(*shape)))
+        crops.append(portrait.draw(face, face.with_mouth(*shape, size)))
         done()
     crops = whole_path(same_light(crops, REST, face.crop))
-    return *cut_out(crops, face.matrix, mouth_mask(points, frame.shape[:2])), measured(crops)
+    return *cut_out(crops, face.matrix, mouth_mask(points, frame.shape[:2])), measured(crops), size
 
 
 def eye_mask(points: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
@@ -351,8 +374,8 @@ def write_clip(images: Iterable[np.ndarray], target: Path) -> None:
     height, width = first.shape[:2]
     command = [
         tool("ffmpeg"), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}",
-        "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium",
-        "-crf", "18", "-pix_fmt", "yuv420p", "-g", "12", "-movflags", "+faststart",
+        "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "slow",
+        "-crf", "22", "-pix_fmt", "yuv420p", "-g", "25", "-movflags", "+faststart",
         # Sem estas marcas o navegador adivinha as cores, e a pele do vídeo sai diferente da boca desenhada.
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", str(target),
     ]  # fmt: skip
@@ -484,7 +507,7 @@ def publish(
     building = face_dir / "live.parcial"
     shutil.rmtree(building, ignore_errors=True)
     building.mkdir(parents=True)
-    if not cv2.imwrite(str(building / "mouths.webp"), sheet(images), [cv2.IMWRITE_WEBP_QUALITY, 92]):
+    if not cv2.imwrite(str(building / "mouths.webp"), sheet(images), [cv2.IMWRITE_WEBP_QUALITY, 86]):
         raise RuntimeError("não consegui gravar as imagens da boca")
     for name in ("falando.mp4", "backdrop.webp"):
         shutil.copyfile(draft / name, building / name)
@@ -639,8 +662,12 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
             tell(DRAWING[0] + DRAWING[1] * (ready + done / len(SHAPES)) / len(plan.views), f"Desenhando a sua boca falando{wait}")
 
         frame = read_frames(face_dir / plan.video, {plan.views[n]}, plan.size)[plan.views[n]]
-        images, corner, opening = draw(portrait, frame, plan.points[plan.views[n]], drawn)
-        np.savez(draft / "parte.npz", images=images, corner=corner, open=opening)
+        size = None  # a medida da pessoa sai da primeira posição e vale para as outras
+        if n:
+            with np.load(draft / "vista0.npz") as first:
+                size = tuple(first["reach"].tolist())
+        images, corner, opening, size = draw(portrait, frame, plan.points[plan.views[n]], drawn, size)
+        np.savez(draft / "parte.npz", images=images, corner=corner, open=opening, reach=size)
         (draft / "parte.npz").replace(draft / f"vista{n}.npz")
         if n == 0 and len(plan.views) > 1:
             publish(face_dir, draft, plan, parts(1))

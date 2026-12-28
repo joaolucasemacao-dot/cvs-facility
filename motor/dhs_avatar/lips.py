@@ -1,7 +1,8 @@
 """Da voz para o rosto, em tempo real e sem placa de vídeo.
 
 Uma rede pequena lê o som e diz, a cada 40 ms, quanto a boca está aberta e quão larga ou arredondada ela está
-("i" estica, "u" arredonda, "p" fecha). São duas medidas contínuas: a boca passa por todas as posições do caminho,
+("i" estica, "u" arredonda, "p" fecha) e se o lábio de baixo está preso nos dentes ("f" e "v").
+São medidas contínuas: a boca passa por todas as posições do caminho,
 como a de uma pessoa, em vez de saltar entre imagens. A cabeça e as sobrancelhas acompanham a força da voz.
 Quem desenha é `mouths.py`, uma única vez, quando o rosto é criado. A rede foi treinada por `train_lips.py`.
 """
@@ -24,14 +25,16 @@ BEFORE, AFTER = 14, 12  # contexto de cada quadro, em passos de 10 ms
 PAUSE = 5.5  # quão abaixo da fala (em log de energia, ~24 dB) o som conta como pausa
 # Abertura: 0 é a boca em descanso, 1 um "á" bem dito, negativo os lábios apertados de "p" e "m".
 # Largura: 0 é o descanso, -1 o bico de "u", 1 o "i" esticado.
-OPEN, WIDE = (-0.3, 1.2), (-1.25, 1.0)
-ARTICULATION = 1.35  # a rede acerta o som e encolhe o movimento, como toda média; aqui ele volta ao tamanho da fala
+OPEN, WIDE = (-0.3, 1.0), (-1.0, 1.0)
+ARTICULATION = 1.45  # a rede acerta o som e encolhe o movimento, como toda média; aqui ele volta ao tamanho da fala
 RELAXED = -0.12  # quem fala solta um pouco os cantos: sem isso, o sorriso da gravação ficaria preso na fala inteira
 # Numa conversa a boca quase nunca chega ao "á" inteiro nem ao bico fechado: perto destes limites ela vai cedendo.
 WIDEST, ROUNDEST = 0.95, 0.85
 CORDIAL = 0.2  # o rosto de quem conversa de boa vontade, sem chegar a sorrir
 STEPS = 63  # cada medida viaja como um número de 0 a 63
+BITES = 7  # e o lábio preso, de 0 a 7
 WEIGHTS = Path(__file__).with_name("lips.npz")
+MOVES = Path(__file__).with_name("moves.npz")
 
 
 def ease(value: float, limit: float) -> float:
@@ -40,15 +43,16 @@ def ease(value: float, limit: float) -> float:
     return value if value <= half else half + half * float(np.tanh((value - half) / half))
 
 
-def encode(opening: float, width: float) -> int:
+def encode(opening: float, width: float, bitten: float = 0.0) -> int:
     parts = ((min(max(v, low), high) - low) / (high - low) for v, (low, high) in ((opening, OPEN), (width, WIDE)))
     first, second = (round(p * STEPS) for p in parts)
-    return first * (STEPS + 1) + second
+    return (round(min(max(bitten, 0.0), 1.0) * BITES) * (STEPS + 1) + first) * (STEPS + 1) + second
 
 
-def decode(code: int) -> tuple[float, float]:
-    first, second = divmod(code, STEPS + 1)
-    return OPEN[0] + first / STEPS * (OPEN[1] - OPEN[0]), WIDE[0] + second / STEPS * (WIDE[1] - WIDE[0])
+def decode(code: int) -> tuple[float, float, float]:
+    rest, second = divmod(code, STEPS + 1)
+    third, first = divmod(rest, STEPS + 1)
+    return OPEN[0] + first / STEPS * (OPEN[1] - OPEN[0]), WIDE[0] + second / STEPS * (WIDE[1] - WIDE[0]), third / BITES
 
 
 @lru_cache(1)
@@ -80,7 +84,7 @@ class LipReader:
         self.rest = encode(0, 0)  # boca em descanso
 
     def shape(self, windows: np.ndarray) -> np.ndarray:
-        """[quadros, 2]: abertura e largura."""
+        """[quadros, 3]: abertura, largura e o lábio preso nos dentes."""
         x = (windows - self.mean) / self.scale
         for index, (weight, bias) in enumerate(self.layers):
             x = x @ weight + bias
@@ -104,7 +108,7 @@ class LipStream:
         self.began: float | None = None  # em que segundo da resposta esta frase começa
         self.heads: list[list[int]] = []  # os gestos dos últimos quadros devolvidos
         self._received = 0
-        self._mouth = np.zeros(2)
+        self._mouth = np.zeros(3)
         self._head = head or Head()
         self._loudest = -4.0  # a fala mais forte até agora; o começo vale para uma voz bem baixa
         # Silêncio antes do começo, na conta exata para o quadro 0 ter contexto.
@@ -137,7 +141,7 @@ class LipStream:
         chosen = []
         # Em volta do instante mostrado: uma consoante muda (p, t, k) é curta demais para contar como pausa.
         near = windows.reshape(count, size, MELS)[:, BEFORE - 5 : BEFORE + 8].mean(2).max(1)
-        for (opening, width), loud in zip(self.reader.shape(windows).astype(float), near.astype(float), strict=True):
+        for (opening, width, bitten), loud in zip(self.reader.shape(windows).astype(float), near.astype(float), strict=True):
             self._loudest = max(self._loudest - 0.004, loud)
             strength = min(1.0, max(0.0, 1 + (loud - self._loudest) / PAUSE))  # 0 na pausa, 1 na sílaba mais forte
             if strength:
@@ -146,33 +150,56 @@ class LipStream:
                     opening = ease(opening * ARTICULATION * (0.72 + 0.4 * strength), WIDEST)
                 width = 0.75 * width if width > 0 else 0.95 * width
                 width += RELAXED * min(1.0, 2 * strength)
-                target = np.array([opening, max(width, -ease(-width, ROUNDEST))])
+                bitten = min(1.0, max(0.0, (bitten - 0.2) / 0.45))
+                target = np.array([opening * (1 - bitten), max(width, -ease(-width, ROUNDEST)), bitten])
             else:
-                target = np.zeros(2)
+                target = np.zeros(3)
             # Um "p" depois de um "a" fecha por inteiro; abrir e mudar de largura levam dois ou três quadros, como na pessoa.
             step_size = np.abs(target - self._mouth)
             closing = target[0] < self._mouth[0]
             self._mouth = self._mouth + (target - self._mouth) * np.clip(
-                0.45 + step_size * [2.5 if closing else 0.6, 0.5], 0, [1.0 if closing else 0.72, 0.65]
+                0.45 + step_size * [2.5 if closing else 0.6, 0.5, 0.6], 0, [1.0 if closing else 0.72, 0.65, 0.85]
             )
             chosen.append(encode(*self._mouth))
             self.heads.append(self._head.next(strength))
         return chosen
 
 
-class Head:
-    """O corpo acompanha a fala: a cabeça desce na sílaba forte e muda de inclinação de uma frase para a outra.
+@lru_cache(1)
+def _moves() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """O movimento de quem fala (`train_moves.py`): a pose e a força da voz de cada quadro, os quadros em que dá para entrar
+    e, para cada um deles, a força da voz que veio antes."""
+    with np.load(MOVES) as data:
+        pose, force, starts = data["pose"] / 100, data["force"] / 100, data["starts"].tolist()
+    ends = [*starts[1:], len(pose)]
+    enter = np.array([t for a, b in zip(starts, ends, strict=True) for t in range(a + Head.PAST, b - Head.LEAST, 3)])
+    return pose, force, enter, force[enter[:, None] + np.arange(1 - Head.PAST, 1)]
 
-    Os olhos também: piscam no fim da frase e, de vez em quando, desviam ao começar uma ideia e voltam para a pessoa.
+
+class Head:
+    """O corpo acompanha a fala com movimento aprendido de gente falando, e não com uma regra.
+
+    A cada ideia nova, e de tempos em tempos no meio dela, procura entre alguns minutos de movimento o instante em que a voz vinha
+    igual à de agora e a cabeça estava onde esta está, e segue dali. A passagem é macia: a diferença some em menos de um segundo.
+    Os olhos piscam no fim da frase e, de vez em quando, desviam ao começar uma ideia e voltam para a pessoa.
     Tudo sai da força da voz, quadro a quadro; nada é sorteado."""
 
+    LIMIT = np.array([0.75, 0.75, 0.75, 0.4])  # daí em diante deixa de parecer uma conversa
+    FASTEST = 0.1  # por quadro: mais do que isso é tranco
+    PAST, LEAST = 16, 50  # quadros de voz que se comparam, e quantos precisa haver pela frente
+    AGAIN = 40  # de quantos em quantos quadros procura de novo
     BLINKS, WANDERS = 3 * FPS, 10 * FPS  # quadros, no mínimo, entre um e outro
 
     def __init__(self):
         self.fast = self.slow = 0.0
-        self.quiet = 8  # quadros de pausa até agora
+        self.quiet = 30  # quadros de pausa até agora
         self.phrase = 0
-        self.pose, self.speed = np.zeros(4), np.zeros(4)
+        self.pose = self.before = np.zeros(4)
+        self.at = 0  # o quadro do movimento aprendido que está sendo seguido
+        self.away = np.zeros(4)  # a distância até ele, que vai sumindo
+        self.left = 0  # quantos quadros falta seguir até procurar outro
+        self.used: list[int] = []  # por onde já passou: o mesmo trecho não se repete logo em seguida
+        self.heard = [0.0] * self.PAST
         self.mood = CORDIAL  # de -1, preocupado, a 1, sorrindo: vem do sentido do que é dito
         self.brow = 0.0  # a testa que vai com a frase: no alto na surpresa e na pergunta, franzida no assunto sério
         self.away_in = 0  # daqui a quantas frases ele olha para o lado, pensando; 0 é nunca
@@ -194,6 +221,19 @@ class Head:
             self.glance = 0.18 if right else -0.18
             self.eyes = [manners.RIGHT if right else manners.LEFT] * (18 if thinking else 13) + list(manners.BLINK)
 
+    def _seek(self) -> None:
+        """O instante do movimento aprendido mais parecido com este: a mesma voz até aqui, a mesma pose e o mesmo embalo."""
+        pose, _, enter, past = _moves()
+        voice = ((past - np.array(self.heard)) ** 2).mean(1)
+        place = (pose[enter] - self.pose) ** 2 @ [1, 1, 1, 0.3]
+        going = ((pose[enter] - pose[enter - 1] - self.pose + self.before) ** 2).sum(1)
+        worn = sum((np.abs(enter - one) < 90).astype(float) for one in self.used) if self.used else 0
+        best = int(np.argmin(3 * voice + 0.8 * place + 40 * going + worn))
+        self.at = int(enter[best])
+        self.away = self.pose - pose[self.at]
+        self.used = [*self.used[-7:], self.at]
+        self.left = self.AGAIN
+
     def next(self, strength: float) -> list[int]:
         self.frame += 1
         if strength < 0.25:
@@ -203,23 +243,25 @@ class Head:
         else:
             if self.quiet >= 5:
                 self._new_phrase()
+                self.left = 0
             self.quiet = 0
         self.fast += (strength - self.fast) * 0.35
         self.slow += (strength - self.slow) * 0.06
         beat = max(0.0, self.fast - self.slow)  # uma sílaba que se destaca do que vinha sendo dito
         talking = min(1.0, self.slow * 1.6)
-        side = 1 if self.phrase % 2 else -1
-        turn = (1, -0.4, -1, 0.5)[self.phrase % 4]
-        # Quem explica muda a testa de uma ideia para a outra: levanta ao apresentar, fecha um pouco ao detalhar.
-        brow = self.brow or (0.06, 0.2, -0.16, 0.12)[self.phrase % 4]
-        lift = min(0.34, 0.8 * max(0.0, beat - 0.16) + brow * talking)
-        target = np.array([1.1 * beat - 0.15 * talking, 0.5 * side * talking, 0.45 * turn * talking, lift])
+        lift = 0.25 * max(0.0, beat - 0.16) + self.brow * talking
+        target = np.array([0.45 * beat, 0.0, 0.0, lift])
         eye = self.eyes.pop(0) if self.eyes else 0
         if eye >= manners.LEFT and eye != manners.SMILING:
             target[2] += self.glance
-        # Molas: a cabeça tem peso, e a sobrancelha quase nenhum.
-        force, brake = np.array([0.1, 0.012, 0.015, 0.12]), np.array([0.62, 0.22, 0.24, 0.7])
-        self.speed += force * (target - self.pose) - brake * self.speed
-        self.pose = np.clip(self.pose + self.speed, -1, 1)
+        self.heard = [*self.heard[1:], strength]
+        self.at += 1
+        self.left -= 1
+        if self.left < 0:
+            self._seek()
+        self.away = self.away * 0.92
+        still = min(1.0, max(0.0, 1.5 - self.quiet / 20))  # quem se cala volta ao lugar aos poucos
+        goal = np.clip((_moves()[0][self.at] + self.away) * still + target, -self.LIMIT, self.LIMIT)
+        self.before, self.pose = self.pose, self.pose + np.clip((goal - self.pose) * 0.5, -self.FASTEST, self.FASTEST)
         self.smile += (self.mood - self.smile) * 0.06
         return [*(round(100 * v) for v in self.pose), round(100 * self.smile), eye]
