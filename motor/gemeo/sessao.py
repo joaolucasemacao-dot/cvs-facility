@@ -31,6 +31,7 @@ from dhs_brain.persona import Persona, disclosure
 from dhs_speech.turn import load as abrir_vez
 
 from .motores import MODELOS, Ouvido, Servicos, abrir_cerebro
+from .nuvem import VozDaNuvem
 from .palco import Palco
 from .rosto import Rosto
 
@@ -338,8 +339,9 @@ class Sessao:
             loja = ProfileStore(Path(t["perfis"]), t["perfil"])
             servicos = Servicos(t["motores"], bool(t.get("voz_pronta")))
             ouvido = Ouvido(t["motores"]["ouvido"], t["motores"]["chave"])
-            voz = VoiceStudio(loja, servicos, ouvido)
             fala = SPEECH_DEFAULTS | (t["clone"].get("fala") or {})
+            nuvem = fala.pop("nuvem", None) if t.get("voz_nuvem") else None
+            voz = VozDaNuvem(loja, servicos, ouvido, t["voz_nuvem"], nuvem, t["id"]) if nuvem else VoiceStudio(loja, servicos, ouvido)
             persona = Persona.from_dict({**t["clone"].get("persona", {}), "name": t["clone"]["nome"]})
             rosto, vez, _ = await asyncio.gather(
                 asyncio.to_thread(Rosto, loja.face_dir / "live"),
@@ -349,6 +351,8 @@ class Sessao:
             comecos = Openers(voz)
             if (dela := voz.store.data["voice"]["clone"].get("pronta")) and t.get("guardados"):
                 comecos.guardados = Path(t["guardados"]) / dela  # voz de ninguém: o que já foi gravado serve para as próximas conversas
+            if nuvem and t.get("guardados"):
+                comecos.guardados = voz.pasta(Path(t["guardados"]))
             comecos.intro = f"Oi! {disclosure(persona, 'Quem é você?')}"
             comecos.load(fala)
             painel = Painel(self.linha)

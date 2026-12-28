@@ -7,8 +7,10 @@ export interface Analise { ok: boolean; nota?: number; dicas: string[]; medidas?
 export interface Persona {
   name?: string; personality?: string; speaking_style?: string; formality?: string; humor?: string; pace?: string; topics?: string; avoid?: string; professional?: string; vocabulary?: string;
   experience?: string; opinions?: string; limits?: string; approval?: string; learn?: string; knowledge?: { title: string; text: string }[];
+  /** o que ela vende e até onde pode ceder; o mínimo fica entre o dono e o motor */
+  deal?: { offer?: string; price?: number; floor?: number; trades?: string; close?: string };
 }
-export interface Fala { speed?: number; expressiveness?: number; intonation?: number; pause?: number }
+export interface Fala { speed?: number; expressiveness?: number; intonation?: number; pause?: number; nuvem?: { agente: string } | null }
 export type EstadoClone = 'rascunho' | 'criando' | 'falhou' | 'pronto' | 'aprovado';
 export interface CloneResumo { id: string; nome: string; dono: string; estado: EstadoClone; ativo: boolean; revogadoEm: number | null; permissoes: { usar?: string[] }; posso: boolean }
 export interface Clone extends CloneResumo {

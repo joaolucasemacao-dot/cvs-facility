@@ -935,3 +935,8 @@ h2.onboard-title { font-size: 28px; }
 }
 .mapa-linha .grow{overflow-wrap:anywhere}
 .agent-card .chip.agent{flex-shrink:1;white-space:normal;text-align:center;line-height:1.2}
+.vz-estrelas { display: inline-flex; color: #c98a04; }
+.vz-estrelas button { border: 0; background: none; color: inherit; padding: 8px 5px; cursor: pointer; line-height: 0; }
+.vz-lista { list-style: none; margin: 0; padding: 0; }
+.vz-lista > li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.vz-lista > li:last-child { border-bottom: 0; }

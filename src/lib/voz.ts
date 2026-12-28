@@ -4,6 +4,7 @@ import { gen, trocouGenero } from './nomes';
 // 2) Kokoro DENTRO do navegador (sem servidor): baixa o modelo uma vez e gera a fala no próprio aparelho — funciona até dentro do Claude.
 // 3) Voz do Claude (dentro do claude.ai), só se as duas acima não estiverem disponíveis.
 // 4) No celular: a voz que o próprio celular já tem (não baixa nada, não pesa), só quando a pessoa toca em ouvir.
+// 0) Voz da nuvem (Cartesia ou ElevenLabs, vozNuvem.ts), quando o administrador escolheu uma para o agente: toca por streaming. Se falhar, segue para as de cima.
 // Um áudio por vez; o texto falado é exatamente a resposta do agente (o serviço só troca "R$ 10" por "dez reais").
 import { create } from 'zustand';
 import type { AgentId } from '../agents/registry';
@@ -15,6 +16,7 @@ import { VOZES_AGENTES, type ClaudeVoice } from './vozesAgentes';
 import { aparelhoSuporta, continuarNavegador, falarNavegador, liberarAudio, pararNavegador, pausarNavegador, prepararVozesNavegador, useVozNavegador, volumeNavegador, vozesNoNavegadorInstaladas } from './vozNavegador';
 
 import { CELULAR } from './aparelho';
+import { abrirSaida, continuarNuvem, pararNuvem, pausarNuvem, temVozNaNuvem, tocarNuvem, volumeNuvem } from './vozNuvem';
 
 export type { ClaudeVoice };
 
@@ -33,7 +35,7 @@ export const useVozConfig = (): VozConfig => {
 };
 export function setVoz(p: Partial<VozConfig>) {
   getApp().setSettings({ voz: { ...vozConfig(), ...p } });
-  if (p.volume !== undefined) { if (audio) audio.volume = p.volume; volumeNavegador(p.volume); }
+  if (p.volume !== undefined) { if (audio) audio.volume = p.volume; volumeNavegador(p.volume); volumeNuvem(p.volume); }
   if ((p.mudo || p.ativo === false) && usePlayer.getState().estado !== 'parado') parar();
 }
 
@@ -101,6 +103,7 @@ let controle: AbortController | null = null;
 let claudeFalando = false;
 let navegadorFalando = false;
 let aparelhoFalando = false;
+let nuvemFalando = false;
 const cacheAudio = new Map<string, string>(); // chave+voz+ritmo → objectURL (sessão)
 
 const vozDoAgente = (agent: AgentId) => vozConfig().vozes[agent] || VOZES_PADRAO[trocouGenero(agent) ? (gen(agent, 'joe', 'op') as AgentId) : agent].voz;
@@ -112,6 +115,7 @@ export function parar() {
   if (audio) { audio.pause(); audio.src = ''; audio = null; }
   if (claudeFalando) { void hostTts()?.stop().catch(() => undefined); claudeFalando = false; }
   if (navegadorFalando) { pararNavegador(); navegadorFalando = false; }
+  if (nuvemFalando) { nuvemFalando = false; pararNuvem(); }
   if (aparelhoFalando) { aparelhoFalando = false; speechSynthesis.cancel(); }
   usePlayer.setState({ estado: 'parado', chave: null, agente: null });
 }
@@ -120,6 +124,7 @@ export function pausar() {
   const st = usePlayer.getState();
   if (st.estado !== 'tocando') return;
   if (audio) audio.pause();
+  else if (nuvemFalando) pausarNuvem();
   else if (navegadorFalando) pausarNavegador();
   else if (aparelhoFalando) speechSynthesis.pause();
   else if (claudeFalando) void hostTts()?.pause().catch(() => undefined);
@@ -129,6 +134,7 @@ export function pausar() {
 export function continuar() {
   if (usePlayer.getState().estado !== 'pausado') return;
   if (audio) void audio.play().catch(() => undefined);
+  else if (nuvemFalando) continuarNuvem();
   else if (navegadorFalando) continuarNavegador();
   else if (aparelhoFalando) speechSynthesis.resume();
   else if (claudeFalando) void hostTts()?.resume().catch(() => undefined);
@@ -168,6 +174,20 @@ export async function falar(agent: AgentId, texto: string, chave: string, opts: 
   if (opts.auto && (!cfg.ativo || cfg.mudo || cfg.modo === 'manual')) return null;
   if (!texto.trim()) return null;
   parar(); // nunca duas respostas ao mesmo tempo
+  if (!opts.voz && !(opts.auto && CELULAR)) {
+    abrirSaida(); // ainda dentro do toque da pessoa
+    usePlayer.setState({ estado: 'gerando', chave, agente: agent, erro: null });
+    if (await temVozNaNuvem(agent) && usePlayer.getState().chave === chave) {
+      nuvemFalando = true;
+      try {
+        await tocarNuvem('/api/vozes/falar', { agente: agent, texto: texto.slice(0, 6000) }, { volume: cfg.volume, aoTocar: () => { if (usePlayer.getState().chave === chave) usePlayer.setState({ estado: 'tocando' }); } });
+        if (usePlayer.getState().chave === chave) { nuvemFalando = false; usePlayer.setState({ estado: 'parado', chave: null, agente: null }); }
+        return null;
+      } catch { if (usePlayer.getState().chave === chave) nuvemFalando = false; /* nada tocou: a voz de sempre assume */ }
+    }
+    if (usePlayer.getState().chave !== chave) return null; // a pessoa parou ou pediu outra fala enquanto isso
+    usePlayer.setState({ estado: 'parado', chave: null, agente: null });
+  }
   const motor = await motorDisponivel();
   if (!motor) {
     if (opts.auto) return null;

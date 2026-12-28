@@ -221,6 +221,7 @@ class Servicos:
 
     def __init__(self, enderecos: dict, voz_pronta: bool = False):
         self.token, self.voz_pronta = enderecos["chave"], voz_pronta
+        self.da_nuvem = False  # a voz não ocupa este computador
         self.services = {"voice": _Servico(enderecos["voz"]), "avatar": _Servico("http://127.0.0.1:9")}
         self.http = httpx.AsyncClient(headers={"x-dhs-token": self.token}, timeout=30, trust_env=False)
 
@@ -241,6 +242,9 @@ class Servicos:
             info = (await self.http.get(self.services["voice"].url + "/health", timeout=3)).json()
         except (httpx.HTTPError, ValueError):
             return False
+        if self.da_nuvem:
+            self.services["voice"].info = {**info, "rtf": 0.15}
+            return True
         ritmo = info.get("rtf_pronta") or 0.2 if self.voz_pronta else info.get("rtf")  # cada motor de voz tem o seu
         self.services["voice"].info = {**info, "rtf": ritmo and ritmo * (1 + max(0, info.get("fila", 0) - 1))}
         return True

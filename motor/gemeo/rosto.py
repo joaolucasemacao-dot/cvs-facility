@@ -30,6 +30,7 @@ PRESSA, TRONCO, INSPIRA = np.array([13.0, 7, 8, 11, 7]), 2.6, 0.4
 # Ninguém fica imóvel: a cabeça de quem está sentado balança um grau ou menos, devagar, em volta do lugar dela.
 BALANCO = np.array([[0.05, 0.13, 0.31], [0.08, 0.09, 0.23], [0.09, 0.07, 0.19]])
 
+BOCA_ANTIGA = 5  # a boca desenhada à mão, de antes de ela ser medida em gente falando: segue valendo até a pessoa refazer
 SEM_F = 4  # os clones criados antes da boca do "f" continuam conversando; refazer a criação dá a boca nova a eles
 
 # Rostos sem as expressões desenhadas:
@@ -176,7 +177,7 @@ class Rosto:
     def __init__(self, pasta: Path):
         dados = json.loads((pasta / "live.json").read_text(encoding="utf-8"))
         versao = dados.get("version")
-        if versao not in (VERSION, SEM_F):
+        if versao not in (VERSION, BOCA_ANTIGA, SEM_F):
             raise ValueError("Este clone foi criado em uma versão anterior do rosto. Refaça a criação para conversar com ele.")
         self.fps, self.largura, self.altura = dados["fps"], dados["width"], dados["height"]
         folha = cv2.imread(str(pasta / "mouths.webp"), cv2.IMREAD_UNCHANGED)

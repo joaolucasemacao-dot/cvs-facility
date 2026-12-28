@@ -50,5 +50,9 @@ services:
         sync: false
       - key: NUANCE_API_KEY       # opcional e pago (US$ 0,10/min): conversa por vídeo da Nuance Labs, só em inglês
         sync: false
+      - key: CARTESIA_API_KEY     # opcional e pago: vozes humanas dos agentes — veja docs/VOZES.md
+        sync: false
+      - key: ELEVENLABS_API_KEY   # opcional e pago: vozes humanas dos agentes — veja docs/VOZES.md
+        sync: false
       - key: GEMINI_API_KEY       # opcional: gerador de imagens da Jesse (Google AI Studio)
         sync: false

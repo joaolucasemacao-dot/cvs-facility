@@ -1,4 +1,5 @@
 // Gravação de áudio + transcrição ao vivo (reconhecimento de fala do próprio aparelho, em pt-BR).
+import { parar } from './voz';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { hostDictation } from './host';
 import { Cortador, juntar, juntarDitado, palavras, paraWav, reduzir } from './audioFala';
@@ -108,6 +109,7 @@ export function useRecorder() {
   }, [cleanup]);
 
   const start = useCallback(async () => {
+    parar(); // quem começa a falar interrompe o agente
     setError(null);
     setLive('');
     finalRef.current = '';

@@ -98,6 +98,7 @@ function VozesAudio() {
   return (
     <div className="card">
       <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Volume2 size={18} /> Vozes e áudio</h3><span className="hint">{nomeMotor(info.motor, info.onde)}</span></div>
+      <a className="btn ghost sm" href="#/vozes" style={{ marginBottom: 12 }}>Laboratório vocal: vozes mais humanas para a equipe</a>
       <div className="grid g2">
         <div className="row between"><div><b className="small">Respostas por voz</b><div className="xsmall muted">Os agentes falam as respostas.</div></div><Switch on={cfg.ativo} onChange={(v) => setVoz({ ativo: v })} /></div>
         <div className="row between"><div><b className="small">Silenciar</b><div className="xsmall muted">Mudo rápido, sem perder suas escolhas.</div></div><Switch on={cfg.mudo} onChange={(v) => setVoz({ mudo: v })} /></div>

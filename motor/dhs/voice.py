@@ -19,7 +19,6 @@ from dhs_speech.recognizer import SpeechRecognizer
 from dhs_speech.vad import speech_segments
 from scipy.signal import resample_poly
 
-
 from .store import ProfileStore
 
 log = logging.getLogger("dhs.voice")
@@ -367,14 +366,16 @@ class VoiceStudio:
         allowed = {k: v for k, v in (SPEECH_DEFAULTS | options).items() if k in SPEECH_DEFAULTS}
         return {**allowed, "text": text, "profile": self.store.id, "id": request_id}
 
+    def stream(self, body: dict, timeout: float = 180):
+        """O som desta fala, aos pedaços. Quem usa outro fornecedor de voz troca só isto."""
+        return self.services.http.stream("POST", self.url + "/stream", json=body, timeout=httpx.Timeout(timeout, connect=5))
+
     async def synthesize(self, text: str, options: dict) -> tuple[np.ndarray, dict]:
         """Fala completa + tempos medidos."""
         started = time.perf_counter()
         first = None
         parts = []
-        async with self.services.http.stream(
-            "POST", self.url + "/stream", json=self.request_body(text, options), timeout=httpx.Timeout(600, connect=5)
-        ) as response:
+        async with self.stream(self.request_body(text, options), 600) as response:
             if response.status_code != 200:
                 raise RuntimeError(f"o motor de voz respondeu {response.status_code}")
             async for chunk in response.aiter_bytes():

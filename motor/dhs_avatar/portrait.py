@@ -12,6 +12,19 @@ import numpy as np
 
 SIZE = 512
 JAW_DROP = 0.046  # quanto o queixo desce em um "á", nos pontos do rosto
+# Como o rosto de gente se mexe quando fala, em milésimos: o que cada ponto faz quando a boca abre, quando abre muito, e quando os
+# lábios esticam ou arredondam. Medido em `train_mouth.py` no movimento que o Ditto aprendeu de pessoas reais falando, e não
+# desenhado à mão: o lábio de cima sobe, os cantos e as bochechas acompanham o queixo, e o "u" arredonda sem virar beijo.
+MOVING = [3, 6, 7, 12, 14, 17, 19, 20]
+# fmt: off
+LEARNED = np.array([
+    [(10, -4.7, 0), (-1.9, -0.5, -0.1), (-10, -4.7, 0), (0, -0.2, 0.1), (0, -2, -0.2), (0, 0.5, -5.8), (0, 46, 0), (0, -9.6, -8.6)],  # abrir
+    [(-4.7, 1.6, 0), (1.3, 0.3, 0), (4.7, 1.6, 0), (0, 0.2, 0), (0, -2.1, 0), (0, -1.9, 4.2), (0, 0, 0), (0, 3.3, 1.7)],  # abrir muito
+    [(-0.5, -0.8, 0), (0.1, -0.1, 0), (0.5, -0.8, 0), (0, 0, 0), (0, -2.6, 0), (0, 0.5, 1.6), (0, 0, 0), (0, -2.5, -3.3)],  # a largura
+    [(-0.5, 1.5, 0), (0, 0.2, 0), (0.5, 1.5, 0), (0, -0.1, 0), (0, -0.5, 0), (0, -1, 0.2), (0, 0, 0), (0, -1.8, 0.7)],  # a largura da boca aberta
+]) / 1000
+# fmt: on
+POUT = 0.0065  # quanto os lábios avançam num "u", além do que a média mostra
 MOUTH_OF_SMILE = (0.32, 1.0)  # abertura e largura da boca de quem sorri mostrando os dentes, nas medidas de `lips.py`
 # Contorno que define o enquadramento: sobrancelhas, laterais e queixo.
 OUTLINE = [70, 63, 105, 66, 107, 336, 296, 334, 293, 300, 234, 93, 132, 58, 172, 136, 149, 152, 378, 365, 397, 288, 361, 323, 454]
@@ -99,27 +112,25 @@ class Face:
     def with_mouth(
         self, opening: float, width: float, bitten: float = 0.0, reach: tuple[float, float] = (0.0, 1.0)
     ) -> np.ndarray:
-        """A mesma pessoa com a boca noutra posição, nas medidas de `lips.py`. O resto do rosto fica como está.
+        """A mesma pessoa com a boca noutra posição, nas medidas de `lips.py`.
 
-        Cada parte da boca anda por si, como na fala: o queixo (19), o lábio de baixo (17), o de cima (20), os cantos (14) e
-        as bochechas (3 e 7). No "i" o lábio de baixo desce e mostra os dentes; no "u" os dois vão para a frente em bico; no
-        "f" o de baixo entra por trás dos dentes de cima (`bitten`).
+        O rosto inteiro acompanha, como em `LEARNED`. No "f" o lábio de baixo entra por trás dos dentes de cima (`bitten`).
         `reach` é a medida desta pessoa: quanto o queixo desce antes de os lábios se soltarem, e o ritmo daí em diante."""
         expression = self.expression.copy()
         slack, pull = reach
-        spread, pucker, wide = max(0.0, width), max(0.0, -width), max(0.0, opening)
-        parted = min(1.0, wide / 0.3)  # quanto os lábios já se soltaram um do outro
+        wide = max(0.0, opening)
         drop = slack * min(1.0, wide / 0.1) + pull * wide
-        jaw = JAW_DROP * drop * (1 - 0.25 * min(1.0, pucker)) + 0.018 * min(0.0, opening)
-        expression[19] += [0, jaw, 0.1 * jaw]
-        teeth = 0.01 * parted * (0.35 + 0.65 * spread) * (1 - min(1.0, pucker))
-        expression[17] += [0, teeth - 0.004 * wide, -0.0135 * pucker]
-        expression[20] += [0, -0.0045 * wide - 0.004 * spread * parted, 0.0085 * pucker * parted - 0.005 * spread]
-        expression[14, 1] += 0.012 * pucker - 0.006 * spread
-        expression[[3, 7], 1] -= 0.005 * pucker
+        round_or_wide, pucker = 0.5 * width * (1 - 0.6 * bitten), max(0.0, -width) * (1 - bitten)
+        parts = [drop, drop * drop, round_or_wide, round_or_wide * drop]
+        expression[MOVING] += np.tensordot(parts, LEARNED, 1)
+        # A média de muitas falas apaga a ponta do "u": os lábios vêm um pouco mais para a frente, e o queixo desce menos.
+        expression[17, 2] -= POUT * pucker
+        expression[20, 2] += 0.6 * POUT * pucker * min(1.0, wide / 0.3)
+        expression[14, 1] += 0.9 * POUT * pucker
+        expression[19, 1] -= 0.2 * JAW_DROP * drop * pucker
+        expression[19, 1] += 0.018 * min(0.0, opening) + JAW_DROP * bitten * (0.05 + 0.5 * slack)
         expression[17, 2] += 0.011 * bitten
         expression[20, 1] -= 0.006 * bitten
-        expression[19, 1] += JAW_DROP * bitten * (0.1 + 0.5 * slack)
         return expression
 
     def with_eyes(self, shut: float = 0.0, right: float = 0.0, up: float = 0.0, smiling: float = 0.0) -> np.ndarray:

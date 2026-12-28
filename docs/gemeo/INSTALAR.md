@@ -60,6 +60,9 @@ roda na própria máquina, sem custo por uso e menos capaz. Para não baixar ess
 | `ANTHROPIC_API_KEY` | Servidor da CVS, ou tela Conexões | Não. Paga por uso | Respostas mais inteligentes e mais rápidas que as do modelo local |
 | `NUANCE_API_KEY` | Servidor da CVS, ou tela Conexões | Não. US$ 0,10 por minuto | Conversa pela Nuance Labs, **só em inglês** |
 | `NUANCE_BASE_URL` | Servidor da CVS | Não | Só se a Nuance informar outro endereço |
+| `CARTESIA_API_KEY`, `ELEVENLABS_API_KEY` | Servidor da CVS, ou tela Conexões | Não. Pagas por letra falada | Vozes humanas dos agentes e das personagens (`docs/VOZES.md`) |
+| `CARTESIA_MODELO`, `ELEVENLABS_MODELO` | Servidor da CVS | Não | Trocar o modelo de voz sem mexer no código |
+| `VOZ_LETRAS_DIA` | Servidor da CVS | Não. Vale 200.000 | Teto de letras faladas na nuvem por dia |
 
 Nenhuma dessas chaves vai para o navegador.
 

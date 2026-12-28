@@ -23,9 +23,19 @@ from dhs_avatar.lips import CORDIAL, FPS, Head, LipReader, LipStream
 from dhs_avatar.manners import Listener
 from dhs_brain.base import Brain, BrainError
 from dhs_brain.calc import solve
+from dhs_brain.deal import Deal
 from dhs_brain.memory import Index, Memory, clock_note, note_request
 from dhs_brain.mood import cue, feeling, warm
-from dhs_brain.persona import Persona, approval_topic, build_messages, disclosure, forgot_who, invented_detail, is_offer
+from dhs_brain.persona import (
+    Persona,
+    approval_topic,
+    build_messages,
+    disclosure,
+    forgot_who,
+    invented_detail,
+    is_offer,
+    thinking_aloud,
+)
 from dhs_brain.sentences import RepetitionGuard, SentenceStream
 from dhs_speech.recognizer import SpeechRecognizer, Transcript
 from dhs_speech.tone import Tone
@@ -80,6 +90,7 @@ _RECALL = re.compile(
 )
 SLOW_ANSWER = 1400  # ms até a resposta ficar pronta; acima disso a pessoa sente a espera, e um começo já pronto ajuda
 FIRST_STRETCH, STRETCH = 10, 45  # letras por trecho de fala: 45 são cerca de 3 segundos
+LOST = "Desculpa, me embolei aqui. Você pode falar de outro jeito?"  # quando a resposta não presta
 UNSURE = "Isso eu preciso confirmar antes de dizer."
 SLOW_VOICE = 0.8  # segundos de trabalho por segundo de fala, com a máquina livre: na conversa a voz divide o processador
 
@@ -804,6 +815,10 @@ class Conversation:
         else:
             notes += earlier
         self._facts = bool(learned)
+        if deal := Deal.read(self.persona.deal):
+            self._pushes = deal.pushes(self.history, text)
+            if advice := deal.advice(self.history, text):
+                notes.append(advice)
         return build_messages(self.persona, self._recent_history(), text, notes, learned, self.strict)
 
     def _tone_note(self) -> str | None:
@@ -888,15 +903,24 @@ class Conversation:
             needed = max(FIRST_STRETCH, min(STRETCH, 2 * len(opener))) if first else STRETCH
             return bool(ready) and len(ready[-1][1]) >= needed
 
+        deal = Deal.read(self.persona.deal) if question else None
+        lost = False  # ele começou a escrever o próprio raciocínio: daí em diante nada presta
+
         async def emit(sentence: str, anyway: bool = False) -> None:
             clean = speakable(sentence)
-            if not any(c.isalnum() for c in clean):
+            nonlocal lost
+            lost = lost or thinking_aloud(clean)
+            if lost or not any(c.isalnum() for c in clean):
                 return
             if forgot_who(clean):
                 if (clean := f"Eu sou {self.persona.identity}.") in reply.text:
                     return
             if not (self.guard.accept(clean) or anyway) or (not anyway and reply.sentences and is_offer(clean)):
                 return
+            if deal and (instead := deal.fix(clean, self._pushes, question)):
+                if instead in reply.text:
+                    return
+                clean = instead
             if self.strict and invented_detail(clean, sources):
                 if reply.unsure:
                     return
@@ -932,6 +956,9 @@ class Conversation:
                     pieces += 1
                     for sentence in stream.feed(piece):
                         await emit(sentence)
+                    if lost:
+                        done = True
+                        break
                     if not self.take_turns:
                         await deliver()
                     elif enough() and pieces < options.max_tokens:
@@ -947,6 +974,9 @@ class Conversation:
         for rest in stream.flush():
             if rest[-1] in ".!?…\"”')" or silent():
                 await emit(rest)
+        if lost and silent():
+            lost = False
+            await emit(deal.stand(self._pushes) if deal and self._pushes else LOST, anyway=True)
         if silent():
             await emit(written.removeprefix(opener), anyway=True)  # só tinha repetições: melhor repetir do que calar
         await deliver()
@@ -996,7 +1026,7 @@ class Conversation:
         if reply.opener and sentence_id == f"{reply.turn}-0":
             await self._speak_opener(reply, sentence_id)
             return
-        body = self.voice.request_body(text, self.speech, sentence_id)
+        body = self.voice.request_body(text, self.speech, sentence_id) | {"mood": feeling(text) or reply.mood}
         cushion = reply.playback.cushion(len(text), self._voice_rtf) * SAMPLE_RATE * 2  # em bytes
         held, said, made, rtf = bytearray(), 0, 0, self._voice_rtf
         self._wear(reply, *spoken_face(text, reply.mood))
@@ -1015,9 +1045,7 @@ class Conversation:
                 await self._when_confirmed(reply, self._leave_pause, reply, text, pcm)
 
         waiting = self.take_turns and reply.playback.ahead < 0.15  # alguém espera: a frase começa direto na voz
-        async with self.services.http.stream(
-            "POST", self.voice.url + "/stream", json=body, timeout=httpx.Timeout(180, connect=5)
-        ) as response:
+        async with self.voice.stream(body) as response:
             if response.status_code != 200:
                 raise RuntimeError("o motor de voz recusou a frase")
             async for chunk in response.aiter_bytes():

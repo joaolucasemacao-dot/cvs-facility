@@ -89,6 +89,8 @@ const tem = (s: Situacao, k: string) => {
   if (k === 'GEMINI_API_KEY') return !!f.imagem && !f.muse;
   if (k === 'MUSE_API_KEY') return !!f.muse;
   if (k === 'NUANCE_API_KEY') return !!f.nuance;
+  if (k === 'CARTESIA_API_KEY') return !!f.cartesia;
+  if (k === 'ELEVENLABS_API_KEY') return !!f.elevenlabs;
   return false;
 };
 const servidorReq = (s: Situacao): Requisito => ({ label: 'Servidor da empresa (Passo 2)', ok: s.servidor });
@@ -228,6 +230,52 @@ export const INTEGRATIONS: IntegrationDef[] = [
     test: async () => {
       const r = await serverTest('/api/status', (d) => ((d.features as ConnectorInfo['features'])?.muse ? n('Muse ligado: a Jesse cria as imagens com a Meta.') : ''));
       if (r.ok && !r.message) return { ok: false, message: 'Falta a chave do Muse no servidor.' };
+      return r;
+    },
+  },
+  {
+    id: 'cartesia',
+    name: 'Voz humana: Cartesia (opcional, paga)',
+    short: 'Voz por streaming para os agentes e as personagens, em português do Brasil. Cobrada por letra falada, na sua conta de lá.',
+    agents: [],
+    grupo: 'extra',
+    needsConnector: true,
+    worksWithout: 'Sem conectar: os agentes continuam falando com as vozes gratuitas que já vêm no app.',
+    manual: 'Como ligar a voz da Cartesia',
+    fields: [
+      { key: 'key', ondeAchar: 'play.cartesia.ai › API Keys › New', label: 'Chave da API da Cartesia', placeholder: 'Cole a chave inteira', secret: true, required: true, servidor: 'CARTESIA_API_KEY', help: 'Fica guardada só no servidor, criptografada. O navegador nunca recebe a chave.' },
+    ],
+    steps: [
+      { title: 'Crie uma conta na Cartesia', text: 'Entre em cartesia.ai e crie a conta da empresa.', url: 'https://cartesia.ai' },
+      { title: 'Crie a chave da API', text: 'No painel da Cartesia, abra API Keys, crie uma chave e copie inteira.' },
+      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: 'Depois abra Ajustes › Vozes e áudio › Laboratório vocal, ouça as vozes e escolha a de cada agente.', ui: 'Enviar e ativar' },
+    ],
+    requisitos: (s) => [servidorReq(s), { label: 'Chave da Cartesia', ok: tem(s, 'CARTESIA_API_KEY') }],
+    test: async () => {
+      const r = await serverTest('/api/vozes/catalogo/cartesia', (d) => `A Cartesia respondeu com ${(d as unknown as unknown[]).length} vozes. Agora escolha a de cada agente no Laboratório vocal.`);
+      return r;
+    },
+  },
+  {
+    id: 'elevenlabs',
+    name: 'Voz humana: ElevenLabs (opcional, paga)',
+    short: 'Voz por streaming para os agentes e as personagens, em português do Brasil. Cobrada por letra falada, na sua conta de lá.',
+    agents: [],
+    grupo: 'extra',
+    needsConnector: true,
+    worksWithout: 'Sem conectar: os agentes continuam falando com as vozes gratuitas que já vêm no app.',
+    manual: 'Como ligar a voz da ElevenLabs',
+    fields: [
+      { key: 'key', ondeAchar: 'elevenlabs.io › Developers › API Keys', label: 'Chave da API da ElevenLabs', placeholder: 'Cole a chave inteira', secret: true, required: true, servidor: 'ELEVENLABS_API_KEY', help: 'Fica guardada só no servidor, criptografada. O navegador nunca recebe a chave.' },
+    ],
+    steps: [
+      { title: 'Crie uma conta na ElevenLabs', text: 'Entre em elevenlabs.io e crie a conta da empresa.', url: 'https://elevenlabs.io' },
+      { title: 'Crie a chave da API', text: 'No painel da ElevenLabs, abra Developers › API Keys, crie uma chave com permissão de Text to Speech e Voices, e copie inteira.' },
+      { title: 'Cole a chave aqui e toque em Enviar e ativar', text: 'Depois abra Ajustes › Vozes e áudio › Laboratório vocal, ouça as vozes e escolha a de cada agente.', ui: 'Enviar e ativar' },
+    ],
+    requisitos: (s) => [servidorReq(s), { label: 'Chave da ElevenLabs', ok: tem(s, 'ELEVENLABS_API_KEY') }],
+    test: async () => {
+      const r = await serverTest('/api/vozes/catalogo/elevenlabs', (d) => `A ElevenLabs respondeu com ${(d as unknown as unknown[]).length} vozes. Agora escolha a de cada agente no Laboratório vocal.`);
       return r;
     },
   },

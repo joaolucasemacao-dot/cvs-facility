@@ -29,6 +29,7 @@ const OpPage = lazy(() => import('./pages/agents/Op').then((m) => ({ default: m.
 const HarveyPage = lazy(() => import('./pages/agents/Harvey').then((m) => ({ default: m.HarveyPage })));
 const SherlockPage = lazy(() => import('./pages/agents/Sherlock').then((m) => ({ default: m.SherlockPage })));
 const ClonePage = lazy(() => import('./pages/clone').then((m) => ({ default: m.ClonePage })));
+const VozesPage = lazy(() => import('./pages/Vozes').then((m) => ({ default: m.VozesPage })));
 const HamiltonPage = lazy(() => import('./pages/agents/Hamilton').then((m) => ({ default: m.HamiltonPage })));
 
 function Page({ route }: { route: string }) {
@@ -52,6 +53,7 @@ function Page({ route }: { route: string }) {
     case '/ensinar': return <Ensinar />;
     case '/manual': return <Manual />;
     case '/ajustes': return <SettingsPage />;
+    case '/vozes': return <VozesPage />;
     case '/dono': return planoCliente() ? <Home /> : <DonoPage />;
     case '/painel':
     case '/clientes': return planoCliente() ? <Home /> : <ClientesPage />;

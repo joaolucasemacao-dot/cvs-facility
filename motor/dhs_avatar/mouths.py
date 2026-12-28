@@ -37,7 +37,7 @@ from . import expressions, layers, manners
 from .lips import FPS, OPEN, WIDE
 from .portrait import Face, Portrait
 
-VERSION = 5
+VERSION = 6
 # Posições desenhadas pela rede (medidas de `lips.py`). Entre elas o caminho é completado pelo próprio movimento dos pontos.
 OPENS = (OPEN[0], 0.0, 0.15, 0.35, 0.62, OPEN[1])
 WIDES = (WIDE[0], -0.45, 0.0, 0.5, WIDE[1])

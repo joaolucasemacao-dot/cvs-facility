@@ -4,6 +4,8 @@ import { Empty, Field, Spinner, Switch, Tabs, confirmDialog, toast } from '../..
 import { go } from '../../components/router';
 import { quando, type Fala, type Persona } from '../../services/clone';
 import { elenco, retrato, type Conversa, type Lista, type Memorias, type Personagem } from '../../services/personagens';
+import { AGENTS, agentList, type AgentId } from '../../agents/registry';
+import { vozes as naNuvem, type Vozes as DaNuvem } from '../../services/vozes';
 import { Chamada, type Alvo, type Fim } from './Chamada';
 import { DA_VOZ_PRONTA, VozNaChamada } from './Ajustes';
 import { ESCOLHAS, Jeito, Limites, Saberes } from './Personalidade';
@@ -90,6 +92,42 @@ function Corpos({ faltam, dono, feito }: { faltam: Lista['faltam']; dono: boolea
   );
 }
 
+/** quem já trabalha na equipe vira personagem com um toque: o jeito vem pronto e tudo continua editável */
+const EQUIPE: Record<AgentId, { objetivo: string; persona: Persona; voz: string }> = {
+  joe: { objetivo: 'Entender o que o cliente precisa, tirar dúvidas e fechar a venda', voz: 'pronta:M3', persona: { formality: 'informal', humor: 'leve', pace: 'curta', personality: 'Confiante, simpático e persuasivo, sempre profissional. Tem interesse de verdade pelo problema da pessoa.', speaking_style: 'Reage ao que ouviu antes de responder. Fala de um jeito leve, com um “olha” ou um “entendi” de vez em quando.' } },
+  mac: { objetivo: 'Conversar sobre redes sociais e transformar ideias em posts', voz: 'pronta:F3', persona: { formality: 'informal', humor: 'divertido', pace: 'curta', personality: 'Comunicativa, expressiva, carismática e moderna. Se anima com ideias boas.', speaking_style: 'Fala com energia, usa exemplos do dia a dia e pergunta o que a pessoa imaginou.' } },
+  hamilton: { objetivo: 'Tirar dúvidas sobre notas fiscais e impostos da empresa', voz: 'pronta:M1', persona: { formality: 'equilibrado', humor: 'serio', pace: 'curta', personality: 'Firme, preciso e paciente.', speaking_style: 'Explica imposto em palavras simples e confere os números antes de dizer.' } },
+  finn: { objetivo: 'Explicar o caixa da empresa e ajudar a decidir com calma', voz: 'pronta:M2', persona: { formality: 'equilibrado', humor: 'leve', pace: 'curta', personality: 'Maduro, calmo e claro.', speaking_style: 'Transforma número em conversa e mostra o que mudou.' } },
+  op: { objetivo: 'Marcar, remarcar e lembrar compromissos', voz: 'pronta:F1', persona: { formality: 'equilibrado', humor: 'leve', pace: 'curta', personality: 'Objetiva, tranquila e organizada.', speaking_style: 'Confirma dia e hora e não enrola.' } },
+  harvey: { objetivo: 'Explicar contratos em linguagem simples e apontar riscos', voz: 'pronta:M4', persona: { formality: 'formal', humor: 'serio', pace: 'curta', personality: 'Elegante, seguro e direto.', speaking_style: 'Diz primeiro o risco, depois a saída.', limits: 'Não substitui um advogado e não promete resultado.' } },
+  sherlock: { objetivo: 'Conversar com candidatos e conhecer a experiência de cada um', voz: 'pronta:M5', persona: { formality: 'informal', humor: 'leve', pace: 'curta', personality: 'Leve, atento e curioso.', speaking_style: 'Pergunta uma coisa por vez e aprofunda o que chamou atenção.', limits: 'Não pergunta sobre idade, religião, filhos, saúde nem aparência.' } },
+};
+
+/** voz humana da nuvem: usa a voz que o administrador escolheu para um agente. A voz daqui continua de reserva. */
+function VozDaNuvem({ fala, mudar }: { fala: Fala; mudar: (f: Fala) => void }) {
+  const [v, setV] = useState<DaNuvem | null>(null);
+  useEffect(() => { void naNuvem.ver().then(setV, () => undefined); }, []);
+  if (!v) return null;
+  const com = agentList().filter((a) => v.agentes[a.id]?.fornecedor), atual = fala.nuvem?.agente ?? '';
+  if (!com.length && !atual) return <p className="small muted">Quer uma voz ainda mais humana? Ligue a Cartesia ou a ElevenLabs e escolha as vozes no <a href="#/vozes">Laboratório vocal</a>.</p>;
+  return <Field label="Voz humana da nuvem" help="Paga por letra falada. Se falhar, ela continua com a voz acima até o fim da conversa."><select className="select" value={atual} onChange={(e) => mudar({ ...fala, nuvem: e.target.value ? { agente: e.target.value } : null })}><option value="">Não usar</option>{atual && !com.some((a) => a.id === atual) && <option value={atual}>{AGENTS[atual as AgentId]?.name ?? atual} (ainda sem voz escolhida)</option>}{com.map((a) => <option key={a.id} value={a.id}>A voz de {a.name}</option>)}</select></Field>;
+}
+
+/** o que ela vende. O preço mínimo não entra na conversa: o motor calcula até onde ela pode ir a cada pedido. */
+function Venda({ p, por }: { p: Persona; por: (k: keyof Persona, v: unknown) => void }) {
+  const d = p.deal ?? {}, muda = (x: NonNullable<Persona['deal']>) => por('deal', { ...d, ...x }), num = (t: string) => { const n = Number(t.replace(/\./g, '').replace(',', '.')); return n > 0 ? n : undefined; }, br = (n?: number) => (n ? String(n).replace('.', ',') : '');
+  const alto = !!d.price && !!d.floor && d.floor > d.price;
+  return (
+    <div className="stack">
+      <p className="small text2">Preencha se ela vai vender. Ela só baixa o preço quando a pessoa insiste, aos poucos, e pede algo em troca. Nenhum valor abaixo do mínimo é dito.</p>
+      <Field label="O que ela oferece"><input className="input" value={d.offer ?? ''} maxLength={300} placeholder="Ex.: a manutenção mensal, com duas visitas" onChange={(e) => muda({ offer: e.target.value })} /></Field>
+      <div className="grid g2"><Field label="Preço, em reais"><input className="input" inputMode="decimal" defaultValue={br(d.price)} placeholder="390" onChange={(e) => muda({ price: num(e.target.value) })} /></Field><Field label="Mínimo que você aceita" error={alto && 'O mínimo está maior que o preço.'} help="Vazio: ela nunca dá desconto."><input className="input" inputMode="decimal" defaultValue={br(d.floor)} placeholder="330" onChange={(e) => muda({ floor: num(e.target.value) })} /></Field></div>
+      <Field label="O que pedir em troca do desconto" help="Separe por ponto e vírgula. A primeira troca vale no primeiro desconto."><input className="input" value={d.trades ?? ''} maxLength={300} placeholder="Ex.: tirar a visita extra; pagar no Pix" onChange={(e) => muda({ trades: e.target.value })} /></Field>
+      <Field label="Quando a pessoa aceitar, o que vem depois?"><input className="input" value={d.close ?? ''} maxLength={200} placeholder="Ex.: marcar a primeira visita" onChange={(e) => muda({ close: e.target.value })} /></Field>
+    </div>
+  );
+}
+
 const PADRAO: Persona = { formality: 'informal', humor: 'leve', pace: 'curta' };
 
 export function UmaPersonagem({ id, aba }: { id: string; aba: string }) {
@@ -122,7 +160,7 @@ export function UmaPersonagem({ id, aba }: { id: string; aba: string }) {
 }
 
 function Perfil({ l, p, salvo }: { l: Lista; p: Personagem | null; salvo: (p: Personagem) => void }) {
-  const [d, setD] = useState<Partial<Personagem>>(() => (p ? { nome: p.nome, objetivo: p.objetivo, contexto: p.contexto, persona: { ...PADRAO, ...p.persona }, rosto: p.rosto, voz: p.voz, motor: p.motor, nuance: p.nuance } : { nome: '', objetivo: '', contexto: '', persona: PADRAO, rosto: l.corpos[0]?.id ?? '', voz: 'pronta:F3', motor: l.corpos.length ? 'cvs' : 'nuance', nuance: { persona_id: 'sam', expressiveness: 1 } }));
+  const [d, setD] = useState<Partial<Personagem>>(() => (p ? { nome: p.nome, objetivo: p.objetivo, contexto: p.contexto, persona: { ...PADRAO, ...p.persona }, rosto: p.rosto, voz: p.voz, fala: p.fala, motor: p.motor, nuance: p.nuance } : { fala: {}, nome: '', objetivo: '', contexto: '', persona: PADRAO, rosto: l.corpos[0]?.id ?? '', voz: 'pronta:F3', motor: l.corpos.length ? 'cvs' : 'nuance', nuance: { persona_id: 'sam', expressiveness: 1 } }));
   const [indo, setIndo] = useState(false), [mais, setMais] = useState(!!p), som = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => som.current?.pause(), []);
   const por = (x: Partial<Personagem>) => setD((v) => ({ ...v, ...x })), persona = d.persona ?? {}, porP = (k: keyof Persona, v: unknown) => setD((x) => ({ ...x, persona: { ...x.persona, [k]: v } })), nuance = d.motor === 'nuance';
@@ -133,6 +171,7 @@ function Perfil({ l, p, salvo }: { l: Lista; p: Personagem | null; salvo: (p: Pe
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void salvar(); }}>
       <div className="card stack">
         <h2 style={{ fontSize: 21 }}>{p ? 'Quem ela é' : 'Nova personagem'}</h2>
+        {!p && <div><p className="small text2">Comece com alguém da equipe, ou crie do zero:</p><div className="row wrap mt8">{agentList().map((a) => <button type="button" key={a.id} className={`chip chip-btn${d.nome === a.name ? ' dark' : ''}`} onClick={() => { const e = EQUIPE[a.id]; por({ nome: a.name, objetivo: e.objetivo, persona: { ...PADRAO, ...e.persona }, voz: l.vozes.some((v) => v.id === e.voz) ? e.voz : d.voz, rosto: l.corpos.find((c) => c.sintetico && c.nome === (e.voz.includes(':F') ? 'Helena' : 'Marcos'))?.id ?? d.rosto, fala: { ...d.fala, nuvem: { agente: a.id } }, motor: l.corpos.length ? 'cvs' : d.motor }); if (a.id === 'joe') setMais(true); }}>{a.name}</button>)}</div></div>}
         <div className="grid g2"><Field label="Nome"><input className="input" value={d.nome} maxLength={40} placeholder="Ex.: Nina" onChange={(e) => por({ nome: e.target.value })} /></Field><Field label="Objetivo: o que ela faz por quem conversa"><input className="input" value={d.objetivo} maxLength={600} placeholder="Ex.: Tirar dúvidas de síndicos sobre manutenção" onChange={(e) => por({ objetivo: e.target.value })} /></Field></div>
         <Field label="Contexto: onde ela está e com quem costuma falar"><textarea className="textarea" value={d.contexto} maxLength={4000} placeholder="Ex.: Atende no site da empresa. Quem chega costuma ter um problema no prédio e pouco tempo." onChange={(e) => por({ contexto: e.target.value })} /></Field>
       </div>
@@ -149,10 +188,11 @@ function Perfil({ l, p, salvo }: { l: Lista; p: Personagem | null; salvo: (p: Pe
           <>
             {l.corpos.length ? <div className="ps-rostos" role="radiogroup" aria-label="Rosto">{l.corpos.map((c) => <button type="button" key={c.id} role="radio" aria-checked={d.rosto === c.id} className={d.rosto === c.id ? 'on' : ''} onClick={() => por({ rosto: c.id })}><Retrato de="corpos" id={c.id} nome={c.nome} /><b>{c.nome}</b><small>{c.sintetico ? 'Pessoa que não existe' : 'Clone autorizado'}</small></button>)}</div> : <div className="banner">Nenhum rosto disponível. Instale um rosto pronto em <a href="#/clone/personagens">Personagens</a> ou permita o uso do seu clone.</div>}
             <Field label="Voz"><div className="row"><select className="select grow" value={d.voz} onChange={(e) => por({ voz: e.target.value })}><Vozes lista={l} atual={d.voz ?? ''} /></select>{d.voz?.startsWith('pronta:') && <button type="button" className="btn ghost" onClick={ouvir}><Volume2 size={18} /> Ouvir</button>}</div></Field>
+            <VozDaNuvem fala={d.fala ?? {}} mudar={(fala) => por({ fala })} />
           </>
         )}
       </div>
-      {mais ? <><div className="card stack"><h3 style={{ fontSize: 17 }}>O jeito dela</h3><Jeito p={persona} por={porP} /></div><div className="card stack"><h3 style={{ fontSize: 17 }}>Limites</h3><Limites p={persona} por={porP} /></div><div className="card stack"><h3 style={{ fontSize: 17 }}>O que ela precisa saber</h3><Saberes p={persona} por={porP} /></div></> : <div><button type="button" className="btn ghost" onClick={() => setMais(true)}>Definir personalidade, limites e conhecimentos</button></div>}
+      {mais ? <><div className="card stack"><h3 style={{ fontSize: 17 }}>O jeito dela</h3><Jeito p={persona} por={porP} /></div><div className="card stack"><h3 style={{ fontSize: 17 }}>Vendas e negociação</h3><Venda p={persona} por={porP} /></div><div className="card stack"><h3 style={{ fontSize: 17 }}>Limites</h3><Limites p={persona} por={porP} /></div><div className="card stack"><h3 style={{ fontSize: 17 }}>O que ela precisa saber</h3><Saberes p={persona} por={porP} /></div></> : <div><button type="button" className="btn ghost" onClick={() => setMais(true)}>Definir personalidade, limites e conhecimentos</button></div>}
       <div className="row between wrap"><button className="btn primary lg" disabled={indo || (d.nome ?? '').trim().length < 2 || (!nuance && !d.rosto)}>{indo && <Spinner />} {p ? 'Salvar' : 'Criar personagem'}</button>{p && <button type="button" className="btn danger" onClick={() => void apagar()}><Trash2 size={18} /> Apagar personagem</button>}</div>
     </form>
   );

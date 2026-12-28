@@ -101,6 +101,7 @@ export function registerVozes(router: Router, { config, db, fetch, log }: Deps) 
   });
 
   router.add('GET', '/api/vozes', (c) => send(c.res, 200, ver(c)));
+  router.add('GET', '/api/vozes/ligadas', ({ res }) => send(res, 200, AGENTES.filter((a) => doAgente(a, '').length)));
   router.add('GET', '/api/vozes/catalogo/:fornecedor', async ({ res, params, url }) => {
     const f = fornecedor(params.fornecedor), g = url.searchParams.get('genero') ?? '';
     if (!f.pronto()) throw new HttpError(409, `Falta a chave da ${f.nome}.`);

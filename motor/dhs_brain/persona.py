@@ -10,6 +10,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from .base import GenerationOptions
+from .deal import Deal
 from .memory import stems
 
 FORMALITY = {
@@ -57,6 +58,7 @@ class Persona:
     context: str = ""  # onde ela trabalha, o que precisa saber da situação
     partner: str = ""  # com quem está falando agora
     remembered: list[str] = field(default_factory=list)  # o que essa pessoa autorizou lembrar de outras conversas
+    deal: dict = field(default_factory=dict)  # o que ela vende: preço, mínimo e o que aceita em troca (`deal.py`)
 
     @property
     def identity(self) -> str:
@@ -296,6 +298,18 @@ def forgot_who(sentence: str) -> bool:
     return bool(_GENERIC.search(sentence)) and bool(re.search(r"\b(?:sou|fui|chamo|como um|treinad|desenvolvid|criad)", sentence, re.I))
 
 
+_ALOUD = re.compile(
+    r"^\W*(?:[oa] usu[áa]ri[oa]\b|a pessoa (?:est[áa]|expressou|perguntou|insist\w+|quer|achou|prop[ôo]s|tent\w+)\b|(?:a |minha )(?:regra|instru[çc][ãa]o)\b"
+    r"|de acordo com as (?:regras|instru[çc][õo]es)|(?:devo|preciso|vou) (?:responder|manter|mostrar|seguir|indicar)\b|(?:lembrete|nota) intern[oa]|plano de a[çc][ãa]o|regras? (?:de|a) )",
+    re.I,
+)
+
+
+def thinking_aloud(sentence: str) -> bool:
+    """O modelo pequeno às vezes escreve o que vai fazer, em vez de responder. Isso nunca é falado."""
+    return bool(_ALOUD.search(sentence))
+
+
 def is_offer(sentence: str) -> bool:
     """"Como posso ajudar?" no fim de cada fala é cacoete de assistente virtual, não de gente."""
     return len(sentence) < 70 and bool(_OFFER.search(sentence))
@@ -411,6 +425,9 @@ def system_prompt(persona: Persona, question: str = "") -> str:
         if persona.remembered:
             lines.append("- De outras conversas, com autorização, você lembra disto. Use quando ajudar, sem listar tudo:")
             lines += [f"  - {note}" for note in persona.remembered]
+
+    if deal := Deal.read(persona.deal):
+        lines += deal.prompt()
 
     lines += ["", "O QUE VOCÊ SABE SOBRE SI"]
     if persona.experience.strip():
