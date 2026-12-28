@@ -32,13 +32,13 @@ from dhs_speech.vad import TurnDetector
 from dhs_voice.text import speakable
 from fastapi import WebSocket, WebSocketDisconnect
 
-from .openers import POLITE, Openers
+from .openers import ASIDES, POLITE, Openers
 from .voice import VoiceStudio, rhythm
 
 GOING_ON = 0.35  # pela entonação, abaixo disto a pessoa só respirou e vai continuar
-MURMUR_VOLUME = 0.5
+MURMUR_VOLUME = 0.7
 # O rosto de quem fala, pelo sentido da frase: sorriso (ou preocupação) e testa.
-MOODS = {None: (CORDIAL, 0.0), "alegre": (0.8, 0.2), "pesado": (-0.75, -0.1), "surpresa": (0.4, 0.75)}
+MOODS = {None: (CORDIAL, 0.0), "alegre": (0.45, 0.08), "pesado": (-0.34, -0.05), "surpresa": (0.28, 0.3)}
 
 
 def spoken_face(text: str, subject: str | None) -> tuple[float, float]:
@@ -48,7 +48,7 @@ def spoken_face(text: str, subject: str | None) -> tuple[float, float]:
     if own is None and subject == "pesado":
         smile, brow = 0.4 * smile, 0.0  # o assunto é sério, mas a frase já é o conselho: sobra só o cuidado
     if text.rstrip().endswith("?"):
-        brow = max(brow, 0.5)
+        brow = max(brow, 0.22)
     return smile, brow
 _UNKNOWN = re.compile(
     r"\bessa eu n[ãa]o sei|\bn[ãa]o (?:me )?(?:ensinaram|contaram)|\bningu[ée]m me (?:contou|ensinou)"
@@ -391,13 +391,12 @@ class Conversation:
         self._maybe_partial()
 
     async def react(self, kind: str, pause: float) -> None:
-        """Pede ao rosto o sorriso que a pessoa gravou; quem não sorriu na gravação sorri de leve com o próprio rosto.
-        Só com motivo, e sem repetir toda hora."""
+        """Um sorriso leve, só com motivo e sem repetir toda hora."""
         now = time.monotonic()
         if self.state == "falando" or now - self._reacted.get(kind, -1e9) < pause:
             return
         self._reacted[kind] = now
-        await self.send("react", name=kind, frames=manners.smile(self.listener.side))
+        await self.gesture(manners.smile(self.listener.side))
 
     async def gesture(self, frames: list[list[int]] | None) -> None:
         """O corpo de quem escuta ou pensa. Enquanto ele fala, quem manda no corpo é a voz."""
@@ -409,16 +408,16 @@ class Conversation:
         waiting = self.detector.active or bool(self.reply and self.reply.unfinished)
         return self.openers is not None and waiting and self.listener.may_murmur()
 
-    async def _murmur(self) -> None:
-        """A pessoa parou no meio da ideia: um "aham" baixinho, na voz do clone, mostra que ele acompanha."""
-        if not self._may_murmur() or (sound := self.openers.murmur()) is None:
+    async def _murmur(self, kind: str = "acompanha") -> None:
+        """A pessoa parou no meio da ideia: uma palavra, na voz do clone, mostra que ele acompanha e espera o resto."""
+        if not self._may_murmur() or (sound := self.openers.aside(kind)) is None:
             return
         mouths = []
         if self.lips:
             stream = self.lips.start()
             mouths = stream.feed(sound) + stream.finish()
         pcm = (sound.clip(-1, 1) * MURMUR_VOLUME * 32767).astype("<i2").tobytes()
-        await self.gesture(manners.nod(2, 60, self.listener.side))
+        await self.gesture(manners.nod(1, 34, self.listener.side))
         await self.send("murmur", pcm=base64.b64encode(pcm).decode(), ids=mouths)
 
     async def _wait_for_more(self, reply: Reply, text: str) -> None:
@@ -426,7 +425,7 @@ class Conversation:
         Se ela voltar a falar, `_interrupt` guarda o que já foi dito e junta com o resto."""
         reply.unfinished, self.listener.speaking = text, True
         await self.set_state("escutando")
-        await self._murmur()
+        await self._murmur("espera")
         await asyncio.sleep(max(0.0, patience(None, text, self.end_silence) - (time.perf_counter() - reply.ended_at)))
         reply.unfinished, self.listener.speaking = "", False
         await self.set_state("pensando")
@@ -465,7 +464,7 @@ class Conversation:
             self._finished = finished
             self.detector.wait = patience(finished, None, self.end_silence)
             if finished < GOING_ON:
-                await self._murmur()
+                await self._murmur(self.listener.said if self.listener.said in ASIDES else "acompanha")
 
     def _maybe_partial(self) -> None:
         """Transcrição parcial, só quando o reconhecimento é rápido o bastante para não atrasar a final."""

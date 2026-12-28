@@ -1,8 +1,9 @@
 """O jeito de quem conversa: acenar enquanto o outro fala, sorrir, estranhar, desviar o olhar para pensar e voltar.
 
 Tudo aqui é resposta a alguma coisa que aconteceu na conversa: uma pausa de quem fala, o que foi dito, a vez que muda.
-Nada é sorteado. Um gesto é uma lista de quadros (25 por segundo); quem desenha só os segue, e o último quadro fica
-até o próximo gesto. Os números de um quadro, de -100 a 100, são os de `FIELDS`; os olhos são um índice de `EYES`.
+Nada é sorteado, e nada é grande: numa conversa de trabalho o rosto quase não sai do lugar. Um gesto
+é uma lista de quadros (25 por segundo); quem desenha só os segue, e o último quadro fica até o próximo gesto. Os números
+de um quadro, de -100 a 100, são os de `FIELDS`; os olhos são um índice de `EYES`.
 """
 from __future__ import annotations
 
@@ -15,8 +16,8 @@ FIELDS = ("down", "tilt", "turn", "brow", "smile", "eyes")
 EYES = ("gravacao", "caindo", "quase", "fechado", "esquerda", "direita", "cima_esquerda", "cima_direita", "baixo", "sorrindo")
 FALLING, ALMOST, SHUT, LEFT, RIGHT, UP_LEFT, UP_RIGHT, LOW, SMILING = range(1, len(EYES))
 
-BLINK = (FALLING, SHUT, SHUT, ALMOST, FALLING)
-LONG_BLINK = (FALLING, ALMOST, SHUT, SHUT, SHUT, SHUT, ALMOST, FALLING)  # a piscada demorada de quem dá ênfase
+BLINK = (FALLING, SHUT, ALMOST, FALLING)
+LEAN = 20  # quanto a cabeça pende para o lado ao ouvir
 
 
 def curve(length: int, **points: list[tuple[float, float]]) -> list[list[int]]:
@@ -43,75 +44,72 @@ def look(frames: list[list[int]], second: float, eyes: tuple[int, ...] | int, se
 
 
 def attention(side: int, surprised: bool = False) -> list[list[int]]:
-    """A pessoa começou a falar: a sobrancelha sobe um instante e a cabeça se inclina para ouvir."""
-    brow = 70 if surprised else 38
-    back = -45 if surprised else 0
-    return curve(30, brow=[(0, 0), (0.2, brow), (0.5, brow), (1.1, -8)], down=[(0, 0), (0.24, back), (1.1, 14)],
-                 tilt=[(0, 0), (1.1, 34 * side)])  # fmt: skip
+    """A pessoa começou a falar: a cabeça se inclina um pouco para ouvir."""
+    brow = 26 if surprised else 14
+    return curve(40, brow=[(0, 0), (0.4, brow), (0.9, brow), (1.55, 0)], down=[(0, 0), (1.3, 10)],
+                 tilt=[(0, 0), (1.55, LEAN * side)])  # fmt: skip
 
 
 def nod(times: int, deep: float, side: int, blink: bool = False) -> list[list[int]]:
-    """Um aceno de "sim": a primeira descida é a maior, como em todo mundo."""
-    beat = 0.36
-    down = [(0, 14)]
+    """Um aceno de "sim", sem pressa: a primeira descida é a maior, como em todo mundo."""
+    beat = 0.68
+    down = [(0, 10)]
     for i in range(times):
-        down += [(beat * (i + 0.5), 14 + deep * 0.68**i), (beat * (i + 1), 4)]
-    end = beat * times + 0.3
-    lean = [(0, 34 * side), (end, 34 * side)]
-    frames = curve(round(end * FPS) + 1, down=[*down, (end, 14)], tilt=lean, brow=[(0, 6), (beat, -22), (end, -10)])
-    return look(frames, 0.04, LONG_BLINK if deep > 85 else BLINK) if blink else frames
+        down += [(beat * (i + 0.45), 10 + deep * 0.6**i), (beat * (i + 1), 8)]
+    end = beat * times + 0.4
+    lean = [(0, LEAN * side), (end, LEAN * side)]
+    frames = curve(round(end * FPS) + 1, down=[*down, (end, 10)], tilt=lean)
+    return look(frames, 0.1, BLINK) if blink else frames
 
 
-def smile(side: int, size: float = 90) -> list[list[int]]:
-    """Sobe rápido, demora a ir embora, e chega aos olhos."""
-    frames = curve(70, smile=[(0, 0), (0.45, size), (1.7, size), (2.75, 14)],
-                   tilt=[(0, 34 * side), (0.6, 60 * side), (2.7, 34 * side)], brow=[(0, 6), (0.35, 26), (1.2, 6)],
-                   down=[(0, 14), (0.4, 34), (0.9, 14)])  # fmt: skip
-    return look(frames, 0.3, SMILING, 1.4)
+def smile(side: int, size: float = 46) -> list[list[int]]:
+    """Um sorriso que nasce devagar e demora a ir embora."""
+    return curve(95, smile=[(0, 0), (0.8, size), (2.2, size), (3.75, 10)], brow=[(0, 0), (0.7, 10), (2.6, 0)],
+                 tilt=[(0, LEAN * side), (1.0, 1.5 * LEAN * side), (3.7, LEAN * side)],
+                 down=[(0, 10), (0.9, 18), (2.4, 10)])  # fmt: skip
 
 
 def concern(side: int) -> list[list[int]]:
-    """Algo ruim foi contado: o sorriso some, o meio da testa sobe e a cabeça cai um pouco para o lado."""
-    frames = curve(75, smile=[(0, 0), (0.5, -100), (2.2, -95), (2.95, -30)],
-                   tilt=[(0, 34 * side), (0.7, 75 * side), (2.9, 50 * side)], down=[(0, 14), (0.6, 42), (2.9, 24)])  # fmt: skip
-    return look(frames, 0.45, LONG_BLINK)
+    """Algo ruim foi contado: o sorriso some e a cabeça se aproxima um pouco."""
+    return curve(100, smile=[(0, 0), (0.9, -42), (2.8, -38), (3.95, -16)], down=[(0, 10), (1.1, 26), (3.95, 18)],
+                 tilt=[(0, LEAN * side), (1.2, 1.6 * LEAN * side), (3.95, 1.3 * LEAN * side)])  # fmt: skip
 
 
 def surprise(side: int) -> list[list[int]]:
-    return curve(38, brow=[(0, 6), (0.16, 100), (1.0, 90), (1.45, 8)], down=[(0, 14), (0.16, -55), (0.8, -20), (1.45, 14)],
-                 tilt=[(0, 34 * side), (1.45, 34 * side)])  # fmt: skip
+    return curve(48, brow=[(0, 0), (0.35, 40), (1.0, 34), (1.9, 0)], down=[(0, 10), (0.4, -12), (1.9, 10)],
+                 tilt=[(0, LEAN * side), (1.9, LEAN * side)])  # fmt: skip
 
 
 def ponder(side: int) -> list[list[int]]:
-    """Antes de responder: o olhar sobe para o lado, procura, e volta para a pessoa."""
-    frames = curve(48, turn=[(0, 0), (0.3, 55 * side), (1.2, 55 * side), (1.8, 0)],
-                   tilt=[(0, 34 * side), (0.4, -40 * side), (1.8, -14 * side)], down=[(0, 14), (0.35, -28), (1.8, 0)],
-                   brow=[(0, 0), (0.35, -48), (1.1, -40), (1.6, 0)])  # fmt: skip
-    look(frames, 0.1, UP_RIGHT if side > 0 else UP_LEFT, 1.15)
-    return look(frames, 1.25, BLINK)
+    """Antes de responder: o olhar vai um instante para o lado e volta para a pessoa."""
+    frames = curve(48, turn=[(0, 0), (0.5, 16 * side), (1.1, 16 * side), (1.9, 0)], tilt=[(0, LEAN * side), (1.9, 0)],
+                   down=[(0, 10), (0.6, 14), (1.9, 0)], brow=[(0, 0), (0.5, -16), (1.1, -14), (1.8, 0)])  # fmt: skip
+    look(frames, 0.12, RIGHT if side > 0 else LEFT, 0.8)
+    return look(frames, 0.92, BLINK)
 
 
 def ask(side: int) -> list[list[int]]:
-    """Ele perguntou e agora espera: sobrancelha no alto, cabeça de lado."""
-    return curve(40, brow=[(0, 0), (0.25, 62), (1.0, 50), (1.55, 16)], tilt=[(0, 0), (0.5, 62 * side), (1.55, 48 * side)],
-                 down=[(0, 0), (0.4, 18), (1.55, 12)])  # fmt: skip
+    """Ele perguntou e agora espera: sobrancelha um pouco no alto, cabeça de lado."""
+    return curve(48, brow=[(0, 0), (0.5, 24), (1.2, 18), (1.9, 5)],
+                 tilt=[(0, 0), (0.9, 1.5 * LEAN * side), (1.9, 1.2 * LEAN * side)],
+                 down=[(0, 0), (0.8, 12), (1.9, 10)])  # fmt: skip
 
 
 def rest(side: int) -> list[list[int]]:
     """A conversa parou: volta ao lugar, sem pressa."""
-    return curve(25, tilt=[(0, 20 * side), (0.95, 0)], down=[(0, 10), (0.95, 0)])
+    return curve(35, tilt=[(0, LEAN * side), (1.35, 0)], down=[(0, 10), (1.35, 0)])
 
 
 class Listener:
     """Decide o gesto de quem escuta. O tempo é o da própria escuta, em segundos de som recebido.
 
-    Uma pessoa que ouve acena umas poucas vezes por minuto, quase sempre nas pausas de quem fala, e só de vez em quando
-    diz "aham". Aqui é igual: o tamanho do aceno depende de quanto a pessoa falou desde o último."""
+    Uma pessoa que ouve acena umas poucas vezes por minuto, quase sempre nas pausas de quem fala, e quase não fala. Aqui
+    é igual: o tamanho do aceno depende de quanto a pessoa falou desde o último."""
 
-    BETWEEN = 1.9  # segundos entre dois acenos
-    LONG = 4.2  # falou isto sem parar: ele acena mesmo sem pausa, quando a voz baixa
-    MURMUR = 3.2  # segundos de fala até o primeiro "aham" ...
-    AGAIN = 9.0  # ... e entre um e outro
+    BETWEEN = 4.5  # segundos entre dois acenos
+    LONG = 8.0  # falou isto sem parar: ele acena mesmo sem pausa, quando a voz baixa
+    MURMUR = 6.0  # segundos de fala até o primeiro "entendi" ...
+    AGAIN = 14.0  # ... e entre um e outro
 
     def __init__(self) -> None:
         self.now = 0.0
@@ -148,14 +146,10 @@ class Listener:
     def _nod(self) -> list[list[int]]:
         waited = self.now - max(self.nodded, self.since)
         self.nodded = self.now
-        if waited < 3:
-            return nod(1, 62, self.side)
-        if waited < 6:
-            return nod(2, 72, self.side, blink=True)
-        return nod(3, 92, self.side, blink=True)
+        return nod(1, 34, self.side) if waited < 9 else nod(2, 38, self.side, blink=True)
 
     def may_murmur(self) -> bool:
-        """Chegou a hora de um "aham"? Só quem chama sabe se a pessoa vai continuar falando."""
+        """Chegou a hora de um "entendi"? Só quem chama sabe se a pessoa vai continuar falando."""
         ready = self.speaking and self.now - self.since > self.MURMUR and self.now - self.murmured > self.AGAIN
         if ready:
             self.murmured = self.now

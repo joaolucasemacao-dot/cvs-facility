@@ -35,22 +35,22 @@ class Som:
         self.itens: deque = deque()
         self.tocado = 0  # amostras desta resposta que já saíram
         self.bocas: list[tuple[float, list[int], list]] = []
-        self.aham: tuple[np.ndarray, list[int]] | None = None  # sai por baixo da fala da pessoa, fora da resposta
+        self.aparte: tuple[np.ndarray, list[int]] | None = None  # sai na pausa da pessoa, fora da resposta
         self._dito = 0
 
     def murmurar(self, som: np.ndarray, bocas: list[int]) -> None:
-        self.aham, self._dito = (som, bocas), 0
+        self.aparte, self._dito = (som, bocas), 0
 
     def murmurio(self) -> tuple[np.ndarray, tuple] | None:
-        """40 ms do "aham" e a boca dele, se houver um tocando."""
-        if self.aham is None:
+        """40 ms do "entendi" e a boca dele, se houver um tocando."""
+        if self.aparte is None:
             return None
-        som, bocas = self.aham
+        som, bocas = self.aparte
         pedaco = som[self._dito : self._dito + AMOSTRAS]
         boca = bocas[min(len(bocas) - 1, self._dito // AMOSTRAS)] if bocas else -1
         self._dito += AMOSTRAS
         if self._dito >= len(som):
-            self.aham = None
+            self.aparte = None
         return np.pad(pedaco, (0, AMOSTRAS - len(pedaco))), (boca, None, True)
 
     def limpar(self, turno: int) -> None:
@@ -238,8 +238,8 @@ class Palco:
             pedaco, marcas = self.som.puxar()
             # A boca que acompanha o som que está saindo agora, e não o que acabou de entrar na fila.
             boca = self.som.boca() if pedaco is not None else None
-            if pedaco is None and (aham := self.som.murmurio()):
-                pedaco, boca = aham
+            if pedaco is None and (aparte := self.som.murmurio()):
+                pedaco, boca = aparte
             self._bocas.append(boca)
             boca = self._bocas.popleft()
             for marca in marcas:
@@ -304,8 +304,6 @@ class Palco:
         tipo, turno = dado.get("type"), dado.get("turn", -1)
         if tipo == "flush":
             self.som.limpar(turno)
-        elif tipo == "react":
-            self.rosto.reagir(dado.get("name", ""), dado.get("frames") or [])
         elif tipo == "gesture":
             self.rosto.gesticular(dado["frames"])
         elif tipo == "murmur" and not self.pausado:

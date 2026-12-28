@@ -1,13 +1,15 @@
 """O rosto do clone, desenhado no servidor quadro a quadro.
 
-O celular recebe só o vídeo pronto. Os trechos e as bocas foram feitos uma única vez, na criação do clone
-(`dhs_avatar/mouths.py`), a partir da gravação da própria pessoa; aqui eles são escolhidos e encaixados.
+O celular recebe só o vídeo pronto. O trecho, o recorte da pessoa, o fundo e as bocas foram feitos uma única vez, na
+criação do clone (`dhs_avatar/mouths.py`), a partir da gravação da própria pessoa; aqui eles são encaixados.
 Enquanto o clone fala, a cabeça e os olhos acompanham a força da voz (`dhs_avatar/lips.py`); enquanto ouve, respondem ao
-que a pessoa diz (`dhs_avatar/manners.py`). O sorriso é o que a pessoa gravou. Nada é sorteado para parecer vivo.
+que a pessoa diz (`dhs_avatar/manners.py`). O tronco vai atrás da cabeça e o peito respira. Nada é sorteado para parecer vivo.
+A mesma conta roda no navegador do estúdio (`frontend/src/lib/head.ts`).
 """
 from __future__ import annotations
 
 import json
+from math import ceil
 from pathlib import Path
 
 import cv2
@@ -18,12 +20,13 @@ from dhs_avatar.manners import SMILING
 from dhs_avatar.mouths import VERSION
 from dhs_avatar.portrait import MOUTH_OF_SMILE
 
-TROCA = 7  # quadros para passar de um trecho ao outro
-ADIANTE = 1
 MALHA = 8  # o movimento da cabeça é calculado de 8 em 8 pontos e completado entre eles
 # Com o gesto no máximo: inclinação em radianos; o resto em alturas de rosto.
 INCLINA, DESCE, VIRA, FUNDO, SOBRANCELHA = 0.07, 0.036, 0.026, 0.032, 0.02
 CANTO, ESTICA, AFLITA = 0.024, 0.015, 0.02  # os cantos da boca no sorriso; o meio da testa na preocupação
+PENDE, RESPIRA, APROXIMA = 0.15, 0.014, 0.045  # o tronco: para o lado, o ar no peito e para a frente
+# Pressa de cada parte: cabeça para baixo, para o lado, giro, sobrancelha e sorriso; e a do tronco.
+PRESSA, TRONCO, INSPIRA = np.array([13.0, 7, 8, 11, 7]), 2.6, 0.4
 
 # Rostos sem as expressões desenhadas:
 TRISTE = (0.0, -0.5)  # a boca de quem ouve algo ruim: tira o sorriso que havia na gravação
@@ -33,28 +36,69 @@ def _suave(valor: float, alvo: float, passo: float) -> float:
     return min(alvo, valor + passo) if valor < alvo else max(alvo, valor - passo)
 
 
+def _degrau(valor, de: float, ate: float):
+    parte = np.clip((valor - de) / (ate - de), 0, 1)
+    return parte * parte * (3 - 2 * parte)
+
+
+class Corpo:
+    """Dá peso ao corpo: nada muda de lugar de uma vez, e o tronco vai atrás da cabeça, mais devagar."""
+
+    def __init__(self):
+        self.pose, self._ritmo = np.zeros(5), np.zeros(5)  # cabeça: desce, inclina, vira; sobrancelha: sobe; boca: sorri
+        self.tronco, self._deriva = np.zeros(2), np.zeros(2)  # pende, aproxima
+        self.ar = self._folego = 0.0
+
+    def andar(self, alvo: np.ndarray, falando: bool, segundos: float) -> None:
+        vezes = ceil(segundos / 0.02)
+        parte = segundos / vezes
+        for _ in range(vezes):
+            self._ritmo += (PRESSA**2 * (alvo - self.pose) - 2 * PRESSA * self._ritmo) * parte
+            self.pose = self.pose + self._ritmo * parte
+            desce, inclina, vira = self.pose[:3]
+            la = np.array([0.5 * inclina + 0.45 * vira, 0.7 * desce])
+            self._deriva += (TRONCO**2 * (la - self.tronco) - 2 * TRONCO * self._deriva) * parte
+            self.tronco = self.tronco + self._deriva * parte
+            # Quem fala puxa o ar depressa e o solta devagar, junto com a voz.
+            passo = (0.75 if self._folego < INSPIRA else 0.13) if falando else 0.25
+            self._folego = (self._folego + parte * passo) % 1
+        onde = self._folego / INSPIRA if self._folego < INSPIRA else 1 - (self._folego - INSPIRA) / (1 - INSPIRA)
+        self.ar = float(_degrau(onde, 0, 1))
+
+
 class Trecho:
     """Um pedaço da gravação, que vai e volta. Fica comprimido na memória: 500 quadros abertos seriam 700 MB por clone."""
 
-    def __init__(self, video: Path, quadros: list, encontro: list[int]):
-        self.quadros, self.encontro = quadros, encontro
-        self.total = len(quadros)
+    def __init__(self, video: Path, quadros: list, altura: int):
+        self.quadros, self.total = quadros, len(quadros)
+        self.faixa = (0, 10**6)  # as colunas em que a pessoa aparece: fora delas só há fundo
         self.unicos = self.total // 2 + 1  # o resto é a volta dos mesmos quadros
-        leitor, self._jpeg = cv2.VideoCapture(str(video)), []
+        leitor, self._jpeg, self._recorte = cv2.VideoCapture(str(video)), [], []
+        usadas = 0
         while len(self._jpeg) < self.unicos:
             ok, imagem = leitor.read()
             if not ok:
                 break
-            self._jpeg.append(cv2.imencode(".jpg", imagem, [cv2.IMWRITE_JPEG_QUALITY, 94])[1])
+            self._jpeg.append(cv2.imencode(".jpg", imagem[:altura], [cv2.IMWRITE_JPEG_QUALITY, 94])[1])
+            if len(imagem) > altura:  # embaixo da pessoa vem o recorte dela, em meia resolução
+                recorte = imagem[altura:, : imagem.shape[1] // 2, 1]
+                self._recorte.append(cv2.imencode(".jpg", recorte, [cv2.IMWRITE_JPEG_QUALITY, 95])[1])
+                usadas = np.maximum(usadas, recorte.max(0))
         leitor.release()
+        if self._recorte and len(onde := np.flatnonzero(usadas > 5)):
+            self.faixa = (int(onde[0]) * 2, int(onde[-1]) * 2 + 2)
         if len(self._jpeg) < 2:
             raise ValueError(f"trecho vazio: {video.name}")
 
-    def imagem(self, indice: int) -> np.ndarray:
+    def _unico(self, indice: int) -> int:
         indice %= self.total
-        if indice >= len(self._jpeg):
-            indice = max(0, min(len(self._jpeg) - 1, self.total - indice))
-        return cv2.imdecode(self._jpeg[indice], cv2.IMREAD_COLOR)
+        return max(0, min(len(self._jpeg) - 1, self.total - indice)) if indice >= len(self._jpeg) else indice
+
+    def imagem(self, indice: int) -> np.ndarray:
+        return cv2.imdecode(self._jpeg[self._unico(indice)], cv2.IMREAD_COLOR)
+
+    def recorte(self, indice: int) -> np.ndarray:
+        return cv2.imdecode(self._recorte[self._unico(indice)], cv2.IMREAD_GRAYSCALE)
 
 
 class Rosto:
@@ -98,37 +142,26 @@ class Rosto:
         self._olho, self._palpebra = 0, 0.0  # o desenho nos olhos e quanto ele aparece
         self._gesto: list[list[int]] = []  # o corpo de quem escuta; o último quadro fica
         self._passo = 0
-        self.trechos = {
-            nome: Trecho(pasta / f"{nome}.mp4", t["frames"], t["meet"]) for nome, t in dados["clips"].items()
-        }  # fmt: skip
-        self.reacoes = dados.get("reactions") or {}
-        self.atual = "falando" if self.reacoes else "ouvindo"
+        self._fundo = None
+        if dados.get("layers"):
+            self._fundo = cv2.imread(str(pasta / "backdrop.webp"))
+        self.trecho = Trecho(pasta / "falando.mp4", dados["clips"]["falando"]["frames"], self.altura)
         self.posicao = 0
-        self._indo: tuple[str, int, int] | None = None  # trecho, quadro, quantos já passaram
-        self._reacao: str | None = None
-        self._calado = 10**6
+        self.corpo = Corpo()
         self.mostrada = np.zeros(2)  # abertura e largura da boca
-        self.gesto = np.zeros(5)  # cabeça: desce, inclina, vira; sobrancelha: sobe; boca: sorri
         self._presenca = 0.0
         self._pesos = [float(i == 0) for i in range(len(self._cantos))]
+
+    @property
+    def gesto(self) -> np.ndarray:
+        return self.corpo.pose
 
     def gesticular(self, quadros: list[list[int]]) -> None:
         self._gesto, self._passo = quadros, 0
 
-    def reagir(self, nome: str, quadros: list[list[int]] = ()) -> bool:
-        """O sorriso que a pessoa gravou, e o gesto que vai com ele. Sem ele na gravação, só o gesto (`quadros`)."""
-        if quadros and nome in self.reacoes:
-            quadros = [[*q[:4], round(q[4] * 0.55), q[5]] for q in quadros]
-        if quadros:
-            self.gesticular(quadros)
-        if nome in self.reacoes and self._reacao is None and self._indo is None and self._presenca == 0:
-            self._reacao = nome
-            return True
-        return False
-
     def quadro(self, boca: int | None, gesto: list[int] | None = None, aparte: bool = False) -> np.ndarray:
         """O próximo quadro em BGR. `boca` e `gesto` como em `LipStream`; None quando o clone está calado.
-        `aparte`: é só um "aham", e o corpo continua escutando."""
+        `aparte`: é só um "entendi", e o corpo continua escutando."""
         falando = boca is not None and boca >= 0
         if falando and not aparte:
             self._gesto = []
@@ -139,56 +172,27 @@ class Rosto:
         olho = 0 if olho == SMILING and self._mapas else olho  # o mapa do sorriso já aperta os olhos
         self._olho = olho or self._olho
         self._palpebra = _suave(self._palpebra, float(bool(olho)), 0.5 if olho else 0.34)
-        self._calado = 0 if falando else self._calado + 1
-        self._escolher(falando)
         triste = not falando and not self._mapas and bool(gesto) and gesto[4] < -30
         # Num sorriso largo os dentes aparecem: é uma das bocas desenhadas, levada para cima pelo mapa.
         ri = min(1.0, max(0.0, (self.gesto[4] - 0.35) / 0.5)) if self._mapas and not falando else 0.0
         alvo_da_boca = np.array(TRISTE) if triste else np.array(MOUTH_OF_SMILE) * ri
         self.mostrada = np.array(decode(boca)) if falando else alvo_da_boca + (self.mostrada - alvo_da_boca) * 0.55
-        # Entre uma frase e outra a cabeça volta ao lugar devagar, sem tranco.
         alvo = np.array(gesto[:5], float) / 100 if gesto else np.zeros(5)
-        self.gesto += (alvo - self.gesto) * (0.5 if gesto else 0.12)
+        self.corpo.andar(alvo, falando and not aparte, 1 / self.fps)
         self._presenca = _suave(self._presenca, float(falando or triste or ri > 0), 1 / 3 if falando else 1 / 8)
-        imagem = self._pintar(self.atual, self.posicao)
-        if self._indo:
-            nome, indice, passados = self._indo
-            parte = (passados + 1) / TROCA
-            parte = parte * parte * (3 - 2 * parte)
-            imagem = cv2.addWeighted(imagem, 1 - parte, self._pintar(nome, indice), parte, 0)
-            if passados + 1 >= TROCA:
-                self.atual, self.posicao, self._indo = nome, indice, None
-            else:
-                self._indo = (nome, (indice + 1) % self.trechos[nome].total, passados + 1)
-        self.posicao = (self.posicao + 1) % self.trechos[self.atual].total
+        imagem = self.trecho.imagem(self.posicao)
+        vista, *encaixes = self.trecho.quadros[self.posicao]
+        if self._palpebra:
+            self._por_olhos(imagem, encaixes[:6])
+        if self._presenca:
+            self._por_boca(imagem, vista, encaixes)
+        imagem = self._mover(imagem, encaixes[:6])
+        self.posicao = (self.posicao + 1) % self.trecho.total
         return imagem
-
-    # ── escolha do trecho ───────────────────────────────────────────────
-
-    def _escolher(self, falando: bool) -> None:
-        if self._indo:
-            return
-        if self.reacoes:
-            if self._reacao and self.atual == "ouvindo" and (falando or self.posicao >= self.reacoes[self._reacao]["to"] - ADIANTE):
-                self._reacao = None
-            alvo = "ouvindo" if self._reacao and not falando else "falando"
-        else:
-            alvo = "falando" if self._calado < 2.2 * self.fps else "ouvindo"
-        if alvo == self.atual:
-            return
-        encontro = self.reacoes[self._reacao]["meet"] if alvo == "ouvindo" and self._reacao else self.trechos[self.atual].encontro
-        self._indo = (alvo, encontro[(self.posicao + ADIANTE) % len(encontro)] % self.trechos[alvo].total, 0)
 
     # ── encaixe da boca ─────────────────────────────────────────────────
 
-    def _pintar(self, nome: str, indice: int) -> np.ndarray:
-        trecho = self.trechos[nome]
-        imagem = trecho.imagem(indice)
-        if self._palpebra:
-            self._por_olhos(imagem, trecho.quadros[indice % trecho.total][1:7])
-        if not self._presenca:
-            return self._mover(imagem, trecho.quadros[indice % trecho.total][1:7])
-        vista, *encaixes = trecho.quadros[indice % trecho.total]
+    def _por_boca(self, imagem: np.ndarray, vista: int, encaixes: list[float]) -> None:
         self._pesos = [_suave(p, float(i == vista), 0.25) for i, p in enumerate(self._pesos)]
         soma = sum(self._pesos) or 1.0
         partes = [(i, p / soma) for i, p in enumerate(self._pesos) if p > 0]
@@ -203,7 +207,7 @@ class Rosto:
         x1 = min(self.largura, int(np.ceil(pontas[:, 0].max())))
         y1 = min(self.altura, int(np.ceil(pontas[:, 1].max())))
         if x1 <= x0 or y1 <= y0:
-            return imagem
+            return
         tinta = None
         for (i, peso), m in zip(partes, cantos, strict=True):
             m = m.copy()
@@ -218,7 +222,6 @@ class Rosto:
         area *= 1 - tinta[..., 3:]
         area += tinta[..., :3]
         imagem[y0:y1, x0:x1] = np.clip(area, 0, 255).astype(np.uint8)
-        return self._mover(imagem, encaixes[:6])
 
     def _por_olhos(self, imagem: np.ndarray, encaixe: list[float]) -> None:
         """As pálpebras e o olhar por cima dos da gravação, no lugar em que a cabeça está neste quadro."""
@@ -246,66 +249,92 @@ class Rosto:
         )
         return cv2.addWeighted(lado(a), 1 - (linha - a), lado(a + 1), linha - a, 0, dtype=cv2.CV_32F)
 
-    # ── cabeça ──────────────────────────────────────────────────────────
+    # ── corpo ───────────────────────────────────────────────────────────
 
     def _mover(self, imagem: np.ndarray, encaixe: list[float]) -> np.ndarray:
-        """Inclina e desloca a cabeça em torno do pescoço. O corpo e o fundo ficam; no meio, a imagem cede aos poucos."""
-        if np.abs(self.gesto).max() < 0.02:
+        """A cabeça gira em torno do pescoço, que leva o movimento aos ombros; o tronco pende e respira. O fundo não se mexe.
+        Num rosto antigo, sem o recorte, a imagem em volta teria de ceder: ali o movimento é bem menor."""
+        c, tamanho, solto = self._cabeca, self._cabeca["size"], self._fundo is not None
+        if not solto and np.abs(self.gesto).max() < 0.02:
             return imagem
         desce, inclina, vira, sobe, ri = self.gesto
-        c, tamanho = self._cabeca, self._cabeca["size"]
         m = np.array(encaixe, np.float64).reshape(2, 3)
         volta = cv2.invertAffineTransform(m)
-        alcance = 1.25 * tamanho * np.sqrt(abs(np.linalg.det(m[:, :2])))
-        meio = m[:, :2] @ c["center"] + m[:, 2]
-        x0, y0 = np.maximum((meio - alcance) // MALHA * MALHA, 0).astype(int)
-        x1, y1 = min(self.largura, int(meio[0] + alcance)), min(self.altura, int(meio[1] + alcance))
-        xs, ys = np.meshgrid(np.arange(x0, x1 + MALHA, MALHA), np.arange(y0, y1 + MALHA, MALHA))
-        ponto = np.stack([xs, ys], -1) @ volta[:, :2].T + volta[:, 2]
+        x0, x1 = self.trecho.faixa  # com folga para o quanto ela se move
+        x0, x1 = max(0, int(x0 - 0.2 * tamanho)) // MALHA * MALHA, min(self.largura, int(x1 + 0.2 * tamanho))
+        largo, longo = -(-(x1 - x0) // MALHA), -(-self.altura // MALHA)
+        # Cada nó fica no meio do seu quadrado de 8 por 8, que é onde `cv2.resize` o espera, e sobra um em cada beirada.
+        xs, ys = (np.arange(-1, n + 1) * MALHA + MALHA / 2 - 0.5 for n in (largo, longo))
+        xs, ys = np.meshgrid(xs + x0, ys)
+        area = (x0, x1)
+        tela = np.stack([xs, ys], -1).astype(np.float64)
+        ponto = tela @ volta[:, :2].T + volta[:, 2]
         d = lambda onde, largo, alto: (((ponto - onde) / tamanho / [largo, alto]) ** 2).sum(-1)  # noqa: E731
-        longe = np.sqrt(d(c["center"], 0.62, 0.68))
-        peso = np.clip((1.75 - longe) / 0.75, 0, 1)
-        peso = (peso * peso * (3 - 2 * peso))[..., None]
-        frente = np.exp(-d(c["nose"], 0.3, 0.36))[..., None]
-        testa = np.exp(-d(c["brows"], 0.34, 0.09))[..., None]
+        if solto:
+            peso = 1 - _degrau((ponto[..., 1] - c["center"][1]) / tamanho, 0.42, 1.1)
+        else:
+            peso = 0.4 * _degrau(1.75 - np.sqrt(d(c["center"], 0.62, 0.68)), 0, 0.75)
         giro = (ponto - c["neck"]) @ np.array([[0, 1], [-1, 0]]) * INCLINA * inclina
-        anda = peso * (giro + tamanho * np.array([VIRA * vira, DESCE * desce]))
-        anda = anda + tamanho * frente * [FUNDO * vira, FUNDO * desce]
+        anda = peso[..., None] * (giro + tamanho * np.array([VIRA * vira, DESCE * desce]))
+        anda += tamanho * np.exp(-d(c["nose"], 0.3, 0.36))[..., None] * [FUNDO * vira, FUNDO * desce]
+        if solto:
+            alto = 1 - ys / self.altura
+            pende, aproxima = self.corpo.tronco
+            anda[..., 0] += PENDE * tamanho * pende * alto + APROXIMA * aproxima * (ponto[..., 0] - c["center"][0])
+            anda[..., 1] += APROXIMA * aproxima * (ys - self.altura) - RESPIRA * tamanho * self.corpo.ar * _degrau(alto, 0, 0.25)
+        luz = None
         if self._mapas:
-            return self._exprimir(imagem, (x0, y0, x1, y1), m, ponto - anda, ri, sobe)
-        anda = anda - tamanho * testa * [0, SOBRANCELHA * max(0, sobe)]
-        lados = [np.exp(-d(canto, 0.11, 0.1))[..., None] for canto in c["corners"]]
-        for lado, canto in zip((-1, 1), lados, strict=True):
-            anda = anda + tamanho * ri * (1 if ri > 0 else 0.7) * canto * [ESTICA * lado, -CANTO]
-        if ri < 0:
-            anda = anda + tamanho * ri * np.exp(-d(c["brows"], 0.13, 0.07))[..., None] * [0, AFLITA]
-        mapa = np.stack([xs, ys], -1) - [x0, y0] - anda @ m[:, :2].T
-        amplia = np.array([[MALHA, 0, 0], [0, MALHA, 0]], np.float64)
-        mapa = cv2.warpAffine(mapa.astype(np.float32), amplia, (x1 - x0, y1 - y0), borderMode=cv2.BORDER_REPLICATE)
-        area = imagem[y0:y1, x0:x1]
-        imagem[y0:y1, x0:x1] = cv2.remap(area, mapa, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        return imagem
+            anda, luz = self._exprimir(ponto, anda, ri, sobe, area)
+        else:
+            anda -= tamanho * np.exp(-d(c["brows"], 0.34, 0.09))[..., None] * [0, SOBRANCELHA * max(0, sobe)]
+            for lado, canto in zip((-1, 1), c["corners"], strict=True):
+                anda += tamanho * ri * (1 if ri > 0 else 0.7) * np.exp(-d(canto, 0.11, 0.1))[..., None] * [ESTICA * lado, -CANTO]
+            if ri < 0:
+                anda += tamanho * ri * np.exp(-d(c["brows"], 0.13, 0.07))[..., None] * [0, AFLITA]
+        origem = self._crescer(tela - anda @ m[:, :2].T, area)
+        if not solto:
+            pele = cv2.remap(imagem, origem, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            imagem[:, x0:x1] = self._iluminar(pele, luz)
+            return imagem
+        recorte = cv2.resize(self.trecho.recorte(self.posicao), (self.largura, self.altura), interpolation=cv2.INTER_LINEAR)
+        junto = cv2.remap(cv2.merge([imagem, recorte]), origem, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        pele = self._iluminar(cv2.cvtColor(junto, cv2.COLOR_BGRA2BGR), luz)
+        forma = cv2.extractChannel(junto, 3).astype(np.float32) * (1 / 245) - 5 / 245
+        forma = cv2.min(cv2.max(forma, 0.0), 1.0)
+        pronta = self._fundo.copy()
+        pronta[:, x0:x1] = cv2.blendLinear(pele, self._fundo[:, x0:x1], forma, 1 - forma)
+        return pronta
 
-    def _exprimir(self, imagem: np.ndarray, area: tuple, m: np.ndarray, ponto: np.ndarray, ri: float, sobe: float) -> np.ndarray:
-        """A pele anda e escurece como no rosto que a rede desenhou, com a força deste instante. `ponto`: de onde vem cada
-        nó da malha, no rosto parado, já descontado o movimento da cabeça."""
-        x0, y0, x1, y1 = area
+    def _crescer(self, malha: np.ndarray, area: tuple[int, int]) -> np.ndarray:
+        """Da malha para um valor por ponto. A primeira e a última fileira só servem de apoio, e saem."""
+        inteira = (malha.shape[1] * MALHA, malha.shape[0] * MALHA)
+        grande = cv2.resize(malha.astype(np.float32), inteira, interpolation=cv2.INTER_LINEAR)
+        return grande[MALHA : MALHA + self.altura, MALHA : MALHA + area[1] - area[0]]
+
+    def _iluminar(self, pele: np.ndarray, luz: tuple | None) -> np.ndarray:
+        if luz is not None:
+            forca, (x0, y0, x1, y1) = luz
+            pele[y0:y1, x0:x1] = cv2.multiply(pele[y0:y1, x0:x1], cv2.merge([forca] * 3), dtype=cv2.CV_8U)
+        return pele
+
+    def _exprimir(self, ponto: np.ndarray, anda: np.ndarray, ri: float, sobe: float, area: tuple[int, int]) -> tuple[np.ndarray, tuple | None]:
+        """A pele anda e escurece como no rosto que a rede desenhou, com a força deste instante e já no lugar em que a
+        cabeça está. Devolve o movimento somado e a luz, com a área em que ela vale."""
         soma = None
         for mapa, forca in zip(self._mapas, (ri, sobe, -ri, -sobe), strict=True):
             if forca > 0.02:
                 soma = mapa * float(forca) if soma is None else cv2.scaleAdd(mapa, float(forca), soma)
-        amplia = np.array([[MALHA, 0, 0], [0, MALHA, 0]], np.float64)
-        tamanho = (x1 - x0, y1 - y0)
-        cresce = lambda q: cv2.warpAffine(q.astype(np.float32), amplia, tamanho, borderMode=cv2.BORDER_REPLICATE)  # noqa: E731
-        luz = None
-        if soma is not None:
-            onde = ((ponto - self._expressoes["at"]) / self._expressoes["step"] - 0.5).astype(np.float32)
-            medida = cv2.remap(soma, onde, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
-            ponto = ponto - medida[..., [2, 1]]
-            luz = cv2.remap(soma[..., 0], cresce(onde), None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT) + 1
-        origem = cresce(ponto @ m[:, :2].T + m[:, 2] - [x0, y0])
-        pele = cv2.remap(imagem[y0:y1, x0:x1], origem, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        if luz is not None:
-            pele = cv2.multiply(pele, cv2.merge([luz, luz, luz]), dtype=cv2.CV_8U)
-        imagem[y0:y1, x0:x1] = pele
-        return imagem
+        if soma is None:
+            return anda, None
+        onde = ((ponto - anda - self._expressoes["at"]) / self._expressoes["step"] - 0.5).astype(np.float32)
+        medida = cv2.remap(soma, onde, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        dentro = np.argwhere(((onde > 0) & (onde < self._expressoes["side"] - 1)).all(-1))
+        if not len(dentro):
+            return anda, None
+        (a, b), (c, d) = np.maximum(dentro.min(0), 1), dentro.max(0) + 1
+        y0, x0 = (a - 1) * MALHA, (b - 1) * MALHA
+        fino = self._crescer(onde[a - 1 : c + 1, b - 1 : d + 1], (0, min((d - b) * MALHA, area[1] - area[0] - x0)))
+        fino = fino[: min((c - a) * MALHA, self.altura - y0)]
+        luz = cv2.remap(soma[..., 0], fino, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT) + 1
+        x1, y1 = x0 + luz.shape[1], y0 + luz.shape[0]
+        return anda + medida[..., [2, 1]], (luz, (x0, y0, x1, y1))

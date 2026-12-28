@@ -1,15 +1,16 @@
 """Prepara o rosto para conversar ao vivo em qualquer computador.
 
-Tudo sai da gravação da pessoa. Quando ouve, o clone é o próprio vídeo dela: piscadas, sorriso e movimentos de
-cabeça de verdade. Quando fala, são outros segundos da gravação, com a boca redesenhada uma única vez, aqui, em todo o
-caminho entre fechada e aberta, entre o bico do "u" e o "i" esticado, e para mais de uma posição da cabeça. Na conversa a
-boca percorre esse caminho de forma contínua: posições vizinhas diferem em um ou dois pontos da imagem.
+Tudo sai da gravação da pessoa: são alguns segundos dela, com as piscadas e os movimentos de verdade, separados do fundo.
+A boca é redesenhada uma única vez, aqui, em todo o caminho entre fechada e aberta, entre o bico do "u" e o "i" esticado,
+e para mais de uma posição da cabeça. Na conversa ela percorre esse caminho de forma contínua: posições vizinhas diferem
+em um ou dois pontos da imagem.
 Gera em `face/live/`:
-  ouvindo.mp4 e falando.mp4  trechos da gravação, em vai e vem, sem emenda visível
+  falando.mp4                um trecho da gravação, em vai e vem, sem emenda visível, com o recorte da pessoa embaixo
+  backdrop.webp              o fundo sem a pessoa (`layers.py`)
   mouths.webp                o caminho da boca numa folha só, com a borda transparente
   expressions.png            como a pele anda e escurece em cada expressão do rosto inteiro (`expressions.py`)
   eyes.webp                  as pálpebras e o olhar, para piscar e desviar os olhos na hora certa
-  live.json                  onde encaixar a boca em cada quadro e por onde passar de um trecho ao outro
+  live.json                  onde encaixar a boca em cada quadro
 
   python -m dhs_avatar.mouths --face-dir profiles/<id>/face
 """
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,7 +33,7 @@ import cv2
 import numpy as np
 from dhs_capture.media import run_ffmpeg, tool
 
-from . import expressions, manners
+from . import expressions, layers, manners
 from .lips import FPS, OPEN, WIDE
 from .portrait import Portrait
 
@@ -45,6 +47,8 @@ WIDE_OPEN = 0.09  # distância entre os lábios em um "á" bem dito, em alturas 
 LONGEST, SHORTEST = 10 * FPS, 5 * FPS // 2
 VIEWS = 3  # posições da cabeça em que a boca é desenhada
 COLUMNS = 9
+CUTTING = 0.13  # a parte do andamento que é separar a pessoa do fundo ...
+DRAWING = (0.25, 0.7)  # ... e a de desenhar: onde começa e quanto toma
 # Os olhos desenhados, na ordem de `manners.EYES`: pálpebra, direção e o aperto de quem sorri.
 GAZES = {
     manners.FALLING: {"shut": 0.35}, manners.ALMOST: {"shut": 0.66}, manners.SHUT: {"shut": 0.95},
@@ -56,6 +60,7 @@ EYE_GAP = 0.049  # distância entre as pálpebras de um olho comum aberto, em al
 PRESSED = 0.9  # grossura dos lábios, em relação à de costume, abaixo da qual a pessoa está apertando a boca
 TURNED = 0.03  # desvio dos pontos firmes, em alturas de rosto: cerca de 15 graus
 MODELS = Path(os.environ.get("GEMEO_MODELOS") or Path(__file__).resolve().parents[1] / "modelos") / "avatar" / "retrato"
+CUTTER = MODELS.parent / "recorte" / "model.onnx"
 # Pontos que acompanham a cabeça e quase não mexem quando a boca abre.
 STEADY = [168, 6, 197, 195, 5, 4, 1, 2, 98, 327, 50, 280, 205, 425, 123, 352, 93, 323, 132, 361, 58, 288, 172, 397]
 EYE_RINGS = (
@@ -110,11 +115,10 @@ def runs(good: np.ndarray, shortest: int = SHORTEST, longest: int = LONGEST) -> 
     return [(a, b) for a, b in found if b - a >= shortest]
 
 
-def choose_clips(points: np.ndarray, speaking: np.ndarray, script: dict | None = None) -> tuple[tuple[int, int], tuple[int, int]]:
-    """(falando, ouvindo). Falando: boca fechada, sem apertar, e cabeça em movimento, para a boca nova entrar limpa.
-    Ouvindo: o trecho calado mais simpático, com sorriso e gestos.
+def choose_clip(points: np.ndarray, speaking: np.ndarray, script: dict | None = None) -> tuple[int, int]:
+    """O trecho de boca fechada, sem apertar, e cabeça em movimento, para a boca nova entrar limpa.
 
-    `script` diz em que segundos do escaneamento cada um foi pedido; o resto da gravação é a reserva."""
+    `script` diz em que segundos do escaneamento cada coisa foi pedida; o resto da gravação é a reserva."""
     m = movement(points)
     quiet = ~speaking & (m.turned < TURNED)
     rest = np.percentile(m.opening[quiet] if quiet.any() else m.opening, 20) + 0.015
@@ -125,28 +129,17 @@ def choose_clips(points: np.ndarray, speaking: np.ndarray, script: dict | None =
         moved = np.abs(np.diff(m.place[a:b], axis=0)).sum() + np.abs(np.diff(m.shape[a:b], axis=0)).sum(-1).mean(-1).sum()
         return min(1.0, moved / (b - a) * FPS / 0.15)
 
-    def smiling(a: int, b: int) -> float:
-        return float(np.clip((m.smile[a:b].mean() - usual) / (0.08 * usual), -1, 1))
+    def score(run: tuple[int, int]) -> float:
+        a, b = run
+        smiling = float(np.clip((m.smile[a:b].mean() - usual) / (0.08 * usual), 0, 1))
+        return (b - a) / LONGEST + 0.6 * lively(a, b) - 0.4 * smiling
 
-    length = lambda a, b: (b - a) / LONGEST  # noqa: E731
-
-    def asked(name: str, good: np.ndarray) -> list[tuple[int, int]]:
-        """Os trechos bons dentro do que foi pedido; se a pessoa não seguiu o roteiro, os da gravação toda."""
-        start, stop = (script or {}).get(name, (0, 0))
-        inside = np.zeros(len(points), bool)
-        inside[round(start * FPS) : round(stop * FPS)] = True
-        return runs(good & inside) or runs(good)
-
-    closed = asked("falando", quiet & (m.opening < rest) & (m.lips > PRESSED))
-    if closed:
-        talk = max(closed, key=lambda r: length(*r) + 0.6 * lively(*r) - 0.4 * max(0.0, smiling(*r)))
-    else:
-        talk = calmest(m, min(len(points), LONGEST))
-    apart = quiet.copy()
-    apart[talk[0] : talk[1]] = False
-    others = asked("ouvindo", apart)
-    listen = max(others, key=lambda r: length(*r) + 0.6 * lively(*r) + 0.8 * smiling(*r)) if others else talk
-    return talk, listen
+    good = quiet & (m.opening < rest) & (m.lips > PRESSED)
+    start, stop = (script or {}).get("falando", (0, 0))
+    inside = np.zeros(len(points), bool)
+    inside[round(start * FPS) : round(stop * FPS)] = True
+    found = runs(good & inside) or runs(good)  # se a pessoa não seguiu o roteiro, a gravação toda
+    return max(found, key=score) if found else calmest(m, min(len(points), LONGEST))
 
 
 def calmest(m: Movement, length: int) -> tuple[int, int]:
@@ -158,7 +151,7 @@ def calmest(m: Movement, length: int) -> tuple[int, int]:
 
 
 def choose_views(m: Movement, frames: np.ndarray, count: int = VIEWS) -> list[int]:
-    """Quadros de boca fechada que melhor representam as posições de cabeça dos dois trechos."""
+    """Quadros de boca fechada que melhor representam as posições de cabeça do trecho."""
     pose = m.shape[frames].reshape(len(frames), -1)
     usable = m.opening[frames] <= np.percentile(m.opening[frames], 40)
     away = lambda a, b: np.sqrt(((a - b) ** 2).reshape(len(a), -1, 2).sum(-1).mean(-1))  # noqa: E731
@@ -197,45 +190,6 @@ def place(points: np.ndarray, order: list[int], views: list[int]) -> list[list[f
             current = best
         out.append([current, *np.round(np.stack(fits), 5).ravel().tolist()])
     return out
-
-
-def meeting(points: np.ndarray, here: list[int], there: list[int]) -> list[int]:
-    """Para cada quadro de um trecho, o quadro do outro em que a cabeça está mais parecida."""
-    a, b = (points[order][:, STEADY].reshape(len(order), -1) for order in (here, there))
-    distance = (a**2).sum(1)[:, None] + (b**2).sum(1)[None] - 2 * a @ b.T
-    return [int(i) for i in distance.argmin(1)]
-
-
-def longest_run(good: np.ndarray) -> tuple[int, int]:
-    edges = np.flatnonzero(np.diff(np.concatenate([[False], good, [False]]).astype(int)))
-    return max(zip(edges[::2], edges[1::2], strict=True), key=lambda r: r[1] - r[0], default=(0, 0))
-
-
-def reactions(points: np.ndarray, listen: list[int], talk: list[int]) -> dict[str, dict]:
-    """Onde, no trecho em que a pessoa ouvia, ela sorriu e acenou que sim de verdade.
-
-    O que não estiver na gravação fica de fora: o clone não ganha uma expressão que a pessoa não fez.
-    `meet` diz, para cada quadro do trecho calmo, em que quadro entrar para a cabeça não saltar."""
-    m = movement(points)
-    found: dict[str, tuple[int, int]] = {}
-    smile = m.smile[listen] / np.median(m.smile) - 1
-    a, b = longest_run(smile > max(0.035, 0.6 * float(np.percentile(smile, 95))))
-    if b - a >= FPS // 2:
-        found["sorriso"] = (int(a), int(min(b, a + 3 * FPS)))
-    size = np.linalg.norm(points[:, 10] - points[:, 152], axis=1)
-    # O nariz desce em relação às orelhas quando a cabeça inclina para a frente.
-    tilt = ((points[:, 1, 1] - (points[:, 234, 1] + points[:, 454, 1]) / 2) / size)[listen]
-    span = round(1.4 * FPS)
-    if len(tilt) > span:
-        windows = np.lib.stride_tricks.sliding_window_view(tilt, span)
-        swing = windows.max(1) - windows.min(1)
-        if swing.max() > 0.035:
-            start = int(swing.argmax())
-            found["aceno"] = (start, start + span)
-    entry = lambda a, b: listen[a : a + max(1, (b - a) // 3)]  # noqa: E731 - entra no começo do gesto
-    return {
-        name: {"from": a, "to": b, "meet": [a + i for i in meeting(points, talk, entry(a, b))]} for name, (a, b) in found.items()
-    }
 
 
 def there_and_back(start: int, stop: int) -> list[int]:
@@ -391,30 +345,40 @@ def head(points: np.ndarray) -> dict:
 # ── arquivos ────────────────────────────────────────────────────────────
 
 
-def write_clip(images: list[np.ndarray], target: Path) -> None:
-    height, width = images[0].shape[:2]
+def write_clip(images: Iterable[np.ndarray], target: Path) -> None:
+    images = iter(images)
+    first = next(images)
+    height, width = first.shape[:2]
     command = [
         tool("ffmpeg"), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}",
-        "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-        "-g", "12", "-movflags", "+faststart", str(target),
+        "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium",
+        "-crf", "18", "-pix_fmt", "yuv420p", "-g", "12", "-movflags", "+faststart",
+        # Sem estas marcas o navegador adivinha as cores, e a pele do vídeo sai diferente da boca desenhada.
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", str(target),
     ]  # fmt: skip
     encoder = subprocess.Popen(command, stdin=subprocess.PIPE)
-    for image in images:
+    for image in itertools.chain([first], images):
         encoder.stdin.write(image.tobytes())
     encoder.stdin.close()
     if encoder.wait():
         raise RuntimeError("o FFmpeg não conseguiu montar o vídeo do rosto")
 
 
+def some_frames(video: Path, wanted: Iterable[int], size: tuple[int, int]) -> Iterator[np.ndarray]:
+    """Os quadros pedidos, em ordem crescente, um de cada vez."""
+    capture, wanted = cv2.VideoCapture(str(video)), set(wanted)
+    try:
+        for index in range(max(wanted) + 1):
+            if not capture.grab():
+                raise RuntimeError("o trecho gravado está incompleto")
+            if index in wanted:
+                yield cv2.resize(capture.retrieve()[1], size, interpolation=cv2.INTER_AREA)
+    finally:
+        capture.release()
+
+
 def read_frames(video: Path, wanted: set[int], size: tuple[int, int]) -> dict[int, np.ndarray]:
-    capture, frames = cv2.VideoCapture(str(video)), {}
-    for index in range(max(wanted) + 1):
-        if not capture.grab():
-            raise RuntimeError("o trecho gravado está incompleto")
-        if index in wanted:
-            frames[index] = cv2.resize(capture.retrieve()[1], size, interpolation=cv2.INTER_AREA)
-    capture.release()
-    return frames
+    return dict(zip(sorted(wanted), some_frames(video, wanted, size), strict=True))
 
 
 def when_speaking(video: Path, count: int) -> np.ndarray:
@@ -442,13 +406,12 @@ class Plan:
     video: str
     size: tuple[int, int]
     talk: tuple[int, int]
-    listen: tuple[int, int]
     views: list[int]
     points: np.ndarray
 
     @property
-    def orders(self) -> dict[str, list[int]]:
-        return {"falando": there_and_back(*self.talk), "ouvindo": there_and_back(*self.listen)}
+    def order(self) -> list[int]:
+        return there_and_back(*self.talk)
 
 
 def make_plan(face_dir: Path, tallest: int) -> Plan:
@@ -477,13 +440,13 @@ def make_plan(face_dir: Path, tallest: int) -> Plan:
     away = when_speaking(video, len(points))
     if seen is not None:
         away |= ~seen
-    talk, listen = choose_clips(points, away, script)
-    return Plan(video.name, size, talk, listen, choose_views(movement(points), np.arange(*talk)), points)
+    talk = choose_clip(points, away, script)
+    return Plan(video.name, size, talk, choose_views(movement(points), np.arange(*talk)), points)
 
 
 def load_plan(face_dir: Path, draft: Path, tallest: int) -> Plan:
     source = (face_dir / "video.mp4").stat() if (face_dir / "video.mp4").exists() else (face_dir / "trecho.mp4").stat()
-    key = f"{VERSION}-{source.st_size}"  # sem a data: o trabalho pausado continua em outra máquina
+    key = f"{VERSION}b-{source.st_size}"  # sem a data: o trabalho pausado continua em outra máquina
     path = draft / "plano.json"
     if path.exists():
         saved = json.loads(path.read_text(encoding="utf-8"))
@@ -498,7 +461,22 @@ def load_plan(face_dir: Path, draft: Path, tallest: int) -> Plan:
     return plan
 
 
-def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: tuple | None = None, moods: tuple | None = None) -> None:
+def split(video: Path, order: list[int], size: tuple[int, int], target: Path, done=lambda part: None) -> None:
+    """Separa a pessoa do fundo no trecho, e grava em `target` o vídeo e o fundo."""
+    cutter, behind = layers.Cutter(CUTTER), layers.Backdrop(size[::-1])
+    wanted, page = sorted(set(order)), {}
+    for index, image in zip(wanted, layers.separate(cutter, some_frames(video, wanted, size), behind), strict=True):
+        page[index] = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 98])[1]
+        done(len(page) / len(wanted))
+    write_clip((cv2.imdecode(page[i], cv2.IMREAD_COLOR) for i in order), target / "parte.mp4")
+    if not cv2.imwrite(str(target / "backdrop.webp"), behind.finish(), [cv2.IMWRITE_WEBP_QUALITY, 95]):
+        raise RuntimeError("não consegui gravar o fundo")
+    (target / "parte.mp4").replace(target / "falando.mp4")  # por último: com ele no lugar, está tudo pronto
+
+
+def publish(
+    face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: tuple | None = None, moods: tuple | None = None
+) -> None:
     high, wide = (max(images.shape[axis] for images, *_ in parts) for axis in (1, 2))
     images = np.concatenate([
         np.pad(p, ((0, 0), (0, high - p.shape[1]), (0, wide - p.shape[2]), (0, 0))) for p, *_ in parts
@@ -508,19 +486,15 @@ def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: t
     building.mkdir(parents=True)
     if not cv2.imwrite(str(building / "mouths.webp"), sheet(images), [cv2.IMWRITE_WEBP_QUALITY, 92]):
         raise RuntimeError("não consegui gravar as imagens da boca")
-    orders, names = plan.orders, list(plan.orders)
-    for name in names:
-        shutil.copyfile(draft / f"{name}.mp4", building / f"{name}.mp4")
+    for name in ("falando.mp4", "backdrop.webp"):
+        shutil.copyfile(draft / name, building / name)
     views = plan.views[: len(parts)]
     live = {
-        "version": VERSION, "fps": FPS, "width": plan.size[0], "height": plan.size[1],
+        "version": VERSION, "fps": FPS, "width": plan.size[0], "height": plan.size[1], "layers": True,
         "mouth": {"open": parts[0][2], "wide": finer(WIDES), "columns": COLUMNS, "width": wide, "height": high},
         "head": head(plan.points[plan.views[0]]),
         "at": [corner for _, corner, _ in parts],
-        "clips": {
-            name: {"frames": place(plan.points, orders[name], views), "meet": meeting(plan.points, orders[name], orders[other])}
-            for name, other in zip(names, names[::-1], strict=True)
-        },
+        "clips": {"falando": {"frames": place(plan.points, plan.order, views)}},
     }  # fmt: skip
     if eyes:
         images, corner = eyes
@@ -529,7 +503,6 @@ def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: t
         live["eyes"] = {"columns": 3, "width": images.shape[2], "height": images.shape[1], "count": len(images), "at": corner}
     if moods:
         live["expressions"] = write_moods(building, *moods)
-    live["reactions"] = reactions(plan.points, orders["ouvindo"], orders["falando"])
     (building / "live.json").write_text(json.dumps(live), encoding="utf-8")
     replace_folder(building, face_dir / "live")
 
@@ -541,13 +514,19 @@ def write_moods(folder: Path, page: np.ndarray, where: dict) -> dict:
 
 
 def complete(live_dir: Path) -> bool:
-    """Um rosto já pronto, feito antes de existirem as expressões, só precisa delas: leva cerca de meio minuto."""
+    """Um rosto já pronto, feito antes de existirem as expressões ou as camadas, só precisa delas: leva poucos minutos."""
     file = live_dir / "live.json"
     if not file.exists():
         return False
     live = json.loads(file.read_text(encoding="utf-8"))
     if live.get("version") != VERSION or not live.get("eyes"):
         return False
+
+    def save() -> None:
+        fresh = file.with_suffix(".novo")
+        fresh.write_text(json.dumps(live), encoding="utf-8")
+        fresh.replace(file)
+
     if not live.get("expressions"):
         from . import landmarks
 
@@ -557,9 +536,21 @@ def complete(live_dir: Path) -> bool:
         if (points := landmarks.detect([frame])[0]) is None:
             return False
         live["expressions"] = write_moods(live_dir, *expressions.draw(Portrait(MODELS), frame, points[:, :2]))
-        fresh = file.with_suffix(".novo")
-        fresh.write_text(json.dumps(live), encoding="utf-8")
-        fresh.replace(file)
+        save()
+    if not live.get("layers"):
+        # Numa pasta nova, trocada de uma vez: vídeo novo com descrição antiga mostraria o recorte na tela.
+        building = live_dir.with_name("live.parcial")
+        shutil.rmtree(building, ignore_errors=True)
+        shutil.copytree(live_dir, building)
+        (building / "ouvindo.mp4").unlink(missing_ok=True)  # os rostos antigos tinham um segundo trecho
+        order = there_and_back(0, len(live["clips"]["falando"]["frames"]) // 2 + 1)
+        split(live_dir / "falando.mp4", order, (live["width"], live["height"]), building,
+              lambda part: tell(0.1 + 0.85 * part, "Separando você do fundo"))  # fmt: skip
+        live["clips"] = {"falando": {"frames": live["clips"]["falando"]["frames"]}}
+        live.pop("reactions", None)
+        live["layers"] = True
+        (building / "live.json").write_text(json.dumps(live), encoding="utf-8")
+        replace_folder(building, live_dir)
     return True
 
 
@@ -587,15 +578,10 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
     if front_only:
         plan.views = plan.views[:1]
     todo = [n for n in range(len(plan.views)) if not (draft / f"vista{n}.npz").exists()]
-    clips = [draft / f"{name}.mp4" for name in plan.orders]
-    if not all(clip.exists() for clip in clips):
-        tell(0.12, "Montando os seus gestos")
-        wanted = {i for order in plan.orders.values() for i in order}
-        frames = read_frames(face_dir / plan.video, wanted, plan.size)
-        for clip, order in zip(clips, plan.orders.values(), strict=True):
-            write_clip([frames[i] for i in order], clip.with_name(f"parte-{clip.name}"))
-            clip.with_name(f"parte-{clip.name}").replace(clip)
-        del frames
+    if not (draft / "falando.mp4").exists():
+        tell(DRAWING[0] - CUTTING, "Separando você do fundo")
+        split(face_dir / plan.video, plan.order, plan.size, draft,
+              lambda part: tell(DRAWING[0] - CUTTING * (1 - part), "Separando você do fundo"))  # fmt: skip
 
     def parts(count: int) -> list[tuple]:
         found = []
@@ -617,12 +603,12 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
             return saved["page"], json.loads(str(saved["where"]))
 
     if todo or not moods():
-        tell(0.15 + 0.8 * (len(plan.views) - len(todo)) / len(plan.views), "Carregando o desenhista da boca")
+        tell(DRAWING[0] + DRAWING[1] * (len(plan.views) - len(todo)) / len(plan.views), "Carregando o desenhista da boca")
         portrait = Portrait(MODELS)
 
     def look() -> None:
         """Olhos e expressões entram depois da primeira posição da cabeça: já dá para conversar enquanto são desenhados."""
-        tell(0.15 + 0.8 / len(plan.views), "Desenhando as suas piscadas e as suas expressões")
+        tell(DRAWING[0] + DRAWING[1] / len(plan.views), "Desenhando as suas piscadas e as suas expressões")
         frame = read_frames(face_dir / plan.video, {plan.views[0]}, plan.size)[plan.views[0]]
         points = plan.points[plan.views[0]]
         if not eyes():
@@ -650,7 +636,7 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
             left = (recent[-1] - recent[0]) / (len(recent) - 1) * (len(SHAPES) * views - done)
             what = "dá para testar em" if ready == 0 else "falta"
             wait = f", {what} cerca de {round(left / 60)} min" if left >= 90 and done >= 6 else ""
-            tell(0.15 + 0.8 * (ready + done / len(SHAPES)) / len(plan.views), f"Desenhando a sua boca falando{wait}")
+            tell(DRAWING[0] + DRAWING[1] * (ready + done / len(SHAPES)) / len(plan.views), f"Desenhando a sua boca falando{wait}")
 
         frame = read_frames(face_dir / plan.video, {plan.views[n]}, plan.size)[plan.views[n]]
         images, corner, opening = draw(portrait, frame, plan.points[plan.views[n]], drawn)
@@ -658,13 +644,13 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
         (draft / "parte.npz").replace(draft / f"vista{n}.npz")
         if n == 0 and len(plan.views) > 1:
             publish(face_dir, draft, plan, parts(1))
-            report(stage="conversa", frames=sum(map(len, plan.orders.values())))
+            report(stage="conversa", frames=len(plan.order))
     if not moods():
         look()
     tell(0.95, "Montando o rosto da conversa")
     publish(face_dir, draft, plan, parts(len(plan.views)), eyes(), moods())
     shutil.rmtree(draft, ignore_errors=True)
-    report(stage="concluido", progress=1.0, frames=sum(map(len, plan.orders.values())))
+    report(stage="concluido", progress=1.0, frames=len(plan.order))
 
 
 def be_gentle() -> None:

@@ -102,6 +102,21 @@
   ]
  },
  {
+  "id": "recorte",
+  "title": "MODNet (separa a pessoa do fundo)",
+  "license": "Apache-2.0",
+  "dir": "avatar/recorte",
+  "source": "https://huggingface.co/Xenova/modnet",
+  "base_url": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/",
+  "files": [
+   {
+    "path": "model.onnx",
+    "size": 25888640,
+    "sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9"
+   }
+  ]
+ },
+ {
   "id": "parakeet-v3",
   "title": "Parakeet TDT 0.6B v3 int8 (reconhecimento durante a conversa)",
   "license": "CC-BY-4.0",

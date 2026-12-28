@@ -6,6 +6,7 @@ a palavra sai assim que a pessoa termina de falar, e o cérebro continua a respo
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import logging
 import re
@@ -33,12 +34,18 @@ HELLO, THANK_YOU = "Oi! Que bom falar com você.", "Imagina! Eu que agradeço."
 POLITE = (GREETING, WELCOME, HELLO, THANK_YOU)
 # Se nem assim o resto chegou, ele preenche a espera uma vez, em vez de ficar parado olhando.
 BRIDGES = ("Deixa eu organizar a ideia aqui, pra ficar bem claro.", "É só um instantinho, que eu já te respondo.")
-# Quem ouve de verdade solta um destes enquanto o outro ainda fala. Dizem "estou aqui", e não "concordo".
-MURMURS = ("Aham.", "Uhum.", "Entendi.", "Certo.")
+# O que ele diz quando a pessoa para no meio da ideia. São palavras de verdade, raras, e cada uma na sua hora.
+ASIDES = {
+    "acompanha": ("Entendi.", "Certo."),
+    "espera": ("Pode falar.", "Certo, pode continuar."),  # a pessoa travou no meio da frase
+    "alegre": ("Que bom!",),
+    "pesado": ("Poxa.",),
+}
+MURMURS = tuple(dict.fromkeys(itertools.chain(*ASIDES.values())))
 PHRASES = (*ASKED, *TOLD, HELLO, THANK_YOU, *BRIDGES)
 INSTANT_VOICE = 0.5  # mais rápida que isso, a resposta chega antes de uma frase inteira fazer falta
 TRIES = 3
-LONGEST = dict.fromkeys(PHRASES, 4.2)
+LONGEST = {**dict.fromkeys(PHRASES, 4.2), "Pode falar.": 1.3, "Certo, pode continuar.": 2.2, "Que bom!": 1.1}
 GREETINGS = re.compile(r"^(oi+|olá|ola|opa|e aí|e ai|alô|bom dia|boa tarde|boa noite)\b", re.I)
 THANKS = re.compile(r"\b(obrigad[oa]|valeu|agradeço)\b", re.I)
 GOODBYES = re.compile(r"\b(tchau|até (mais|logo|amanhã|breve)|adeus|falou)\b", re.I)
@@ -70,7 +77,7 @@ class Openers:
         self.voice = voice
         self.sounds: dict[str, np.ndarray] = {}
         self._key: str | None = None
-        self._last, self._used, self._bridged, self._murmured = "", [], "", ""
+        self._last, self._used, self._bridged, self._aside = "", [], "", ""
         self.intro = ""  # como ele se apresenta: longo e sempre igual, então também fica pronto
 
     @property
@@ -171,12 +178,11 @@ class Openers:
         when = {phrase: index for index, phrase in enumerate(self._used)}
         return sorted((p for p in phrases if p != self._last), key=lambda p: when.get(p, -1))
 
-    def murmur(self) -> np.ndarray | None:
-        """O próximo "aham", sem repetir o anterior."""
-        turn = MURMURS.index(self._murmured) + 1 if self._murmured else 0
-        for text in (*MURMURS[turn:], *MURMURS[:turn]):
-            if text != self._murmured and len(self.sounds.get(text, ())):
-                self._murmured = text
+    def aside(self, kind: str) -> np.ndarray | None:
+        """O que dizer agora (`ASIDES`), sem repetir o anterior. Nada, se só restaria repetir."""
+        for text in ASIDES[kind]:
+            if text != self._aside and len(self.sounds.get(text, ())):
+                self._aside = text
                 return self.sounds[text]
         return None
 

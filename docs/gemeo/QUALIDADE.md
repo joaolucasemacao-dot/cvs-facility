@@ -20,10 +20,10 @@ eles **anunciam**, e não de medição nossa. Para uma comparação justa, a mes
 | Textura da pele | Gravação; a boca é desenhada a partir de um quadro da própria pessoa | 720 linhas. Boca um pouco mais suave que o resto | HeyGen pede gravação em 1080p. Beyond Presence: 1080p, segundo listas de terceiros | Boa, com resolução menor |
 | Olhos | Da gravação e, por cima, 9 desenhos do mesmo rosto: pálpebra, direção do olhar e aperto de quem sorri | Desviam ao pensar e voltam; piscada demorada na ênfase | Emma: olhar que se perde e volta, piscada longa. Tavus: olhar gerado na hora | Boa. Não seguem a posição de quem fala |
 | Lábios | Movimento contínuo, desenhado com a boca da pessoa: 35 posições por posição da cabeça e o caminho entre elas. O som diz a abertura e a largura a cada 40 ms | Em vozes que o programa nunca ouviu: correspondência de 0,79 na abertura e 0,81 na largura; 87% dos fechamentos de “p”, “b” e “m” pegos | Boca e rosto inteiro gerados juntos | Boa. A língua não é desenhada à parte |
-| Cabeça | Trechos da gravação e, por cima, o gesto que acompanha a força da voz: desce na sílaba forte e muda de inclinação entre as frases | 9° de giro e 5° de inclinação da gravação, mais até 4° do gesto | Movimento gerado conforme a fala | Natural. O fundo colado à cabeça cede um pouco |
+| Cabeça | Trechos da gravação e, por cima, o gesto que acompanha a força da voz: desce na sílaba forte e muda de inclinação entre as frases | 9° de giro e 5° de inclinação da gravação, mais até 4° do gesto. Pescoço, ombros e tronco vão junto, com atraso e peso | Movimento gerado conforme a fala | Natural. O fundo fica parado: a pessoa é separada dele ao criar o clone |
 | Microexpressões | Sorriso largo, surpresa, preocupação e atenção, desenhados no rosto inteiro da pessoa ao criar o clone | Bochecha, testa, olhos e boca mudam juntos, com força contínua. Dependem de palavras claras | Tavus Phoenix-4: emoção controlada ao vivo | **Abaixo** |
 | Piscadas | Da gravação | 10 a 14 por minuto; uma pessoa pisca de 10 a 20 | Geradas | Forte |
-| Expressão ao escutar | Acena, sorri, estranha e diz “aham” na voz da pessoa enquanto o outro ainda fala | Ver “Como ele se comporta” | Emma e Tavus reagem ao que ouvem e veem | Perto no comportamento, abaixo na variedade |
+| Expressão ao escutar | Acena, sorri, estranha e, nas falas longas, diz “Entendi.” ou “Pode falar.” na voz da pessoa | Ver “Como ele se comporta” | Emma e Tavus reagem ao que ouvem e veem | Perto no comportamento, abaixo na variedade |
 | Expressão ao falar | Cabeça, sobrancelha, olhar e sorriso acompanham a voz e o sentido da frase | Cordial, alegre, preocupado e surpreso, frase a frase, sem parar a boca | Tavus e D-ID: emoção escolhida | **Abaixo** |
 | Continuidade | Emendas com a cabeça na mesma posição | 25 quadros por segundo; no máximo 1 perdido em 5 s. Maior parada: 0,4 s | 25 a 35 quadros por segundo | Boa |
 
@@ -35,16 +35,16 @@ gera voz e rosto juntos, em servidores próprios. **O nosso não é igual por de
 
 | O que a Emma faz, segundo a empresa | O que o nosso faz | Quando |
 | --- | --- | --- |
-| Acena enquanto você fala | Aceno de 1 a 3 descidas, maior quanto mais a pessoa falou | Na pausa de quem fala, ou quando a voz baixa depois de 4 s sem pausa |
-| Diz “mm-hm” | “Aham”, “uhum”, “certo”, na voz da pessoa e baixinho | Só se a entonação ou as palavras mostram que ela vai continuar; no máximo um a cada 9 s |
+| Acena enquanto você fala | Aceno de 1 ou 2 descidas, maior quanto mais a pessoa falou | Na pausa de quem fala, ou quando a voz baixa depois de 8 s sem pausa; no máximo um a cada 4,5 s |
+| Diz “mm-hm” | “Entendi.”, “Certo.”, “Pode falar.”, na voz da pessoa e baixinho. Nenhum som sem sentido | Só depois de 6 s de fala, se a entonação ou as palavras mostram que ela vai continuar; no máximo um a cada 14 s |
 | Sorri e reage ao tom | Sorriso, preocupação ou surpresa | Quando a transcrição parcial traz uma palavra clara. Ele não lê a emoção na voz |
 | Olhos que se perdem e voltam | Olha para cima e para o lado, e volta | Ao pensar na resposta e ao começar algumas ideias |
 | Piscada longa para dar ênfase | Piscada demorada | Na sílaba mais forte, no máximo a cada 7 s |
 | Cabeça que acompanha o que ela diz | Desce na sílaba forte, muda de lado entre as frases | O tempo todo |
 | Responde no tempo de uma pessoa (89% das vezes, em teste deles) | 0,5 a 0,8 s | Se a pessoa avisa que vai contar algo, ele espera até 1,3 s e não toma a vez |
 
-Num grupo, ele acena mas não diz “aham”: atrapalharia os outros. No modo “ouvir”, nenhum som sai. O mesmo jeito vale para todos os clones;
-os criados antes desta versão precisam ser refeitos para ganhar o olhar e as piscadas desenhadas.
+Num grupo, ele acena mas não diz nada: atrapalharia os outros. No modo “ouvir”, nenhum som sai. O mesmo jeito vale para todos os clones;
+os criados antes desta versão precisam ser refeitos para ganhar o olhar, as piscadas desenhadas e o fundo parado.
 
 ## A voz
 
