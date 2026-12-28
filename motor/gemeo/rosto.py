@@ -2,8 +2,8 @@
 
 O celular recebe só o vídeo pronto. Os trechos e as bocas foram feitos uma única vez, na criação do clone
 (`dhs_avatar/mouths.py`), a partir da gravação da própria pessoa; aqui eles são escolhidos e encaixados.
-Os gestos (aceno, sorriso, piscadas) são sempre os que a pessoa fez, e enquanto o clone fala a cabeça acompanha a força
-da voz (`dhs_avatar/lips.py`): nada é sorteado para parecer vivo.
+Enquanto o clone fala, a cabeça e os olhos acompanham a força da voz (`dhs_avatar/lips.py`); enquanto ouve, respondem ao
+que a pessoa diz (`dhs_avatar/manners.py`). O sorriso é o que a pessoa gravou. Nada é sorteado para parecer vivo.
 """
 from __future__ import annotations
 
@@ -20,7 +20,10 @@ TROCA = 7  # quadros para passar de um trecho ao outro
 ADIANTE = 1
 MALHA = 8  # o movimento da cabeça é calculado de 8 em 8 pontos e completado entre eles
 # Com o gesto no máximo: inclinação em radianos; o resto em alturas de rosto.
-INCLINA, DESCE, VIRA, FUNDO, SOBRANCELHA = 0.04, 0.02, 0.014, 0.018, 0.017
+INCLINA, DESCE, VIRA, FUNDO, SOBRANCELHA = 0.07, 0.036, 0.026, 0.032, 0.02
+CANTO, ESTICA, AFLITA = 0.024, 0.015, 0.02  # os cantos da boca no sorriso; o meio da testa na preocupação
+
+TRISTE = (0.0, -0.5)  # a boca de quem ouve algo ruim: tira o sorriso que havia na gravação
 
 
 def _suave(valor: float, alvo: float, passo: float) -> float:
@@ -72,6 +75,20 @@ class Rosto:
             if i % self._por_vista == 0:  # a borda é a mesma para todas as bocas de uma posição da cabeça
                 alfa = folha[y : y + a, x : x + w, 3:].astype(np.float32) / 255
                 self._alfas = [*getattr(self, "_alfas", []), alfa]
+        olhos = dados.get("eyes")
+        self._olhos = []
+        if olhos and (figura := cv2.imread(str(pasta / "eyes.webp"), cv2.IMREAD_UNCHANGED)) is not None:
+            a, w = olhos["height"], olhos["width"]
+            for i in range(olhos["count"]):
+                y, x = i // olhos["columns"] * a, i % olhos["columns"] * w
+                peca = figura[y : y + a, x : x + w].astype(np.float32)
+                peca[..., :3] *= peca[..., 3:] / 255
+                peca[..., 3] /= 255
+                self._olhos.append(peca)
+            self._lugar_dos_olhos = np.array([[1, 0, olhos["at"][0]], [0, 1, olhos["at"][1]], [0, 0, 1.0]])
+        self._olho, self._palpebra = 0, 0.0  # o desenho nos olhos e quanto ele aparece
+        self._gesto: list[list[int]] = []  # o corpo de quem escuta; o último quadro fica
+        self._passo = 0
         self.trechos = {
             nome: Trecho(pasta / f"{nome}.mp4", t["frames"], t["meet"]) for nome, t in dados["clips"].items()
         }  # fmt: skip
@@ -82,27 +99,43 @@ class Rosto:
         self._reacao: str | None = None
         self._calado = 10**6
         self.mostrada = np.zeros(2)  # abertura e largura da boca
-        self.gesto = np.zeros(4)  # cabeça: desce, inclina, vira; sobrancelha: sobe
+        self.gesto = np.zeros(5)  # cabeça: desce, inclina, vira; sobrancelha: sobe; boca: sorri
         self._presenca = 0.0
         self._pesos = [float(i == 0) for i in range(len(self._cantos))]
 
-    def reagir(self, nome: str) -> bool:
-        """`sorriso` ou `aceno`, se a pessoa fez isso ao gravar."""
+    def gesticular(self, quadros: list[list[int]]) -> None:
+        self._gesto, self._passo = quadros, 0
+
+    def reagir(self, nome: str, quadros: list[list[int]] = ()) -> bool:
+        """O sorriso que a pessoa gravou. Sem ele na gravação, o próprio rosto dela sorri de leve (`quadros`)."""
+        if quadros and nome not in self.reacoes:
+            self.gesticular(quadros)
         if nome in self.reacoes and self._reacao is None and self._indo is None and self._presenca == 0:
             self._reacao = nome
             return True
         return False
 
-    def quadro(self, boca: int | None, gesto: list[int] | None = None) -> np.ndarray:
-        """O próximo quadro em BGR. `boca` e `gesto` como em `LipStream`; None quando o clone está calado."""
+    def quadro(self, boca: int | None, gesto: list[int] | None = None, aparte: bool = False) -> np.ndarray:
+        """O próximo quadro em BGR. `boca` e `gesto` como em `LipStream`; None quando o clone está calado.
+        `aparte`: é só um "aham", e o corpo continua escutando."""
         falando = boca is not None and boca >= 0
+        if falando and not aparte:
+            self._gesto = []
+        elif self._gesto:
+            gesto = self._gesto[min(self._passo, len(self._gesto) - 1)]
+            self._passo += 1
+        olho = gesto[5] if gesto and self._olhos else 0
+        self._olho = olho or self._olho
+        self._palpebra = _suave(self._palpebra, float(bool(olho)), 0.5 if olho else 0.34)
         self._calado = 0 if falando else self._calado + 1
         self._escolher(falando)
-        self.mostrada = np.array(decode(boca)) if falando else self.mostrada * 0.55
+        triste = not falando and bool(gesto) and gesto[4] < -30
+        alvo_da_boca = np.array(TRISTE) if triste else np.zeros(2)
+        self.mostrada = np.array(decode(boca)) if falando else alvo_da_boca + (self.mostrada - alvo_da_boca) * 0.55
         # Entre uma frase e outra a cabeça volta ao lugar devagar, sem tranco.
-        alvo = np.array(gesto, float) / 100 if gesto else np.zeros(4)
+        alvo = np.array(gesto[:5], float) / 100 if gesto else np.zeros(5)
         self.gesto += (alvo - self.gesto) * (0.5 if gesto else 0.12)
-        self._presenca = _suave(self._presenca, float(falando), 1 / 3 if falando else 1 / 8)
+        self._presenca = _suave(self._presenca, float(falando or triste), 1 / 3 if falando else 1 / 8)
         imagem = self._pintar(self.atual, self.posicao)
         if self._indo:
             nome, indice, passados = self._indo
@@ -137,6 +170,8 @@ class Rosto:
     def _pintar(self, nome: str, indice: int) -> np.ndarray:
         trecho = self.trechos[nome]
         imagem = trecho.imagem(indice)
+        if self._palpebra:
+            self._por_olhos(imagem, trecho.quadros[indice % trecho.total][1:7])
         if not self._presenca:
             return self._mover(imagem, trecho.quadros[indice % trecho.total][1:7])
         vista, *encaixes = trecho.quadros[indice % trecho.total]
@@ -171,6 +206,21 @@ class Rosto:
         imagem[y0:y1, x0:x1] = np.clip(area, 0, 255).astype(np.uint8)
         return self._mover(imagem, encaixes[:6])
 
+    def _por_olhos(self, imagem: np.ndarray, encaixe: list[float]) -> None:
+        """As pálpebras e o olhar por cima dos da gravação, no lugar em que a cabeça está neste quadro."""
+        peca = self._olhos[self._olho - 1]
+        a, w = peca.shape[:2]
+        m = np.array(encaixe, np.float64).reshape(2, 3) @ self._lugar_dos_olhos
+        pontas = np.array([[0, 0, 1], [w, 0, 1], [0, a, 1], [w, a, 1]]) @ m.T
+        x0, y0 = np.maximum(np.floor(pontas.min(0)).astype(int), 0)
+        x1, y1 = np.minimum(np.ceil(pontas.max(0)).astype(int), [self.largura, self.altura])
+        if x1 <= x0 or y1 <= y0:
+            return
+        m[:, 2] -= [x0, y0]
+        tinta = cv2.warpAffine(peca, m, (int(x1 - x0), int(y1 - y0)), flags=cv2.INTER_LINEAR) * self._palpebra
+        area = imagem[y0:y1, x0:x1].astype(np.float32) * (1 - tinta[..., 3:]) + tinta[..., :3]
+        imagem[y0:y1, x0:x1] = np.clip(area, 0, 255).astype(np.uint8)
+
     def _boca(self, base: int) -> np.ndarray:
         """A boca na posição exata, entre as quatro vizinhas da folha."""
         n = len(self._larguras)
@@ -188,7 +238,7 @@ class Rosto:
         """Inclina e desloca a cabeça em torno do pescoço. O corpo e o fundo ficam; no meio, a imagem cede aos poucos."""
         if np.abs(self.gesto).max() < 0.02:
             return imagem
-        desce, inclina, vira, sobe = self.gesto
+        desce, inclina, vira, sobe, ri = self.gesto
         c, tamanho = self._cabeca, self._cabeca["size"]
         m = np.array(encaixe, np.float64).reshape(2, 3)
         volta = cv2.invertAffineTransform(m)
@@ -207,6 +257,11 @@ class Rosto:
         giro = (ponto - c["neck"]) @ np.array([[0, 1], [-1, 0]]) * INCLINA * inclina
         anda = peso * (giro + tamanho * np.array([VIRA * vira, DESCE * desce]))
         anda = anda + tamanho * (frente * [FUNDO * vira, FUNDO * desce] - testa * [0, SOBRANCELHA * max(0, sobe)])
+        lados = [np.exp(-d(canto, 0.11, 0.1))[..., None] for canto in c["corners"]]
+        for lado, canto in zip((-1, 1), lados, strict=True):
+            anda = anda + tamanho * ri * (1 if ri > 0 else 0.7) * canto * [ESTICA * lado, -CANTO]
+        if ri < 0:
+            anda = anda + tamanho * ri * np.exp(-d(c["brows"], 0.13, 0.07))[..., None] * [0, AFLITA]
         mapa = np.stack([xs, ys], -1) - [x0, y0] - anda @ m[:, :2].T
         amplia = np.array([[MALHA, 0, 0], [0, MALHA, 0]], np.float64)
         mapa = cv2.warpAffine(mapa.astype(np.float32), amplia, (x1 - x0, y1 - y0), borderMode=cv2.BORDER_REPLICATE)

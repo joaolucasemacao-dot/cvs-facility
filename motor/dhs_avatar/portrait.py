@@ -112,3 +112,15 @@ class Face:
         expression[[3, 7], 1] -= 0.0075 * pucker
         expression[17, 2] -= 0.0075 * pucker
         return expression
+
+    def with_eyes(self, shut: float = 0.0, right: float = 0.0, up: float = 0.0, smiling: float = 0.0) -> np.ndarray:
+        """A mesma pessoa com os olhos noutra posição. `shut`: 1 fecha a pálpebra. `right` e `up`: para onde ela olha, de -1 a 1.
+
+        Os pontos são os do LivePortrait: 11 e 15 as pálpebras de cima com a íris, 13 e 16 as de baixo."""
+        expression = self.expression.copy()
+        near, far = (0.007, 0.01) if right > 0 else (0.01, 0.007)
+        expression[11] += [near * right, 0.0195 * shut - 0.005 * up, 0]
+        expression[15] += [far * right, 0.0195 * shut - 0.005 * up, 0]
+        lower = 0.0058 * shut + 0.0015 * up + 0.0028 * smiling
+        expression[[13, 16], 1] -= lower
+        return expression

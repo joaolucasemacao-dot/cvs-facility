@@ -30,7 +30,8 @@ from .conversation import Conversation, Reply
 log = logging.getLogger("dhs.meeting")
 MODES = ("ouvir", "participar", "autonomo")
 ON_STAGE = {
-    "ready", "state", "react", "mouth", "audio_begin", "audio_end", "audio_complete", "flush", "metrics", "pong",
+    "ready", "state", "react", "gesture", "murmur", "mouth", "audio_begin", "audio_end", "audio_complete", "flush",
+    "metrics", "pong",
 }  # fmt: skip
 RECENT = 1400  # caracteres da reunião que ele relê antes de responder
 
@@ -242,6 +243,11 @@ class Meeting(Conversation):
     async def _on_audio(self, pcm: bytes) -> None:
         if not self.paused:
             await super()._on_audio(pcm)
+
+    def _may_murmur(self) -> bool:
+        """Só a sós com uma pessoa: num grupo, um "aham" a cada fala atrapalharia. Ouvindo ou calado, nenhum som sai."""
+        alone = len(self.people) <= 1 and self.mode != "ouvir" and not self.taken and self.stage is not None
+        return alone and super()._may_murmur()
 
     async def _line(self, who: str, text: str, clone: bool = False) -> None:
         line = {"id": len(self.lines), "who": who, "text": text, "at": time.time(), "clone": clone}

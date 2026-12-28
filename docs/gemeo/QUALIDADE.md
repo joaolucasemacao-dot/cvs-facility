@@ -3,9 +3,9 @@
 Medido em dezembro de 2026, com pessoas sintéticas, numa máquina de 4 núcleos **sem placa de vídeo**. O vídeo medido é o que o
 convidado recebe pela internet, e não o que sai do gerador.
 
-**Resumo honesto.** Escutando, o rosto é a própria gravação da pessoa: a pele, os olhos e as piscadas são reais. Falando, só a boca
-é redesenhada. O resultado é convincente numa chamada de vídeo, mas **fica abaixo dos melhores serviços pagos em expressão**, porque ele não cria
-emoção nova. **A qualidade não está aprovada**: falta a comparação lado a lado e falta o dono julgar o próprio rosto.
+**Resumo honesto.** O rosto é a própria gravação da pessoa. Por cima dela, são desenhados do mesmo rosto a boca que fala, as piscadas e o
+olhar que acompanham a conversa. O resultado é convincente numa chamada de vídeo, mas **fica abaixo dos melhores serviços pagos em
+expressão**: o repertório de gestos é pequeno, e eles geram o rosto inteiro a cada instante. **A qualidade não está aprovada**: falta a comparação lado a lado e falta o dono julgar o próprio rosto.
 
 ## O que não foi possível comparar
 
@@ -18,14 +18,33 @@ eles **anunciam**, e não de medição nossa. Para uma comparação justa, a mes
 | --- | --- | --- | --- | --- |
 | Semelhança facial | Vídeo da própria pessoa | Fora da boca, os pixels são da gravação | Cópia treinada com cerca de 2 min de vídeo | Forte |
 | Textura da pele | Gravação; a boca é desenhada a partir de um quadro da própria pessoa | 720 linhas. Boca um pouco mais suave que o resto | HeyGen pede gravação em 1080p. Beyond Presence: 1080p, segundo listas de terceiros | Boa, com resolução menor |
-| Olhos | Da gravação | Não seguem quem fala | Tavus: olhar e emoção gerados na hora | Naturais, mas não reagem |
+| Olhos | Da gravação e, por cima, 9 desenhos do mesmo rosto: pálpebra, direção do olhar e aperto de quem sorri | Desviam ao pensar e voltam; piscada demorada na ênfase | Emma: olhar que se perde e volta, piscada longa. Tavus: olhar gerado na hora | Boa. Não seguem a posição de quem fala |
 | Lábios | Movimento contínuo, desenhado com a boca da pessoa: 35 posições por posição da cabeça e o caminho entre elas. O som diz a abertura e a largura a cada 40 ms | Em vozes que o programa nunca ouviu: correspondência de 0,79 na abertura e 0,81 na largura; 87% dos fechamentos de “p”, “b” e “m” pegos | Boca e rosto inteiro gerados juntos | Boa. A língua não é desenhada à parte |
-| Cabeça | Trechos da gravação e, por cima, o gesto que acompanha a força da voz: desce na sílaba forte e muda de inclinação entre as frases | 9° de giro e 5° de inclinação da gravação, mais 2° a 3° do gesto | Movimento gerado conforme a fala | Natural. O fundo colado à cabeça cede um pouco |
-| Microexpressões | Só as gravadas | Sorriso leve quase constante (0,62 a 0,77 de 1) | Tavus Phoenix-4: emoção controlada ao vivo | **Abaixo** |
+| Cabeça | Trechos da gravação e, por cima, o gesto que acompanha a força da voz: desce na sílaba forte e muda de inclinação entre as frases | 9° de giro e 5° de inclinação da gravação, mais até 4° do gesto | Movimento gerado conforme a fala | Natural. O fundo colado à cabeça cede um pouco |
+| Microexpressões | Sorriso, preocupação, surpresa e dúvida, feitos do rosto da pessoa | Mudam com o que é dito, por palavras claras | Tavus Phoenix-4: emoção controlada ao vivo | **Abaixo** |
 | Piscadas | Da gravação | 10 a 14 por minuto; uma pessoa pisca de 10 a 20 | Geradas | Forte |
-| Expressão ao escutar | Trecho “escutando”, com aceno | Acena em pausas do outro | HeyGen usa também um trecho gravado escutando. Tavus reage ao que ouve | Igual ao HeyGen, abaixo do Tavus |
-| Expressão ao falar | Trechos com a cabeça em movimento | Não muda com o assunto | Tavus e D-ID: emoção escolhida | **Abaixo** |
+| Expressão ao escutar | Acena, sorri, estranha e diz “aham” na voz da pessoa enquanto o outro ainda fala | Ver “Como ele se comporta” | Emma e Tavus reagem ao que ouvem e veem | Perto no comportamento, abaixo na variedade |
+| Expressão ao falar | Cabeça, sobrancelha, olhar e sorriso acompanham a voz e o sentido da frase | Três estados: cordial, alegre e preocupado | Tavus e D-ID: emoção escolhida | **Abaixo** |
 | Continuidade | Emendas com a cabeça na mesma posição | 25 quadros por segundo; no máximo 1 perdido em 5 s. Maior parada: 0,4 s | 25 a 35 quadros por segundo | Boa |
+
+## Como ele se comporta
+
+A referência é a [Emma, da Nuance Labs](https://www.nuancelabs.ai/research/meet-emma-the-first-nuplex-persona), de novembro de 2026. As páginas
+deles não abriram neste ambiente: o que está aqui vem de trechos mostrados por buscas, e ninguém daqui conversou com ela. O modelo dela é fechado e
+gera voz e rosto juntos, em servidores próprios. **O nosso não é igual por dentro**: repete o comportamento descrito, com regras ligadas ao que acontece.
+
+| O que a Emma faz, segundo a empresa | O que o nosso faz | Quando |
+| --- | --- | --- |
+| Acena enquanto você fala | Aceno de 1 a 3 descidas, maior quanto mais a pessoa falou | Na pausa de quem fala, ou quando a voz baixa depois de 4 s sem pausa |
+| Diz “mm-hm” | “Aham”, “uhum”, “certo”, na voz da pessoa e baixinho | Só se a entonação ou as palavras mostram que ela vai continuar; no máximo um a cada 9 s |
+| Sorri e reage ao tom | Sorriso, preocupação ou surpresa | Quando a transcrição parcial traz uma palavra clara. Ele não lê a emoção na voz |
+| Olhos que se perdem e voltam | Olha para cima e para o lado, e volta | Ao pensar na resposta e ao começar algumas ideias |
+| Piscada longa para dar ênfase | Piscada demorada | Na sílaba mais forte, no máximo a cada 7 s |
+| Cabeça que acompanha o que ela diz | Desce na sílaba forte, muda de lado entre as frases | O tempo todo |
+| Responde no tempo de uma pessoa (89% das vezes, em teste deles) | 0,5 a 0,8 s | Se a pessoa avisa que vai contar algo, ele espera até 1,3 s e não toma a vez |
+
+Num grupo, ele acena mas não diz “aham”: atrapalharia os outros. No modo “ouvir”, nenhum som sai. O mesmo jeito vale para todos os clones;
+os criados antes desta versão precisam ser refeitos para ganhar o olhar e as piscadas desenhadas.
 
 ## A voz
 
@@ -68,6 +87,7 @@ O nosso rosto atual continua útil como opção leve, para quem não tem placa.
 
 ## Fontes
 
+- Nuance Labs: <https://www.nuancelabs.ai/research/meet-emma-the-first-nuplex-persona>
 - Tavus: <https://docs.tavus.io/sections/replica/overview.md> e <https://tavus.io/post/phoenix-4-real-time-human-rendering-with-emotional-intelligence>
 - HeyGen: <https://help.heygen.com/en/articles/9612935-liveavatar-custom-avatar-creation-guide> e <https://docs.liveavatar.com/docs/core-concepts/avatars>
 - D-ID: <https://www.prnewswire.com/il/news-releases/d-id-launches-v4-expressive-visual-agents-for-real-time-llm-connected-interaction-at-enterprise-scale-302714463.html>

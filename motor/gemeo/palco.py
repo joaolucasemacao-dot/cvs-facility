@@ -6,6 +6,7 @@ corresponde a ele: a sincronia não depende da rede nem do aparelho de quem assi
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -24,7 +25,6 @@ PASSO = 0.04
 AMOSTRAS = 960  # 40 ms
 ADIANTADO = 2  # passos de som guardados no envio: segura os soluços do processador
 OUVIDO = 16_000
-GESTOS = {"react": "name"}
 
 
 class Som:
@@ -35,6 +35,23 @@ class Som:
         self.itens: deque = deque()
         self.tocado = 0  # amostras desta resposta que já saíram
         self.bocas: list[tuple[float, list[int], list]] = []
+        self.aham: tuple[np.ndarray, list[int]] | None = None  # sai por baixo da fala da pessoa, fora da resposta
+        self._dito = 0
+
+    def murmurar(self, som: np.ndarray, bocas: list[int]) -> None:
+        self.aham, self._dito = (som, bocas), 0
+
+    def murmurio(self) -> tuple[np.ndarray, tuple] | None:
+        """40 ms do "aham" e a boca dele, se houver um tocando."""
+        if self.aham is None:
+            return None
+        som, bocas = self.aham
+        pedaco = som[self._dito : self._dito + AMOSTRAS]
+        boca = bocas[min(len(bocas) - 1, self._dito // AMOSTRAS)] if bocas else -1
+        self._dito += AMOSTRAS
+        if self._dito >= len(som):
+            self.aham = None
+        return np.pad(pedaco, (0, AMOSTRAS - len(pedaco))), (boca, None, True)
 
     def limpar(self, turno: int) -> None:
         self.turno = turno
@@ -220,7 +237,10 @@ class Palco:
         while True:
             pedaco, marcas = self.som.puxar()
             # A boca que acompanha o som que está saindo agora, e não o que acabou de entrar na fila.
-            self._bocas.append(self.som.boca() if pedaco is not None else None)
+            boca = self.som.boca() if pedaco is not None else None
+            if pedaco is None and (aham := self.som.murmurio()):
+                pedaco, boca = aham
+            self._bocas.append(boca)
             boca = self._bocas.popleft()
             for marca in marcas:
                 await self._marca(marca)
@@ -285,7 +305,11 @@ class Palco:
         if tipo == "flush":
             self.som.limpar(turno)
         elif tipo == "react":
-            self.rosto.reagir(dado.get("name", ""))
+            self.rosto.reagir(dado.get("name", ""), dado.get("frames") or [])
+        elif tipo == "gesture":
+            self.rosto.gesticular(dado["frames"])
+        elif tipo == "murmur" and not self.pausado:
+            self.som.murmurar(np.frombuffer(base64.b64decode(dado["pcm"]), "<i2"), dado["ids"])
         elif tipo in ("mouth", "audio_begin", "audio_end", "audio_complete") and turno >= self.som.turno:
             self.som.novo_turno(turno)
             if tipo == "mouth":

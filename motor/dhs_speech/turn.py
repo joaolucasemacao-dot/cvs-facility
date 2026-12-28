@@ -21,7 +21,7 @@ FFT, HOP, MELS = 400, 160, 80
 
 # Segundos de silêncio antes de responder. Medido em fala lida: as pausas entre duas frases completas da mesma pessoa
 # vão de 0,25 a 0,6 s, e nelas a entonação também é de fim. Menos que 0,5 s cortaria quem só respirou.
-QUICK, NORMAL, PATIENT = 0.5, 0.65, 1.5
+QUICK, NORMAL, ASKED, STORY, PATIENT = 0.5, 0.65, 0.8, 1.3, 1.5
 log = logging.getLogger("dhs.vez")
 
 
@@ -98,6 +98,13 @@ _HANGING = re.compile(
 )
 # "Por quê?", "Como?", "Onde?": sozinhas ou com interrogação são perguntas completas.
 _WHOLE = re.compile(r"\?\s*$")
+_ASKED = re.compile(r"(?:[^\s.!?]+[\s,]+){3,}[^\s.!?]+\s*\?\s*$")  # uma pergunta de quatro palavras ou mais
+# "Deixa eu te contar o que aconteceu": quem avisa que vai contar algo ainda não contou.
+_STORY = re.compile(
+    r"\b(?:deix[ae]|vou|queria|quero|preciso)(?: eu)?(?: te| lhe| vos)? (?:contar|explicar|falar|dizer)\b"
+    r"|\b(?:[ée]|foi|aconteceu) o seguinte\b|\bolha s[óo]\b|\b(?:escuta|ouve|adivinha) (?:s[óo]|essa|isso|o que)\b",
+    re.I,
+)
 
 
 def hanging(text: str) -> bool:
@@ -108,6 +115,11 @@ def hanging(text: str) -> bool:
     return text.endswith(("…", "...", ",")) or bool(_HANGING.search(text))
 
 
+def telling(text: str) -> bool:
+    """A pessoa está no meio de uma história: pausa entre as frases não é a vez do outro. Uma pergunta é."""
+    return bool(_STORY.search(text)) and not _WHOLE.search(text)
+
+
 def patience(finished: float | None, text: str | None, normal: float = NORMAL) -> float:
     """Quanto silêncio esperar antes de responder.
 
@@ -115,8 +127,12 @@ def patience(finished: float | None, text: str | None, normal: float = NORMAL) -
     """
     if text is not None and hanging(text):
         return max(PATIENT, normal)
+    if text is not None and telling(text):
+        return max(STORY, normal)
     if finished is None:
         return normal
+    if text is not None and _ASKED.search(text):
+        return min(QUICK if finished >= 0.8 else ASKED, normal + 0.15)  # a pergunta está inteira, mesmo com a voz no ar
     if finished >= 0.8:
         return min(QUICK, normal)
     if finished >= 0.5:

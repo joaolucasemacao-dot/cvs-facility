@@ -7,6 +7,7 @@ boca percorre esse caminho de forma contínua: posições vizinhas diferem em um
 Gera em `face/live/`:
   ouvindo.mp4 e falando.mp4  trechos da gravação, em vai e vem, sem emenda visível
   mouths.webp                o caminho da boca numa folha só, com a borda transparente
+  eyes.webp                  as pálpebras e o olhar, para piscar e desviar os olhos na hora certa
   live.json                  onde encaixar a boca em cada quadro e por onde passar de um trecho ao outro
 
   python -m dhs_avatar.mouths --face-dir profiles/<id>/face
@@ -29,10 +30,11 @@ import cv2
 import numpy as np
 from dhs_capture.media import run_ffmpeg, tool
 
+from . import manners
 from .lips import FPS, OPEN, WIDE
 from .portrait import Portrait
 
-VERSION = 3
+VERSION = 4
 # Posições desenhadas pela rede (medidas de `lips.py`). Entre elas o caminho é completado pelo próprio movimento dos pontos.
 OPENS = (OPEN[0], 0.0, 0.15, 0.35, 0.6, 0.85, OPEN[1])
 WIDES = (WIDE[0], -0.6, 0.0, 0.5, WIDE[1])
@@ -42,11 +44,23 @@ WIDE_OPEN = 0.09  # distância entre os lábios em um "á" bem dito, em alturas 
 LONGEST, SHORTEST = 10 * FPS, 5 * FPS // 2
 VIEWS = 3  # posições da cabeça em que a boca é desenhada
 COLUMNS = 9
+# Os olhos desenhados, na ordem de `manners.EYES`: pálpebra, direção e o aperto de quem sorri.
+GAZES = {
+    manners.FALLING: {"shut": 0.35}, manners.ALMOST: {"shut": 0.66}, manners.SHUT: {"shut": 0.95},
+    manners.LEFT: {"right": -1}, manners.RIGHT: {"right": 1},
+    manners.UP_LEFT: {"right": -0.8, "up": 1}, manners.UP_RIGHT: {"right": 0.8, "up": 1},
+    manners.LOW: {"right": -0.3, "up": -1}, manners.SMILING: {"shut": 0.12, "smiling": 1},
+}  # fmt: skip
+EYE_GAP = 0.049  # distância entre as pálpebras de um olho comum aberto, em alturas de rosto
 PRESSED = 0.9  # grossura dos lábios, em relação à de costume, abaixo da qual a pessoa está apertando a boca
 TURNED = 0.03  # desvio dos pontos firmes, em alturas de rosto: cerca de 15 graus
 MODELS = Path(os.environ.get("GEMEO_MODELOS") or Path(__file__).resolve().parents[1] / "modelos") / "avatar" / "retrato"
 # Pontos que acompanham a cabeça e quase não mexem quando a boca abre.
 STEADY = [168, 6, 197, 195, 5, 4, 1, 2, 98, 327, 50, 280, 205, 425, 123, 352, 93, 323, 132, 361, 58, 288, 172, 397]
+EYE_RINGS = (
+    [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7],
+    [362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382],
+)
 JAW = [93, 132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323]
 
 
@@ -334,13 +348,41 @@ def draw(portrait: Portrait, frame: np.ndarray, points: np.ndarray, done) -> tup
     return *cut_out(crops, face.matrix, mouth_mask(points, frame.shape[:2])), measured(crops)
 
 
+def eye_mask(points: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    """0 a 1: os dois olhos com as pálpebras, sem chegar à sobrancelha."""
+    size = np.linalg.norm(points[10] - points[152])
+    mask = np.zeros(shape, np.uint8)
+    for ring in EYE_RINGS:
+        outline = points[ring].astype(np.float64)
+        low, high = outline.min(0), outline.max(0)
+        center, reach = (low + high) / 2, (high - low) / 2 + [0.028 * size, 0.034 * size]
+        cv2.ellipse(mask, np.round(center).astype(int).tolist(), np.round(reach).astype(int).tolist(), 0, 0, 360, 255, -1)
+    return cv2.GaussianBlur(mask, (0, 0), 0.012 * size).astype(np.float32) / 255
+
+
+def draw_eyes(portrait: Portrait, frame: np.ndarray, points: np.ndarray, done) -> tuple[np.ndarray, tuple[int, int]]:
+    """Quem tem o olho mais aberto precisa descer mais a pálpebra para fechá-lo: a medida é a desta pessoa."""
+    face = portrait.read(frame, points)
+    size = np.linalg.norm(points[10] - points[152])
+    gap = np.mean([np.linalg.norm(points[a] - points[b]) for a, b in ((159, 145), (386, 374))]) / size
+    lid = float(np.clip(gap / EYE_GAP, 0.7, 1.4))
+    crops = [portrait.draw(face, face.expression)]
+    for eye in range(1, len(manners.EYES)):
+        change = GAZES[eye]
+        crops.append(portrait.draw(face, face.with_eyes(**{**change, "shut": lid * change.get("shut", 0)})))
+        done()
+    images, corner = cut_out(same_light(crops, 0, face.crop), face.matrix, eye_mask(points, frame.shape[:2]))
+    return images[1:], corner
+
+
 def head(points: np.ndarray) -> dict:
     """Onde ficam a cabeça, o pescoço e as sobrancelhas, para o rosto acompanhar a fala."""
     size = float(np.linalg.norm(points[10] - points[152]))
     down = (points[152] - points[10]) / size
     where = {
         "center": (points[10] + points[152]) / 2, "neck": points[152] + 0.3 * size * down, "nose": points[4],
-        "brows": points[[105, 334]].mean(0),
+        "brows": points[[105, 334]].mean(0), "mouth": points[[13, 14]].mean(0),
+        "corners": points[[61, 291]],
     }  # fmt: skip
     return {"size": round(size, 1), **{name: np.round(place, 1).tolist() for name, place in where.items()}}
 
@@ -455,7 +497,7 @@ def load_plan(face_dir: Path, draft: Path, tallest: int) -> Plan:
     return plan
 
 
-def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple]) -> None:
+def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple], eyes: tuple | None = None) -> None:
     high, wide = (max(images.shape[axis] for images, *_ in parts) for axis in (1, 2))
     images = np.concatenate([
         np.pad(p, ((0, 0), (0, high - p.shape[1]), (0, wide - p.shape[2]), (0, 0))) for p, *_ in parts
@@ -479,6 +521,11 @@ def publish(face_dir: Path, draft: Path, plan: Plan, parts: list[tuple]) -> None
             for name, other in zip(names, names[::-1], strict=True)
         },
     }  # fmt: skip
+    if eyes:
+        images, corner = eyes
+        if not cv2.imwrite(str(building / "eyes.webp"), sheet(images, 3), [cv2.IMWRITE_WEBP_QUALITY, 92]):
+            raise RuntimeError("não consegui gravar as imagens dos olhos")
+        live["eyes"] = {"columns": 3, "width": images.shape[2], "height": images.shape[1], "count": len(images), "at": corner}
     live["reactions"] = reactions(plan.points, orders["ouvindo"], orders["falando"])
     (building / "live.json").write_text(json.dumps(live), encoding="utf-8")
     replace_folder(building, face_dir / "live")
@@ -522,10 +569,28 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
                 found.append((view["images"], tuple(map(int, view["corner"])), view["open"].tolist()))
         return found
 
-    if todo:
+    def eyes() -> tuple | None:
+        if not (draft / "olhos.npz").exists():
+            return None
+        with np.load(draft / "olhos.npz") as saved:
+            return saved["images"], tuple(map(int, saved["corner"]))
+
+    if todo or not eyes():
         tell(0.15 + 0.8 * (len(plan.views) - len(todo)) / len(plan.views), "Carregando o desenhista da boca")
         portrait = Portrait(MODELS)
+
+    def look() -> None:
+        """Os olhos entram logo depois da primeira posição da cabeça: já dá para conversar enquanto são desenhados."""
+        tell(0.15 + 0.8 / len(plan.views), "Desenhando as suas piscadas e o seu olhar")
+        frame = read_frames(face_dir / plan.video, {plan.views[0]}, plan.size)[plan.views[0]]
+        images, corner = draw_eyes(portrait, frame, plan.points[plan.views[0]], lambda: None)
+        np.savez(draft / "parte.npz", images=images, corner=corner)
+        (draft / "parte.npz").replace(draft / "olhos.npz")
+
     for n in todo:
+        if n and not eyes():
+            look()
+            publish(face_dir, draft, plan, parts(n), eyes())
         moments = [time.monotonic()]
 
         ready = len(plan.views) - len(todo) + todo.index(n)  # a conta é do rosto inteiro, e não desta posição da cabeça
@@ -548,8 +613,10 @@ def prepare(face_dir: Path, tallest: int = 720, front_only: bool = False) -> Non
         if n == 0 and len(plan.views) > 1:
             publish(face_dir, draft, plan, parts(1))
             report(stage="conversa", frames=sum(map(len, plan.orders.values())))
+    if not eyes():
+        look()
     tell(0.95, "Montando o rosto da conversa")
-    publish(face_dir, draft, plan, parts(len(plan.views)))
+    publish(face_dir, draft, plan, parts(len(plan.views)), eyes())
     shutil.rmtree(draft, ignore_errors=True)
     report(stage="concluido", progress=1.0, frames=sum(map(len, plan.orders.values())))
 

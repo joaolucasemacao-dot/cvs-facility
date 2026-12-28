@@ -34,7 +34,7 @@ from .palco import Palco
 from .rosto import Rosto
 
 log = logging.getLogger("gemeo.sessao")
-SO_PALCO = {"mouth", "audio_begin", "audio_end", "audio_complete", "pong", "flush", "react", "partial"}
+SO_PALCO = {"mouth", "audio_begin", "audio_end", "audio_complete", "pong", "flush", "react", "gesture", "murmur", "partial"}
 VAZIA = 60  # segundos com a sala vazia, depois de ter tido gente, até a reunião ser dada como encerrada
 NINGUEM = 15 * 60  # espera pelo primeiro participante
 

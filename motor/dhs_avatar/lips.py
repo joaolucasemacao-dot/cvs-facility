@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import manners
+
 SAMPLE_RATE = 24_000
 FPS = 25
 FRAME = SAMPLE_RATE // FPS
@@ -25,6 +27,7 @@ PAUSE = 5.5  # quão abaixo da fala (em log de energia, ~24 dB) o som conta como
 OPEN, WIDE = (-0.3, 1.2), (-1.25, 1.0)
 ARTICULATION = 1.65  # a rede acerta o som e encolhe o movimento, como toda média; aqui ele volta ao tamanho da fala
 RELAXED = -0.3  # quem fala solta um pouco os cantos: sem isso, o sorriso da gravação ficaria preso na fala inteira
+CORDIAL = 0.16  # o rosto de quem conversa de boa vontade, sem chegar a sorrir
 STEPS = 63  # cada medida viaja como um número de 0 a 63
 WEIGHTS = Path(__file__).with_name("lips.npz")
 
@@ -85,7 +88,7 @@ class LipReader:
 class LipStream:
     """Recebe o som de uma frase aos pedaços e devolve as bocas dos quadros já decididos.
 
-    `heads` acompanha as bocas: para cada quadro, o quanto a cabeça desce, inclina e vira e a sobrancelha sobe (-100 a 100)."""
+    `heads` acompanha as bocas: para cada quadro, os números de `manners.FIELDS`."""
 
     def __init__(self, reader: LipReader, head: Head | None = None):
         self.reader = reader
@@ -146,30 +149,65 @@ class LipStream:
 class Head:
     """O corpo acompanha a fala: a cabeça desce na sílaba forte e muda de inclinação de uma frase para a outra.
 
-    Tudo sai da força da voz, quadro a quadro; nada é sorteado."""
+    Os olhos também: piscam no fim da frase, demoram fechados na palavra que recebe ênfase e, de vez em quando, desviam
+    ao começar uma ideia e voltam para a pessoa. Tudo sai da força da voz, quadro a quadro; nada é sorteado."""
+
+    BLINKS, WANDERS, STRESSES = 2 * FPS, 6 * FPS, 7 * FPS  # quadros, no mínimo, entre um e outro
 
     def __init__(self):
         self.fast = self.slow = 0.0
         self.quiet = 8  # quadros de pausa até agora
         self.phrase = 0
         self.pose, self.speed = np.zeros(4), np.zeros(4)
+        self.mood = CORDIAL  # de -1, preocupado, a 1, sorrindo: vem do sentido do que é dito
+        self.away_in = 0  # daqui a quantas frases ele olha para o lado, pensando; 0 é nunca
+        self.smile = 0.0
+        self.eyes: list[int] = []  # o que os olhos vão fazer nos próximos quadros
+        self.glance = 0.0  # para onde a cabeça acompanha o olhar
+        self.blinked = self.stressed = 0
+        self.wandered = -10**6  # o primeiro desvio pode vir logo
+        self.frame = 0
+
+    def _new_phrase(self) -> None:
+        self.phrase += 1
+        thinking = self.away_in == 1
+        self.away_in = max(0, self.away_in - 1)
+        wander = self.phrase % 3 == 0 and self.frame - self.wandered > self.WANDERS
+        if thinking or wander:
+            right = self.phrase % 2 == 0
+            where = (manners.UP_RIGHT if right else manners.UP_LEFT) if thinking else manners.RIGHT if right else manners.LEFT
+            if not thinking and self.phrase % 4 == 3:
+                where = manners.LOW
+            self.wandered = self.blinked = self.frame
+            self.glance = 0.0 if where == manners.LOW else 0.45 if right else -0.45
+            self.eyes = [where] * (26 if thinking else 15) + list(manners.BLINK)
 
     def next(self, strength: float) -> list[int]:
+        self.frame += 1
         if strength < 0.25:
             self.quiet += 1
+            if self.quiet == 3 and not self.eyes and self.frame - self.blinked > self.BLINKS:
+                self.eyes, self.blinked = list(manners.BLINK), self.frame
         else:
             if self.quiet >= 5:
-                self.phrase += 1
+                self._new_phrase()
             self.quiet = 0
         self.fast += (strength - self.fast) * 0.35
         self.slow += (strength - self.slow) * 0.06
         beat = max(0.0, self.fast - self.slow)  # uma sílaba que se destaca do que vinha sendo dito
+        rested = self.frame - self.stressed > self.STRESSES and self.frame - self.blinked > self.BLINKS
+        if beat > 0.34 and not self.eyes and rested:
+            self.eyes, self.blinked, self.stressed = list(manners.LONG_BLINK), self.frame, self.frame
         talking = min(1.0, self.slow * 1.6)
         side = 1 if self.phrase % 2 else -1
         turn = (1, -0.4, -1, 0.5)[self.phrase % 4]
-        target = np.array([1.9 * beat - 0.35 * talking, 0.75 * side * talking, 0.8 * turn * talking, 2.2 * max(0.0, beat - 0.16)])
+        target = np.array([1.5 * beat - 0.3 * talking, 0.75 * side * talking, 0.8 * turn * talking, 2.2 * max(0.0, beat - 0.16)])
+        eye = self.eyes.pop(0) if self.eyes else 0
+        if eye >= manners.LEFT and eye != manners.SMILING:
+            target[2] += self.glance
         # Molas: a cabeça tem peso, e a sobrancelha quase nenhum.
         force, brake = np.array([0.11, 0.018, 0.022, 0.2]), np.array([0.62, 0.26, 0.28, 0.85])
         self.speed += force * (target - self.pose) - brake * self.speed
         self.pose = np.clip(self.pose + self.speed, -1, 1)
-        return [round(100 * v) for v in self.pose]
+        self.smile += (self.mood - self.smile) * 0.05
+        return [*(round(100 * v) for v in self.pose), round(100 * self.smile), eye]

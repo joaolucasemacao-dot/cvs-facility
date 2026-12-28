@@ -8,7 +8,7 @@ import { openDb } from '../../server/db.ts';
 export const TOKEN = 'teste-token-com-mais-de-24-caracteres';
 
 export interface Call { method: string; url: string; headers: Record<string, string>; body: string }
-export type FakeHandler = (call: Call) => Response | Promise<Response> | undefined;
+export type FakeHandler = (call: Call) => Response | undefined | Promise<Response | undefined>;
 
 export function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });

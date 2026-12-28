@@ -28,9 +28,14 @@ ASKED = (
     "Olha, deixa eu te responder direitinho.",
 )
 TOLD = ("Entendi o que você quis dizer.", "Certo, entendi o seu ponto.", "Ah, sim, entendi. Deixa eu pensar nisso.")
+# Cumprimento e agradecimento por inteiro, pelo mesmo motivo.
+HELLO, THANK_YOU = "Oi! Que bom falar com você.", "Imagina! Eu que agradeço."
+POLITE = (GREETING, WELCOME, HELLO, THANK_YOU)
 # Se nem assim o resto chegou, ele preenche a espera uma vez, em vez de ficar parado olhando.
 BRIDGES = ("Deixa eu organizar a ideia aqui, pra ficar bem claro.", "É só um instantinho, que eu já te respondo.")
-PHRASES = (*ASKED, *TOLD, *BRIDGES)
+# Quem ouve de verdade solta um destes enquanto o outro ainda fala. Dizem "estou aqui", e não "concordo".
+MURMURS = ("Aham.", "Uhum.", "Entendi.", "Certo.")
+PHRASES = (*ASKED, *TOLD, HELLO, THANK_YOU, *BRIDGES)
 INSTANT_VOICE = 0.5  # mais rápida que isso, a resposta chega antes de uma frase inteira fazer falta
 TRIES = 3
 LONGEST = dict.fromkeys(PHRASES, 4.2)
@@ -65,7 +70,7 @@ class Openers:
         self.voice = voice
         self.sounds: dict[str, np.ndarray] = {}
         self._key: str | None = None
-        self._last, self._used, self._bridged = "", [], ""
+        self._last, self._used, self._bridged, self._murmured = "", [], "", ""
         self.intro = ""  # como ele se apresenta: longo e sempre igual, então também fica pronto
 
     @property
@@ -116,7 +121,7 @@ class Openers:
             return
         path = self.folder / f"{key}.npz"
         sayings = PHRASES if (self.slow if phrases is None else phrases) else ()
-        for texts in ((self.intro,) if self.intro else (), WORDS, sayings):
+        for texts in ((self.intro,) if self.intro else (), WORDS, MURMURS, sayings):
             missing = [text for text in texts if text not in self.sounds]
             for text in missing:
                 takes = []
@@ -146,9 +151,9 @@ class Openers:
         if GOODBYES.search(text):
             return None
         if THANKS.search(text) and not QUESTIONS.search(text):
-            options = [WELCOME] if self._last != WELCOME else []
+            options = [] if self._last in (WELCOME, THANK_YOU) else [THANK_YOU, WELCOME] if self.slow else [WELCOME]
         elif GREETINGS.match(text):
-            options = [GREETING]
+            options = [HELLO, GREETING] if self.slow and self._last != HELLO else [GREETING]
         elif QUESTIONS.search(text):
             options = self._fresh(ASKED, text) + [w for w in THINKING if w != self._last]
         else:
@@ -165,6 +170,15 @@ class Openers:
             return []
         when = {phrase: index for index, phrase in enumerate(self._used)}
         return sorted((p for p in phrases if p != self._last), key=lambda p: when.get(p, -1))
+
+    def murmur(self) -> np.ndarray | None:
+        """O próximo "aham", sem repetir o anterior."""
+        turn = MURMURS.index(self._murmured) + 1 if self._murmured else 0
+        for text in (*MURMURS[turn:], *MURMURS[:turn]):
+            if text != self._murmured and len(self.sounds.get(text, ())):
+                self._murmured = text
+                return self.sounds[text]
+        return None
 
     def bridge(self) -> tuple[str, np.ndarray] | None:
         """Mais uma frase curta para quem ainda está esperando."""

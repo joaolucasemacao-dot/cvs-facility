@@ -1,4 +1,4 @@
-"""Sinais claros de simpatia no que foi dito. O rosto só sorri quando há motivo; na dúvida, fica neutro."""
+"""O sentimento claro no que foi dito. O rosto só reage quando há motivo; na dúvida, fica neutro."""
 from __future__ import annotations
 
 import re
@@ -17,6 +17,19 @@ _HEAVY = re.compile(
     re.I,
 )
 
+_STRIKING = re.compile(
+    r"\b(?:nossa|caramba|acredita|inacredit[áa]vel|imagina s[óo]|adivinha|de repente|do nada|voc[êe] n[ãa]o vai acreditar|"
+    r"surpres\w+|chocad\w+|milh(?:[ãa]o|[õo]es) de|dobr(?:ou|amos|aram)|triplic\w+|recorde)\b",
+    re.I,
+)
+
 
 def warm(text: str) -> bool:
     return bool(_WARM.search(text)) and not _HEAVY.search(text)
+
+
+def feeling(text: str) -> str | None:
+    """`alegre`, `pesado`, `surpresa` ou nada. Diante de uma notícia ruim, nem sorriso nem espanto."""
+    if _HEAVY.search(text):
+        return "pesado"
+    return "alegre" if _WARM.search(text) else "surpresa" if _STRIKING.search(text) else None
