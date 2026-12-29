@@ -158,7 +158,7 @@ export function ClientesPage() {
   const [usMais, setUsMais] = useState('5');
   const abrirEdicao = (c: Cliente) => { setEditar({ ...c }); setUsEd(c.custoUS ? String(c.custoUS).replace('.', ',') : ''); };
   const darMais = async (c: Cliente, valor: number) => {
-    try { if (demo) await carregar(); await cApi(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: valor }) }); await carregar(); setMais(null); if (valor) { toast.ok(`${c.nome} recebeu mais ${numero(creditosDe(valor))} créditos.`); soltarConfete(50); } } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+    try { if (demo) await carregar(); await cApi(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: valor }) }); await carregar(); setMais(null); if (valor) { toast.ok(`${c.nome} recebeu mais ${numero(creditosDoCliente(valor, c.margem))} créditos.`); soltarConfete(50); } } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
   };
   const [editar, setEditar] = useState<Cliente | null>(null);
   const [qr, setQr] = useState<Cliente | null>(null);
@@ -292,11 +292,11 @@ export function ClientesPage() {
       </Modal>
 
       <Modal open={!!mais} onClose={() => setMais(null)} title={`Mais créditos para ${mais?.nome ?? ''}`}
-        footer={<>{mais?.pedido ? <button className="btn ghost" onClick={() => mais && void darMais(mais, 0)}>Agora não</button> : <button className="btn ghost" onClick={() => setMais(null)}>Cancelar</button>}<button className="btn primary verde" disabled={!lerUS(usMais)} onClick={() => mais && void darMais(mais, lerUS(usMais))}>Dar {numero(creditosDe(lerUS(usMais)))}</button></>}>
+        footer={<>{mais?.pedido ? <button className="btn ghost" onClick={() => mais && void darMais(mais, 0)}>Agora não</button> : <button className="btn ghost" onClick={() => setMais(null)}>Cancelar</button>}<button className="btn primary verde" disabled={!lerUS(usMais)} onClick={() => mais && void darMais(mais, lerUS(usMais))}>Dar {numero(creditosDoCliente(lerUS(usMais), mais?.margem))}</button></>}>
         {mais && <div className="col" style={{ gap: 14 }}>
-          {mais.saldo && <p className="text2">{mais.saldo.restam ? `Ainda tem ${numero(mais.saldo.restam)} de ${numero(mais.saldo.total)}.` : 'Os créditos dele acabaram.'} O extra vale só neste mês. Para mudar todo mês, use Editar cliente.</p>}
+          {mais.saldo && <p className="text2">{mais.saldo.restam ? `Ainda tem ${numero(mais.saldo.restam)} de ${numero(mais.saldo.total)}.` : 'Os créditos acabaram.'} O extra vale só neste mês. Para mudar todo mês, use Editar cliente.</p>}
           <div className="row wrap" style={{ gap: 8 }}>{['2', '5', '10', '20'].map((x) => <button type="button" key={x} className={cls('chip combo', usMais === x && 'sim')} onClick={() => setUsMais(x)}>US$ {x}</button>)}</div>
-          <label className="cr-campo"><span>US$</span><input inputMode="decimal" value={usMais} onChange={(e) => setUsMais(e.target.value.replace(/[^\d.,]/g, ''))} aria-label="Valor extra em dólar" /><small>= {numero(creditosDe(lerUS(usMais)))} créditos</small></label>
+          <label className="cr-campo"><span>US$</span><input inputMode="decimal" value={usMais} onChange={(e) => setUsMais(e.target.value.replace(/[^\d.,]/g, ''))} aria-label="Valor extra em dólar" /><small>= {numero(creditosDoCliente(lerUS(usMais), mais?.margem))} créditos para o cliente</small></label>
         </div>}
       </Modal>
 

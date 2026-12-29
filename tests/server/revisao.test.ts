@@ -274,7 +274,7 @@ test('créditos do cliente: 80% e 100% avisam uma vez, a IA para no fim, o clien
     assert.equal(lista.clientes[0].pedido?.recado, 'promoção');
     const depois = await (await s.api(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: 0.5 }) })).json() as { pedido: null; saldo: { total: number; restam: number } };
     assert.equal(depois.pedido, null);
-    assert.deepEqual([depois.saldo.total, depois.saldo.restam], [1300, 450]);
+    assert.deepEqual([depois.saldo.total, depois.saldo.restam], [1200, 350]);
     uso = 10; assert.equal((await ia()).status, 200, 'com mais créditos volta a funcionar');
     const g = await (await cli('/creditos')).json() as { gastos: { nome: string }[] };
     assert.equal(g.gastos[0].nome, 'Conversas no app');

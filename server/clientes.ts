@@ -1,4 +1,4 @@
-import { creditosDe, creditosDoCliente, MARGEM_PADRAO } from '../src/lib/creditos.ts';
+import { creditosDoCliente, MARGEM_PADRAO } from '../src/lib/creditos.ts';
 import { mesAtual, saldo, semCreditos } from './creditos.ts';
 // Clientes da revenda: cada cliente ganha um espaço próprio no MESMO servidor, em /c/<id>/,
 // com banco de dados separado (nada se mistura), só os agentes que a revenda liberou e a chave
@@ -132,7 +132,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   /** créditos do cliente neste mês: o combinado (com a folga) mais o extra que a revenda deu */
   const creditosDaLinha = (l: Linha | undefined) => {
     if (!l?.custo_us) return null;
-    const extra = l.extra_mes === mesAtual() ? creditosDe(l.extra_us ?? 0) : 0;
+    const extra = l.extra_mes === mesAtual() ? creditosDoCliente(l.extra_us ?? 0, l.margem ?? MARGEM_PADRAO) : 0;
     return { total: creditosDoCliente(l.custo_us, l.margem ?? MARGEM_PADRAO) + extra, extra, pedido: l.pedido ?? null };
   };
   const validarCusto = (v: unknown) => { const x = Number(v); if (!Number.isFinite(x) || x < 0 || x > 5000) throw new HttpError(400, 'Valor inválido: use dólares por mês, de 0 (sem limite) a 5.000.'); return x ? Math.round(x * 100) / 100 : null; };
