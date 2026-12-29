@@ -16,6 +16,7 @@ function mundo(visitados: string[]) {
   return (c: { url: string; body: string }) => {
     visitados.push(c.url);
     if (c.url.includes('nominatim')) return new Promise<Response>((r) => setTimeout(r, 80)).then(() => json(c.url.includes('Nada') ? [] : [{ boundingbox: ['-24', '-23.9', '-46.4', '-46.3'] }])) as never;
+    if (c.url.includes('overpass-api.de')) return new Response('cheio', { status: 429 }); // o primeiro está lotado: usa o próximo
     if (c.url.includes('overpass')) return json({ elements: [el('Um', 'https://um.com.br'), el('Dois', 'dois.com.br'), el('Mapa', '', 'contato@mapa.com.br'), el('Morto', '', 'contato@morto.com.br'), el('Dúvida', '', 'contato@duvida.com.br'), el('Interno', 'http://interno.com.br'), el('Fechado', 'https://fechado.com.br'), el('Só Gmail', '', 'so@gmail.com'), el('Rede', 'https://instagram.com/x')] });
     if (c.url === 'https://fechado.com.br/robots.txt') return new Response('User-agent: *\nDisallow: /', { headers: { 'content-type': 'text/plain' } });
     if (c.url.endsWith('/robots.txt')) return new Response('', { status: 404 });

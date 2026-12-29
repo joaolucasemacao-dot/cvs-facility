@@ -14,7 +14,7 @@ export const TRABALHANDO: Etapa[] = ['procurando', 'lendo', 'peneirando', 'escre
 
 export const TIPOS: { id: TipoEmail; emoji: string; nome: string; exemplo: string; texto: string }[] = [
   { id: 'empresa', emoji: '🏢', nome: 'E-mail de empresa', exemplo: 'contato@empresa.com.br', texto: 'Empresas com site e e-mail próprio' },
-  { id: 'gmail', emoji: '📮', nome: 'Gmail de negócios', exemplo: 'studiodaana@gmail.com', texto: 'Pequenos negócios e autônomos que divulgam o Gmail' },
+  { id: 'gmail', emoji: '📮', nome: 'Gmail de negócios', exemplo: 'studiodaana@gmail.com', texto: 'Pequenos negócios que divulgam Gmail, Hotmail ou parecidos' },
   { id: 'lista', emoji: '📋', nome: 'Pessoas que já conheço', exemplo: 'cole a sua lista', texto: 'Clientes antigos e contatos que você já tem' },
 ];
 

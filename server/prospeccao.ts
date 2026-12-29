@@ -22,11 +22,13 @@ export const rede = {
   temCorreio: async (d: string) => { try { return (await dns.resolveMx(d)).some((m) => m.exchange); } catch (e) { return ['ENOTFOUND', 'ENODATA', 'ESERVFAIL'].includes((e as { code?: string }).code ?? '') ? false : null; } },
   correio: { host: 'smtp.gmail.com', port: 465, secure: true },
   esperaMs: 2500,
+  mapas: ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
 };
 const DEFAULT_MODEL = 'claude-haiku-5-5';
 const AGENTE = 'Mozilla/5.0 (compatible; BuscaDeContatos/1.0)';
 const LIVRES = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com.br'];
 
+class MapaFora extends Error {}
 export const ipInterno = (ip: string): boolean => {
   if (isIP(ip) === 6) { const x = ip.toLowerCase(); const m = x.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/); return m ? ipInterno(m[1]) : x === '::1' || x === '::' || /^(f[cd]|fe[89ab]|ff|64:ff9b|2001:db8)/.test(x); }
   const [a, b] = ip.split('.').map(Number);
@@ -129,17 +131,23 @@ export function registerProspeccao(router: Router, deps: Deps) {
     const filtros = alvo ? alvo.osm : termo ? [`["name"~"${termo}",i]`] : ALVOS[0].osm;
     const consultar = async () => {
       const caixa = `(${[s, o, n, l].map((x) => x.toFixed(4)).join(',')})`;
-      const q = `[out:json][timeout:25];(${filtros.map((f) => `nwr${f}[~"^(contact:)?(email|website)$"~"."]${caixa};`).join('')});out tags 350;`;
-      for (const base of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
+      const q = `[out:json][timeout:25];(${filtros.flatMap((f) => ['email', 'contact:email', 'website', 'contact:website'].map((k) => `nwr${f}["${k}"]${caixa};`)).join('')});out tags 400;`;
+      // três endereços públicos do mesmo mapa; cheio ou fora do ar, tenta o próximo (até duas voltas)
+      for (let v = 0; v < rede.mapas.length * 2; v++) {
+        const base = rede.mapas[v % rede.mapas.length];
         try {
           const r = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': AGENTE }, body: new URLSearchParams({ data: q }).toString(), signal: AbortSignal.timeout(28_000) });
-          if (r.ok) return ((await r.json()) as { elements?: { tags?: Record<string, string> }[] }).elements ?? [];
-        } catch { /* tenta o outro endereço */ }
+          const j = r.ok ? ((await r.json()) as { elements?: { tags?: Record<string, string> }[]; remark?: string }) : null;
+          if (j?.elements && !(j.remark && !j.elements.length)) return j.elements;
+          log('prospeccao', `Mapa ${new URL(base).hostname}: ${r.status} ${j?.remark ?? ''}`.slice(0, 200));
+        } catch (e) { log('prospeccao', `Mapa ${new URL(base).hostname}: ${(e as Error).message}`); }
+        await new Promise((r) => setTimeout(r, rede.esperaMs));
       }
-      return [];
+      return null;
     };
     let el = await consultar();
-    if (el.length < b.quantos * 2) { s -= 0.2; n += 0.2; o -= 0.2; l += 0.2; const mais = await consultar(); if (mais.length > el.length) el = mais; } // cidade pequena: olha as vizinhas
+    if (!el) throw new MapaFora('fora do ar');
+    if (el.length < b.quantos * 2) { s -= 0.2; n += 0.2; o -= 0.2; l += 0.2; const mais = await consultar(); if (mais && mais.length > el.length) el = mais; } // cidade pequena: olha as vizinhas
     return el.map(({ tags: t = {} }) => {
       const site = (t.website || t['contact:website'] || '').split(';')[0].trim();
       return { nome: (t.name || t.brand || '').slice(0, 80), site: site && !/(facebook|instagram|wa\.me|whatsapp|linktr)/i.test(site) ? (/^https?:/i.test(site) ? site : `http://${site}`) : '', emails: emailsDoTexto(`${t.email ?? ''} ${t['contact:email'] ?? ''}`), ramo: alvo?.nome ?? b.alvo };
@@ -192,8 +200,9 @@ export function registerProspeccao(router: Router, deps: Deps) {
         for (const x of lista) await por(x.nome, x.email, '', '', '', false, true);
       } else {
         const inicio = Date.now();
+        let mapaFora = false;
         const partes = await Promise.all([
-          noMapa(b).catch((e) => { if (e instanceof HttpError) throw e; log('prospeccao', `Mapa: ${(e as Error).message}`); return [] as Achado[]; }),
+          noMapa(b).catch((e) => { if (e instanceof HttpError) throw e; mapaFora = true; log('prospeccao', `Mapa: ${(e as Error).message}`); return [] as Achado[]; }),
           naInternet(b).catch((e) => { log('prospeccao', `Busca na internet: ${(e as Error).message}`); return [] as Achado[]; }),
         ]);
         const chaves = new Set<string>(), achados: Achado[] = [];
@@ -201,7 +210,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
           let k = x.nome.toLowerCase(); try { if (x.site) k = raizDominio(new URL(x.site).hostname); } catch { x.site = ''; }
           if (!k || chaves.has(k)) continue; chaves.add(k); achados.push(x);
         }
-        if (!achados.length) return passo(b, { etapa: 'erro', recado: `Não achei ${b.alvo.toLowerCase()} com e-mail público em ${b.cidade}. Tente outro público ou uma cidade maior por perto.`, restaS: 0 });
+        if (!achados.length) return passo(b, { etapa: 'erro', recado: mapaFora ? 'O mapa de empresas está cheio agora. Espere um minuto e toque em Procurar de novo.' : `Não achei ${b.alvo.toLowerCase()} com e-mail público em ${b.cidade}. Tente outro público ou uma cidade maior por perto.`, restaS: 0 });
         passo(b, { etapa: 'lendo', progresso: 30, vistos: 0 });
         const fila = achados.slice(0, Math.max(60, b.quantos * 6));
         const bons = () => contatos.filter((c) => c.chance !== 'fora').length;
