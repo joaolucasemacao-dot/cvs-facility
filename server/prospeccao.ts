@@ -23,7 +23,7 @@ export const rede = {
   correio: { host: 'smtp.gmail.com', port: 465, secure: true },
   esperaMs: 2500,
   mapas: ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
-  lidos: new Map<string, { tags?: Record<string, string> }[]>(),
+  lidos: new Map<string, { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } }[]>(),
 };
 const DEFAULT_MODEL = 'claude-haiku-5-5';
 const AGENTE = 'Mozilla/5.0 (compatible; BuscaDeContatos/1.0)';
@@ -124,18 +124,22 @@ export function registerProspeccao(router: Router, deps: Deps) {
   }
 
   // ---------------- onde procurar ----------------
-  interface Achado { nome: string; site: string; emails: string[]; ramo: string }
+  const PERTO_KM = 15;
+  interface Achado { nome: string; site: string; emails: string[]; ramo: string; km?: number }
   async function noMapa(b: Busca): Promise<Achado[]> {
     const geo = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: `${b.cidade}, Brasil`, format: 'json', limit: '1', countrycodes: 'br' })}`, { headers: { 'User-Agent': AGENTE, 'Accept-Language': 'pt-BR' }, signal: AbortSignal.timeout(12_000) });
-    const lugar = ((await geo.json()) as { boundingbox?: string[] }[])[0];
+    const lugar = ((await geo.json()) as { boundingbox?: string[]; lat?: string; lon?: string }[])[0];
     if (!lugar?.boundingbox) throw new HttpError(422, `Não achei a cidade "${b.cidade}". Escreva assim: Santos, SP.`);
     let [s, n, o, l] = lugar.boundingbox.map(Number);
     const alvo = alvoDe(b.alvo);
     const termo = b.alvo.replace(/[^\p{L}\d ]/gu, '').trim().split(/\s+/).filter((x) => x.length > 3).slice(0, 3).join('|');
     const filtros = alvo ? alvo.osm : termo ? [`["name"~"${termo}",i]`] : ALVOS[0].osm;
-    const consultar = async () => {
+    const cLat = Number(lugar.lat ?? (s + n) / 2), cLon = Number(lugar.lon ?? (o + l) / 2);
+    type Ponto = { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } };
+    const km = (p: Ponto) => { const a = p.lat ?? p.center?.lat, c = p.lon ?? p.center?.lon; return a === undefined || c === undefined ? 0 : Math.round(Math.hypot((a - cLat) * 111, (c - cLon) * 111 * Math.cos(cLat * Math.PI / 180))); };
+    const consultar = async (): Promise<Ponto[] | null> => {
       const caixa = `(${[s, o, n, l].map((x) => x.toFixed(4)).join(',')})`;
-      const q = `[out:json][timeout:25];(${filtros.map((f) => `nwr${f}[~"^(contact:)?(email|website)$"~"."]${caixa};`).join('')});out tags 400;`;
+      const q = `[out:json][timeout:25];(${filtros.map((f) => `nwr${f}[~"^(contact:)?(email|website)$"~"."]${caixa};`).join('')});out tags center 400;`;
       // três endereços públicos do mesmo mapa; cheio ou fora do ar, tenta o próximo (até duas voltas)
       const guardado = rede.lidos.get(q);
       if (guardado) return guardado;
@@ -143,7 +147,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
         const base = rede.mapas[(mapaBom + v) % rede.mapas.length];
         try {
           const r = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': AGENTE }, body: new URLSearchParams({ data: q }).toString(), signal: AbortSignal.timeout(28_000) });
-          const j = r.ok ? ((await r.json()) as { elements?: { tags?: Record<string, string> }[]; remark?: string }) : null;
+          const j = r.ok ? ((await r.json()) as { elements?: Ponto[]; remark?: string }) : null;
           if (j?.elements && !(j.remark && !j.elements.length)) {
             mapaBom = (mapaBom + v) % rede.mapas.length;
             if (rede.lidos.size > 100) rede.lidos.clear();
@@ -159,9 +163,10 @@ export function registerProspeccao(router: Router, deps: Deps) {
     let el = await consultar();
     if (!el) throw new MapaFora('fora do ar');
     if (el.length < b.quantos * 2) { s -= 0.2; n += 0.2; o -= 0.2; l += 0.2; const mais = await consultar(); if (mais && mais.length > el.length) el = mais; } // cidade pequena: olha as vizinhas
-    return el.map(({ tags: t = {} }) => {
+    return el.map((p) => {
+      const t = p.tags ?? {};
       const site = (t.website || t['contact:website'] || '').split(';')[0].trim();
-      return { nome: (t.name || t.brand || '').slice(0, 80), site: site && !/(facebook|instagram|wa\.me|whatsapp|linktr)/i.test(site) ? (/^https?:/i.test(site) ? site : `http://${site}`) : '', emails: emailsDoTexto(`${t.email ?? ''} ${t['contact:email'] ?? ''}`), ramo: alvo?.nome ?? b.alvo };
+      return { nome: (t.name || t.brand || '').slice(0, 80), site: site && !/(facebook|instagram|wa\.me|whatsapp|linktr)/i.test(site) ? (/^https?:/i.test(site) ? site : `http://${site}`) : '', emails: emailsDoTexto(`${t.email ?? ''} ${t['contact:email'] ?? ''}`), ramo: alvo?.nome ?? b.alvo, km: km(p) };
     }).filter((x) => x.nome && (x.site || x.emails.length));
   }
   /** a busca na internet do Claude só traz nomes e sites; o e-mail é lido no site da própria empresa */
@@ -200,10 +205,10 @@ export function registerProspeccao(router: Router, deps: Deps) {
   async function procurar(b: Busca, lista: { nome: string; email: string }[]) {
     try {
       const contatos: Contato[] = [], usados = new Set<string>();
-      const por = async (nome: string, email: string, site: string, ramo: string, sobre: string, noSite: boolean, daLista = false) => {
+      const por = async (nome: string, email: string, site: string, ramo: string, sobre: string, noSite: boolean, daLista = false, km = 0) => {
         if (usados.has(email)) return; usados.add(email);
         const p = await peneirar(email, noSite, site, daLista);
-        contatos.push({ id: randomBytes(5).toString('hex'), nome, email, site, ramo, sobre, ...p, marcado: p.chance !== 'fora', assunto: '', texto: '', estado: 'novo' });
+        contatos.push({ id: randomBytes(5).toString('hex'), nome, email, site, ramo, sobre, ...p, marcado: p.chance !== 'fora', assunto: '', texto: '', estado: 'novo', ...(km >= PERTO_KM ? { km } : {}) });
         b.achados = contatos.filter((c) => c.chance !== 'fora').length;
       };
       if (b.tipo === 'lista') {
@@ -216,8 +221,9 @@ export function registerProspeccao(router: Router, deps: Deps) {
           noMapa(b).catch((e) => { if (e instanceof HttpError) throw e; mapaFora = true; log('prospeccao', `Mapa: ${(e as Error).message}`); return [] as Achado[]; }),
           naInternet(b).catch((e) => { log('prospeccao', `Busca na internet: ${(e as Error).message}`); return [] as Achado[]; }),
         ]);
+        const faixa = (x: Achado) => Math.floor((x.km ?? 0) / PERTO_KM); // primeiro a cidade pedida, depois as vizinhas, da mais perto para a mais longe
         const chaves = new Set<string>(), achados: Achado[] = [];
-        for (const x of [...partes[1], ...partes[0].sort((a, c) => c.emails.length - a.emails.length)]) {
+        for (const x of [...partes[1], ...partes[0].sort((a, c) => faixa(a) - faixa(c) || c.emails.length - a.emails.length)]) {
           let k = x.nome.toLowerCase(); try { if (x.site) k = raizDominio(new URL(x.site).hostname); } catch { x.site = ''; }
           if (!k || chaves.has(k)) continue; chaves.add(k); achados.push(x);
         }
@@ -233,7 +239,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
             if (!x || bons() >= b.quantos || Date.now() - inicio > 200_000 || b.etapa !== 'lendo') return;
             const s = x.site ? await lerSite(x.site).catch(() => null) : null;
             const doSite = s ? escolherEmail(s.emails, x.site, b.tipo) : '', doMapa = escolherEmail(x.emails, x.site, b.tipo);
-            if (doSite || doMapa) await por(x.nome, doSite || doMapa, x.site, x.ramo, s?.sobre ?? '', !!doSite);
+            if (doSite || doMapa) await por(x.nome, doSite || doMapa, x.site, x.ramo, s?.sobre ?? '', !!doSite, false, x.km);
             feitos++;
             const parte = Math.max(feitos / (feitos + fila.length), bons() / b.quantos), ritmo = (Date.now() - inicio) / 1000 / Math.max(1, feitos);
             Object.assign(b, { vistos: feitos, progresso: Math.round(30 + 60 * Math.min(1, parte)), restaS: Math.max(5, Math.round(Math.min(fila.length, ((b.quantos - bons()) * feitos) / Math.max(1, bons())) * ritmo)) });
@@ -247,7 +253,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
       passo(b, { etapa: 'peneirando', progresso: 94, restaS: 3 });
       await new Promise((r) => setTimeout(r, rede.esperaMs)); // tempo de a pessoa ver o que está acontecendo
       const ordem = { boa: 0, media: 1, fora: 2 };
-      contatos.sort((a, c) => ordem[a.chance] - ordem[c.chance]);
+      contatos.sort((a, c) => ordem[a.chance] - ordem[c.chance] || (a.km ?? 0) - (c.km ?? 0));
       const servem = contatos.filter((c) => c.chance !== 'fora').slice(0, b.quantos), fora = contatos.filter((c) => c.chance === 'fora');
       if (!servem.length) return passo(b, { etapa: 'erro', contatos: fora, recado: b.tipo === 'lista' ? 'Nenhum e-mail da lista pode receber agora. Confira se estão escritos certos.' : `Achei empresas, mas nenhuma divulga ${b.tipo === 'gmail' ? 'um Gmail' : 'um e-mail próprio'} no site. Tente o outro tipo de e-mail ou outro público.`, restaS: 0 });
       passo(b, { etapa: 'prontos', progresso: 100, restaS: 0, contatos: [...servem, ...fora], achados: servem.length, recado: '' });

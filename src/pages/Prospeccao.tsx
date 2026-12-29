@@ -145,7 +145,7 @@ function Achados({ b, setB }: { b: Busca; setB: (b: Busca) => void }) {
   const [busy, setBusy] = useState(false);
   const de = (x: Chance) => b.contatos.filter((c) => c.chance === x);
   const fora = de('fora'), servem = b.contatos.length - fora.length;
-  const linha = (c: Contato) => <label key={c.id} className="pr-contato"><input type="checkbox" checked={ids.includes(c.id)} onChange={() => setIds((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))} /><span className="pr-bola"><Check size={15} /></span><span className="grow"><b>{c.nome}</b><small>{c.email}</small></span></label>;
+  const linha = (c: Contato) => <label key={c.id} className="pr-contato"><input type="checkbox" checked={ids.includes(c.id)} onChange={() => setIds((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))} /><span className="pr-bola"><Check size={15} /></span><span className="grow"><b>{c.nome}</b><small>{c.email}</small>{c.km && <small className="pr-longe">📍 a {c.km} km de {b.cidade.split(',')[0]}</small>}</span></label>;
   return (<>
     <section className="pr-resultado"><SherlockVivo pose="achou" className="pr-sherlock" /><div><h2>{servem === 1 ? 'Achei 1 cliente!' : `Achei ${servem} clientes!`}</h2>
       <p>{b.tipo !== 'lista' && servem < b.quantos ? `Você pediu ${b.quantos}. Estes são os que divulgam o próprio e-mail.` : 'Toque para tirar quem você não quer.'}</p>

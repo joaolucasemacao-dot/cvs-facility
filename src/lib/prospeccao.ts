@@ -4,6 +4,8 @@ export type Chance = 'boa' | 'media' | 'fora';
 export interface Contato {
   id: string; nome: string; email: string; site: string; ramo: string; sobre: string; chance: Chance; motivo: string; marcado: boolean;
   assunto: string; texto: string; estado: 'novo' | 'escrito' | 'fila' | 'enviado' | 'falhou'; erro?: string; enviadoEm?: string;
+  /** distância da cidade pedida, só quando é de uma cidade vizinha */
+  km?: number;
 }
 export type Etapa = 'procurando' | 'lendo' | 'peneirando' | 'prontos' | 'escrevendo' | 'escritos' | 'enviando' | 'feito' | 'erro';
 export interface Busca {

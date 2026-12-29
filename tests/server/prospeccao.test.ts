@@ -181,3 +181,15 @@ test('com a IA: acha sites na internet, lê o e-mail no próprio site e escreve 
     assert.ok(g.gastos[0].creditos >= 30, '3 buscas = US$ 0,03');
   } finally { await s.close(); }
 });
+
+test('cidade pequena: primeiro as empresas da cidade pedida, depois as vizinhas com a distância', async () => {
+  const visitados: string[] = [], base = mundo(visitados);
+  const de = (nome: string, lat: number) => ({ ...el(nome, '', `contato@${nome.toLowerCase()}.com.br`), lat, lon: -46.35 });
+  const s = await start({}, (c) => (c.url.includes('overpass') ? json({ elements: [de('Longe', -23.55), de('Vizinha', -23.75), de('Daqui', -23.95)] }) : base(c)));
+  try {
+    rede.lidos.clear();
+    let b = await (await s.api('/api/prospeccao', { method: 'POST', body: JSON.stringify({ tipo: 'empresa', alvo: 'Escolas e cursos', cidade: 'Santos, SP', quantos: 10 }) })).json();
+    for (let i = 0; i < 60 && !['prontos', 'erro'].includes(b.etapa); i++) { await new Promise((r) => setTimeout(r, 50)); b = await (await s.api(`/api/prospeccao/${b.id}`)).json(); }
+    assert.deepEqual(b.contatos.map((c: { nome: string; km?: number }) => [c.nome, c.km]), [['Daqui', undefined], ['Vizinha', 22], ['Longe', 44]]);
+  } finally { rede.lidos.clear(); await s.close(); }
+});
