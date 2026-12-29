@@ -23,12 +23,15 @@ export const rede = {
   correio: { host: 'smtp.gmail.com', port: 465, secure: true },
   esperaMs: 2500,
   mapas: ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
+  lidos: new Map<string, { tags?: Record<string, string> }[]>(),
 };
 const DEFAULT_MODEL = 'claude-haiku-5-5';
 const AGENTE = 'Mozilla/5.0 (compatible; BuscaDeContatos/1.0)';
 const LIVRES = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com.br'];
 
 class MapaFora extends Error {}
+/** o último mapa que respondeu é o primeiro da próxima vez; a mesma busca não pergunta de novo */
+let mapaBom = 0, buscasLendo = 0;
 export const ipInterno = (ip: string): boolean => {
   if (isIP(ip) === 6) { const x = ip.toLowerCase(); const m = x.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/); return m ? ipInterno(m[1]) : x === '::1' || x === '::' || /^(f[cd]|fe[89ab]|ff|64:ff9b|2001:db8)/.test(x); }
   const [a, b] = ip.split('.').map(Number);
@@ -72,7 +75,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
   const passo = (b: Busca, p: Partial<Busca>) => { Object.assign(b, p); salvar(b); };
 
   // ---------------- leitura segura de páginas públicas ----------------
-  async function pagina(endereco: string, max = 700_000): Promise<{ url: string; html: string } | null> {
+  async function pagina(endereco: string, max = 400_000): Promise<{ url: string; html: string } | null> {
     let url: URL;
     try { url = new URL(endereco); } catch { return null; }
     for (let salto = 0; salto < 4; salto++) {
@@ -88,7 +91,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
       let n = 0;
       try { while (n < max) { const { done, value } = await leitor.read(); if (done) break; partes.push(value); n += value.length; } } catch { /* fica com o que veio */ }
       void leitor.cancel().catch(() => undefined);
-      return { url: url.toString(), html: Buffer.concat(partes).toString('utf8') };
+      return { url: url.toString(), html: Buffer.concat(partes).toString('utf8').replace(/data:[a-z/+-]{3,40};base64,[a-z0-9+/=]+/gi, '') };
     }
     return null;
   }
@@ -100,13 +103,14 @@ export function registerProspeccao(router: Router, deps: Deps) {
     for (const l of r.html.split(/\r?\n/)) { const [k, ...v] = l.split('#')[0].split(':'); const x = v.join(':').trim(); if (/^user-agent$/i.test(k.trim())) vale = x === '*'; else if (vale && /^disallow$/i.test(k.trim()) && x === '/') return false; }
     return true;
   }
-  const limpo = (t: string) => t.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&[a-z]+;|&#\d+;/gi, ' ').replace(/\s+/g, ' ').trim();
+  const limpo = (t: string) => t.replace(/<[^<>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&[a-z]+;|&#\d+;/gi, ' ').replace(/\s+/g, ' ').trim();
   async function lerSite(site: string): Promise<{ emails: string[]; sobre: string } | null> {
     if (!(await podeLer(site))) return null;
     const p = await pagina(site);
     if (!p) return null;
     let emails = emailsDoTexto(p.html);
-    const sobre = limpo((p.html.match(/<meta[^>]+name=["']description["'][^>]*content=["']([^"']{10,400})/i) ?? p.html.match(/<title[^>]*>([^<]{4,200})/i))?.[1] ?? '').slice(0, 220);
+    const topo = p.html.slice(0, 60_000);
+    const sobre = limpo((topo.match(/<meta[^<>]{1,300}name=["']description["'][^<>]{0,300}content=["']([^"']{10,400})/i) ?? topo.match(/<title[^<>]{0,200}>([^<]{4,200})/i))?.[1] ?? '').slice(0, 220);
     if (!emails.length) {
       const links = [...p.html.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => m[1]).filter((h) => /contat|contact|fale|atendimento|sobre/i.test(h) && !/^(mailto|tel|whatsapp|javascript)/i.test(h));
       for (const l of [...new Set(links)].slice(0, 2)) {
@@ -131,14 +135,21 @@ export function registerProspeccao(router: Router, deps: Deps) {
     const filtros = alvo ? alvo.osm : termo ? [`["name"~"${termo}",i]`] : ALVOS[0].osm;
     const consultar = async () => {
       const caixa = `(${[s, o, n, l].map((x) => x.toFixed(4)).join(',')})`;
-      const q = `[out:json][timeout:25];(${filtros.flatMap((f) => ['email', 'contact:email', 'website', 'contact:website'].map((k) => `nwr${f}["${k}"]${caixa};`)).join('')});out tags 400;`;
+      const q = `[out:json][timeout:25];(${filtros.map((f) => `nwr${f}[~"^(contact:)?(email|website)$"~"."]${caixa};`).join('')});out tags 400;`;
       // três endereços públicos do mesmo mapa; cheio ou fora do ar, tenta o próximo (até duas voltas)
+      const guardado = rede.lidos.get(q);
+      if (guardado) return guardado;
       for (let v = 0; v < rede.mapas.length * 2; v++) {
-        const base = rede.mapas[v % rede.mapas.length];
+        const base = rede.mapas[(mapaBom + v) % rede.mapas.length];
         try {
           const r = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': AGENTE }, body: new URLSearchParams({ data: q }).toString(), signal: AbortSignal.timeout(28_000) });
           const j = r.ok ? ((await r.json()) as { elements?: { tags?: Record<string, string> }[]; remark?: string }) : null;
-          if (j?.elements && !(j.remark && !j.elements.length)) return j.elements;
+          if (j?.elements && !(j.remark && !j.elements.length)) {
+            mapaBom = (mapaBom + v) % rede.mapas.length;
+            if (rede.lidos.size > 100) rede.lidos.clear();
+            if (j.elements.length) rede.lidos.set(q, j.elements);
+            return j.elements;
+          }
           log('prospeccao', `Mapa ${new URL(base).hostname}: ${r.status} ${j?.remark ?? ''}`.slice(0, 200));
         } catch (e) { log('prospeccao', `Mapa ${new URL(base).hostname}: ${(e as Error).message}`); }
         await new Promise((r) => setTimeout(r, rede.esperaMs));
@@ -218,6 +229,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
         const ler1 = async () => {
           for (;;) {
             const x = fila.shift();
+            await new Promise((r) => setImmediate(r)); // deixa o Joe responder entre um site e outro
             if (!x || bons() >= b.quantos || Date.now() - inicio > 200_000 || b.etapa !== 'lendo') return;
             const s = x.site ? await lerSite(x.site).catch(() => null) : null;
             const doSite = s ? escolherEmail(s.emails, x.site, b.tipo) : '', doMapa = escolherEmail(x.emails, x.site, b.tipo);
@@ -228,7 +240,8 @@ export function registerProspeccao(router: Router, deps: Deps) {
             if (feitos % 5 === 0) salvar(b);
           }
         };
-        await Promise.all(Array.from({ length: 6 }, ler1));
+        buscasLendo++;
+        try { await Promise.all(Array.from({ length: buscasLendo > 1 ? 3 : 6 }, ler1)); } finally { buscasLendo--; } // várias buscas juntas: cada uma vai mais devagar
       }
       if ((b.etapa as string) === 'erro') return;
       passo(b, { etapa: 'peneirando', progresso: 94, restaS: 3 });

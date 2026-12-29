@@ -31,3 +31,10 @@ test('mensagem padrão e tempo estimado', () => {
   assert.match(m.texto, /Escola Aurora[\s\S]*Lu, da Marmitas da Lu, em Santos\. Entregamos marmitas para equipes\./);
   assert.equal(falta(180), '3 minutos'); assert.equal(falta(60), '1 minuto'); assert.equal(falta(20), 'menos de 1 minuto');
 });
+
+test('página com bloco gigante sem espaços não trava a leitura de e-mails', () => {
+  const t0 = performance.now();
+  for (const lixo of ['a'.repeat(400_000), 'a.'.repeat(200_000), 'a@'.repeat(200_000), 'a@b.'.repeat(100_000)]) emailsDoTexto(lixo);
+  assert.ok(performance.now() - t0 < 2000, `levou ${Math.round(performance.now() - t0)} ms`);
+  assert.deepEqual(emailsDoTexto(`${'x'.repeat(100_000)} fale com contato@clinica.com.br`), ['contato@clinica.com.br']);
+});

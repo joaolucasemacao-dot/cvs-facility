@@ -129,6 +129,7 @@ test('Gmail de negócios, lista colada e cidade que não existe', async () => {
 });
 
 test('com a IA: acha sites na internet, lê o e-mail no próprio site e escreve uma mensagem para cada um, contando os créditos', async () => {
+  rede.lidos.clear();
   const base = mundo([]), pedidos: string[] = [];
   const s = await start({ anthropic: { key: 'sk-ant-x', base: 'https://api.anthropic.test' } }, ((c: { url: string; body: string }) => {
     if (!c.url.startsWith('https://api.anthropic.test')) return c.url.includes('overpass') ? json({ elements: [] }) : base(c);

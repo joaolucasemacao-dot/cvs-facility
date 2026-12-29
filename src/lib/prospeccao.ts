@@ -73,7 +73,8 @@ export const emailValido = (e: string) => /^[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-
 export const dominio = (e: string) => e.split('@')[1] ?? '';
 export function emailsDoTexto(html: string): string[] {
   const t = html.replace(/&#0*64;|&#x40;|&commat;|%40/gi, '@').replace(/&#0*46;/g, '.').replace(/%20|&nbsp;|\\u003[ce]|\\n/gi, ' ');
-  return [...new Set((t.match(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) ?? []).map((e) => e.toLowerCase().replace(/^[._%+-]+|[.-]+$/g, '')).filter(emailValido))];
+  // o começo fixo e os limites evitam que um bloco gigante sem espaços trave o servidor
+  return [...new Set((t.match(/(?<![a-z0-9._%+-])[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,5}/gi) ?? []).map((e) => e.toLowerCase().replace(/^[._%+-]+|[.-]+$/g, '')).filter(emailValido))];
 }
 const DDI2 = /^(com|net|org|gov|edu|adv|ind|eco|med|odo|eng|arq|blog|tur|art)$/;
 export const raizDominio = (h: string) => { const p = h.toLowerCase().replace(/^www\./, '').split('.'); return p.slice(p.length > 2 && DDI2.test(p[p.length - 2]) ? -3 : -2).join('.'); };
