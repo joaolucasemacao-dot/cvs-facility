@@ -70,8 +70,8 @@ class RostoGerado:
     largura = altura = 512
     centro, fps = 0.5, 25
 
-    def __init__(self, retrato: Path, gerador: Gerador):
-        self.retrato, self.gerador = retrato, gerador
+    def __init__(self, retrato: Path, gerador: Gerador, boca: np.ndarray | None = None):
+        self.retrato, self.gerador, self.boca = retrato, gerador, boca
 
     def gesticular(self, _quadros) -> None:
         """Os gestos nascem do som; não há boneco para comandar."""
@@ -85,10 +85,35 @@ class Instante:
         self.fala = som is not None
 
 
-def nitido(rgb: np.ndarray, altura: int) -> np.ndarray:
+def regiao_da_boca(retrato: Path) -> np.ndarray | None:
+    """Onde a boca pode estar durante a conversa, em 512 × 512: o lugar dela no retrato, com folga para a cabeça se mexer."""
+    from dhs_capture.face import create_landmarker
+
+    imagem = cv2.imread(str(retrato))
+    leitor, mp = create_landmarker()
+    try:
+        achado = leitor.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(imagem, cv2.COLOR_BGR2RGB)))
+    finally:
+        leitor.close()
+    if not achado.face_landmarks:
+        return None
+    p = np.array([(m.x * 512, m.y * 512) for m in achado.face_landmarks[0]], np.float32)
+    rosto = float(np.linalg.norm(p[10] - p[152]))
+    (x, y), y0 = (p[61] + p[291]) / 2, p[1][1]  # nunca acima da ponta do nariz: olho azul continua azul
+    lugar = np.zeros((512, 512), np.float32)
+    cv2.ellipse(lugar, (int(x), int(y)), (int(rosto * 0.36), int(rosto * 0.24)), 0, 0, 360, 1.0, -1)
+    lugar[: max(0, int(y0 - rosto * 0.06))] = 0
+    return cv2.GaussianBlur(lugar, (0, 0), rosto * 0.02)
+
+
+def nitido(rgb: np.ndarray, altura: int, boca: np.ndarray | None = None) -> np.ndarray:
     """De 512 para a altura da sala, em BGR. O vídeo guarda a cor em meia resolução: ampliar antes salva o contorno dos dentes e
     dos lábios. O realce é pequeno e só na luz, para não criar halo na pele."""
     imagem = cv2.cvtColor(rgb, cv2.COLOR_RGB2YCrCb)
+    if boca is not None:  # dentro da boca o gerador às vezes pinta o dente de azul; dente, língua e lábio nunca são frios
+        for canal, morno in ((1, np.maximum(imagem[..., 1], 129)), (2, np.minimum(imagem[..., 2], 125))):
+            cor = imagem[..., canal].astype(np.float32)
+            imagem[..., canal] = np.rint(cor + (morno - cor) * boca).astype(np.uint8)
     if altura != imagem.shape[0]:
         imagem = cv2.resize(imagem, (altura, altura), interpolation=cv2.INTER_CUBIC)
     luz = imagem[..., 0]
@@ -276,4 +301,4 @@ class PalcoGerado(Palco):
             await self.rosto.gerador.fechar()
 
     def _pintar(self, rgb: np.ndarray):
-        return self._quadro_de(nitido(rgb, self.altura))
+        return self._quadro_de(nitido(rgb, self.altura, self.rosto.boca))

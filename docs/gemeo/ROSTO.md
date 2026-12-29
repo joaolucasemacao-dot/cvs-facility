@@ -68,8 +68,28 @@ Se a placa estiver em outra máquina, use uma rede privada entre as duas: a imag
 cd motor && python -m provas.medir_rosto video.mp4 outro.mp4
 ```
 
-As medidas do primeiro vídeo entram aqui quando ele terminar de ser conferido.
+O vídeo de prova tem 21 s, com uma pessoa sintética, feito com a versão Pro pelo mesmo código da CVS. Ele foi **gerado sem placa, fora do
+tempo real**: cerca de 210 s de conta para cada 1,12 s de vídeo. O antigo é um trecho de 20 s do rosto simples, com outra personagem.
+
+| | Rosto simples | Rosto gerado |
+| --- | --- | --- |
+| Nitidez da boca aberta | 5,2 | **9,0** |
+| Nitidez dos olhos | 5,8 | **9,6** |
+| Movimento do corpo | 0,06 | **1,17** |
+| Giro da cabeça | 5,6° | **14,5°** |
+| Variação do sorriso | 0,05 | **0,28** |
+| Variação do olhar | 0,10 | **0,18** |
+| Piscadas por minuto | 18 | 34 |
+| Movimento brusco da cabeça (menor é melhor) | 33 | 38 |
+| Boca acompanhando o volume da voz (1 seria igual) | 0,47 | 0,46 |
+
+Os três últimos números não melhoraram: ela pisca mais que o comum, mexe a cabeça um pouco mais rápido e acompanha o volume da voz do mesmo jeito.
 
 ## O que ainda falta
 
-Conversa ao vivo com placa de vídeo: não testada.
+- **Conversa ao vivo com placa de vídeo: nunca testada.** As ligações foram testadas de ponta a ponta com um gerador de mentira no lugar da placa.
+- **Demora.** O rosto é feito em pedaços. Pela conta, a Pro numa RTX 5090 pode somar até 1,8 s à resposta, e a Lite numa RTX 4090, 0,4 s. Não medido.
+- **Escuta.** Calada, ela pisca e respira, mas se mexe pouco. Dar a ela a voz da pessoa para reagir fazia a boca abrir na hora errada.
+- **Dente em troca rápida de som** ainda amacia em alguns quadros.
+- **Conversa longa.** Em 22 s a cor da pele variou pouco e voltou ao lugar. Dez minutos não foram testados.
+- **Mãos, e gestos sob comando:** o modelo não faz.

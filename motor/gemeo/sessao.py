@@ -33,7 +33,7 @@ from dhs_speech.turn import load as abrir_vez
 from .motores import MODELOS, Ouvido, Servicos, abrir_cerebro
 from .nuvem import VozDaNuvem
 from . import estudio
-from .gerado import Gerador, PalcoGerado, RostoGerado
+from .gerado import Gerador, PalcoGerado, RostoGerado, regiao_da_boca
 from .palco import Palco
 from .rosto import Rosto
 
@@ -341,7 +341,7 @@ class Sessao:
                 if not retrato.exists():  # clone criado antes do rosto gerado: o retrato sai do que ele já tem
                     await asyncio.to_thread(estudio.do_pacote, pasta, retrato)
                 await asyncio.wait_for(gerador.abrir(await asyncio.to_thread(retrato.read_bytes)), 60)
-                return RostoGerado(retrato, gerador)
+                return RostoGerado(retrato, gerador, await asyncio.to_thread(regiao_da_boca, retrato))
             except Exception:
                 log.exception("o rosto gerado não abriu; esta conversa usa o rosto simples")
                 await gerador.fechar()

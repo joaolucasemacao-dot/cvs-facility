@@ -263,5 +263,38 @@ class Estudio(unittest.TestCase):
             self.assertGreater(nota(bom), nota(FaceReading(1, (0.3, 0.2, 0.3, 0.4), **{"sharpness": 200, **pior})))
 
 
+
+class Dentes(unittest.TestCase):
+    def test_dente_azulado_volta_ao_branco_e_o_olho_azul_continua(self):
+        from gemeo.gerado import nitido
+
+        quadro, azul = np.full((512, 512, 3), (190, 140, 115), np.uint8), (120, 200, 215)
+        quadro[300:320, 230:280] = azul  # dente
+        quadro[150:170, 230:280] = azul  # olho
+        boca = np.zeros((512, 512), np.float32)
+        boca[270:350, 180:330] = 1
+        saida = nitido(quadro, 512, boca)[..., ::-1].astype(int)
+        dente, olho, pele = saida[310, 255], saida[160, 255], saida[290, 200]
+        self.assertLess(abs(dente[2] - dente[0]), 12)
+        self.assertGreater(olho[2] - olho[0], 60)
+        self.assertLess(np.abs(pele - (190, 140, 115)).max(), 4)
+
+
+class Aviso(unittest.TestCase):
+    def test_o_aviso_de_ia_fica_dentro_do_que_a_tela_mostra(self):
+        """A tela dissolve 11% de cada lado do quadrado, e o celular em pé corta 13%. O aviso tem de caber no que sobra."""
+        from gemeo.palco import Palco, _selo
+
+        palco = object.__new__(Palco)
+        palco.largura = palco.altura = 720
+        for texto in ("Clone de IA", "Personagem de IA"):
+            palco._selo = _selo(720, texto)
+            imagem = np.full((720, 720, 3), 90, np.uint8)
+            palco._quadro_de(imagem)
+            colunas = np.flatnonzero((imagem != 90).any(axis=(0, 2)))
+            self.assertGreaterEqual(colunas[0], 0.13 * 720)
+            self.assertLessEqual(colunas[-1], 0.87 * 720)
+
+
 if __name__ == "__main__":
     unittest.main()
