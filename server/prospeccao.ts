@@ -137,13 +137,15 @@ export function registerProspeccao(router: Router, deps: Deps) {
     const cLat = Number(lugar.lat ?? (s + n) / 2), cLon = Number(lugar.lon ?? (o + l) / 2);
     type Ponto = { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } };
     const km = (p: Ponto) => { const a = p.lat ?? p.center?.lat, c = p.lon ?? p.center?.lon; return a === undefined || c === undefined ? 0 : Math.round(Math.hypot((a - cLat) * 111, (c - cLon) * 111 * Math.cos(cLat * Math.PI / 180))); };
-    const consultar = async (): Promise<Ponto[] | null> => {
+    const consultar = async (voltas: number): Promise<Ponto[] | null> => {
       const caixa = `(${[s, o, n, l].map((x) => x.toFixed(4)).join(',')})`;
       const q = `[out:json][timeout:25];(${filtros.map((f) => `nwr${f}[~"^(contact:)?(email|website)$"~"."]${caixa};`).join('')});out tags center 400;`;
       // três endereços públicos do mesmo mapa; cheio ou fora do ar, tenta o próximo (até duas voltas)
       const guardado = rede.lidos.get(q);
       if (guardado) return guardado;
-      for (let v = 0; v < rede.mapas.length * 2; v++) {
+      for (let v = 0; v < rede.mapas.length * voltas; v++) {
+        if (b.etapa !== 'procurando') return null; // a pessoa cancelou
+        if (v && v % rede.mapas.length === 0) await new Promise((r) => setTimeout(r, rede.esperaMs * 6)); // todos cheios: respira e tenta de novo sozinho
         const base = rede.mapas[(mapaBom + v) % rede.mapas.length];
         try {
           const r = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': AGENTE }, body: new URLSearchParams({ data: q }).toString(), signal: AbortSignal.timeout(28_000) });
@@ -160,9 +162,9 @@ export function registerProspeccao(router: Router, deps: Deps) {
       }
       return null;
     };
-    let el = await consultar();
+    let el = await consultar(4);
     if (!el) throw new MapaFora('fora do ar');
-    if (el.length < b.quantos * 2) { s -= 0.2; n += 0.2; o -= 0.2; l += 0.2; const mais = await consultar(); if (mais && mais.length > el.length) el = mais; } // cidade pequena: olha as vizinhas
+    if (el.length < b.quantos * 2) { s -= 0.2; n += 0.2; o -= 0.2; l += 0.2; const mais = await consultar(2); if (mais && mais.length > el.length) el = mais; } // cidade pequena: olha as vizinhas
     return el.map((p) => {
       const t = p.tags ?? {};
       const site = (t.website || t['contact:website'] || '').split(';')[0].trim();
