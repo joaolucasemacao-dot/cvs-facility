@@ -25,7 +25,7 @@ A lista que ninguém pediu item por item. Cada linha diz a verdade sobre onde es
 | 12 | Som e imagem saem do mesmo relógio de 40 ms | Feito agora |
 | 13 | “Aham” e “entendi” mexem a boca como fala de verdade | Feito agora |
 | 14 | Queixo, bochecha e pescoço acompanham a abertura | Feito agora |
-| 15 | Dente que sai azulado do gerador volta ao branco, e só dentro da boca: olho azul continua azul | Feito agora |
+| 15 | Dente com cor de dente (marfim claro), por inteiro: nem azulado nem branco de papel, e só dentro da boca | Feito agora |
 
 ## Olhos
 

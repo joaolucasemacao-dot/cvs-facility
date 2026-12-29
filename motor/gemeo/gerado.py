@@ -106,6 +106,20 @@ def regiao_da_boca(retrato: Path) -> np.ndarray | None:
     return cv2.GaussianBlur(lugar, (0, 0), rosto * 0.02)
 
 
+def esmalte(imagem: np.ndarray, boca: np.ndarray, quanto: float = 0.7) -> np.ndarray:
+    """O dente do gerador sai branco de papel: aqui ganha a cor de dente (marfim claro) e menos brilho, por inteiro e com o mesmo
+    desenho. A região inclui pele, então só conta o que é claro e sem cor; a borda junto do lábio, onde a cor dele escorre, entra por
+    estar encostada no dente. YCrCb."""
+    luz, verm, azul = (imagem[..., k].astype(np.float32) for k in range(3))
+    certo = np.clip((141 - verm) / 8, 0, 1) * np.clip((azul - 115) / 5, 0, 1) * np.clip((luz - 45) / 40, 0, 1)
+    borda = cv2.dilate(cv2.erode(certo, np.ones((3, 3), np.uint8)), np.ones((7, 7), np.uint8)) * np.clip((luz - 140) / 30, 0, 1)
+    dente = boca * cv2.GaussianBlur(np.maximum(certo, borda), (0, 0), 0.8) * quanto
+    brilho = luz * 0.9 - 0.22 * np.maximum(luz - 165, 0)
+    for k, (era, fica) in enumerate(((luz, brilho), (verm, 128 + 0.055 * luz), (azul, 128 - 0.066 * luz))):
+        imagem[..., k] = np.clip(np.rint(era + (fica - era) * dente), 0, 255).astype(np.uint8)
+    return imagem
+
+
 def nitido(rgb: np.ndarray, altura: int, boca: np.ndarray | None = None) -> np.ndarray:
     """De 512 para a altura da sala, em BGR. O vídeo guarda a cor em meia resolução: ampliar antes salva o contorno dos dentes e
     dos lábios. O realce é pequeno e só na luz, para não criar halo na pele."""
@@ -114,6 +128,7 @@ def nitido(rgb: np.ndarray, altura: int, boca: np.ndarray | None = None) -> np.n
         for canal, morno in ((1, np.maximum(imagem[..., 1], 129)), (2, np.minimum(imagem[..., 2], 125))):
             cor = imagem[..., canal].astype(np.float32)
             imagem[..., canal] = np.rint(cor + (morno - cor) * boca).astype(np.uint8)
+        imagem = esmalte(imagem, boca)
     if altura != imagem.shape[0]:
         imagem = cv2.resize(imagem, (altura, altura), interpolation=cv2.INTER_CUBIC)
     luz = imagem[..., 0]

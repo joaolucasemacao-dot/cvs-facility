@@ -265,7 +265,7 @@ class Estudio(unittest.TestCase):
 
 
 class Dentes(unittest.TestCase):
-    def test_dente_azulado_volta_ao_branco_e_o_olho_azul_continua(self):
+    def test_dente_azulado_fica_marfim_e_o_olho_azul_continua(self):
         from gemeo.gerado import nitido
 
         quadro, azul = np.full((512, 512, 3), (190, 140, 115), np.uint8), (120, 200, 215)
@@ -275,7 +275,11 @@ class Dentes(unittest.TestCase):
         boca[270:350, 180:330] = 1
         saida = nitido(quadro, 512, boca)[..., ::-1].astype(int)
         dente, olho, pele = saida[310, 255], saida[160, 255], saida[290, 200]
-        self.assertLess(abs(dente[2] - dente[0]), 12)
+        self.assertGreater(dente[0] - dente[2], 5)  # nunca frio
+        self.assertLess(dente[0] - dente[2], 50)  # nem amarelo
+        branco = quadro.copy()
+        branco[300:320, 230:280] = (240, 240, 238)
+        self.assertLess(nitido(branco, 512, boca)[310, 255].max(), 240 - 10)  # nem branco de papel
         self.assertGreater(olho[2] - olho[0], 60)
         self.assertLess(np.abs(pele - (190, 140, 115)).max(), 4)
 
