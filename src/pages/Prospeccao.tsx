@@ -1,18 +1,17 @@
 // Prospecção: o Sherlock acha clientes novos em poucos toques. Tudo já vem preenchido com o que a empresa contou no áudio do começo.
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, ExternalLink, Image as Imagem, List, Pencil, Send, Share2, Wand2, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, ExternalLink, Eye, Image as Imagem, List, Pencil, Send, Share2, Wand2, X } from 'lucide-react';
 import { BannerEmail } from '../components/BannerEmail';
 import { CenaBusca } from '../components/CenaBusca';
 import { soltarConfete } from '../components/Confete';
-import { SherlockVivo } from '../components/SherlockVivo';
+import { aquecerSherlock, SherlockVivo } from '../components/SherlockVivo';
 import { Field, Modal, confirmDialog, toast } from '../components/ui';
 import { Espera } from '../components/Espera';
 import { MicButton } from '../components/Voice';
 import { GASTO_MEDIO } from '../lib/creditos';
 import { ALVOS, falta as tempo, lerLista, linkGmail, qtd, rodape, TIPOS, TRABALHANDO, type Banner, type Busca, type Chance, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../lib/prospeccao';
 import { cls } from '../lib/util';
-import { connectorConf } from '../services/connector';
-import { apagarBusca, conectarGmail, desligarGmail, enviarTodas, escreverMensagens, ideiaDaEmpresa, ideiaPronta, mudarContato, pararBusca, procurarClientes, verBusca, verProspeccao, type Situacao } from '../services/prospeccao';
+import { apagarBusca, caminhosDeEnvio, conectarGmail, desligarGmail, entrarComGoogle, enviarTodas, escreverMensagens, ideiaDaEmpresa, ideiaPronta, mudarContato, pararBusca, procurarClientes, verBusca, verProspeccao, type Situacao } from '../services/prospeccao';
 import { useApp } from '../store/store';
 
 const CHANCE: Record<Chance, { emoji: string; nome: string }> = { boa: { emoji: '🟢', nome: 'Boa chance' }, media: { emoji: '🟡', nome: 'Pode funcionar' }, fora: { emoji: '⚪', nome: 'Tirei da lista' } };
@@ -28,7 +27,7 @@ export function ProspeccaoPage() {
       if (abrir) { const viva = s.buscas.find((x) => !['feito', 'erro'].includes(x.etapa)); if (viva) setB(viva); }
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
   }, []);
-  useEffect(() => { void carregar(true); }, [carregar]);
+  useEffect(() => { aquecerSherlock(); void carregar(true); }, [carregar]);
   const id = b?.id, etapa = b?.etapa;
   useEffect(() => { window.scrollTo(0, 0); }, [id, etapa]);
   // durante a busca e as mensagens a tela é toda do trabalho, sem menus em volta
@@ -40,6 +39,12 @@ export function ProspeccaoPage() {
     return () => { vivo = false; clearInterval(t); };
   }, [id, etapa, carregar]);
 
+  // voltou do Google (ou de outra tela): mostra na hora se a conta ligou e se as mensagens já começaram a sair
+  useEffect(() => {
+    const ver = () => { if (document.visibilityState !== 'visible') return; void verProspeccao().then((s) => { setSit(s); if (id) { const x = s.buscas.find((y) => y.id === id); if (x) setB(x); } }).catch(() => undefined); };
+    document.addEventListener('visibilitychange', ver); window.addEventListener('pageshow', ver);
+    return () => { document.removeEventListener('visibilitychange', ver); window.removeEventListener('pageshow', ver); };
+  }, [id]);
   const inicio = () => { setB(null); void carregar(); };
   const parar = async () => { if (!b) return; if (b.etapa !== 'enviando' && !(await confirmDialog('Cancelar a busca?', { okLabel: 'Cancelar busca' }))) return; try { setB(await pararBusca(b.id)); } catch (e) { erroDe(e); } };
 
@@ -52,7 +57,7 @@ export function ProspeccaoPage() {
   return (
     <div className="page prospec cheia">
       <header className="pr-topo"><button className="icon-btn" aria-label="Voltar" onClick={inicio}><ArrowLeft size={20} /></button><h1>{titulo}</h1>{sit.exemplo && <span className="chip">demonstração</span>}</header>
-      {cena ? <CenaBusca busca={b} onParar={() => void parar()} />
+      {cena ? <CenaBusca busca={b} exemplo={sit.exemplo} onParar={() => void parar()} />
         : b.etapa === 'erro' ? <div className="pr-vazio"><SherlockVivo pose="escrever" className="pr-sherlock" /><b>Desta vez não deu</b><p>{b.recado}</p><button className="btn primary grande" onClick={inicio}>Procurar de novo</button></div>
         : b.etapa === 'prontos' ? <Achados b={b} setB={setB} />
         : <Mensagens key={b.id} b={b} setB={setB} sit={sit} setSit={(s) => setSit({ ...sit, ...s })} onNovo={inicio} />}
@@ -175,97 +180,149 @@ function Email({ c, quem, banner }: { c: Contato; quem: QuemEscreve; banner?: Ba
   );
 }
 
+const G = <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z" /><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.500-4.800 7.200l7.700 6C44.400 38 47 31.900 47 24.600z" /><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600l8-6.200z" /><path fill="#34A853" d="M24 48c6.500 0 12-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z" /></svg>;
+
+/** todas as mensagens: aprovar e enviar de uma vez, ou olhar uma por uma */
 function Mensagens({ b, setB, sit, setSit, onNovo }: { b: Busca; setB: (b: Busca) => void; sit: Situacao; setSit: (s: Partial<Situacao>) => void; onNovo: () => void }) {
-  const [cid, setCid] = useState('');
-  const [folha, setFolha] = useState<'editar' | 'todas' | 'oferta' | 'banner' | 'gmail' | null>(null);
+  const [cid, setCid] = useState(''); // mensagem aberta; vazio = a lista
+  const [folha, setFolha] = useState<'editar' | 'oferta' | 'banner' | 'gmail' | 'trocar' | null>(null);
   const [ass, setAss] = useState(''), [texto, setTexto] = useState(''), [oferta, setOferta] = useState(b.oferta);
-  const [umPorUm, setUmPorUm] = useState(false);
+  const [naMao, setNaMao] = useState(false);
   const [busy, setBusy] = useState(false);
-  const lista = b.contatos.filter((c) => c.marcado || c.estado === 'enviado');
-  const faltam = lista.filter((c) => c.estado !== 'enviado' && c.chance !== 'fora'), enviados = lista.filter((c) => c.estado === 'enviado').length;
-  const i = Math.max(0, lista.findIndex((c) => c.id === cid)), c = lista[i], fim = b.etapa === 'feito';
-  const enviar = async () => { setBusy(true); try { setB(await enviarTodas(b.id)); } catch (e) { erroDe(e); } finally { setBusy(false); } };
-  const mudar = async (p: Parameters<typeof mudarContato>[2]) => { try { const x = await mudarContato(b.id, c.id, p); setB(x); return x; } catch (e) { erroDe(e); return null; } };
+  const lista = b.contatos.filter((c) => c.estado === 'enviado' || (c.texto && c.chance !== 'fora'));
+  const falta = lista.filter((c) => c.estado !== 'enviado'), aprovadas = falta.filter((c) => c.marcado), enviados = lista.length - falta.length;
+  const i = lista.findIndex((c) => c.id === cid), c = lista[i], fim = b.etapa === 'feito';
+  useEffect(() => { window.scrollTo(0, 0); }, [cid]);
+  const enviar = async () => {
+    if (!sit.gmail && !sit.exemplo) return setFolha('gmail');
+    setBusy(true); try { setB(await enviarTodas(b.id)); } catch (e) { erroDe(e); } finally { setBusy(false); }
+  };
+  const mudar = async (id: string, p: Parameters<typeof mudarContato>[2]) => { try { const x = await mudarContato(b.id, id, p); setB(x); return x; } catch (e) { erroDe(e); return null; } };
+  const marcarTodas = async () => { setBusy(true); try { setB(await escreverMensagens(b.id, lista.map((x) => x.id))); } catch (e) { erroDe(e); } finally { setBusy(false); } };
+  /** aprovou ou tirou: segue para a próxima; na última, volta para a lista */
+  const decidir = async (marcado: boolean) => {
+    if (c.marcado !== marcado && !(await mudar(c.id, { marcado }))) return;
+    const prox = lista.slice(i + 1).find((x) => x.estado !== 'enviado');
+    if (prox) setCid(prox.id); else { setCid(''); toast.ok('Você viu todas. Agora é só enviar.'); }
+  };
   const confirmarEnvio = async () => {
     if (!(await confirmDialog(`Você enviou para ${c.nome}?`, { okLabel: 'Enviei' }))) return;
-    const x = await mudar({ enviado: true }), prox = x?.contatos.find((y) => y.marcado && y.estado !== 'enviado');
-    if (prox) setCid(prox.id); else if (x) soltarConfete(90);
+    const x = await mudar(c.id, { enviado: true }), prox = x?.contatos.find((y) => y.marcado && y.texto && y.estado !== 'enviado');
+    if (prox) setCid(prox.id); else if (x) { setCid(''); setNaMao(false); soltarConfete(90); }
   };
-  const arquivo = async () => { const r = await fetch(sit.banner!.imagem); const bl = await r.blob(); return new File([bl], bl.type === 'image/png' ? 'banner.png' : 'banner.jpg', { type: bl.type }); };
   const podeMandarFoto = !!sit.banner && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] });
   const comBanner = async () => {
     try {
-      const f = await arquivo();
+      const bl = await (await fetch(sit.banner!.imagem)).blob(), f = new File([bl], bl.type === 'image/png' ? 'banner.png' : 'banner.jpg', { type: bl.type });
       await navigator.clipboard?.writeText(c.email).then(() => toast.ok(`${c.email} copiado. Cole no campo Para.`), () => undefined);
       await navigator.share({ files: [f], title: c.assunto, text: c.texto + rodape(sit.quem) });
       await confirmarEnvio();
     } catch (e) { if ((e as Error).name !== 'AbortError') toast.err('Este aparelho não deixou mandar a imagem junto. Use o botão Abrir no Gmail.'); }
   };
-  if (!c) return <div className="pr-vazio"><SherlockVivo pose="olhar" className="pr-sherlock" /><b>Nenhuma mensagem por aqui</b><button className="btn primary grande" onClick={onNovo}>Procurar clientes</button></div>;
-  return (<>
-    {fim && <section className="pr-resultado"><SherlockVivo pose="achou" className="pr-sherlock" /><div><h2>{qtd(enviados, 'mensagem enviada', 'mensagens enviadas')}!</h2><p>As respostas chegam no seu Gmail. Se alguém pedir para sair, marque aqui.</p></div></section>}
-    {b.recado && <div className="banner">{b.recado}</div>}
-    <div className="pr-passa"><button type="button" className="icon-btn" aria-label="Mensagem anterior" disabled={i === 0} onClick={() => setCid(lista[i - 1].id)}><ChevronLeft size={20} /></button>
-      <button type="button" className="pr-qual" onClick={() => setFolha('todas')}><b>{c.nome}</b><small><List size={14} /> {i + 1} de {lista.length}{c.estado === 'enviado' ? ' · ✅ enviada' : c.estado === 'falhou' ? ' · ⚠️ não foi' : ''}</small></button>
-      <button type="button" className="icon-btn" aria-label="Próxima mensagem" disabled={i === lista.length - 1} onClick={() => setCid(lista[i + 1].id)}><ChevronRight size={20} /></button></div>
-    {c.estado === 'falhou' && c.erro && <div className="banner">{c.erro}</div>}
-    <Email c={c} quem={sit.quem} banner={sit.banner} />
-    {c.estado === 'enviado'
-      ? <button className="btn ghost grande" onClick={async () => { if (await mudar({ sair: true })) toast.ok('Anotado. Não escrevo mais para este e-mail.'); }}>{c.nome} pediu para sair</button>
-      : <div className="pr-acoes">
-        <button type="button" onClick={() => { setAss(c.assunto); setTexto(c.texto); setFolha('editar'); }}><Pencil size={19} />Editar</button>
-        <button type="button" onClick={() => setFolha('banner')}><Imagem size={19} />{sit.banner ? 'Banner' : 'Pôr banner'}</button>
-        <button type="button" onClick={() => { setOferta(b.oferta || sit.quem.oferta); setFolha('oferta'); }}><Wand2 size={19} />Oferecer outra coisa</button>
-      </div>}
+  if (!lista.length) return <div className="pr-vazio"><SherlockVivo pose="olhar" className="pr-sherlock" /><b>Nenhuma mensagem por aqui</b><button className="btn primary grande" onClick={onNovo}>Procurar clientes</button></div>;
 
-    {fim ? <div className="pr-pe fixo"><button className="btn primary verde grande" onClick={onNovo}>Procurar mais clientes</button></div>
-      : !!faltam.length && <div className="pr-pe fixo coluna">
-        {sit.exemplo ? <button className="btn primary verde grande" disabled={i === lista.length - 1} onClick={() => setCid(lista[i + 1].id)}>{i === lista.length - 1 ? 'Você viu todas' : 'Ver a próxima'}</button>
-          : umPorUm && c.estado !== 'enviado' ? <>
-            <button className="btn primary verde grande" onClick={() => { window.open(linkGmail(c, sit.quem), '_blank', 'noopener'); void confirmarEnvio(); }}><ExternalLink size={18} /> Abrir no Gmail</button>
-            {podeMandarFoto ? <button className="btn ghost grande" onClick={() => void comBanner()}><Share2 size={18} /> Mandar com o banner</button> : sit.banner && <small>O banner vai sozinho quando você liga o Gmail.</small>}
-            <button type="button" className="pr-link" onClick={() => setUmPorUm(false)}>Voltar</button></>
-          : sit.gmail ? <><button className="btn primary verde grande" disabled={busy} onClick={() => void enviar()}><Send size={18} /> {busy ? 'Começando…' : `Enviar ${faltam.length === 1 ? 'a mensagem' : `as ${faltam.length} mensagens`}`}</button><small>Por {sit.gmail.email} · leva {tempo(faltam.length * 75)} <button type="button" className="pr-link" onClick={() => setFolha('gmail')}>trocar</button></small></>
-          : connectorConf() && <><button className="btn primary verde grande" onClick={() => setFolha('gmail')}><Send size={18} /> Enviar todas pelo meu Gmail</button><button type="button" className="pr-link" onClick={() => { setUmPorUm(true); setCid(faltam[0].id); }}>Enviar uma por uma, sem ligar o Gmail</button></>}
-      </div>}
-
-    <Modal open={folha === 'todas'} onClose={() => setFolha(null)} title={qtd(lista.length, 'mensagem', 'mensagens')}>
-      {lista.map((x) => <button type="button" key={x.id} className="pr-msg" onClick={() => { setCid(x.id); setFolha(null); }}><span className="grow"><b>{x.nome}</b><small>{x.estado === 'enviado' ? '✅ enviada' : x.estado === 'falhou' ? `⚠️ ${x.erro}` : x.assunto}</small></span><ChevronRight size={18} /></button>)}
-    </Modal>
-    <Modal open={folha === 'editar'} onClose={() => setFolha(null)} title={c.nome} footer={<button className="btn primary verde grande" onClick={async () => { if (await mudar({ assunto: ass, texto })) { toast.ok('Salvo.'); setFolha(null); } }}>Salvar</button>}>
+  const folhas = (<>
+    <Modal open={folha === 'editar'} onClose={() => setFolha(null)} title={c?.nome ?? ''} footer={<button className="btn primary verde grande" onClick={async () => { if (await mudar(c.id, { assunto: ass, texto })) { toast.ok('Salvo.'); setFolha(null); } }}>Salvar</button>}>
       <div className="col" style={{ gap: 12 }}>
         <Field label="Assunto"><input className="input" value={ass} maxLength={120} onChange={(e) => setAss(e.target.value)} /></Field>
         <Field label="Mensagem"><textarea className="textarea" rows={13} maxLength={3000} value={texto} onChange={(e) => setTexto(e.target.value)} /></Field>
         <small className="text2">A assinatura{sit.banner ? ' e o banner entram' : ' entra'} sozinha depois do texto.</small></div>
     </Modal>
-    <Modal open={folha === 'oferta'} onClose={() => setFolha(null)} title="Oferecer outra coisa" footer={<button className="btn primary verde grande" disabled={!oferta.trim() || oferta.trim() === b.oferta} onClick={async () => { try { const x = await escreverMensagens(b.id, faltam.map((y) => y.id), oferta.trim()); setFolha(null); setB(x); } catch (e) { erroDe(e); } }}>Escrever {faltam.length === 1 ? 'de novo' : `as ${faltam.length} de novo`}</button>}>
+    <Modal open={folha === 'oferta'} onClose={() => setFolha(null)} title="Oferecer outra coisa" footer={<button className="btn primary verde grande" disabled={!oferta.trim() || oferta.trim() === b.oferta || !aprovadas.length} onClick={async () => { try { const x = await escreverMensagens(b.id, aprovadas.map((y) => y.id), oferta.trim()); setFolha(null); setB(x); } catch (e) { erroDe(e); } }}>Escrever {aprovadas.length === 1 ? 'de novo' : `as ${aprovadas.length} de novo`}</button>}>
       <CampoOferta valor={oferta} onChange={setOferta} ideia={sit.quem.oferta} /><p className="small text2 mt12">As mensagens que ainda não foram enviadas mudam, inclusive as que você editou.</p>
     </Modal>
     <BannerEmail open={folha === 'banner'} onClose={() => setFolha(null)} banner={sit.banner ?? null} oferta={b.oferta || sit.quem.oferta} onBanner={(banner) => setSit({ banner })} />
-    <LigarGmail open={folha === 'gmail'} atual={sit.gmail?.email} onClose={() => setFolha(null)} onSit={setSit} onLigado={() => { setFolha(null); void enviar(); }} />
+    <LigarGmail open={folha === 'gmail' || folha === 'trocar'} enviar={folha === 'gmail' ? { id: b.id, n: aprovadas.length } : undefined} atual={sit.gmail?.email} onClose={() => setFolha(null)} onSit={setSit}
+      onLigado={async () => { setFolha(null); setBusy(true); try { setB(await enviarTodas(b.id)); } catch (e) { erroDe(e); } finally { setBusy(false); } }}
+      onNaMao={() => { setFolha(null); setNaMao(true); setCid(aprovadas[0]?.id ?? falta[0].id); }} />
+  </>);
+
+  // ---- uma mensagem aberta ----
+  if (c) return (<>
+    <div className="pr-passa"><button type="button" className="icon-btn" aria-label="Mensagem anterior" disabled={i === 0} onClick={() => setCid(lista[i - 1].id)}><ChevronLeft size={20} /></button>
+      <button type="button" className="pr-qual" onClick={() => { setCid(''); setNaMao(false); }}><b>{c.nome}</b><small><List size={14} /> {i + 1} de {lista.length} · ver todas</small></button>
+      <button type="button" className="icon-btn" aria-label="Próxima mensagem" disabled={i === lista.length - 1} onClick={() => setCid(lista[i + 1].id)}><ChevronRight size={20} /></button></div>
+    {c.estado === 'falhou' && c.erro && <div className="banner">{c.erro}</div>}
+    <Email c={c} quem={sit.quem} banner={sit.banner} />
+    {c.estado === 'enviado'
+      ? <button className="btn ghost grande" onClick={async () => { if (await mudar(c.id, { sair: true })) { toast.ok('Anotado. Não escrevo mais para este e-mail.'); setCid(''); } }}>{c.nome} pediu para sair</button>
+      : <button type="button" className="btn ghost grande" onClick={() => { setAss(c.assunto); setTexto(c.texto); setFolha('editar'); }}><Pencil size={18} /> Editar</button>}
+    {c.estado !== 'enviado' && <div className="pr-pe fixo coluna">{naMao ? <>
+      <button className="btn primary verde grande" onClick={() => { window.open(linkGmail(c, sit.quem), '_blank', 'noopener'); void confirmarEnvio(); }}><ExternalLink size={18} /> Abrir no Gmail</button>
+      {podeMandarFoto && <button className="btn ghost grande" onClick={() => void comBanner()}><Share2 size={18} /> Mandar com o banner</button>}
+      <button type="button" className="pr-link" onClick={() => { setNaMao(false); setCid(''); }}>Voltar para a lista</button></>
+      : <div className="pr-decide"><button type="button" className="btn ghost grande" onClick={() => void decidir(false)}><X size={18} /> Não enviar</button><button type="button" className="btn primary verde grande" onClick={() => void decidir(true)}><Check size={19} /> Aprovar</button></div>}</div>}
+    {folhas}
+  </>);
+
+  // ---- a lista ----
+  const n = aprovadas.length, todas = n === falta.length;
+  return (<>
+    {fim ? <section className="pr-resultado"><SherlockVivo pose="achou" className="pr-sherlock" /><div><h2>{qtd(enviados, 'mensagem enviada', 'mensagens enviadas')}!</h2><p>{sit.exemplo ? 'Na demonstração nenhum e-mail sai de verdade.' : 'As respostas chegam no seu Gmail. Se alguém pedir para sair, abra a mensagem e marque.'}</p></div></section>
+      : <section className="pr-resultado"><SherlockVivo pose="escrever" className="pr-sherlock" /><div><h2>{falta.length === 1 ? 'A mensagem está pronta!' : `${falta.length} mensagens prontas!`}</h2><p>Envie todas de uma vez ou olhe uma por uma.</p></div></section>}
+    {b.recado && <div className="banner">{b.recado}</div>}
+    {!fim && <button type="button" className="btn ghost grande" onClick={() => setCid(falta[0].id)}><Eye size={19} /> Ver uma por uma</button>}
+    <div className="pr-lista">
+      {!fim && falta.length > 1 && <header><b>{n} de {falta.length} aprovadas</b>{!todas && <button type="button" className="pr-link" disabled={busy} onClick={() => void marcarTodas()}>Aprovar todas</button>}</header>}
+      {lista.map((x) => <div key={x.id} className={cls('pr-item', x.estado !== 'enviado' && !x.marcado && 'fora')}>
+        {x.estado === 'enviado' ? <span className="pr-feita" aria-hidden><Check size={16} /></span>
+          : <button type="button" role="checkbox" aria-checked={x.marcado} aria-label={`Enviar para ${x.nome}`} className="pr-marca" onClick={() => void mudar(x.id, { marcado: !x.marcado })}><span className="pr-bola"><Check size={15} /></span></button>}
+        <button type="button" className="pr-abre" onClick={() => setCid(x.id)}><span className="grow"><b>{x.nome}</b><small>{x.estado === 'enviado' ? 'enviada' : x.estado === 'falhou' ? `⚠️ ${x.erro}` : x.marcado ? x.assunto.replace(`${x.nome}: `, '') : 'não vai ser enviada'}</small></span><ChevronRight size={18} /></button>
+      </div>)}
+    </div>
+    {!fim && <div className="pr-duas-acoes"><button type="button" onClick={() => setFolha('banner')}><Imagem size={19} />{sit.banner ? 'Trocar o banner' : 'Pôr um banner'}</button><button type="button" onClick={() => { setOferta(b.oferta || sit.quem.oferta); setFolha('oferta'); }}><Wand2 size={19} />Oferecer outra coisa</button></div>}
+    {fim && !n ? <div className="pr-pe fixo"><button className="btn primary verde grande" onClick={onNovo}>Procurar mais clientes</button></div>
+      : <div className="pr-pe fixo coluna"><button className="btn primary verde grande" disabled={busy || !n} onClick={() => void enviar()}><Send size={18} /> {busy ? 'Um instante…' : !n ? 'Aprove pelo menos uma' : n === 1 ? 'Enviar 1 mensagem' : todas ? `Aprovar e enviar todas (${n})` : `Enviar as ${n} aprovadas`}</button>
+        <small>{sit.exemplo ? 'Demonstração: nenhum e-mail sai de verdade.' : sit.gmail ? <>Por {sit.gmail.email} · leva {tempo(n * 75)} <button type="button" className="pr-link" onClick={() => setFolha('trocar')}>trocar</button></> : 'Saem sozinhas pelo seu Gmail.'}</small></div>}
+    {folhas}
   </>);
 }
 
-function LigarGmail({ open, atual, onClose, onSit, onLigado }: { open: boolean; atual?: string; onClose: () => void; onSit: (s: Partial<Situacao>) => void; onLigado: () => void }) {
+/** liga o Gmail uma vez: pelo botão do Google ou, onde o servidor permite, pela senha de app */
+function LigarGmail({ open, enviar, atual, onClose, onSit, onLigado, onNaMao }: { open: boolean; enviar?: { id: string; n: number }; atual?: string; onClose: () => void; onSit: (s: Partial<Situacao>) => void; onLigado: () => void; onNaMao: () => void }) {
   const [email, setEmail] = useState(''), [senha, setSenha] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  const [via, setVia] = useState<{ google: boolean; senha: boolean } | null>(null);
+  useEffect(() => { if (open) { setMsg(''); void caminhosDeEnvio().then(setVia).catch((e) => { setVia({ google: false, senha: false }); setMsg(e instanceof Error ? e.message : String(e)); }); } }, [open]);
+  // no app instalado o Google abre por cima, em outra janela: fica olhando até a conta ligar
+  const [espera, setEspera] = useState(false);
+  useEffect(() => {
+    if (!open || !espera) return;
+    const t = setInterval(() => { void verProspeccao().then((s) => { if (s.gmail && s.gmail.email !== atual) { setEspera(false); toast.ok('Gmail ligado!'); onClose(); window.dispatchEvent(new Event('pageshow')); } }).catch(() => undefined); }, 3000);
+    return () => clearInterval(t);
+  }, [open, espera]); // eslint-disable-line react-hooks/exhaustive-deps
+  const n = enviar?.n ?? 0, depois = !enviar ? '' : n === 1 ? ' A mensagem sai sozinha.' : ` As ${n} mensagens saem sozinhas.`;
+  const google = async () => { setBusy(true); setMsg(''); try { const { url } = await entrarComGoogle(enviar?.id); setEspera(true); location.href = url; setTimeout(() => setBusy(false), 4000); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); } };
   const ligar = async () => {
     setBusy(true); setMsg('');
-    try { const s = await conectarGmail(email, senha); onSit({ gmail: s.gmail }); setSenha(''); toast.ok('Gmail ligado!'); if (await confirmDialog('Gmail ligado! Quer enviar as mensagens agora?', { okLabel: 'Enviar agora' })) onLigado(); else onClose(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    try { const s = await conectarGmail(email, senha); onSit({ gmail: s.gmail }); setSenha(''); toast.ok('Gmail ligado!'); if (enviar) onLigado(); else onClose(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
+  const comSenha = (<div className="col" style={{ gap: 14 }}>
+    <p className="text2">O Google cria uma senha especial só para este app. A sua senha normal não serve e ninguém precisa dela.</p>
+    <ol className="pr-guia">
+      <li><span>1</span><div><b>Ligue a verificação em duas etapas</b><a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noreferrer">Abrir no Google <ExternalLink size={13} /></a></div></li>
+      <li><span>2</span><div><b>Crie a senha de app</b><small>Escreva o nome CVS e toque em Criar. Copie as 16 letras.</small><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Abrir senhas de app <ExternalLink size={13} /></a></div></li>
+      <li><span>3</span><div><b>Cole aqui</b></div></li>
+    </ol>
+    <Field label="Seu Gmail"><input className="input" type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" value={email} onChange={(e) => setEmail(e.target.value.trim())} placeholder="voce@gmail.com" /></Field>
+    <Field label="Senha de app (16 letras)"><input className="input" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="abcd efgh ijkl mnop" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} /></Field>
+    <button className="btn primary verde grande" disabled={busy || !email || !senha} onClick={() => void ligar()}>{busy ? <Espera id="gmail" segundos={5} texto="Testando" curto /> : enviar ? 'Ligar e enviar' : 'Testar e ligar'}</button>
+  </div>);
   return (
-    <Modal open={open} onClose={onClose} title="Ligar o seu Gmail" footer={<><button className="btn ghost" onClick={onClose}>Agora não</button><button className="btn primary verde" disabled={busy || !email || !senha} onClick={() => void ligar()}>{busy ? <Espera id="gmail" segundos={5} texto="Testando" curto /> : 'Testar e ligar'}</button></>}>
+    <Modal open={open} onClose={onClose} title={atual ? 'Trocar de Gmail' : 'Falta só entrar no Gmail'}>
       <div className="col" style={{ gap: 14 }}>
-        <p className="text2">O Google cria uma senha especial só para este app. A sua senha normal não serve e ninguém precisa dela.</p>
-        <ol className="pr-guia">
-          <li><span>1</span><div><b>Ligue a verificação em duas etapas</b><a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noreferrer">Abrir no Google <ExternalLink size={13} /></a></div></li>
-          <li><span>2</span><div><b>Crie a senha de app</b><small>Escreva o nome CVS e toque em Criar. Copie as 16 letras.</small><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Abrir senhas de app <ExternalLink size={13} /></a></div></li>
-          <li><span>3</span><div><b>Cole aqui</b></div></li>
-        </ol>
-        <Field label="Seu Gmail"><input className="input" type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" value={email} onChange={(e) => setEmail(e.target.value.trim())} placeholder="voce@gmail.com" /></Field>
-        <Field label="Senha de app (16 letras)"><input className="input" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="abcd efgh ijkl mnop" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} /></Field>
+        {!via ? <Espera id="envio" segundos={4} texto="Abrindo" />
+          : via.google ? <>
+            <p className="pr-passo1">Escolha a sua conta e toque em <b>Permitir</b>.{depois}</p>
+            <button type="button" className="btn-google" disabled={busy} onClick={() => void google()}>{G} {busy ? 'Abrindo o Google…' : 'Entrar com o Google'}</button>
+            <p className="small text2">🔒 Só peço permissão para enviar. Não leio os seus e-mails. É uma vez só.</p>
+            <details className="pr-ajuda"><summary>Apareceu “O Google não verificou este app”?</summary><p>É normal em app novo. Toque em <b>Avançado</b> e depois em <b>Acessar</b>. Deixe marcada a caixinha de enviar e-mails.</p></details>
+            {via.senha && <details className="pr-ajuda"><summary>Prefiro usar uma senha de app</summary>{comSenha}</details>}</>
+          : via.senha ? comSenha
+          : <><p className="pr-passo1">O envio automático ainda não foi ligado neste servidor. Fale com quem te passou o app: é rápido e vale para sempre.</p></>}
         {msg && <p className="small" style={{ color: 'var(--bad)' }}>{msg}</p>}
-        <p className="small text2">🔒 Fica guardada com cadeado no servidor. São no máximo 40 envios por dia, para proteger a sua conta. Você pode apagar a senha no Google quando quiser.</p>
+        {via && enviar && <button type="button" className="pr-link" onClick={onNaMao}>{via.google || via.senha ? 'Prefiro enviar eu mesmo, uma por uma' : 'Enquanto isso, enviar eu mesmo, uma por uma'}</button>}
         {atual && <button type="button" className="pr-link" onClick={async () => { try { const s = await desligarGmail(); onSit({ gmail: s.gmail }); toast.ok('Gmail desligado.'); onClose(); } catch (e) { erroDe(e); } }}>Desligar {atual}</button>}
+        <p className="small text2">São no máximo 40 envios por dia, para proteger a sua conta.</p>
       </div>
     </Modal>
   );

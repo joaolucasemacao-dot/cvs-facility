@@ -7,6 +7,8 @@
 - O cliente da revenda só vê os agentes que contratou (`planoCliente()` / `temNoPlano()`), inclusive nas ilustrações. Única exceção: o Sherlock é o rosto da Prospecção em todos os planos.
 - Nunca mostre nome de ícone como texto. Emoji de verdade ou nada.
 - Agentes entregam só o que foi pedido, em poucas frases. Nada inventado.
+- Sherlock da Prospecção: em 3D (`public/sherlock`, tocado por `src/components/SherlockVivo.tsx`). Durante a busca ele anda sem parar; só para um instante para comemorar quando acha.
+- Envio da prospecção: "Entrar com o Google" (`server/google.ts`, só a permissão de enviar) e um botão que aprova e envia todas. Ver uma por uma é opcional. A senha de app (SMTP) é o segundo caminho, porque servidor grátis bloqueia.
 - Prospecção: só e-mails publicados pela própria empresa ou uma lista de quem já conhece o cliente. Toda mensagem leva identificação e a saída ("sair"). Limite de 40 por dia. O e-mail é detalhado e profissional, montado com o que a empresa contou no começo (`src/lib/prospeccao.ts`).
 - Créditos: 1 crédito = US$ 0,001 (`src/lib/creditos.ts`). Sem créditos, a inteligência do cliente para no servidor.
 - Repositório público: nunca grave chaves, senhas ou dados pessoais.

@@ -2,7 +2,7 @@
 // Fontes: mapa aberto (OpenStreetMap) + busca na internet do Claude (com créditos). O e-mail só entra se estiver publicado pela própria empresa.
 import { createHash, randomBytes } from 'node:crypto';
 import { promises as dns } from 'node:dns';
-import { isIP } from 'node:net';
+import { connect, isIP } from 'node:net';
 import Anthropic from '@anthropic-ai/sdk';
 import nodemailer from 'nodemailer';
 import { alvoDe, ALVOS, bannerValido, dominio, emailHtml, emailsDoTexto, emailValido, escolherEmail, GRATIS, ideiaPadrao, lerLista, mensagemPadrao, POR_DIA, quemDe, raizDominio, regrasDaMensagem, rodape, TRABALHANDO, type Banner, type Busca, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../src/lib/prospeccao.ts';
@@ -11,6 +11,7 @@ import { fichaTexto } from '../src/lib/atendimento.ts';
 import type { Deps } from './app.ts';
 import { registrarConsumo, type Uso } from './consumo.ts';
 import { cifrar, decifrar } from './credenciais.ts';
+import { desligarDoGoogle, enviarPeloGoogle, ErroGoogle, googlePronto, pedirConta } from './google.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 import { notificar } from './push.ts';
 import { readState } from './state.ts';
@@ -22,6 +23,10 @@ export const rede = {
   temCorreio: async (d: string) => { try { return (await dns.resolveMx(d)).some((m) => m.exchange); } catch (e) { return ['ENOTFOUND', 'ENODATA', 'ESERVFAIL'].includes((e as { code?: string }).code ?? '') ? false : null; } },
   correio: { host: 'smtp.gmail.com', port: 465, secure: true },
   esperaMs: 2500,
+  /** tempo para a pessoa se arrepender antes de sair o primeiro e-mail */
+  folgaMs: 8000,
+  /** o servidor consegue falar com o Gmail pela porta de e-mail? (servidor grátis costuma bloquear) */
+  portaAberta: () => new Promise<boolean>((ok) => { const s = connect({ host: 'smtp.gmail.com', port: 465, timeout: 5000 }); const fim = (v: boolean) => { s.destroy(); ok(v); }; s.once('connect', () => fim(true)); s.once('timeout', () => fim(false)); s.once('error', () => fim(false)); }),
   mapas: ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
   lidos: new Map<string, { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } }[]>(),
 };
@@ -65,7 +70,8 @@ export function registerProspeccao(router: Router, deps: Deps) {
   const kv = (k: string) => (db.prepare('SELECT valor FROM kv WHERE chave = ?').get(k) as { valor: string } | undefined)?.valor;
   const guardar = (k: string, v: string) => { db.prepare('INSERT INTO kv (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').run(k, v); };
   const banner = (): Banner | null => { try { return JSON.parse(kv('prospec-banner') ?? 'null') as Banner | null; } catch { return null; } };
-  const gmail = (): { email: string; senha: string } | null => {
+  type Conta = { email: string; senha?: string; refresh?: string };
+  const gmail = (): Conta | null => {
     const r = db.prepare("SELECT valor FROM kv WHERE chave = 'gmail'").get() as { valor: string } | undefined;
     try { return r ? JSON.parse(decifrar(cofre(), r.valor) ?? 'null') : null; } catch { return null; }
   };
@@ -334,7 +340,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
   const problema = (e: unknown): { texto: string; parar: boolean } => {
     const x = e as { code?: string; responseCode?: number };
     if (x.code === 'EAUTH' || x.responseCode === 535 || x.responseCode === 534) return { texto: 'O Gmail não aceitou a senha de app. Confira as 16 letras ou crie outra.', parar: true };
-    if (['ETIMEDOUT', 'ESOCKET', 'ECONNREFUSED', 'ECONNECTION', 'EDNS', 'ENETUNREACH'].includes(x.code ?? '')) return { texto: 'O servidor não conseguiu falar com o Gmail. No servidor grátis esse envio é bloqueado; use o envio com um toque ou o servidor pago.', parar: true };
+    if (['ETIMEDOUT', 'ESOCKET', 'ECONNREFUSED', 'ECONNECTION', 'EDNS', 'ENETUNREACH'].includes(x.code ?? '')) return { texto: 'O servidor não conseguiu falar com o Gmail. No servidor grátis esse envio é bloqueado; use o botão Entrar com o Google.', parar: true };
     if (x.responseCode === 550 && /limit|quota/i.test(String((e as Error).message))) return { texto: 'O Gmail avisou que o limite de envios do dia acabou. Continua amanhã.', parar: true };
     return { texto: 'O Gmail recusou este endereço.', parar: false };
   };
@@ -352,20 +358,25 @@ export function registerProspeccao(router: Router, deps: Deps) {
         if (!c) { terminar(b); continue; }
         if (!g) { passo(b, { etapa: 'escritos', recado: 'Conecte o Gmail para continuar.' }); continue; }
         if (enviadosHoje() >= POR_DIA) { const d = new Date(agora); d.setHours(24, 5 + 60 * 8, 0, 0); passo(b, { proximoEm: d.getTime(), recado: `Já foram ${POR_DIA} hoje. Continuo amanhã de manhã, para o Gmail não bloquear você.` }); continue; }
-        if (pediuSair(c.email)) { c.estado = 'falhou'; c.erro = 'pediu para não receber'; salvar(b); continue; }
+        if (pediuSair(c.email)) { c.estado = 'falhou'; c.marcado = false; c.erro = 'pediu para não receber'; salvar(b); continue; }
         const q = quem(), bn = banner();
         try {
-          const t = transporte(g);
-          await t.sendMail({ from: { name: q.empresa, address: g.email }, to: c.email, subject: c.assunto, text: c.texto + rodape(q), html: emailHtml(c.texto, q, bn ? { img: 'cid:banner', onde: bn.onde } : undefined), attachments: bn ? [{ filename: `banner.${bn.imagem.startsWith('data:image/png') ? 'png' : 'jpg'}`, path: bn.imagem, cid: 'banner', contentDisposition: 'inline' as const }] : [], headers: { 'List-Unsubscribe': `<mailto:${g.email}?subject=sair>` } });
-          t.close();
+          const carta = { from: { name: q.empresa, address: g.email }, to: c.email, subject: c.assunto, text: c.texto + rodape(q), html: emailHtml(c.texto, q, bn ? { img: 'cid:banner', onde: bn.onde } : undefined), attachments: bn ? [{ filename: `banner.${bn.imagem.startsWith('data:image/png') ? 'png' : 'jpg'}`, path: bn.imagem, cid: 'banner', contentDisposition: 'inline' as const }] : [], headers: { 'List-Unsubscribe': `<mailto:${g.email}?subject=sair>` } };
+          if (g.refresh) {
+            const pronta = await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' }).sendMail(carta);
+            await enviarPeloGoogle(config, { email: g.email, refresh: g.refresh }, pronta.message as Buffer, fetch);
+          } else { const t = transporte({ email: g.email, senha: g.senha ?? '' }); try { await t.sendMail(carta); } finally { t.close(); } }
           c.estado = 'enviado'; c.enviadoEm = new Date().toISOString();
           db.prepare('INSERT INTO prospec_email (email, dia) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET dia = excluded.dia').run(c.email, hoje());
           b.recado = '';
         } catch (e) {
-          const p = problema(e);
+          if (e instanceof ErroGoogle && e.tentarDepois) { passo(b, { proximoEm: agora + 90_000, recado: `${e.message} Já tento de novo.` }); continue; }
+          if (e instanceof ErroGoogle && e.desligar) db.prepare("DELETE FROM kv WHERE chave = 'gmail'").run();
+          const p = e instanceof ErroGoogle ? { texto: e.message, parar: e.parar } : problema(e);
           if (p.parar) { for (const x of b.contatos) if (x.estado === 'fila') x.estado = 'escrito'; passo(b, { etapa: 'escritos', recado: p.texto }); log('prospeccao', `Envio parou: ${(e as Error).message}`); continue; }
-          c.estado = 'falhou'; c.erro = p.texto;
+          c.estado = 'falhou'; c.marcado = false; c.erro = p.texto;
         }
+        if (b.etapa !== 'enviando') { salvar(b); continue; } // pausou enquanto este saía
         const resta = b.contatos.filter((x) => x.estado === 'fila').length;
         b.proximoEm = agora + 45_000 + Math.random() * 40_000; b.restaS = resta * 75;
         const ida = b.contatos.filter((x) => x.estado === 'enviado' || x.estado === 'falhou').length;
@@ -411,7 +422,23 @@ export function registerProspeccao(router: Router, deps: Deps) {
     log('prospeccao', 'Gmail conectado.');
     send(res, 200, situacao());
   });
-  router.add('DELETE', '/api/prospeccao/gmail', ({ res }) => { db.prepare("DELETE FROM kv WHERE chave = 'gmail'").run(); send(res, 200, situacao()); });
+  // por onde dá para enviar: o botão do Google e/ou a senha de app
+  let porta: { ok: boolean; ate: number } | null = null;
+  router.add('GET', '/api/prospeccao/envio', async ({ res }) => {
+    if (!porta || porta.ate < Date.now()) porta = { ok: await rede.portaAberta(), ate: Date.now() + 30 * 60_000 };
+    send(res, 200, { google: googlePronto(config), senha: porta.ok });
+  });
+  // "Entrar com o Google": se a pessoa já aprovou as mensagens, elas começam a sair assim que a conta é ligada
+  router.add('POST', '/api/prospeccao/google', async ({ req, res }) => {
+    const { enviar } = await readJson<{ enviar?: string }>(req);
+    if (enviar) ler(enviar);
+    const { url, cookie } = pedirConta(config, quem().empresa, (c) => {
+      guardar('gmail', cifrar(cofre(), JSON.stringify(c)));
+      if (enviar) { try { comecarEnvio(ler(enviar)); } catch (e) { log('prospeccao', `Depois de ligar o Google: ${(e as Error).message}`); } }
+    });
+    res.setHeader('Set-Cookie', cookie); send(res, 200, { url });
+  });
+  router.add('DELETE', '/api/prospeccao/gmail', async ({ res }) => { const g = gmail(); if (g?.refresh) void desligarDoGoogle({ email: g.email, refresh: g.refresh }, fetch); db.prepare("DELETE FROM kv WHERE chave = 'gmail'").run(); send(res, 200, situacao()); });
   router.add('GET', '/api/prospeccao/ideia', async ({ res }) => send(res, 200, await ideia()));
   router.add('PUT', '/api/prospeccao/banner', async ({ req, res }) => {
     const p = await readJson<{ imagem?: unknown; onde?: unknown }>(req, 1_400_000), atual = banner();
@@ -449,20 +476,19 @@ export function registerProspeccao(router: Router, deps: Deps) {
     // mandou pelo próprio Gmail, com um toque
     if (p.enviado && c.estado !== 'enviado') { c.estado = 'enviado'; c.enviadoEm = new Date().toISOString(); db.prepare('INSERT INTO prospec_email (email, dia) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET dia = excluded.dia').run(c.email, hoje()); }
     if (p.sair) { c.marcado = false; c.chance = 'fora'; c.motivo = 'pediu para não receber'; if (c.estado === 'fila') c.estado = 'escrito'; db.prepare('INSERT INTO prospec_email (email, sair) VALUES (?, 1) ON CONFLICT(email) DO UPDATE SET sair = 1').run(c.email); }
-    if (b.etapa === 'escritos' && b.contatos.every((x) => !x.marcado || x.estado === 'enviado')) b.etapa = 'feito';
+    if (b.etapa === 'escritos' && b.contatos.some((x) => x.estado === 'enviado') && b.contatos.every((x) => !x.marcado || x.estado === 'enviado')) b.etapa = 'feito';
     salvar(b); send(res, 200, b);
   });
-  router.add('POST', '/api/prospeccao/:id/enviar', ({ res, params }) => {
-    const b = ler(params.id);
-    if (b.etapa !== 'escritos') throw new HttpError(409, 'Escreva as mensagens primeiro.');
+  function comecarEnvio(b: Busca) {
+    if (b.etapa !== 'escritos' && b.etapa !== 'feito') throw new HttpError(409, 'Escreva as mensagens primeiro.'); // depois de enviar umas, dá para aprovar as que sobraram
     if (!gmail()) throw new HttpError(409, 'Conecte o seu Gmail primeiro.');
     const v = b.contatos.filter((c) => c.marcado && (c.estado === 'escrito' || c.estado === 'falhou') && c.chance !== 'fora');
-    if (!v.length) throw new HttpError(400, 'Não há mensagem para enviar.');
+    if (!v.length) throw new HttpError(400, 'Escolha pelo menos uma mensagem para enviar.');
     for (const c of v) { c.estado = 'fila'; delete c.erro; }
-    passo(b, { etapa: 'enviando', progresso: 2, restaS: v.length * 75, recado: '', proximoEm: 0 });
-    void tique();
-    send(res, 200, b);
-  });
+    passo(b, { etapa: 'enviando', progresso: 2, restaS: v.length * 75, recado: '', proximoEm: Date.now() + rede.folgaMs });
+    if (rede.folgaMs) setTimeout(() => void tique(), rede.folgaMs + 200).unref(); else void tique();
+  }
+  router.add('POST', '/api/prospeccao/:id/enviar', ({ res, params }) => { const b = ler(params.id); comecarEnvio(b); send(res, 200, b); });
   router.add('POST', '/api/prospeccao/:id/parar', ({ res, params }) => {
     const b = ler(params.id);
     if (b.etapa === 'enviando') { for (const c of b.contatos) if (c.estado === 'fila') c.estado = 'escrito'; passo(b, { etapa: 'escritos', recado: 'Envio pausado. Nada mais sai até você mandar.' }); }

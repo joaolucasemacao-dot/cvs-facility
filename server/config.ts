@@ -24,6 +24,8 @@ export interface Config {
   /** Muse Image (Meta Model API): gerador de imagens principal da Jesse quando tem chave */
   muse?: { key: string; base: string; modelo: string };
   // (a cobrança do Muse é da conta da Meta: museEstado.parado guarda quando ela recusou)
+  /** "Entrar com o Google": envia pelo Gmail de cada empresa. volta = endereço cadastrado no Google Cloud (um só, no servidor principal) */
+  google?: { id: string; secret: string; readonly volta: string };
   timezone: string;
   /** servidor de demonstração (plano grátis, sem disco): cria clientes de exemplo e deixa o painel restaurar os que sumiram */
   demo?: boolean;
@@ -46,7 +48,7 @@ function parseExtra(raw: string): Record<string, unknown> {
 
 export function loadConfig(): Config {
   const focusEnv = env('FOCUS_AMBIENTE', 'homologacao') === 'producao' ? 'producao' : 'homologacao';
-  return {
+  const c: Config = {
     port: Number(env('PORT', '8787')) || 8787,
     dataDir: env('DATA_DIR', './data'),
     // no Render, RENDER_EXTERNAL_URL já vem preenchido com o endereço do servidor
@@ -83,6 +85,8 @@ export function loadConfig(): Config {
     timezone: env('TZ', 'America/Sao_Paulo'),
     demo: env('DEMO') === '1',
   };
+  c.google = { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), get volta() { return c.publicUrl ? `${c.publicUrl}/api/google/volta` : ''; } };
+  return c;
 }
 
 export function validateConfig(c: Config): string[] {

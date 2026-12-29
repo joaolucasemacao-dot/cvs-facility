@@ -102,6 +102,11 @@ export function configDoCliente(principal: Config, l: Linha): Config {
       get key() { return principal.muse?.key ?? ''; }, set key(_v: string) { /* revenda */ },
       base: principal.muse?.base ?? 'https://api.meta.ai/v1', modelo: principal.muse?.modelo ?? 'muse-image-2.0',
     },
+    google: {
+      get id() { return principal.google?.id ?? ''; }, set id(_v: string) { /* revenda */ },
+      get secret() { return principal.google?.secret ?? ''; }, set secret(_v: string) { /* revenda */ },
+      get volta() { return principal.google?.volta ?? ''; },
+    },
     timezone: principal.timezone,
     agentes,
     cliente: { id: l.id, nome: l.nome },

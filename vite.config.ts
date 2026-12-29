@@ -12,7 +12,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/favicon.png', 'icons/apple-touch-icon.png', 'brand/*.svg', 'agents/sherlock-corpo.webp'],
+      includeAssets: ['icons/favicon.png', 'icons/apple-touch-icon.png', 'brand/*.svg', 'agents/sherlock-corpo.webp', 'sherlock/parado-olhar.webp'],
       manifest: {
         name: 'CVS Facility',
         short_name: 'CVS Facility',
@@ -34,6 +34,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js'],
+        navigateFallbackDenylist: [/^\/api\//], // a volta do "Entrar com o Google" é do servidor
         importScripts: ['push-sw.js'], // notificações do Joe (public/push-sw.js)
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }

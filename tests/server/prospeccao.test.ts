@@ -7,7 +7,7 @@ import { putState } from '../../server/state.ts';
 import type { Busca } from '../../src/lib/prospeccao.ts';
 
 process.env.NODE_ENV = 'test';
-rede.esperaMs = 0;
+rede.esperaMs = 0; rede.folgaMs = 0; rede.portaAberta = async () => false;
 rede.enderecos = async (h) => (h.includes('interno') ? ['10.0.0.5'] : ['203.0.113.9']);
 rede.temCorreio = async (d) => (d === 'morto.com.br' ? false : d === 'duvida.com.br' ? null : true);
 
@@ -192,4 +192,74 @@ test('cidade pequena: primeiro as empresas da cidade pedida, depois as vizinhas 
     for (let i = 0; i < 60 && !['prontos', 'erro'].includes(b.etapa); i++) { await new Promise((r) => setTimeout(r, 50)); b = await (await s.api(`/api/prospeccao/${b.id}`)).json(); }
     assert.deepEqual(b.contatos.map((c: { nome: string; km?: number }) => [c.nome, c.km]), [['Daqui', undefined], ['Vizinha', 22], ['Longe', 44]]);
   } finally { rede.lidos.clear(); await s.close(); }
+});
+
+test('Entrar com o Google: aprova todas, liga a conta e as mensagens saem sozinhas', async () => {
+  const visitados: string[] = [], base = mundo(visitados), cartas: string[] = [];
+  let recusa: { s: number; j: unknown } | null = null, escopo = 'openid email https://www.googleapis.com/auth/gmail.send', renovou = 0, recusaChave = false;
+  const jwt = `x.${Buffer.from(JSON.stringify({ email: 'Loja@Gmail.com' })).toString('base64url')}.x`;
+  const G = { id: 'abc123456789.apps.googleusercontent.com', secret: 'GOCSPX-segredo-de-teste-1', volta: 'https://cvs.example.com/api/google/volta' };
+  const s = await start({ anthropic: { key: '', base: '' }, google: G }, ((c: { url: string; body: string }) => {
+    if (c.url === 'https://oauth2.googleapis.com/token') { const q = new URLSearchParams(c.body); if (q.get('code') === '4/teste') return json({ error: recusaChave ? 'invalid_client' : 'invalid_grant' }, 400); if (q.get('grant_type') === 'refresh_token') renovou++; return json(q.get('code') ? { access_token: 'a', refresh_token: 'segredo-refresh', scope: escopo, id_token: jwt } : { access_token: `passe${renovou}`, expires_in: 3600 }); }
+    if (c.url.endsWith('/revoke')) return json({});
+    if (c.url.includes('gmail.googleapis.com')) { if (recusa) { const x = recusa; recusa = null; return json(x.j, x.s); } cartas.push(Buffer.from(JSON.parse(c.body).raw, 'base64url').toString('utf8')); return json({ id: '1' }); }
+    return base(c);
+  }) as never);
+  const post = (p: string, b: unknown = {}, method = 'POST') => s.api(p, { method, body: JSON.stringify(b) });
+  const ver = async (id: string) => (await (await s.api(`/api/prospeccao/${id}`)).json()) as Busca;
+  const tique = (t: number) => (s.app as unknown as { tiqueProspeccao: (t: number) => Promise<void> }).tiqueProspeccao(t);
+  const entrar = async (enviar?: string) => { const r = await post('/api/prospeccao/google', { enviar }); const { url } = await r.json(); return { u: new URL(url), cookie: r.headers.get('set-cookie')!.split(';')[0] }; };
+  try {
+    rede.lidos.clear();
+    assert.deepEqual(await (await s.api('/api/prospeccao/envio')).json(), { google: true, senha: false });
+    recusaChave = true; assert.equal((await post('/api/google/testar')).status, 400, 'chave errada'); recusaChave = false;
+    assert.equal((await post('/api/google/testar')).status, 200);
+    const { id } = await (await post('/api/prospeccao', { tipo: 'empresa', alvo: 'Escritórios e empresas', cidade: 'Santos, SP', quantos: 10, oferta: 'fazemos sites' })).json() as Busca;
+    await until(async () => (await ver(id)).etapa === 'prontos');
+    await post(`/api/prospeccao/${id}/escrever`, {});
+    await until(async () => (await ver(id)).etapa === 'escritos');
+    // tirar uma da lista não encerra a busca
+    const fora = (await ver(id)).contatos.find((c) => c.email === 'contato@duvida.com.br')!;
+    assert.equal((await (await post(`/api/prospeccao/${id}/contato/${fora.id}`, { marcado: false }, 'PUT')).json() as Busca).etapa, 'escritos');
+
+    const e1 = await entrar(id);
+    assert.equal(e1.u.origin, 'https://accounts.google.com'); assert.equal(e1.u.searchParams.get('redirect_uri'), G.volta); assert.equal(e1.u.searchParams.get('access_type'), 'offline'); assert.ok(!e1.u.href.includes(G.secret));
+    const st = e1.u.searchParams.get('state')!;
+    // voltou por outro navegador: pede para confirmar e ainda não liga nada
+    const conf = await (await fetch(`${s.url}/api/google/volta?state=${st}&code=c1`)).text();
+    assert.match(conf, /Confirmar/); assert.equal((await (await s.api('/api/prospeccao')).json()).gmail, null);
+    // sem a caixinha de enviar marcada
+    escopo = 'openid email';
+    assert.match(await (await fetch(`${s.url}/api/google/volta`, { method: 'POST', body: `state=${st}` })).text(), /caixinha/);
+    assert.equal((await (await s.api('/api/prospeccao')).json()).gmail, null);
+    escopo += ' https://www.googleapis.com/auth/gmail.send';
+    assert.equal((await fetch(`${s.url}/api/google/volta?state=${st}&code=c1`)).status, 410, 'o pedido só vale uma vez');
+
+    const e2 = await entrar(id);
+    const ok = await fetch(`${s.url}/api/google/volta?state=${e2.u.searchParams.get('state')}&code=c2`, { headers: { cookie: e2.cookie } });
+    assert.match(await ok.text(), /Gmail ligado/);
+    const sit = await (await s.api('/api/prospeccao')).json();
+    assert.deepEqual(sit.gmail, { email: 'loja@gmail.com' }); assert.ok(!JSON.stringify(sit).includes('refresh'));
+    assert.ok(!JSON.stringify(s.db.prepare('SELECT * FROM kv').all()).includes('segredo-refresh'), 'guardada cifrada');
+    // já tinha aprovado: a primeira sai sem nenhum outro toque
+    await until(() => cartas.length === 1);
+    assert.match(cartas[0], /From: .*<loja@gmail.com>/); assert.match(cartas[0], /List-Unsubscribe/);
+    let agora = Date.now() + 200_000;
+    recusa = { s: 503, j: {} }; await tique(agora);
+    assert.equal((await ver(id)).etapa, 'enviando', 'Google fora do ar: espera e tenta de novo'); assert.equal(cartas.length, 1);
+    recusa = { s: 401, j: {} }; await tique(agora += 200_000); assert.equal(cartas.length, 2, 'passe vencido: renova e envia');
+    await tique(agora += 200_000);
+    const b = await ver(id);
+    assert.equal(cartas.length, 3); assert.equal(b.etapa, 'feito'); assert.equal(b.contatos.find((c) => c.id === fora.id)!.estado, 'escrito', 'a desmarcada não saiu');
+    // depois de terminar, ainda dá para aprovar a que sobrou
+    await post(`/api/prospeccao/${id}/contato/${fora.id}`, { marcado: true }, 'PUT');
+    assert.equal((await post(`/api/prospeccao/${id}/enviar`)).status, 200); await until(() => cartas.length === 4);
+    await post('/api/prospeccao/gmail', {}, 'DELETE');
+    assert.equal((await (await s.api('/api/prospeccao')).json()).gmail, null);
+  } finally { rede.lidos.clear(); await s.close(); }
+});
+
+test('sem a chave do Google no servidor, o app avisa em vez de abrir uma página com erro', async () => {
+  const s = await start({}, () => undefined);
+  try { assert.equal((await s.api('/api/prospeccao/google', { method: 'POST', body: '{}' })).status, 503); assert.equal((await (await s.api('/api/google')).json()).pronto, false); } finally { await s.close(); }
 });

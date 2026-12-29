@@ -177,6 +177,52 @@ function LigarMuse({ onLigado }: { onLigado: () => void }) {
   );
 }
 
+const GOOGLE = 'cvs-demo-google';
+/** "Entrar com o Google" dos clientes: o dono da revenda cria a chave uma vez e todos enviam pelo próprio Gmail. */
+function LigarGoogle({ demo, ondeChave, copiar }: { demo: boolean; ondeChave?: string; copiar: (t: string, ok?: string) => void }) {
+  const [g, setG] = useState<{ pronto: boolean; volta: string } | null>(null), [id, setId] = useState(''), [chave, setChave] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [ok, setOk] = useState(false);
+  const mandar = (v: { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECRET: string }) => cApi('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: v }) });
+  useEffect(() => { void (async () => {
+    let x = await cApi<{ pronto: boolean; volta: string }>('/api/google');
+    const k = localStorage.getItem(GOOGLE);
+    if (!x.pronto && k) { await mandar(JSON.parse(k)); x = await cApi('/api/google'); } // o servidor grátis esquece quando dorme
+    setG(x);
+  })().catch(() => undefined); }, []);
+  const ligar = async () => {
+    setBusy(true); setMsg('');
+    const v = { GOOGLE_CLIENT_ID: id.trim(), GOOGLE_CLIENT_SECRET: chave.trim() };
+    try {
+      await mandar(v); await cApi('/api/google/testar', { method: 'POST' });
+      if (demo) { try { localStorage.setItem(GOOGLE, JSON.stringify(v)); } catch { /* sem espaço */ } }
+      setG(await cApi('/api/google')); setOk(true); setId(''); setChave(''); toast.ok('Envio automático ligado para todos os clientes!');
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  if (!g) return null;
+  const abrir = (href: string, t: string) => <a href={href} target="_blank" rel="noreferrer">{t}</a>;
+  return (
+    <details className={cls('cerebro muse', g.pronto && 'ligado')} open={!!msg || undefined}><summary><span aria-hidden>✉️</span><span className="grow"><b>Envio automático pelo Gmail</b><small>{g.pronto ? 'Funcionando para todos os clientes' : 'Falta ligar: leva uns 10 minutos, uma vez só'}</small></span></summary>
+      <div className="col" style={{ gap: 12 }}>
+        <p>Com isto, o cliente toca em <b>Entrar com o Google</b> e a prospecção envia todas as mensagens sozinha. O Google não cobra por isso.</p>
+        {(!g.pronto || !ok) && <><ol>
+          <li>{abrir('https://console.cloud.google.com/projectcreate', 'Crie um projeto no Google')} com o nome <b>CVS Facility</b>.</li>
+          <li>{abrir('https://console.cloud.google.com/apis/library/gmail.googleapis.com', 'Abra a Gmail API')} e toque em <b>Ativar</b>.</li>
+          <li>{abrir('https://console.cloud.google.com/auth/overview', 'Abra a tela de permissão')}, toque em <b>Começar</b>, escreva o nome do app e o seu e-mail e escolha <b>Externo</b>. Depois, em {abrir('https://console.cloud.google.com/auth/audience', 'Público-alvo')}, toque em <b>Publicar app</b>. Sem isso, o Gmail desliga a cada 7 dias.</li>
+          <li>{abrir('https://console.cloud.google.com/auth/clients', 'Abra Clientes')}, toque em <b>Criar cliente</b>, escolha <b>Aplicativo da Web</b> e, em <b>URIs de redirecionamento autorizados</b>, cole este endereço:<br /><button type="button" className="copiavel" onClick={() => copiar(g.volta, 'Endereço copiado.')}>{g.volta || 'o servidor ainda não tem endereço público'}</button></li>
+          <li>Toque em <b>Criar</b> e cole aqui o <b>ID do cliente</b> e a <b>Chave secreta</b>.</li>
+        </ol>
+        <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); void ligar(); }}>
+          <input className="input" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="….apps.googleusercontent.com" aria-label="ID do cliente do Google" value={id} onChange={(e) => setId(e.target.value)} />
+          <input className="input" type="password" autoComplete="off" placeholder="GOCSPX-…" aria-label="Chave secreta do Google" value={chave} onChange={(e) => setChave(e.target.value)} />
+          <button className="btn primary grande" disabled={busy || !id.trim() || !chave.trim()}>{busy ? <Espera id="google" segundos={4} texto="Testando" curto /> : g.pronto ? 'Trocar a chave' : 'Testar e ligar'}</button>
+        </form></>}
+        {msg && <p className="small" style={{ color: 'var(--bad)' }}>{msg}</p>}
+        <details><summary className="small">O cliente vai ver um aviso do Google?</summary><p className="small">Sim, no começo: “O Google não verificou este app”. Ele toca em <b>Avançado</b> e <b>Acessar</b>. Nessa fase o Google aceita até 100 contas. Quando você tiver mais clientes, peça a verificação em {abrir('https://console.cloud.google.com/auth/verification', 'Central de verificação')}: o aviso e o limite somem.</p></details>
+        {demo && <details><summary className="small">Deixar ligado para sempre, mesmo quando o servidor grátis dormir</summary><p className="small">{ondeChave ? <>{abrir(ondeChave, 'Abra esta página do Render')} e crie </> : <>Nas variáveis do servidor, crie </>}<button type="button" className="copiavel" onClick={() => copiar('GOOGLE_CLIENT_ID', 'Nome copiado.')}>GOOGLE_CLIENT_ID</button> e <button type="button" className="copiavel" onClick={() => copiar('GOOGLE_CLIENT_SECRET', 'Nome copiado.')}>GOOGLE_CLIENT_SECRET</button> com os mesmos valores. No servidor grátis o cliente precisa entrar de novo no Google quando ele reinicia; no pago, não.</p></details>}
+      </div>
+    </details>
+  );
+}
+
 export function ClientesPage() {
   const [lista, setLista] = useState<Cliente[] | null>(null);
   const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string } | null>(null);
@@ -269,6 +315,7 @@ export function ClientesPage() {
       {info && (info.ia
         ? <div className="cerebro ligado"><span aria-hidden>🧠</span><div className="grow"><b>Inteligência ligada</b><p>Os agentes de todos os seus clientes já pensam e respondem com a sua conta do Claude.</p></div></div>
         : <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />)}
+      {info && <LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />}
       {info && <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />}
       {demo && <details className="pv-aviso"><summary>🧪 Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto e as conversas são apagadas. Os acessos deste painel voltam sozinhos quando você o abre. Para entregar a clientes de verdade, use o plano pago do Render.</p></details>}
       {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}

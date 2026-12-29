@@ -80,7 +80,14 @@ const local = {
     if (sair) Object.assign(c, { marcado: false, chance: 'fora', motivo: 'pediu para não receber' });
     return copia(b);
   },
-  async parar(id: string) { const b = achar(id); Object.assign(b, { etapa: 'erro', recado: 'Busca cancelada.' }); return copia(b); },
+  /** demonstração: mostra o envio acontecendo, sem mandar nada para ninguém */
+  async enviar(id: string) {
+    const b = achar(id), v = b.contatos.filter((c) => c.marcado && c.estado === 'escrito');
+    Object.assign(b, { etapa: 'enviando', progresso: 3, restaS: v.length * 2, recado: '' });
+    v.forEach((c, i) => setTimeout(() => { if (b.etapa !== 'enviando') return; c.estado = 'enviado'; Object.assign(b, { progresso: Math.round(((i + 1) / v.length) * 100), restaS: (v.length - i - 1) * 2 }); if (i === v.length - 1) b.etapa = 'feito'; }, (i + 1) * 2000));
+    return copia(b);
+  },
+  async parar(id: string) { const b = achar(id); Object.assign(b, b.etapa === 'enviando' ? { etapa: 'escritos', recado: 'Envio pausado.' } : { etapa: 'erro', recado: 'Busca cancelada.' }); return copia(b); },
   async apagar(id: string) { ex = ex.filter((b) => b.id !== id); },
 };
 /** o endereço .invalid é o da demonstração: lá a busca é um exemplo, feito dentro da página */
@@ -94,8 +101,12 @@ export const ideiaPronta = (): Ideia => { const a = getApp(); return ideiaPadrao
 export const ideiaDaEmpresa = async (): Promise<Ideia> => { if (!temServidor()) return ideiaPronta(); const i = await cApi<Ideia>('/api/prospeccao/ideia'); return { oferta: i.oferta || ideiaPronta().oferta, alvos: i.alvos?.length ? i.alvos : ideiaPronta().alvos }; };
 export const salvarBanner = (p: Partial<Banner>) => (temServidor() ? cApi<{ banner: Banner | null }>('/api/prospeccao/banner', env('PUT', p)) : local.banner(p));
 export const tirarBanner = () => (temServidor() ? cApi<{ banner: null }>('/api/prospeccao/banner', { method: 'DELETE' }) : local.banner(null));
-export const mudarContato = (id: string, cid: string, p: { assunto?: string; texto?: string; enviado?: boolean; sair?: boolean }) => (temServidor() ? cApi<Busca>(`/api/prospeccao/${id}/contato/${cid}`, env('PUT', p)) : local.contato(id, cid, p));
-export const enviarTodas = (id: string) => cApi<Busca>(`/api/prospeccao/${id}/enviar`, env('POST'));
+export const mudarContato = (id: string, cid: string, p: { assunto?: string; texto?: string; enviado?: boolean; sair?: boolean; marcado?: boolean }) => (temServidor() ? cApi<Busca>(`/api/prospeccao/${id}/contato/${cid}`, env('PUT', p)) : local.contato(id, cid, p));
+export const enviarTodas = (id: string) => (temServidor() ? cApi<Busca>(`/api/prospeccao/${id}/enviar`, env('POST')) : local.enviar(id));
+/** por onde este servidor consegue enviar: botão do Google e/ou senha de app */
+export const caminhosDeEnvio = () => cApi<{ google: boolean; senha: boolean }>('/api/prospeccao/envio');
+/** endereço do Google para a pessoa entrar; com `enviar`, as mensagens aprovadas saem assim que ela voltar */
+export const entrarComGoogle = (enviar?: string) => cApi<{ url: string }>('/api/prospeccao/google', env('POST', { enviar }));
 export const pararBusca = (id: string) => (temServidor() ? cApi<Busca>(`/api/prospeccao/${id}/parar`, env('POST')) : local.parar(id));
 export const apagarBusca = async (id: string) => { if (temServidor()) await cApi(`/api/prospeccao/${id}`, { method: 'DELETE' }); else await local.apagar(id); };
 export const conectarGmail = (email: string, senha: string) => cApi<Situacao>('/api/prospeccao/gmail', env('PUT', { email, senha }));

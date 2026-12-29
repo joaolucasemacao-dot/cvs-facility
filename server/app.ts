@@ -18,6 +18,7 @@ import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
 import { registerProspeccao } from './prospeccao.ts';
+import { registerGoogle } from './google.ts';
 import { registerCreditos, saldo } from './creditos.ts';
 import { transcrever } from './transcricao.ts';
 import { registerImagem } from './imagem.ts';
@@ -144,6 +145,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerAiProxy(router, deps);
   registerVoz(router, deps);
   registerPush(router, deps);
+  if (!config.cliente) registerGoogle(router, config, deps.fetch, deps.log);
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
