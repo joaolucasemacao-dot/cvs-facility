@@ -10,7 +10,7 @@ import { AudioTrainer, CommandBar } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
 import { exportICS, planMyDay, tasksFromSpeech, weekDays, type ExtractedTask } from '../../services/op';
 import { takePendingCommand } from '../../services/command';
-import { AGENTS } from '../../agents/registry';
+import { AGENTS, temNoPlano } from '../../agents/registry';
 import { friendlyError } from '../../lib/ai';
 import { cls, plural, waLink } from '../../lib/util';
 import { fmtDate, fromYMD, relativeDay, toYMD, WEEKDAYS_SHORT } from '../../lib/dates';
@@ -101,7 +101,7 @@ export function OpPage() {
       <AgentHero id="op" stats={[
         { label: 'compromissos hoje', value: events.filter((e) => e.status === 'confirmado' && e.start.startsWith(today)).length },
         { label: 'próximos', value: upcoming.length },
-        { label: nm('vindos do Joe'), value: upcoming.filter((e) => e.source === 'joe').length },
+        ...(temNoPlano('joe') ? [{ label: nm('vindos do Joe'), value: upcoming.filter((e) => e.source === 'joe').length }] : []),
         { label: 'tarefas abertas', value: tasks.filter((t) => t.status !== 'done').length },
       ]}>
         <button className="btn white" onClick={() => setEventModal(true)}><CalendarPlus size={18} /> Novo compromisso</button>
@@ -137,7 +137,7 @@ export function OpPage() {
                   <button className="btn agent sm" onClick={() => setEventModal(true)}><Plus size={15} /> Compromisso</button>
                 </div>
               </div>
-              {!dayEvents.length ? <Empty icon={<Clock size={24} />} title="Dia livre" text={nm("Quando o Joe fechar uma reunião no WhatsApp, ela aparece aqui sozinha.")} /> : (
+              {!dayEvents.length ? <Empty icon={<Clock size={24} />} title="Dia livre" text={temNoPlano('joe') ? nm('Quando o Joe fechar uma reunião no WhatsApp, ela aparece aqui sozinha.') : 'Toque em Compromisso para marcar algo.'} /> : (
                 <div className="list">
                   {dayEvents.map((e) => (
                     <div key={e.id} className="list-item" style={{ alignItems: 'flex-start' }}>
@@ -161,7 +161,7 @@ export function OpPage() {
           <>
             <div className="card">
               <div className="card-title"><h3><Mic size={17} style={{ verticalAlign: -3 }} />{nm(" Fale suas tarefas para a Lex")}</h3></div>
-              <CommandBar placeholder='Ex.: ligar pro contador amanhã' onSubmit={onVoice} busy={busy} />
+              <CommandBar placeholder='Ex.: ligar para o contador' onSubmit={onVoice} busy={busy} />
               {extracted && (
                 <div className="mt12">
                   <div className="list">
@@ -211,7 +211,7 @@ export function OpPage() {
         )}
         {tab === 'horarios' && (
           <div className="card">
-            <div className="card-title"><h3>Horário de funcionamento</h3><span className="hint">{nm("O Joe só oferece horários dentro disso")}</span></div>
+            <div className="card-title"><h3>Horário de funcionamento</h3><span className="hint">{temNoPlano('joe') ? nm('O Joe só oferece horários dentro disso') : 'Quando a empresa abre e fecha'}</span></div>
             <div className="grid g2">
               <Field label="Abre às"><input className="input" type="time" value={company.openHour} onChange={(e) => setCompany({ openHour: e.target.value })} /></Field>
               <Field label="Fecha às"><input className="input" type="time" value={company.closeHour} onChange={(e) => setCompany({ closeHour: e.target.value })} /></Field>

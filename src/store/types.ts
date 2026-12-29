@@ -1,3 +1,4 @@
+import type { Saldo } from '../lib/creditos';
 import type { AgentId } from '../agents/registry';
 
 export type ID = string;
@@ -565,7 +566,7 @@ export interface ConnectorInfo {
   calendarUrl: string | null;
   checkedAt: string;
   /** espaço de cliente da revenda: agentes contratados */
-  plano?: { agentes: string[]; cliente: string } | null;
+  plano?: { agentes: string[]; cliente: string; /** créditos do mês (ausente = sem limite) */ creditos?: Saldo } | null;
   /** quem está usando este aparelho no servidor (dono ou pessoa com acesso próprio) */
   eu?: { nome: string; papel: 'dono' | 'fiscal' | 'equipe' | 'consulta' } | null;
 }

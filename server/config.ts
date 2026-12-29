@@ -28,7 +28,7 @@ export interface Config {
   demo?: boolean;
   /** espaço de um cliente da revenda: só estes agentes funcionam (vazio/ausente = todos) */
   agentes?: string[];
-  cliente?: { id: string; nome: string };
+  cliente?: { id: string; nome: string; /** créditos do mês (null = sem limite) */ creditos?: () => { total: number; extra: number; pedido: string | null } | null; /** a revenda tem a inteligência ligada (mesmo que os créditos deste cliente tenham acabado) */ temIa?: () => boolean; pedirCreditos?: (recado: string) => void };
   /** segredo fixo do cofre de chaves (espaço de cliente): não muda quando a senha muda */
   cofre?: string;
 }

@@ -12,10 +12,11 @@ import { Empty, Field, Modal, Spinner, toast, confirmDialog } from '../component
 import { cApi, connectorConf } from '../services/connector';
 import { cls } from '../lib/util';
 import { custoUS } from '../lib/consumo';
+import { creditosDe, creditosDoCliente, GASTO_MEDIO, MARGEM_PADRAO, nivelDe, numero, type Saldo } from '../lib/creditos';
 
 interface Cliente {
   id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
-  instalar: string; usuario: string; senha: string; telefone: string; versao: number; revivido?: boolean; limiteReais: number; gastoReais: number;
+  instalar: string; usuario: string; senha: string; telefone: string; versao: number; revivido?: boolean; custoUS: number; margem: number; extraUS: number; extraMes: string; saldo: Saldo | null; pedido: { em: string; recado: string } | null;
   canais: { whatsapp: boolean; instagram: boolean };
   consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
 }
@@ -32,12 +33,12 @@ const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'),
 const sugerir = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20);
 // servidor de demonstração (plano grátis) esquece tudo quando dorme: este aparelho lembra e devolve
 const LEMBRA = 'cvs-demo-clientes';
-type Lembrado = Pick<Cliente, 'id' | 'nome' | 'agentes' | 'usuario' | 'senha' | 'telefone' | 'versao' | 'ativo' | 'limiteReais'>;
+type Lembrado = Pick<Cliente, 'id' | 'nome' | 'agentes' | 'usuario' | 'senha' | 'telefone' | 'versao' | 'ativo' | 'custoUS' | 'margem' | 'extraUS' | 'extraMes'>;
 /** abre a conversa direto com o cliente quando o número foi informado; sem número, o WhatsApp pergunta para quem */
 const zap = (c: Cliente) => `https://wa.me/${c.telefone || ''}?text=${encodeURIComponent(mensagem(c))}`;
 const mostrarTel = (t: string) => t.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
 const lembrados = (): Lembrado[] => { try { return JSON.parse(localStorage.getItem(LEMBRA) || '[]') as Lembrado[]; } catch { return []; } };
-const lembrar = (l: Cliente[]) => { try { localStorage.setItem(LEMBRA, JSON.stringify(l.map(({ id, nome, agentes, usuario, senha, telefone, versao, ativo, limiteReais }) => ({ id, nome, agentes, usuario, senha, telefone, versao, ativo, limiteReais })))); } catch { /* sem espaço */ } };
+const lembrar = (l: Cliente[]) => { try { localStorage.setItem(LEMBRA, JSON.stringify(l.map(({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes }) => ({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes })))); } catch { /* sem espaço */ } };
 
 function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: AgentId[]) => void }) {
   const igual = (x: AgentId[]) => x.length === valor.length && x.every((a) => valor.includes(a));
@@ -57,6 +58,27 @@ function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: 
           );
         })}
       </div>
+    </div>
+  );
+}
+
+const lerUS = (v: string) => Math.min(5000, Math.max(0, Number(v.replace(',', '.').replace(/[^\d.]/g, '')) || 0));
+/** quanto a revenda paga por mês → quantos créditos o cliente recebe, com a conta aberta */
+function EscolherCreditos({ us, margem, onUs, onMargem }: { us: string; margem: number; onUs: (v: string) => void; onMargem: (v: number) => void }) {
+  const v = lerUS(us), dele = creditosDoCliente(v, margem);
+  return (
+    <div className="cr-escolha">
+      <div className="row wrap" style={{ gap: 8 }}>{['5', '10', '20', '50'].map((x) => <button type="button" key={x} className={cls('chip combo', us === x && 'sim')} onClick={() => onUs(x)}>US$ {x}</button>)}<button type="button" className={cls('chip combo', !v && 'sim')} onClick={() => onUs('')}>Sem limite</button></div>
+      <label className="cr-campo"><span>US$</span><input inputMode="decimal" value={us} onChange={(e) => onUs(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0" aria-label="Quanto você paga por mês em dólar" /><small>por mês</small></label>
+      {v > 0 ? <>
+        <div className="cr-conta">
+          <div><small>Você paga</small><b>{numero(creditosDe(v))}</b><small>créditos (cerca de {brl(v * cotacao())})</small></div>
+          <span aria-hidden>→</span>
+          <div className="dele"><small>O cliente recebe</small><b>{numero(dele)}</b><small>créditos por mês</small></div>
+        </div>
+        <div className="row wrap" style={{ gap: 8 }}><span className="small text2">Sua folga:</span>{[10, 20, 30].map((m) => <button type="button" key={m} className={cls('chip combo', margem === m && 'sim')} onClick={() => onMargem(m)}>{m}%</button>)}</div>
+        <p className="small text2">Dá para perto de {numero(dele / GASTO_MEDIO.resposta)} respostas ou {numero(dele / (GASTO_MEDIO.busca + 20))} buscas de clientes. Quando acaba, os agentes dele param e você recebe um aviso.</p>
+      </> : <p className="small text2">Sem limite, o cliente usa à vontade e a conta é sua.</p>}
     </div>
   );
 }
@@ -129,6 +151,15 @@ export function ClientesPage() {
   const [demo, setDemo] = useState(false);
   const [abertos, setAbertos] = useState<string[]>([]);
   const [agentes, setAgentes] = useState<AgentId[]>(['joe']);
+  const [us, setUs] = useState('20');
+  const [margem, setMargem] = useState(MARGEM_PADRAO);
+  const [usEd, setUsEd] = useState('');
+  const [mais, setMais] = useState<Cliente | null>(null);
+  const [usMais, setUsMais] = useState('5');
+  const abrirEdicao = (c: Cliente) => { setEditar({ ...c }); setUsEd(c.custoUS ? String(c.custoUS).replace('.', ',') : ''); };
+  const darMais = async (c: Cliente, valor: number) => {
+    try { if (demo) await carregar(); await cApi(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: valor }) }); await carregar(); setMais(null); if (valor) { toast.ok(`${c.nome} recebeu mais ${numero(creditosDe(valor))} créditos.`); soltarConfete(50); } } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+  };
   const [editar, setEditar] = useState<Cliente | null>(null);
   const [qr, setQr] = useState<Cliente | null>(null);
   const [busy, setBusy] = useState(false);
@@ -165,14 +196,14 @@ export function ClientesPage() {
     if (!agentes.length) return toast.err('Escolha pelo menos um agente.');
     setBusy(true);
     try {
-      const c = await cApi<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), agentes, usuario: usuario.trim() || undefined, telefone: telefone.trim() || undefined }) });
-      setNovo(false); setNome(''); setUsuario(''); setTelefone(''); setAgentes(['joe']);
+      const c = await cApi<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), agentes, usuario: usuario.trim() || undefined, telefone: telefone.trim() || undefined, custoUS: lerUS(us), margem }) });
+      setNovo(false); setNome(''); setUsuario(''); setTelefone(''); setAgentes(['joe']); setUs('20'); setMargem(MARGEM_PADRAO);
       await carregar();
       setQr(c);
       soltarConfete(80);
     } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
-  const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome' | 'telefone'>>): Promise<boolean> => {
+  const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome' | 'telefone' | 'custoUS' | 'margem'>>): Promise<boolean> => {
     try {
       if (demo) await carregar(); // se o servidor grátis dormiu, os clientes voltam antes de mudar
       await cApi(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify(p) }); await carregar(); toast.ok('Salvo. Vale na hora no app do cliente.'); return true;
@@ -214,6 +245,8 @@ export function ClientesPage() {
                 <div className="grow" style={{ minWidth: 0 }}><h2 className="ellipsis">{c.nome}</h2><span className="small text2">{nomeDe(c)}</span></div>
                 <span className={cls('chip', c.ativo ? 'good' : 'bad')}>{c.ativo ? 'ativo' : 'suspenso'}</span>
               </div>
+              {c.ativo && c.pedido && <div className="cr-pedido"><span aria-hidden>📨</span><span className="grow"><b>Pediu mais créditos</b>{c.pedido.recado && <small>“{c.pedido.recado}”</small>}</span><button className="btn primary verde sm" onClick={() => { setUsMais('5'); setMais(c); }}>Ver</button></div>}
+              {c.ativo && c.saldo && <button type="button" className={cls('cr-mini', nivelDe(c.saldo))} onClick={() => { setUsMais('5'); setMais(c); }}><span className="cr-raio" aria-hidden>⚡</span><span className="grow"><b>{numero(c.saldo.restam)} de {numero(c.saldo.total)} créditos</b><span className="wa-medidor"><span style={{ width: `${Math.max(2, (c.saldo.restam / c.saldo.total) * 100)}%` }} /></span></span><em>Dar mais</em></button>}
               {c.ativo && <>
                 <div className="pv-botoes">
                   <a className="btn primary verde" href={zap(c)} target="_blank" rel="noreferrer"><MessageCircle size={17} /> Enviar acesso</a>
@@ -222,10 +255,9 @@ export function ClientesPage() {
               </>}
               <button type="button" className="pv-mais" aria-expanded={abertos.includes(c.id)} onClick={() => setAbertos((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))}><span>{c.canais.whatsapp ? '🟢 WhatsApp ligado' : c.agentes.includes('joe') ? '⚪ WhatsApp ainda não ligado' : `${c.consumo.chamadas} respostas no mês`} · {brl(gastoMes(c) * cotacao())} de IA</span><ChevronDown size={18} className={cls(abertos.includes(c.id) && 'virado')} /></button>
               {abertos.includes(c.id) && <div className="col" style={{ gap: 12 }}>
-                <p className="small text2">{c.consumo.chamadas} respostas e {c.conversas} conversas neste mês.{c.empresa && c.empresa !== c.nome ? ` No app: ${c.empresa}.` : ''}{c.agentes.includes('mac') ? ` Instagram ${c.canais.instagram ? 'ligado' : 'ainda não ligado'}.` : ''}{c.limiteReais > 0 ? ` Limite: ${brl(c.limiteReais)}.` : ''}</p>
-                {c.limiteReais > 0 && <div className="wa-medidor" aria-label={`${Math.round((c.gastoReais / c.limiteReais) * 100)}% do limite`}><span style={{ width: `${Math.min(100, (c.gastoReais / c.limiteReais) * 100)}%`, background: c.gastoReais >= c.limiteReais ? 'var(--bad)' : undefined }} /></div>}
+                <p className="small text2">{c.consumo.chamadas} respostas e {c.conversas} conversas neste mês.{c.empresa && c.empresa !== c.nome ? ` No app: ${c.empresa}.` : ''}{c.agentes.includes('mac') ? ` Instagram ${c.canais.instagram ? 'ligado' : 'ainda não ligado'}.` : ''}{` Gasto real: ${brl(gastoMes(c) * cotacao())}.`}</p>
                 <div className="row wrap" style={{ gap: 8 }}>
-                  <button className="btn ghost sm" onClick={() => setEditar({ ...c })}><Users size={14} /> Editar cliente</button>
+                  <button className="btn ghost sm" onClick={() => abrirEdicao(c)}><Users size={14} /> Editar cliente</button>
                   {c.ativo && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Gerar uma senha nova? A senha antiga para de funcionar e os aparelhos do cliente pedem para entrar de novo (os dados dele continuam).')) { try { if (demo) await carregar(); const novoAcesso = await cApi<Cliente>(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); setQr(novoAcesso); toast.ok('Senha nova gerada. Envie para o cliente.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } } }}><RefreshCw size={14} /> Senha nova</button>}
                   <button className="btn ghost sm" onClick={async () => { if (c.ativo ? await confirmDialog(`Suspender ${c.nome}? O app dele para de funcionar até você reativar (os dados ficam guardados).`) : true) await salvar(c, { ativo: !c.ativo }); }}><Power size={14} /> {c.ativo ? 'Suspender' : 'Reativar'}</button>
                 </div>
@@ -241,21 +273,31 @@ export function ClientesPage() {
         <input className="input" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Pizzaria do Zé" aria-label="Nome do cliente" autoFocus />
         <div className="pv-passo"><span>2</span><b>O que ele pagou?</b></div>
         <EscolherAgentes valor={agentes} onChange={setAgentes} />
-        <div className="pv-passo"><span>3</span><b>WhatsApp dele</b> <small className="muted">opcional</small></div>
+        <div className="pv-passo"><span>3</span><b>Quanto você vai pagar de créditos?</b></div>
+        <EscolherCreditos us={us} margem={margem} onUs={setUs} onMargem={setMargem} />
+        <div className="pv-passo"><span>4</span><b>WhatsApp dele</b> <small className="muted">opcional</small></div>
         <input className="input" type="tel" inputMode="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(13) 99999-0000" aria-label="WhatsApp do cliente" />
         <p className="xsmall muted mt8">Com o número, o botão de enviar abre direto a conversa com ele.</p>
-        <div className="pv-passo"><span>4</span><b>Nome de usuário</b> <small className="muted">opcional</small></div>
+        <div className="pv-passo"><span>5</span><b>Nome de usuário</b> <small className="muted">opcional</small></div>
         <input className="input" value={usuario} onChange={(e) => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ''))} placeholder={sugerir(nome) || 'pizzariadoze'} aria-label="Nome de usuário" autoCapitalize="none" autoCorrect="off" />
         <p className="xsmall muted mt8">A senha é criada sozinha, fácil de ditar por telefone.</p>
       </Modal>
 
       <Modal open={!!editar} onClose={() => setEditar(null)} title="Editar cliente"
-        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.nome.trim()) return toast.err('Dê um nome ao cliente.'); if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); if (!(editar.limiteReais >= 0)) return toast.err('Limite inválido.'); if (await salvar(editar, { nome: editar.nome.trim(), telefone: editar.telefone, agentes: editar.agentes, limiteReais: editar.limiteReais, cotacao: cotacao() } as never)) setEditar(null); }}>Salvar</button></>}>
+        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.nome.trim()) return toast.err('Dê um nome ao cliente.'); if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); if (await salvar(editar, { nome: editar.nome.trim(), telefone: editar.telefone, agentes: editar.agentes, custoUS: lerUS(usEd), margem: editar.margem })) setEditar(null); }}>Salvar</button></>}>
         {editar && <Field label="Nome do cliente"><input className="input" value={editar.nome} onChange={(e) => setEditar({ ...editar, nome: e.target.value })} /></Field>}
         {editar && <Field label="WhatsApp do cliente (opcional)"><input className="input" type="tel" inputMode="tel" value={mostrarTel(editar.telefone)} placeholder="(13) 99999-0000" onChange={(e) => setEditar({ ...editar, telefone: e.target.value })} /></Field>}
         {editar && <EscolherAgentes valor={editar.agentes} onChange={(v) => setEditar({ ...editar, agentes: v })} />}
-        {editar && <Field label="Limite de gasto de IA por mês (R$) — 0 = sem limite"><input className="input" inputMode="decimal" value={String(editar.limiteReais || '')} placeholder="Ex.: 80" onChange={(e) => setEditar({ ...editar, limiteReais: Number(e.target.value.replace(',', '.')) || 0 })} /></Field>}
-        {editar && <p className="xsmall muted">Você recebe um aviso no celular quando ele chegar a 80% e a 100%. O atendimento nunca para de atender por causa do limite.</p>}
+        {editar && <Field label="Créditos por mês"><EscolherCreditos us={usEd} margem={editar.margem} onUs={setUsEd} onMargem={(m) => setEditar({ ...editar, margem: m })} /></Field>}
+      </Modal>
+
+      <Modal open={!!mais} onClose={() => setMais(null)} title={`Mais créditos para ${mais?.nome ?? ''}`}
+        footer={<>{mais?.pedido ? <button className="btn ghost" onClick={() => mais && void darMais(mais, 0)}>Agora não</button> : <button className="btn ghost" onClick={() => setMais(null)}>Cancelar</button>}<button className="btn primary verde" disabled={!lerUS(usMais)} onClick={() => mais && void darMais(mais, lerUS(usMais))}>Dar {numero(creditosDe(lerUS(usMais)))}</button></>}>
+        {mais && <div className="col" style={{ gap: 14 }}>
+          {mais.saldo && <p className="text2">{mais.saldo.restam ? `Ainda tem ${numero(mais.saldo.restam)} de ${numero(mais.saldo.total)}.` : 'Os créditos dele acabaram.'} O extra vale só neste mês. Para mudar todo mês, use Editar cliente.</p>}
+          <div className="row wrap" style={{ gap: 8 }}>{['2', '5', '10', '20'].map((x) => <button type="button" key={x} className={cls('chip combo', usMais === x && 'sim')} onClick={() => setUsMais(x)}>US$ {x}</button>)}</div>
+          <label className="cr-campo"><span>US$</span><input inputMode="decimal" value={usMais} onChange={(e) => setUsMais(e.target.value.replace(/[^\d.,]/g, ''))} aria-label="Valor extra em dólar" /><small>= {numero(creditosDe(lerUS(usMais)))} créditos</small></label>
+        </div>}
       </Modal>
 
       <Modal open={!!qr} onClose={() => setQr(null)} title={`App de ${qr?.nome ?? ''}`}

@@ -1,3 +1,4 @@
+import { temNoPlano } from '../../agents/registry';
 import { n } from '../../lib/nomes';
 import { useEffect, useState } from 'react';
 import { FileUp, Plus, Trash2, Sparkles, Wallet, TrendingUp, TrendingDown, PiggyBank, MessageCircle, CheckCircle2, AlertTriangle, Mic } from 'lucide-react';
@@ -234,7 +235,7 @@ export function FinnPage() {
     return (
       <div className="card">
         <div className="card-title"><h3>{type === 'receita' ? 'Receitas' : 'Despesas'}</h3><button className="btn agent sm" onClick={() => setModal(type)}><Plus size={16} /> Adicionar</button></div>
-        {!rows.length ? <Empty icon={<Wallet size={24} />} title="Nenhum lançamento" text={type === 'despesa' ? 'Explique suas despesas em áudio acima.' : n('Receitas também entram sozinhas quando o Hamilton emite notas em produção.')} /> : (
+        {!rows.length ? <Empty icon={<Wallet size={24} />} title="Nenhum lançamento" text={type === 'despesa' ? 'Explique suas despesas em áudio acima.' : temNoPlano('hamilton') ? n('Receitas também entram sozinhas quando o Hamilton emite notas em produção.') : 'Toque em Adicionar para lançar a primeira.'} /> : (
           <div className="list">
             {rows.map((t) => (
               <div key={t.id} className="list-item linha-larga">

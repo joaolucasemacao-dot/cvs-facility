@@ -29,7 +29,7 @@ export function EntrarPainel({ chave }: { chave?: string }) {
   return (
     <div className="onboard do-cliente">
       <form className="onboard-card entrar" onSubmit={(e) => { e.preventDefault(); void entrar(senha); }}>
-        <Logo size={72} />
+        <Logo altura={92} />
         <h1 className="onboard-title mt16">Painel de vendas</h1>
         <p className="text2 small mt8">Aqui você cria o app de cada cliente. Digite a senha do seu painel.</p>
         {busy && chave ? <div className="row mt16" style={{ gap: 10 }}><Spinner /> Entrando…</div> : <>

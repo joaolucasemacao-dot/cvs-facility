@@ -294,7 +294,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'calendar',
     name: 'Agenda do celular (Google / iPhone)',
-    short: n('As reuniões da Lex e do Joe aparecem sozinhas no calendário do seu celular.'),
+    short: 'Os compromissos aparecem sozinhos no calendário do seu celular.',
     agents: ['op'],
     grupo: 'agente',
     needsConnector: true,

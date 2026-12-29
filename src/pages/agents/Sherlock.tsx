@@ -139,7 +139,7 @@ function TeamComms() {
       <div className="col" style={{ gap: 16 }}>
         <div className="card col" style={{ gap: 12 }}>
           <div className="card-title" style={{ marginBottom: 0 }}><h3>Comunicado ou cobrança</h3></div>
-          <div className="row"><input className="input grow" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder='Ex.: mutirão no sábado' /><MicButton size="sm" onResult={(r) => r.transcript && setGoal(r.transcript)} /></div>
+          <div className="row"><input className="input grow" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder='Ex.: folga no sábado' /><MicButton size="sm" onResult={(r) => r.transcript && setGoal(r.transcript)} /></div>
           <button className="btn soft" onClick={draft} disabled={busy || !goal.trim()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />}{nm(" Sherlock, escreve pra mim")}</button>
           <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensagem (use {nome} para personalizar)" />
           <button className="btn agent" disabled={!text.trim()} onClick={() => request(text, 'Enviar mensagem para a equipe')}><Send size={16} /> Pedir aprovação e enviar</button>

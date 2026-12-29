@@ -2,12 +2,14 @@
 // O app usa o SDK oficial apontando para {servidor}/api/ai, com o token do Connector no lugar da chave.
 import type { Deps } from './app.ts';
 import { HttpError, readRaw, type Ctx, type Router } from './http.ts';
+import { ACABOU, semCreditos } from './creditos.ts';
 import { registrarConsumo, type Uso } from './consumo.ts';
 
 const FORWARD = ['content-type', 'anthropic-version', 'anthropic-beta', 'accept'];
 
 export function registerAiProxy(router: Router, { config, fetch, log, db }: Deps) {
   const handler = async ({ req, res, url }: Ctx) => {
+    if (semCreditos(config, db)) throw new HttpError(402, ACABOU);
     if (!config.anthropic.key) throw new HttpError(503, 'O servidor não tem a chave da Anthropic (ANTHROPIC_API_KEY).');
     const path = url.pathname.replace(/^\/api\/ai/, '');
     if (!/^\/v1\/(messages|messages\/count_tokens)$/.test(path)) throw new HttpError(404, 'Rota da IA não permitida.');

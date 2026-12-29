@@ -17,9 +17,10 @@ export function AgentScope({ agent, children, className }: { agent?: AgentId | n
 }
 
 // ---------- logo ----------
-export function Logo({ size = 36 }: { size?: number }) {
-  // logo oficial da CVS Facility (public/brand)
-  return <img src={size > 120 ? './brand/logo-512.webp' : './brand/logo-160.webp'} width={size} height={size} alt="CVS Facility" className="brand-logo" style={{ objectFit: 'contain', flex: 'none' }} />;
+/** logo oficial (vetor, fundo transparente). simbolo: versão curta, para espaço pequeno. claro: letras brancas, para fundo escuro. */
+export function Logo({ altura = 36, simbolo, claro }: { altura?: number; simbolo?: boolean; claro?: boolean }) {
+  const nome = simbolo ? (claro ? 'simbolo-branco' : 'simbolo') : claro ? 'logo-branca' : 'logo';
+  return <img src={`./brand/${nome}.svg`} width={Math.round(altura * (simbolo ? 872 / 446 : 872 / 624))} height={altura} alt="CVS Facility" className="brand-logo" style={{ flex: 'none' }} />;
 }
 
 // ---------- toasts ----------

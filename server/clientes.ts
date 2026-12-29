@@ -1,4 +1,5 @@
-import { custoUS } from '../src/lib/precos.ts';
+import { creditosDe, creditosDoCliente, MARGEM_PADRAO } from '../src/lib/creditos.ts';
+import { mesAtual, saldo, semCreditos } from './creditos.ts';
 // Clientes da revenda: cada cliente ganha um espaço próprio no MESMO servidor, em /c/<id>/,
 // com banco de dados separado (nada se mistura), só os agentes que a revenda liberou e a chave
 // do Claude da revenda (o cliente usa, mas não vê nem troca). O cliente instala o app pelo link.
@@ -16,7 +17,7 @@ import type { Fetch } from './app.ts';
 export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
 
-interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null; telefone: string | null; revivido: number | null }
+interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null; telefone: string | null; custo_us: number | null; margem: number | null; extra_us: number | null; extra_mes: string | null; pedido: string | null; revivido: number | null }
 
 // senha fácil de ditar por telefone: sem letras/números que confundem (0/O, 1/l/I)
 const ALFA = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -30,7 +31,7 @@ export function senhaConfere(senha: string, guardado: string | null): boolean {
 }
 const usuarioDe = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'cliente';
 
-type AppCliente = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void };
+type AppCliente = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void; avisarDono?: (titulo: string, corpo: string) => void };
 
 /** Celular do cliente no formato do wa.me (só números, com 55). Vazio = sem celular; null = número inválido. */
 export function telefoneBR(v: unknown): string | null {
@@ -42,12 +43,12 @@ export function telefoneBR(v: unknown): string | null {
 
 // ---- selo do link (só na demonstração): o plano grátis esquece os clientes quando dorme. O link leva, cifrado,
 // o necessário para o servidor recriar o acesso sozinho, sem ninguém precisar abrir o painel.
-interface Selo { nome: string; agentes: string[]; usuario: string; senha: string; versao: number }
+interface Selo { nome: string; agentes: string[]; usuario: string; senha: string; versao: number; custoUS?: number | null; margem?: number | null }
 const chaveSelo = (token: string, id: string) => createHmac('sha256', token).update(`selo|${id}`).digest();
 export function fazerSelo(token: string, id: string, s: Selo): string {
   const k = chaveSelo(token, id);
   const mascara = AGENTES.reduce((a, x, i) => a | (s.agentes.includes(x) ? 1 << i : 0), 0);
-  const claro = Buffer.from([mascara, s.versao, s.senha, s.usuario, s.nome.slice(0, 40)].join('|'), 'utf8');
+  const claro = Buffer.from([mascara, s.custoUS ? `${s.versao}~${s.custoUS}~${s.margem ?? MARGEM_PADRAO}` : s.versao, s.senha, s.usuario, s.nome.slice(0, 40)].join('|'), 'utf8');
   const iv = createHmac('sha256', k).update(claro).digest().subarray(0, 12); // mesmo conteúdo = mesmo link
   const c = createCipheriv('aes-256-gcm', k, iv);
   const ct = Buffer.concat([c.update(claro), c.final()]);
@@ -60,7 +61,8 @@ export function abrirSelo(token: string, id: string, selo: string): Selo | null 
     d.setAuthTag(raw.subarray(12, 28));
     const [m, versao, senha, usuario, ...nome] = Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8').split('|');
     const agentes = AGENTES.filter((_, i) => Number(m) & (1 << i));
-    return agentes.length ? { agentes, versao: Number(versao) || 1, senha, usuario, nome: nome.join('|') } : null;
+    const [v, custo, margem] = versao.split('~').map(Number);
+    return agentes.length ? { agentes, versao: v || 1, senha, usuario, nome: nome.join('|'), ...(custo > 0 ? { custoUS: custo, margem: Number.isFinite(margem) ? margem : MARGEM_PADRAO } : {}) } : null;
   } catch { return null; }
 }
 
@@ -123,8 +125,18 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS clientes_usuario ON clientes (usuario)');
   if (!cols.includes('limite_reais')) db.exec('ALTER TABLE clientes ADD COLUMN limite_reais REAL; ALTER TABLE clientes ADD COLUMN cotacao REAL; ALTER TABLE clientes ADD COLUMN alerta TEXT;');
   if (!cols.includes('telefone')) db.exec('ALTER TABLE clientes ADD COLUMN telefone TEXT; ALTER TABLE clientes ADD COLUMN revivido INTEGER;');
-  /** gasto de IA do cliente no mês, em US$ (preços da API) */
-  const gastoUS = (cdb: DB) => { try { const mes = new Date().toISOString().slice(0, 7); return (cdb.prepare('SELECT modelo, entrada, saida, cache_lido, cache_criado FROM consumo WHERE dia LIKE ?').all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[]).reduce((a, r) => a + custoUS(r), 0); } catch { return 0; } };
+  if (!cols.includes('custo_us')) {
+    db.exec('ALTER TABLE clientes ADD COLUMN custo_us REAL; ALTER TABLE clientes ADD COLUMN margem REAL; ALTER TABLE clientes ADD COLUMN extra_us REAL; ALTER TABLE clientes ADD COLUMN extra_mes TEXT; ALTER TABLE clientes ADD COLUMN pedido TEXT;');
+    db.exec('UPDATE clientes SET custo_us = ROUND(limite_reais / COALESCE(cotacao, 5.5), 2) WHERE limite_reais > 0'); // o limite antigo, em reais, vira créditos
+  }
+  /** créditos do cliente neste mês: o combinado (com a folga) mais o extra que a revenda deu */
+  const creditosDaLinha = (l: Linha | undefined) => {
+    if (!l?.custo_us) return null;
+    const extra = l.extra_mes === mesAtual() ? creditosDe(l.extra_us ?? 0) : 0;
+    return { total: creditosDoCliente(l.custo_us, l.margem ?? MARGEM_PADRAO) + extra, extra, pedido: l.pedido ?? null };
+  };
+  const validarCusto = (v: unknown) => { const x = Number(v); if (!Number.isFinite(x) || x < 0 || x > 5000) throw new HttpError(400, 'Valor inválido: use dólares por mês, de 0 (sem limite) a 5.000.'); return x ? Math.round(x * 100) / 100 : null; };
+  const validarMargem = (v: unknown) => { const x = Number(v ?? MARGEM_PADRAO); if (!Number.isFinite(x) || x < 0 || x > 90) throw new HttpError(400, 'A sua folga vai de 0% a 90%.'); return x; };
   const tentativas = new Map<string, { n: number; desde: number }>();
   /** define usuário (se ainda não tem) e uma senha nova; guarda a senha cifrada para o painel poder mostrar de novo */
   function darAcesso(id: string, nome: string, escolhido?: string, senhaPronta?: string): void {
@@ -147,6 +159,17 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const cfg = configDoCliente(principal, l);
     if (cfg.dataDir !== ':memory:') mkdirSync(cfg.dataDir, { recursive: true });
     const cdb = openDb(cfg.dataDir);
+    cfg.cliente!.creditos = () => creditosDaLinha(linha(l.id));
+    cfg.cliente!.temIa = () => !!principal.anthropic.key;
+    cfg.cliente!.pedirCreditos = (recado) => {
+      const antes = linha(l.id)?.pedido;
+      db.prepare('UPDATE clientes SET pedido = ? WHERE id = ?').run(JSON.stringify({ em: new Date().toISOString(), recado }), l.id);
+      if (!antes) avisar(`⚡ ${linha(l.id)?.nome ?? 'Um cliente'} pediu mais créditos`, recado || 'Abra o painel para liberar.');
+      log('clientes', `${linha(l.id)?.nome}: pediu mais créditos.`);
+    };
+    // sem créditos, a IA para (como se não houvesse chave); o resto do app continua funcionando
+    const ia = { get key() { return semCreditos(cfg, cdb) ? '' : principal.anthropic.key; }, set key(_v: string) { /* revenda */ }, get base() { return principal.anthropic.base; }, set base(_v: string) { /* revenda */ } };
+    cfg.anthropic = ia;
     const app = criar(cfg, cdb, fetch);
     abertos.set(l.id, app);
     return app;
@@ -157,7 +180,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     if (!app) return;
     const novo = configDoCliente(principal, l);
     app.config.agentes = novo.agentes;
-    app.config.cliente = novo.cliente;
+    app.config.cliente = { ...app.config.cliente, ...novo.cliente! };
     app.config.token = novo.token;
   }
 
@@ -189,11 +212,11 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       conversas = d?.conversations?.length ?? 0;
     }
     const senhaClara = l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) : null;
-    const selo = principal.demo && l.usuario && senhaClara ? `?a=${fazerSelo(principal.token, l.id, { nome: l.nome, agentes: JSON.parse(l.agentes) as string[], usuario: l.usuario, senha: senhaClara, versao: l.versao })}` : '';
+    const selo = principal.demo && l.usuario && senhaClara ? `?a=${fazerSelo(principal.token, l.id, { nome: l.nome, agentes: JSON.parse(l.agentes) as string[], usuario: l.usuario, senha: senhaClara, versao: l.versao, custoUS: l.custo_us, margem: l.margem })}` : '';
     return {
       id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas,
       // o que a revenda manda para o cliente: o link para baixar/abrir o app, o usuário e a senha
-      instalar: `${base(req)}/c/${l.id}/${selo}`, telefone: l.telefone ?? '', versao: l.versao, revivido: !!l.revivido, limiteReais: l.limite_reais ?? 0, gastoReais: app ? Math.round(gastoUS(app.db) * (l.cotacao || 5.5) * 100) / 100 : 0, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
+      instalar: `${base(req)}/c/${l.id}/${selo}`, telefone: l.telefone ?? '', versao: l.versao, revivido: !!l.revivido, custoUS: l.custo_us ?? 0, margem: l.margem ?? MARGEM_PADRAO, extraUS: l.extra_mes === mesAtual() ? l.extra_us ?? 0 : 0, extraMes: l.extra_mes ?? '', saldo: app ? saldo(app.config, app.db) : null, pedido: l.pedido ? JSON.parse(l.pedido) as { em: string; recado: string } : null, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
     };
   }
 
@@ -223,10 +246,10 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   if (principal.demo) {
     const fixo = (k: string) => createHmac('sha256', principal.token).update(`demo|${k}`).digest();
     const senhaFixa = (k: string) => [...fixo(`senha|${k}`).subarray(0, 8)].map((b, i) => (i === 4 ? '-' : '') + ALFA[b % ALFA.length]).join('');
-    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) inserir(fixo(k).toString('hex').slice(0, 12), nome, ag, k, senhaFixa(k));
+    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) { const id = fixo(k).toString('hex').slice(0, 12); if (inserir(id, nome, ag, k, senhaFixa(k))) db.prepare('UPDATE clientes SET custo_us = 20, margem = ? WHERE id = ?').run(MARGEM_PADRAO, id); }
     // o painel guarda no aparelho da revenda o que foi criado e devolve aqui quando o servidor acorda vazio
     router.add('POST', '/api/clientes/restaurar', async ({ req, res }) => {
-      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; limiteReais?: number }[] }>(req);
+      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; custoUS?: number; margem?: number; extraUS?: number; extraMes?: string }[] }>(req);
       let n = 0;
       for (const c of (Array.isArray(b.clientes) ? b.clientes : []).slice(0, 50)) {
         const id = String(c.id ?? ''), usuario = String(c.usuario ?? ''), senha = String(c.senha ?? '');
@@ -241,7 +264,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
           db.prepare('UPDATE clientes SET nome = ?, agentes = ?, versao = ? WHERE id = ?').run(nome, JSON.stringify(agentes), versao, id);
           darAcesso(id, nome, undefined, senha);
         } else if (ja || !inserir(id, nome, agentes, usuario, senha, versao)) continue;
-        db.prepare('UPDATE clientes SET revivido = 0, ativo = ?, telefone = ?, limite_reais = ? WHERE id = ?').run(c.ativo === false ? 0 : 1, telefoneBR(c.telefone) || null, Number(c.limiteReais) > 0 ? Number(c.limiteReais) : null, id);
+        db.prepare('UPDATE clientes SET revivido = 0, ativo = ?, telefone = ?, custo_us = ?, margem = ?, extra_us = ?, extra_mes = ? WHERE id = ?').run(c.ativo === false ? 0 : 1, telefoneBR(c.telefone) || null, validarCusto(c.custoUS ?? 0), validarMargem(c.margem), Number(c.extraUS) > 0 ? Math.min(5000, Number(c.extraUS)) : null, String(c.extraMes ?? '').slice(0, 7) || null, id);
         atualizarAberto(linha(id)!);
         n++;
       }
@@ -262,7 +285,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {
-    const b = await readJson<{ nome?: string; agentes?: unknown; usuario?: string; telefone?: string }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; usuario?: string; telefone?: string; custoUS?: number; margem?: number }>(req);
+    const custo = validarCusto(b.custoUS ?? 0), margem = validarMargem(b.margem);
     const nome = String(b.nome ?? '').trim().slice(0, 80);
     if (!nome) throw new HttpError(400, 'Dê um nome ao cliente.');
     const agentes = validarAgentes(b.agentes);
@@ -271,7 +295,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const id = randomBytes(6).toString('hex'); // 12 caracteres: o endereço do cliente
     db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
     darAcesso(id, nome, usuario);
-    db.prepare('UPDATE clientes SET telefone = ? WHERE id = ?').run(telefone || null, id);
+    db.prepare('UPDATE clientes SET telefone = ?, custo_us = ?, margem = ? WHERE id = ?').run(telefone || null, custo, margem, id);
     log('clientes', `Cliente criado: ${nome} (${agentes.join(', ')}).`);
     send(res, 200, resumo(req, linha(id)!));
   });
@@ -279,14 +303,9 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('PUT', '/api/clientes/:id', async ({ req, res, params }) => {
     const l = linha(params.id);
     if (!l) throw new HttpError(404, 'Cliente não encontrado.');
-    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean; limiteReais?: number; cotacao?: number; telefone?: string }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean; custoUS?: number; margem?: number; telefone?: string }>(req);
     if (b.telefone !== undefined) db.prepare('UPDATE clientes SET telefone = ? WHERE id = ?').run(validarTelefone(b.telefone) || null, l.id);
-    if (b.limiteReais !== undefined) {
-      const v = Number(b.limiteReais);
-      if (!Number.isFinite(v) || v < 0 || v > 100000) throw new HttpError(400, 'Limite inválido (use um valor em reais, ou 0 para sem limite).');
-      const cot = Number(b.cotacao) > 0 && Number(b.cotacao) < 50 ? Number(b.cotacao) : (l.cotacao ?? 5.5);
-      db.prepare('UPDATE clientes SET limite_reais = ?, cotacao = ?, alerta = NULL WHERE id = ?').run(v, cot, l.id);
-    }
+    if (b.custoUS !== undefined) db.prepare('UPDATE clientes SET custo_us = ?, margem = ?, alerta = NULL WHERE id = ?').run(validarCusto(b.custoUS), validarMargem(b.margem ?? l.margem), l.id);
     const nome = b.nome !== undefined ? String(b.nome).trim().slice(0, 80) || l.nome : l.nome;
     const agentes = b.agentes !== undefined ? JSON.stringify(validarAgentes(b.agentes)) : l.agentes;
     const ativo = b.ativo === undefined ? l.ativo : b.ativo ? 1 : 0;
@@ -295,6 +314,18 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     atualizarAberto(n);
     log('clientes', `Cliente ${nome} atualizado (${JSON.parse(agentes).join(', ')}${ativo ? '' : ', desativado'}).`);
     send(res, 200, resumo(req, n));
+  });
+
+  // mais créditos só neste mês (o pedido do cliente sai da lista); 0 = só dispensar o pedido
+  router.add('POST', '/api/clientes/:id/creditos', async ({ req, res, params }) => {
+    const l = linha(params.id);
+    if (!l) throw new HttpError(404, 'Cliente não encontrado.');
+    const us = validarCusto((await readJson<{ us?: number }>(req)).us ?? 0) ?? 0;
+    if (us && !l.custo_us) throw new HttpError(400, 'Este cliente não tem limite de créditos.');
+    const antes = l.extra_mes === mesAtual() ? l.extra_us ?? 0 : 0;
+    db.prepare('UPDATE clientes SET extra_us = ?, extra_mes = ?, pedido = NULL, alerta = CASE WHEN ? > 0 THEN NULL ELSE alerta END WHERE id = ?').run(antes + us, mesAtual(), us, l.id);
+    if (us) { abrir(linha(l.id)!).avisarDono?.('⚡ Chegaram mais créditos!', 'Os seus agentes já voltaram a trabalhar com força total.'); log('clientes', `${l.nome}: mais US$ ${us} em créditos neste mês.`); }
+    send(res, 200, resumo(req, linha(l.id)!));
   });
 
   // link novo: o anterior para de funcionar (ex.: o link vazou ou o cliente trocou de pessoa)
@@ -330,7 +361,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       const noLink = url.searchParams.get('a') ?? '';
       const selo = noLink || (String(req.headers.cookie ?? '').match(/(?:^|;\s*)cvs_a=([\w-]+)/)?.[1] ?? '');
       const s = selo && selo.length < 600 ? abrirSelo(principal.token, m[1], selo) : null;
-      if (s && !l) { inserir(m[1], s.nome, s.agentes, s.usuario, s.senha, s.versao, 1); l = linha(m[1]); }
+      if (s && !l) { inserir(m[1], s.nome, s.agentes, s.usuario, s.senha, s.versao, 1); if (s.custoUS) db.prepare('UPDATE clientes SET custo_us = ?, margem = ? WHERE id = ?').run(s.custoUS, s.margem ?? MARGEM_PADRAO, m[1]); l = linha(m[1]); }
       if (s && noLink) res.setHeader('Set-Cookie', `cvs_a=${noLink}; Path=/c/${m[1]}/; Max-Age=34560000; SameSite=Lax${/^https/.test(base(req)) ? '; Secure' : ''}`);
       // o app instalado abre sempre com o selo (no iPhone ele não enxerga o que o Safari guardou)
       if (s && noLink && l?.ativo && m[2] === '/manifest.webmanifest' && principal.staticDir) {
@@ -384,17 +415,16 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
         const l = linha(id);
         if (!l?.ativo) continue; // suspenso: nada roda (nem posts agendados, nem avisos)
         a.tarefas();
-        // limite de gasto: avisa a revenda em 80% e em 100% (uma vez por mês cada). O Joe continua atendendo.
-        if (l.limite_reais && l.limite_reais > 0) {
-          const gasto = gastoUS(a.db) * (l.cotacao || 5.5);
-          const nivel = gasto >= l.limite_reais ? 100 : gasto >= l.limite_reais * 0.8 ? 80 : 0;
-          const marca = `${new Date().toISOString().slice(0, 7)}:${nivel}`;
-          if (nivel && (l.alerta ?? '') < marca) {
-            db.prepare('UPDATE clientes SET alerta = ? WHERE id = ?').run(marca, id);
-            const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-            avisar(nivel === 100 ? `💸 ${l.nome} passou do limite de IA` : `⚠️ ${l.nome} usou 80% do limite de IA`, `Gasto no mês: ${brl(gasto)} de ${brl(l.limite_reais)}. O Joe continua atendendo; ajuste o plano se precisar.`);
-            log('clientes', `${l.nome}: ${nivel}% do limite de IA do mês.`);
-          }
+        // créditos do mês: avisa a revenda e o cliente em 80% e quando acabam (uma vez cada)
+        const s = saldo(a.config, a.db);
+        if (!s) continue;
+        const nivel = s.restam <= 0 ? 100 : s.usados >= s.total * 0.8 ? 80 : 0;
+        const marca = `${mesAtual()}:${String(nivel).padStart(3, '0')}`;
+        if (nivel && (l.alerta ?? '') < marca) {
+          db.prepare('UPDATE clientes SET alerta = ? WHERE id = ?').run(marca, id);
+          avisar(nivel === 100 ? `⚡ Acabaram os créditos de ${l.nome}` : `⚡ ${l.nome} já usou 80% dos créditos`, nivel === 100 ? 'Os agentes dele pararam. Abra o painel para liberar mais.' : 'Fique de olho: pode ser hora de combinar mais créditos.');
+          a.avisarDono?.(nivel === 100 ? '⚡ Os seus créditos acabaram' : '⚡ Você já usou 80% dos créditos', nivel === 100 ? 'Os agentes pararam de responder. Toque para pedir mais.' : 'Eles se renovam no dia 1º. Se precisar, peça mais.');
+          log('clientes', `${l.nome}: ${nivel}% dos créditos do mês.`);
         }
       }
     },

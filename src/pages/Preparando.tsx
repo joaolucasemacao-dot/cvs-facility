@@ -17,7 +17,7 @@ export function Preparando() {
   return (
     <div className="onboard do-cliente">
       <div className="onboard-card" style={{ textAlign: 'center' }} role="status">
-        <div className="row" style={{ justifyContent: 'center' }}><Logo size={84} /></div>
+        <div className="row" style={{ justifyContent: 'center' }}><Logo altura={96} /></div>
         <h1 className="onboard-title mt16">Preparando o seu app</h1>
         <p className="text2 mt8">{demora ? 'Está demorando mais que o normal. Confira a sua internet: assim que ela voltar, o app abre sozinho.' : 'Só um instante…'}</p>
         <div className="row mt16" style={{ justifyContent: 'center' }}>{demora ? <button className="btn primary" onClick={() => location.reload()}><RefreshCw size={16} /> Tentar de novo</button> : <Spinner />}</div>

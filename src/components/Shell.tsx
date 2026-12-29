@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
-import { Home, Inbox, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
+import { Home, Inbox, Search, Zap, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
 import { AGENTS, agentList, planoCliente, type AgentId, temNoPlano } from '../agents/registry';
 import { syncNow, useSync } from '../services/sync';
 import { setVoz, useVozConfig } from '../lib/voz';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
 import { cls } from '../lib/util';
+import { nivelDe, numero } from '../lib/creditos';
+import { useSaldo } from '../pages/Creditos';
 import { Logo, agentVars } from './ui';
 import { AgentAvatar } from './AgentAvatar';
 
@@ -13,6 +15,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
   const pending = useApp((s) => s.approvals.filter((a) => a.status === 'pendente').length);
   const company = useApp((s) => s.company);
   const aiOn = useAiOn();
+  const saldo = useSaldo();
   const pedido = route.startsWith('/agente/') ? (route.split('/')[2] as AgentId) : null;
   const agentRoute = pedido && AGENTS[pedido] && temNoPlano(pedido) ? pedido : null; // agente fora do plano (ou que não existe): vale o início
 
@@ -28,13 +31,11 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
     <div className="app" style={agentVars(agentRoute && AGENTS[agentRoute] ? agentRoute : null)}>
       <aside className="sidebar">
         <div className="brand">
-          <Logo size={46} />
-          <div>
-            <div className="brand-name">CVS Facility</div>
-            <div className="brand-sub">{company.tradeName || company.name || 'Sua empresa no automático'}</div>
-          </div>
+          <Logo altura={78} />
+          <div className="brand-sub">{company.tradeName || company.name || 'Sua empresa no automático'}</div>
         </div>
         {navItem('/', 'Início', <Home size={18} />)}
+        {navItem('/prospeccao', 'Prospecção', <Search size={18} />)}
         {!planoCliente() && navItem('/aprovacoes', 'Aprovações', <Inbox size={18} />, pending ? <span className="count">{pending}</span> : null)}
         <div className="nav-label">Sua equipe</div>
         {agentList().map((a) => (
@@ -51,6 +52,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
         ))}
         <div className="nav-label">Configurar</div>
         {navItem('/integracoes', 'Conexões', <Plug size={18} />)}
+        {!!saldo && navItem('/creditos', 'Créditos', <Zap size={18} />)}
         {!planoCliente() && navItem('/clientes', 'Clientes', <Users size={18} />)}
         {!planoCliente() && navItem('/manual', 'Manual', <BookOpen size={18} />)}
         {navItem('/ajustes', 'Ajustes', <Settings size={18} />)}
@@ -67,10 +69,10 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
       <main className="main">
         <div className="mobile-top">
           <a href="#/" className="row" style={{ textDecoration: 'none', gap: 8 }}>
-            {agentRoute ? <AgentAvatar id={agentRoute} size={32} /> : <Logo size={32} />}
-            <b style={{ fontSize: 16 }}>{agentRoute ? AGENTS[agentRoute].name : 'CVS Facility'}</b>
+            {agentRoute ? <><AgentAvatar id={agentRoute} size={34} /><b style={{ fontSize: 17 }}>{AGENTS[agentRoute].name}</b></> : <Logo altura={34} simbolo />}
           </a>
           <div className="row" style={{ gap: 2 }}>
+            <RaioCreditos />
             <MuteIcon />
             <a href="#/ajustes" className="icon-btn plain" aria-label="Ajustes"><Settings size={20} /></a>
           </div>
@@ -85,7 +87,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           : <a href="#/agentes" className={cls((route === '/agentes' || !!agentRoute) && 'active')}><Users size={21} />Equipe</a>}
         <button className="fab" onClick={onVoice} aria-label="Falar com a equipe"><Mic size={24} /></button>
         {planoCliente()
-          ? <a href="#/ajustes" className={cls(route === '/ajustes' && 'active')}><Settings size={21} />Ajustes</a>
+          ? <a href="#/prospeccao" className={cls(route === '/prospeccao' && 'active')}><Search size={21} />Prospecção</a>
           : <a href="#/aprovacoes" className={cls(route === '/aprovacoes' && 'active')}><Inbox size={21} />Aprovar{pending ? <span className="badge-dot" /> : null}</a>}
         <a href="#/integracoes" className={cls(route === '/integracoes' && 'active')}><Plug size={21} />Conectar</a>
       </nav>
@@ -115,6 +117,13 @@ function MuteToggle() {
       {cfg.mudo ? '🔇 Voz dos agentes silenciada' : '🔊 Voz dos agentes ligada'}
     </button>
   );
+}
+
+/** créditos do cliente, sempre à vista no alto */
+function RaioCreditos() {
+  const s = useSaldo();
+  if (!s) return null;
+  return <a href="#/creditos" className={cls('cr-topo', nivelDe(s))} aria-label={`${numero(s.restam)} créditos`}><Zap size={16} fill="currentColor" />{numero(s.restam)}</a>;
 }
 
 function MuteIcon() {

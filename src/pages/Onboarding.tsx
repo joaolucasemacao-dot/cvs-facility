@@ -109,7 +109,7 @@ export function Onboarding() {
     <div className={cliente ? 'onboard do-cliente' : 'onboard'}>
       <div className="onboard-card">
         <div className="row between">
-          <Logo size={84} />
+          <Logo altura={92} />
           <div className="row" style={{ gap: 6 }} aria-label={`Etapa ${pularCerebro && step === 5 ? 5 : step + 1} de ${pularCerebro ? STEPS.length - 1 : STEPS.length}`}>
             {STEPS.map((_, i) => (pularCerebro && i === 4 ? null : <span key={i} className="dot" style={{ width: i === step ? 22 : 8, background: i <= step ? 'var(--ink)' : 'var(--line)' }} />))}
           </div>

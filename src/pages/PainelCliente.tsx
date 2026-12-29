@@ -4,7 +4,7 @@ import { n, gen } from '../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import { nowISO } from '../lib/util';
 import { useWhats } from '../components/useWhats';
-import { MessageCircle, PartyPopper, Plug } from 'lucide-react';
+import { ChevronRight, MessageCircle, PartyPopper, Plug } from 'lucide-react';
 import { useApp } from '../store/store';
 import { AGENTS, AGENT_ORDER, nomesCom, planoCliente } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
@@ -15,6 +15,8 @@ import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
 import { chave } from '../lib/espaco';
 import { timeAgo } from '../lib/dates';
+import { quemProcura } from '../components/CenaBusca';
+import { MedidorCreditos } from './Creditos';
 import { soltarConfete } from '../components/Confete';
 
 const VISTO = chave('cvs-visto-fechamentos');
@@ -85,6 +87,10 @@ export function PainelCliente() {
           </>}
         </div>
       </div>
+
+      <MedidorCreditos />
+
+      <a className="pr-chamada" href="#/prospeccao"><img src={`./agents/${quemProcura()}-corpo.webp`} alt="" /><span className="grow"><b>Achar clientes novos</b><small>Procuro empresas e escrevo para cada uma</small></span><ChevronRight size={22} /></a>
 
       {plano.length > 1 && (
         <section className="pc-equipe" aria-label="Sua equipe">

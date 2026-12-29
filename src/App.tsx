@@ -15,8 +15,10 @@ import { EntrarPainel } from './pages/EntrarPainel';
 import { EntrarCliente } from './pages/EntrarCliente';
 import { Preparando } from './pages/Preparando';
 import { ESPACO } from './lib/espaco';
+import { CreditosPage } from './pages/Creditos';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
 const Ensinar = lazy(() => import('./pages/Ensinar').then((m) => ({ default: m.Ensinar })));
+const ProspeccaoPage = lazy(() => import('./pages/Prospeccao').then((m) => ({ default: m.ProspeccaoPage })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
 const ClientesPage = lazy(() => import('./pages/Clientes').then((m) => ({ default: m.ClientesPage })));
@@ -46,6 +48,8 @@ function Page({ route }: { route: string }) {
   switch (route) {
     case '/agentes': return <Team />;
     case '/aprovacoes': return <Approvals />;
+    case '/prospeccao': return <ProspeccaoPage />;
+    case '/creditos': return <CreditosPage />;
     case '/integracoes': return <Integrations />;
     case '/ensinar': return <Ensinar />;
     case '/manual': return <Manual />;

@@ -17,6 +17,8 @@ import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
+import { registerProspeccao } from './prospeccao.ts';
+import { registerCreditos, saldo } from './creditos.ts';
 import { transcrever } from './transcricao.ts';
 import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
@@ -58,9 +60,9 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
       version: st.version,
       updatedAt: st.updatedAt,
       eu: user ? { nome: user.nome, papel: user.papel } : null,
-      features: features(config),
+      features: { ...features(config), ia: features(config).ia || !!config.cliente?.temIa?.() },
       // espaço de um cliente da revenda: só estes agentes aparecem e funcionam
-      plano: config.agentes ? { agentes: config.agentes, cliente: config.cliente?.nome ?? '' } : null,
+      plano: config.agentes ? { agentes: config.agentes, cliente: config.cliente?.nome ?? '', ...(config.cliente?.creditos?.() ? { creditos: saldo(config, db)! } : {}) } : null,
       calendarUrl: config.publicUrl ? `${config.publicUrl}/cal/${calendarSecret(config)}.ics` : null,
     });
   });
@@ -117,6 +119,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   const credenciais = registerCredenciais(router, config, db, deps.log);
   prepararConsumo(db);
   registerConsumo(router, db);
+  registerCreditos(router, deps);
   registerImagem(router, deps);
   registerNfse(router, deps);
   const atendimento = criarAtendimento(deps);
@@ -141,11 +144,12 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerAiProxy(router, deps);
   registerVoz(router, deps);
   registerPush(router, deps);
+  const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
-  type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void };
+  type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void; avisarDono: (t: string, c: string) => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
-    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, db: cdb, config: c, tarefas: a.tarefas }; }, deps.log,
+    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, db: cdb, config: c, tarefas: a.tarefas, avisarDono: a.avisarDono }; }, deps.log,
     (t, corpo) => { void notificar(deps, t, corpo, '#/clientes'); });
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -189,7 +193,8 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   const tarefas = () => {
     void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
     whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
+    void prospeccao.tique();
     clientes?.tarefas();
   };
-  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas };
+  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
 }

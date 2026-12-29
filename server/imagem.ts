@@ -3,6 +3,7 @@
 // A Jesse pede sempre a imagem SEM texto: a tipografia é desenhada depois pelo app, para sair correta em português.
 import type { Deps } from './app.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
+import { ACABOU, semCreditos } from './creditos.ts';
 import { registrarConsumo } from './consumo.ts';
 
 const ASPECTOS = new Set(['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
@@ -62,6 +63,7 @@ export function registerImagem(router: Router, { config, fetch, log, db }: Deps)
   }
 
   router.add('POST', '/api/imagem/gerar', async ({ req, res }) => {
+    if (semCreditos(config, db)) throw new HttpError(402, ACABOU);
     const temMuse = Boolean(config.muse?.key);
     if (!temMuse && !config.gemini.key) throw new HttpError(503, 'O gerador de imagens não está ligado (cole a chave do Muse ou do Google em Conexões › Gerador de imagens).');
     const b = await readJson<Pedido>(req, 24 * 1024 * 1024);
