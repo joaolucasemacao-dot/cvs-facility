@@ -104,9 +104,9 @@ export interface QuemEscreve { empresa: string; dono: string; cidade: string; te
 /** mensagem pronta sem a inteligência: curta, com o nome da empresa e o que o dono faz. Nada inventado. */
 export function mensagemPadrao(c: Pick<Contato, 'nome'>, q: QuemEscreve, oferta: string, tipo: TipoEmail): { assunto: string; texto: string } {
   const faz = (oferta.trim() || q.faz.trim()).replace(/[.!\s]+$/, '');
-  const oi = tipo === 'lista' ? `Olá, ${c.nome}! Tudo bem?` : `Olá, pessoal da ${c.nome}! Tudo bem?`;
+  const oi = tipo === 'lista' ? `Olá, ${c.nome}! Tudo bem?` : `Olá, equipe ${c.nome}! Tudo bem?`;
   return {
-    assunto: tipo === 'lista' ? `${c.nome}, um recado da ${q.empresa}`.slice(0, 80) : `Uma ideia para a ${c.nome}`.slice(0, 80),
+    assunto: tipo === 'lista' ? `${c.nome}, um recado da ${q.empresa}`.slice(0, 80) : `${c.nome}, tenho uma ideia para vocês`.slice(0, 80),
     texto: [oi, `Aqui é ${q.dono ? `${q.dono}, da ${q.empresa}` : `da ${q.empresa}`}${q.cidade ? `, em ${q.cidade}` : ''}.${faz ? ` ${faz.charAt(0).toUpperCase()}${faz.slice(1)}.` : ''}`,
       tipo === 'lista' ? 'Lembrei de você e queria saber se posso ajudar em algo.' : 'Acho que podemos ajudar vocês também.', 'Posso explicar em duas linhas como funciona? É só responder este e-mail.'].join('\n\n'),
   };

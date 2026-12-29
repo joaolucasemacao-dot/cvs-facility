@@ -1054,3 +1054,5 @@ h2.onboard-title { font-size: 28px; }
 .pr-convite img{max-width:36%;object-fit:contain;object-position:bottom}
 @media (max-width:920px){button.chip,a.chip,label.chip{min-height:38px;padding-inline:13px;font-size:13.5px}.horario-joe>label>:first-child:not(.input){min-width:44px}}
 .pv-aviso code,.cerebro code{overflow-wrap:anywhere}.cerebro details button,.pv-aviso button{min-height:36px}
+
+@media (max-width:920px){.checkbox{position:relative}.checkbox::after{content:'';position:absolute;inset:-11px}}

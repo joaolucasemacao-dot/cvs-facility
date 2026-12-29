@@ -80,7 +80,7 @@ test('prospecção completa: procura, peneira, escreve sem IA, envia pelo Gmail 
     await until(async () => (await ver(id)).etapa === 'escritos');
     b = await ver(id);
     const um = b.contatos.find((c) => c.email === 'contato@um.com.br')!;
-    assert.match(um.texto, /pessoal da Um![\s\S]*Fazemos sites\./);
+    assert.match(um.texto, /equipe Um![\s\S]*Fazemos sites\./);
     await post(`/api/prospeccao/${id}/contato/${um.id}`, { texto: 'Meu texto ajustado' }, 'PUT');
     assert.equal((await post(`/api/prospeccao/${id}/enviar`)).status, 409, 'sem Gmail não envia');
 

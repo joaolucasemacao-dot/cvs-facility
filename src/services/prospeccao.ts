@@ -53,7 +53,8 @@ const local = {
   async parar(id: string) { const b = achar(id); Object.assign(b, { etapa: 'erro', recado: 'Busca cancelada.' }); return copia(b); },
   async apagar(id: string) { ex = ex.filter((b) => b.id !== id); },
 };
-const temServidor = () => !!connectorConf();
+/** o endereço .invalid é o da demonstração: lá a busca é um exemplo, feito dentro da página */
+const temServidor = () => { const c = connectorConf(); return !!c && !/\.invalid$/.test(c.url); };
 export const verProspeccao = () => (temServidor() ? cApi<Situacao>('/api/prospeccao') : local.ver());
 export const verBusca = (id: string) => (temServidor() ? cApi<Busca>(`/api/prospeccao/${id}`) : local.uma(id));
 export const procurarClientes = (p: Pedido) => (temServidor() ? cApi<Busca>('/api/prospeccao', env('POST', p)) : local.procurar(p));
