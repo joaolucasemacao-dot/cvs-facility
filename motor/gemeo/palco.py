@@ -108,6 +108,8 @@ def _selo(altura: int, texto: str = "Clone de IA") -> tuple[np.ndarray, np.ndarr
 class Palco:
     """Fala com a conversa como o navegador falava: recebe som, bocas e gestos e avisa o que já tocou."""
 
+    bitrate = 1_800_000
+
     def __init__(self, rosto: Rosto, ao_tocar):
         self.rosto = rosto
         self.ao_tocar = ao_tocar  # corrotina que recebe {"type": "playing" | "drained", ...}
@@ -147,7 +149,7 @@ class Palco:
         rosto = rtc.LocalVideoTrack.create_video_track(f"rosto@{getattr(self.rosto, 'centro', 0.5)}", self.video)
         opcoes = rtc.TrackPublishOptions(
             source=rtc.TrackSource.SOURCE_CAMERA, simulcast=True, video_codec=rtc.VideoCodec.VP8, stream="clone",
-            video_encoding=rtc.VideoEncoding(max_framerate=25, max_bitrate=1_800_000),
+            video_encoding=rtc.VideoEncoding(max_framerate=25, max_bitrate=self.bitrate),
         )  # fmt: skip
         await sala.local_participant.publish_track(
             voz, rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE, stream="clone", dtx=False, red=True)
@@ -304,9 +306,15 @@ class Palco:
         imagem = self.rosto.quadro(*(boca or (None,)))
         if imagem.shape[0] != self.altura:
             imagem = cv2.resize(imagem, (self.largura, self.altura), interpolation=cv2.INTER_AREA)
+        return self._quadro_de(imagem)
+
+    def _quadro_de(self, imagem: np.ndarray) -> rtc.VideoFrame:
+        """Põe o aviso de IA e entrega no formato da chamada."""
         selo, forca = self._selo
         a, w = selo.shape[:2]
         x = y = a // 2
+        if self.largura == self.altura:  # no quadrado de estúdio os lados se dissolvem na tela: o aviso fica para dentro, sempre legível
+            x = round(self.largura * 0.14)
         area = imagem[y : y + a, x : x + w]
         area[:] = (area * (1 - forca) + selo * np.maximum(forca, selo / 255)).clip(0, 255).astype(np.uint8)
         dados = cv2.cvtColor(imagem, cv2.COLOR_BGR2YUV_I420)

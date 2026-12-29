@@ -30,7 +30,7 @@ export interface Reuniao {
   ata: Ata | null; origem: string; comecouEm: number | null; terminouEm: number | null; pausada: boolean; assumida: boolean;
 }
 export interface Evento { n: number; em: number; tipo: string; [k: string]: unknown }
-export interface Capacidade { vagas: number; ativas: number; livres: number; fila?: number; situacao: string; mensagem: string; plataformas: { plataforma: string; nome: string; forma: string; limite: string | null }[] }
+export interface Capacidade { vagas: number; ativas: number; livres: number; fila?: number; situacao: string; mensagem: string; rosto?: { tipo: 'gerado' | 'simples' | null; texto: string }; plataformas: { plataforma: string; nome: string; forma: string; limite: string | null }[] }
 export interface Painel {
   eu: { id: string; papel: string }; fuso: string; ligado: boolean; mensagem?: string; inteligencia: boolean; whatsapp: { ligado: boolean; fone: string | null }; clones: CloneResumo[]; capacidade: Capacidade | null;
   pendentes: { id: string; titulo?: string; inicio?: number; clone: string }[]; agenda?: { id: string; titulo: string; clone: string; inicio: number; fim: number }[];

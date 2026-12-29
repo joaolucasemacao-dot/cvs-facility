@@ -112,6 +112,10 @@ class Motores:
                 programa, "-m", str(arquivo), "--host", "127.0.0.1", "--port", str(porta_cerebro), "-c", str(4096 * (vagas + 1)),
                 "-np", str(vagas + 1), "--slot-save-path", str(self.estados), "-t", str(max(1, nucleos // 2 if vagas > 1 else nucleos - 1)), "--poll", "0", "--offline", "--no-ui", "--swa-full", "--cache-ram", "0",
             ], {"LLAMA_API_KEY": self.chave})  # fmt: skip
+        self.gerador = (os.environ.get("GEMEO_ROSTO_URL") or "").rstrip("/")  # o rosto gerado fica na máquina com placa de vídeo
+        self.gerador_chave = os.environ.get("GEMEO_ROSTO_CHAVE", "")
+        self.gerador_info: dict = {}
+        self.rostos = 0
         self._vigia: asyncio.Task | None = None
         self.http = httpx.AsyncClient(timeout=5, trust_env=False)
 
@@ -121,7 +125,21 @@ class Motores:
         if "cerebro" in self.lista:
             nome = Path(self.lista["cerebro"].comando[2]).name.lower()
             modelo = os.environ.get("GEMEO_FORMATO") or ("qwen" if "qwen" in nome else "gemma")
-        return {**local, "chave": self.chave, "formato": modelo, "vagas": self.vagas}
+        rosto = {"url": self.gerador, "chave": self.gerador_chave} if self.rostos else None
+        return {**local, "chave": self.chave, "formato": modelo, "vagas": self.vagas, "rosto": rosto}
+
+    async def olhar_gerador(self) -> None:
+        """Quantos rostos gerados cabem ao mesmo tempo na placa. Zero: não há gerador, ou ele não acompanha uma conversa."""
+        if not self.gerador:
+            return
+        try:
+            resposta = await self.http.get(self.gerador + "/health", headers={"x-dhs-token": self.gerador_chave})
+            resposta.raise_for_status()
+            self.gerador_info = resposta.json()
+        except (httpx.HTTPError, ValueError):
+            self.gerador_info = {}
+        ritmo = self.gerador_info.get("ritmo")
+        self.rostos = int(0.95 / ritmo) if ritmo and self.gerador_info.get("ao_vivo") else 0
 
     def _abrir(self, motor: Motor) -> None:
         with (self.registros / f"{motor.nome}.log").open("ab") as registro:
@@ -141,6 +159,7 @@ class Motores:
             await self._conferir()
         if faltam := [m.nome for m in self.lista.values() if not m.pronto]:
             raise RuntimeError(f"não abriram: {', '.join(faltam)} (veja {self.registros})")
+        await self.olhar_gerador()
         self._vigia = asyncio.create_task(self._vigiar())
 
     async def _conferir(self) -> None:
@@ -171,6 +190,7 @@ class Motores:
         while True:
             await asyncio.sleep(2)
             await self._conferir()
+            await self.olhar_gerador()
 
     @property
     def prontos(self) -> bool:

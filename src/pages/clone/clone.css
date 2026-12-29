@@ -45,3 +45,7 @@
 .ps-linha { border: 0; background: none; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; min-height: 44px; justify-content: center; }
 @media (max-width: 640px) { .ps-entrada { aspect-ratio: 4/5; } }
 .ts-roteiro { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; } .ts-itens .chip { flex: none; }
+/* o rosto gerado chega num quadrado de estúdio escuro: a caixa fica da mesma cor e a borda some */
+.cl-palco:has(> video.estudio) { background: radial-gradient(90% 80% at 50% 38%, #23221f, #0d0d0c 75%); aspect-ratio: 16/9 !important; }
+.cl-palco > video.estudio { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent); }
+@media (max-width: 640px) { .cl-palco:has(> video.estudio) { aspect-ratio: 1 !important; } }

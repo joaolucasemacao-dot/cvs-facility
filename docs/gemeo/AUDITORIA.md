@@ -90,6 +90,8 @@ O diagnóstico completo, com o que foi medido em cada etapa e a comparação de 
 | 53 | Alta | A forma da boca era uma conta feita à mão, e o movimento pulava de um quadro para o outro | A fala parecia travada, e o “u” parecia um beijo | Forma e ritmo medidos em gente falando (ver CONVERSA.md) | Corrigido: trancos de 5,7% para 2,2% dos quadros |
 | 54 | Alta | O cérebro local às vezes escrevia o próprio raciocínio e ele era falado | A pessoa ouviria “o usuário está tentando negociar” | A frase é reconhecida e cortada antes da voz | Corrigido, com teste |
 | 55 | Alta | Nada impedia o cérebro de oferecer um desconto que a empresa não autorizou | Prejuízo e promessa falsa | Uma conta decide o menor valor de cada momento. A frase abaixo dele, ou que esquece a troca combinada, é substituída | Corrigido, com teste |
+| 56 | **Crítica** | A boca era um desenho colado sobre o vídeo: sem profundidade, dente borrado, corpo parado | Não convencia ninguém a comprar | Rosto refeito com um modelo que cria a pessoa inteira a cada quadro ([ROSTO.md](ROSTO.md)) | Pronto no código. **Ao vivo depende de contratar a placa** |
+| 57 | Alta | Na tela da conversa, o vídeo quadrado do rosto novo era cortado e escondia o aviso de IA | Rosto gigante e aviso invisível | Pessoa inteira no quadro, bordas que se dissolvem e aviso para dentro | Corrigido, conferido no computador e em tela de celular |
 
 ## O que já estava bom e foi mantido
 

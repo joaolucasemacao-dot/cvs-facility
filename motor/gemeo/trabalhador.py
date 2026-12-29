@@ -135,6 +135,8 @@ class Trabalhador:
         em_uso = sum(s["mb"] for s in self.sessoes.values()) / 1000
         livre = psutil.virtual_memory().available / 1e9 + em_uso
         conta = vagas_de(nucleos, livre, {**self.medido, "voz_na_placa": bool(placa())})
+        if (rostos := self.motores.rostos) and rostos < conta["vagas"]:
+            conta |= {"vagas": rostos, "limite": "placa de vídeo do rosto", "confortavel": min(rostos, conta["confortavel"])}
         if fixo := os.environ.get("GEMEO_VAGAS"):
             conta |= {"vagas": int(fixo), "limite": "definido por quem instalou"}
         if not self.ligado or self.motores.quebrado:
@@ -144,10 +146,19 @@ class Trabalhador:
             "medido": {
                 **{k: round(self.medido.get(k) or v, 2) for k, v in ESTIMADO.items()}, "estimado": not self.medido.get("voz_ritmo"),
                 "nucleos": nucleos, "memoria_gb": round(psutil.virtual_memory().total / 1e9, 1), "placa": placa(),
+                "rosto": self.rosto(),
                 "limite": conta["limite"], "confortavel": conta["confortavel"], "carga": round(psutil.cpu_percent()),
                 "memoria_livre_gb": round(psutil.virtual_memory().available / 1e9, 1),
             },
         }  # fmt: skip
+
+    def rosto(self) -> dict:
+        """Qual rosto este servidor usa, e por quê: aparece no painel em vez de ficar escondido."""
+        m, info = self.motores, self.motores.gerador_info
+        if m.rostos:
+            return {"tipo": "gerado", "versao": info["versao"], "ritmo": info["ritmo"], "cabem": m.rostos}
+        motivo = "sem placa de vídeo ligada (GEMEO_ROSTO_URL)" if not m.gerador else "o gerador não respondeu" if not info else "o gerador é lento demais para conversar ao vivo"
+        return {"tipo": "simples", "motivo": motivo}
 
     async def medir(self) -> None:
         """O custo de verdade, tirado das próprias reuniões."""
@@ -259,7 +270,7 @@ class Trabalhador:
             arquivo.write_text(json.dumps({
                 **trabalho, "motor": self.url, "perfis": str(self.perfis), "perfil": perfil, "pasta": str(pasta), "guardados": str(self.guardado.parent / "prontas"),
                 "vaga": registro["vaga"],
-                "motores": self.motores.enderecos(),
+                "motores": self.motores.enderecos(), "gerador_custo": self.motores.gerador_info.get("tempo", {}).get("pedaco"),
             }), encoding="utf-8")  # fmt: skip
             modulo = "gemeo.criacao" if trabalho["tipo"] == "criacao" else "gemeo.sessao"
             with (self.registros / f"sessao-{sessao}.log").open("ab") as saida:

@@ -32,6 +32,8 @@ from dhs_speech.turn import load as abrir_vez
 
 from .motores import MODELOS, Ouvido, Servicos, abrir_cerebro
 from .nuvem import VozDaNuvem
+from . import estudio
+from .gerado import Gerador, PalcoGerado, RostoGerado
 from .palco import Palco
 from .rosto import Rosto
 
@@ -330,6 +332,21 @@ class Sessao:
         if not self.fim.done():
             self.fim.set_result(motivo)
 
+    async def _rosto(self, pasta: Path, onde: dict | None) -> Rosto | RostoGerado:
+        """O rosto gerado quando há placa de vídeo; sem ela, o simples. Uma falha do gerador não derruba a conversa, mas fica no registro."""
+        if onde:
+            gerador = Gerador(onde["url"], onde["chave"])
+            try:
+                retrato = pasta.parent / estudio.ARQUIVO
+                if not retrato.exists():  # clone criado antes do rosto gerado: o retrato sai do que ele já tem
+                    await asyncio.to_thread(estudio.do_pacote, pasta, retrato)
+                await asyncio.wait_for(gerador.abrir(await asyncio.to_thread(retrato.read_bytes)), 60)
+                return RostoGerado(retrato, gerador)
+            except Exception:
+                log.exception("o rosto gerado não abriu; esta conversa usa o rosto simples")
+                await gerador.fechar()
+        return await asyncio.to_thread(Rosto, pasta)
+
     async def rodar(self) -> str:
         t = self.t
         ajudantes = [asyncio.create_task(self.linha.enviar()), asyncio.create_task(self.linha.receber())]
@@ -344,7 +361,7 @@ class Sessao:
             voz = VozDaNuvem(loja, servicos, ouvido, t["voz_nuvem"], nuvem, t["id"]) if nuvem else VoiceStudio(loja, servicos, ouvido)
             persona = Persona.from_dict({**t["clone"].get("persona", {}), "name": t["clone"]["nome"]})
             rosto, vez, _ = await asyncio.gather(
-                asyncio.to_thread(Rosto, loja.face_dir / "live"),
+                self._rosto(loja.face_dir / "live", t["motores"].get("rosto")),
                 asyncio.to_thread(abrir_vez, MODELOS / "asr" / "vez" / "smart-turn-v3.2-cpu.onnx"),
                 servicos.olhar(),
             )
@@ -368,7 +385,12 @@ class Sessao:
                 painel, servicos, ouvido, abrir_cerebro(t["motores"], t.get("cerebro"), t.get("vaga"), t["clone"]["id"]), voz, persona, fala, 0.65,
                 lambda _: None, LipReader(), comecos, vez, None, memoria,
             )  # fmt: skip
-            palco = conversa.palco = Palco(rosto, conversa._on_command)
+            if isinstance(rosto, RostoGerado):
+                conversa.lips = None  # a boca nasce do som, junto com o resto do rosto
+                palco = conversa.palco = PalcoGerado(rosto, conversa._on_command)
+                palco.custo = t.get("gerador_custo") or palco.custo
+            else:
+                palco = conversa.palco = Palco(rosto, conversa._on_command)
             palco.ao_ouvir = conversa.ouvir
             if tipo is not Reuniao:
                 painel.palco = palco
@@ -522,7 +544,8 @@ class Sessao:
             self.linha.contar(
                 "medidas", fps=m["fps"], atrasados=m["atrasados"], quadros=m["quadros"], desenho_ms=round(m["desenho_ms"], 1),
                 cpu=round(eu.cpu_percent()), mb=round(eu.memory_info().rss / 1e6), conectado=palco.ligado,
-                duracao=round(time.time() - self.comecou),
+                duracao=round(time.time() - self.comecou), rosto="gerado" if isinstance(palco, PalcoGerado) else "simples",
+                **{k: m[k] for k in ("pedaco_ms", "parado_s", "emendas", "descartados", "religou") if k in m},
             )  # fmt: skip
 
     async def _aprender(self, conversa: Conversa, motivo: str, sabidas: list[str]) -> None:

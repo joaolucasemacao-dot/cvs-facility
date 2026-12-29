@@ -15,12 +15,16 @@ export interface Medido {
   /** ainda não houve reunião suficiente para medir esta máquina */
   estimado?: boolean;
   carga?: number; memoria_livre_gb?: number;
+  /** qual rosto este servidor usa: o gerado (precisa de placa de vídeo) ou o simples, com o motivo */
+  rosto?: { tipo: 'gerado'; versao: string; ritmo: number; cabem: number } | { tipo: 'simples'; motivo: string };
 }
 
 export interface Capacidade {
   vagas: number; ativas: number; livres: number; fila: number; confortavel: number;
   situacao: 'sem_servidor' | 'folgado' | 'apertado' | 'cheio';
   mensagem: string;
+  /** o rosto que as próximas conversas terão */
+  rosto: { tipo: 'gerado' | 'simples' | null; texto: string };
   trabalhadores: { id: string; nome: string; vagas: number; usadas: number; saindo: boolean; medido: Medido }[];
 }
 
@@ -35,5 +39,9 @@ export function calcular(ts: { id: string; nome: string; vagas: number; medido: 
     apertado: 'Está quase cheio. É a hora de ligar mais um servidor de reuniões.',
     folgado: 'Há lugar sobrando.',
   }[situacao];
-  return { vagas, ativas: ativas.length, livres, fila, confortavel: uteis.reduce((a, t) => a + (t.medido.confortavel ?? t.vagas), 0), situacao, mensagem, trabalhadores };
+  const rostos = uteis.map((t) => t.medido.rosto).filter((x) => !!x), gerado = rostos.find((x) => x.tipo === 'gerado'), simples = rostos.find((x) => x.tipo === 'simples');
+  const rosto = gerado && simples ? { tipo: 'gerado' as const, texto: 'Rosto gerado em tempo real em parte dos servidores; os outros usam o rosto simples.' }
+    : gerado ? { tipo: 'gerado' as const, texto: 'Rosto gerado em tempo real: boca, olhos e corpo nascem juntos a cada quadro.' }
+      : simples ? { tipo: 'simples' as const, texto: `Rosto simples: ${simples.motivo}.` } : { tipo: null, texto: 'Nenhum servidor informou o rosto.' };
+  return { rosto, vagas, ativas: ativas.length, livres, fila, confortavel: uteis.reduce((a, t) => a + (t.medido.confortavel ?? t.vagas), 0), situacao, mensagem, trabalhadores };
 }

@@ -22,8 +22,10 @@ import soundfile
 from dhs.openers import Openers
 from dhs.store import ProfileStore
 from dhs.voice import CONSENT_STYLE, SPEECH_DEFAULTS, VoiceStudio
+from dhs_capture.face import FaceAnalyzer
 from dhs_capture.media import run_ffmpeg
 
+from . import estudio
 from .conferir import som_de
 from .motores import PASTA, Ouvido, Servicos
 from .sessao import Linha, apresentacao
@@ -31,7 +33,7 @@ from .sessao import Linha, apresentacao
 log = logging.getLogger("gemeo.criacao")
 ROSTO = ("frente", "esquerda", "direita", "cima", "baixo", "centro", "sorriso")
 GESTOS = {"centro": "falando", "sorriso": "ouvindo"}  # passo do cadastro → trecho que o clone usa quase como foi gravado
-FICA = ("face/live", "voice/refs", "voice/aberturas", "profile.json")  # o que o clone precisa para conversar
+FICA = ("face/live", "face/estudio.png", "voice/refs", "voice/aberturas", "profile.json")  # o que o clone precisa para conversar
 
 
 class Recusada(Exception):
@@ -150,9 +152,25 @@ class Criacao:
             topo, borda = 0, (quadro.shape[1] - lado) // 2
             quadro = cv2.resize(quadro[topo : topo + lado, borda : borda + lado], (480, 480), interpolation=cv2.INTER_AREA)
             cv2.imwrite(str(rosto / "retrato.jpg"), quadro, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        await asyncio.to_thread(self._retrato_de_estudio, trechos)
         for resto in (*trechos, lista):
             resto.unlink()
         junto.rename(rosto / "video.mp4")
+
+    def _retrato_de_estudio(self, trechos: list[Path]) -> None:
+        """De onde nasce o rosto gerado: o melhor instante de frente, em estúdio escuro."""
+        leitor = FaceAnalyzer()
+        try:
+            achados = []
+            for trecho in (t for t in trechos if t.stem in ("frente", "centro")):
+                with contextlib.suppress(ValueError):
+                    achados.append(estudio.escolher(trecho, leitor))
+            if not achados:
+                raise Recusada("Não achei um instante com o seu rosto de frente. Grave de novo olhando para a câmera.")
+            quadro, leitura = max(achados, key=lambda a: estudio.nota(a[1]))
+            estudio.fazer(quadro, leitura, estudio.cortador(), self.loja.face_dir / estudio.ARQUIVO)
+        finally:
+            leitor.close()
 
     async def desenhar(self, bastante: asyncio.Event) -> None:
         """As bocas de cada som, desenhadas no rosto da pessoa. `bastante`: já dá para conversar."""

@@ -1,6 +1,6 @@
 """Baixa os modelos das fontes oficiais, com revisão fixa e SHA-256, e os deixa no formato leve do processador.
 
-Uso: python baixar.py [--sem-cerebro] [--conferir]     (pasta: GEMEO_MODELOS, ou ./modelos)
+Uso: python baixar.py [--sem-cerebro] [--conferir] [--rosto pro|lite]     (pasta: GEMEO_MODELOS, ou ./modelos)
 Pode ser interrompido e chamado de novo: continua de onde parou.
 """
 from __future__ import annotations
@@ -79,9 +79,13 @@ def main() -> int:
     opcoes = argparse.ArgumentParser()
     opcoes.add_argument("--sem-cerebro", action="store_true", help="sem o modelo de conversa local (3,3 GB): só com a chave do Claude")
     opcoes.add_argument("--conferir", action="store_true", help="recalcula as assinaturas, sem baixar")
+    opcoes.add_argument("--rosto", choices=("pro", "lite"), help="só os modelos do rosto gerado, para a máquina com placa de vídeo")
     a = opcoes.parse_args()
     faltam = 0
-    for modelo in json.loads((AQUI / "modelos.json").read_text(encoding="utf-8")):
+    lista = json.loads((AQUI / ("modelos-rosto.json" if a.rosto else "modelos.json")).read_text(encoding="utf-8"))
+    for modelo in lista:
+        if a.rosto and modelo["id"] not in (f"flashhead-{a.rosto}", "wav2vec2"):
+            continue
         if a.sem_cerebro and modelo["dir"] == "llm":
             continue
         print(f"• {modelo['title']} — {modelo['license']}", flush=True)
@@ -98,7 +102,7 @@ def main() -> int:
                 continue
             baixar(modelo["base_url"] + ficha["path"], destino, ficha)
             print(f"    ok {ficha['path']}", flush=True)
-    if not a.conferir:
+    if not a.conferir and not a.rosto:
         preparar()
     print("Modelos prontos." if not faltam else f"{faltam} arquivo(s) com problema.")
     return 1 if faltam else 0

@@ -46,6 +46,11 @@ Para trocar a chave depois, guarde antes o segredo do cofre em `MOTOR_COFRE`:
 printf cofre | openssl dgst -sha256 -hmac "$MOTOR_CHAVE_ANTIGA"
 ```
 
+## Rosto gerado (precisa de placa NVIDIA)
+
+É o que faz a pessoa inteira se mexer e falar de verdade. Pede uma RTX 5090 (versão Pro) ou uma RTX 4090 (versão Lite). O passo a passo, os
+números e o que ainda não foi testado estão em [ROSTO.md](ROSTO.md).
+
 ## Cérebro
 
 Com a chave do Claude cadastrada na CVS, o clone pensa com ela (cobrado pela Anthropic, por uso). Sem a chave, usa o modelo que
@@ -62,6 +67,7 @@ roda na própria máquina, sem custo por uso e menos capaz. Para não baixar ess
 | `NUANCE_BASE_URL` | Servidor da CVS | Não | Só se a Nuance informar outro endereço |
 | `CARTESIA_API_KEY`, `ELEVENLABS_API_KEY` | Servidor da CVS, ou tela Conexões | Não. Pagas por letra falada | Vozes humanas dos agentes e das personagens (`docs/VOZES.md`) |
 | `CARTESIA_MODELO`, `ELEVENLABS_MODELO` | Servidor da CVS | Não | Trocar o modelo de voz sem mexer no código |
+| `GEMEO_ROSTO_URL`, `GEMEO_ROSTO_CHAVE`, `ROSTO_VERSAO` | Máquina do motor | Não. Sem elas, o clone usa o rosto simples | Rosto criado a cada quadro, em placa NVIDIA ([ROSTO.md](ROSTO.md)) |
 | `VOZ_LETRAS_DIA` | Servidor da CVS | Não. Vale 200.000 | Teto de letras faladas na nuvem por dia |
 
 Nenhuma dessas chaves vai para o navegador.
@@ -96,6 +102,8 @@ cd motor && pip install -r requirements.txt && python baixar.py && TRABALHADOR_C
 | Silero VAD, YuNet | MIT | Sim |
 | MediaPipe Face Landmarker | Apache-2.0 | Sim |
 | LivePortrait em ONNX, versão do Ditto (rosto) | MIT e Apache-2.0 | **Confirme antes de vender** |
+| SoulX-FlashHead 1.3B, versão Pro, com Wan 2.1 VAE e wav2vec2 (rosto gerado) | Apache-2.0 | Sim |
+| SoulX-FlashHead 1.3B, versão Lite | Apache-2.0, e OpenRAIL-M na peça de imagem | Sim, com as proibições de uso da licença |
 | LiveKit (vídeo) | Apache-2.0 | Sim |
 | llama.cpp | MIT | Sim |
 

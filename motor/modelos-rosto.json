@@ -1,0 +1,82 @@
+[
+ {
+  "id": "flashhead-pro",
+  "title": "SoulX-FlashHead 1.3B Pro (gera a pessoa inteira)",
+  "license": "Apache-2.0",
+  "dir": "rosto",
+  "source": "https://huggingface.co/Soul-AILab/SoulX-FlashHead-1_3B",
+  "base_url": "https://huggingface.co/Soul-AILab/SoulX-FlashHead-1_3B/resolve/74d81686a7bd750b276ec1ade295bc4077c5868a/",
+  "files": [
+   {
+    "path": "Model_Pro/config.json",
+    "size": 353,
+    "sha256": "94b480d3af70e73989371ed0c106656c2c887201286b1210e835cd09e71e32b1"
+   },
+   {
+    "path": "Model_Pro/diffusion_pytorch_model.safetensors",
+    "size": 6030864656,
+    "sha256": "e47e61b9023ea1aac60c0c0fff077289bc6cca443c71907e5a76a411480af250"
+   },
+   {
+    "path": "VAE_Wan/Wan2.1_VAE.pth",
+    "size": 507609880,
+    "sha256": "38071ab59bd94681c686fa51d75a1968f64e470262043be31f7a094e442fd981"
+   }
+  ]
+ },
+ {
+  "id": "flashhead-lite",
+  "title": "SoulX-FlashHead 1.3B Lite (mais leve, dentes menos nítidos)",
+  "license": "Apache-2.0; VAE_LTX: OpenRAIL-M",
+  "dir": "rosto",
+  "source": "https://huggingface.co/Soul-AILab/SoulX-FlashHead-1_3B",
+  "base_url": "https://huggingface.co/Soul-AILab/SoulX-FlashHead-1_3B/resolve/74d81686a7bd750b276ec1ade295bc4077c5868a/",
+  "files": [
+   {
+    "path": "Model_Lite/config.json",
+    "size": 357,
+    "sha256": "2ac56ba975a80da49f8ef1b27bfe740be473a1b250fced52f8f1df9ac101bc2c"
+   },
+   {
+    "path": "Model_Lite/diffusion_pytorch_model.safetensors",
+    "size": 6107542048,
+    "sha256": "aaf1cde6e80ca23f740aae236c47954249f65b151db133cc0f77d3a138ccdf6e"
+   },
+   {
+    "path": "VAE_LTX/config.json",
+    "size": 501,
+    "sha256": "e8f12ad5305b1508f6e456797d48ab8e9fdd091c686ccf814a293ee96ce89dbb"
+   },
+   {
+    "path": "VAE_LTX/diffusion_pytorch_model.safetensors",
+    "size": 1676798532,
+    "sha256": "265ca87cb5dff5e37f924286e957324e282fe7710a952a7dafc0df43883e2010"
+   }
+  ]
+ },
+ {
+  "id": "wav2vec2",
+  "title": "wav2vec2-base-960h (escuta o som da fala para mover o rosto)",
+  "license": "Apache-2.0",
+  "dir": "rosto/wav2vec2-base-960h",
+  "source": "https://huggingface.co/facebook/wav2vec2-base-960h",
+  "base_url": "https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/",
+  "files": [
+   {
+    "path": "config.json",
+    "size": 1596,
+    "sha256": "d3ec255c063d9f95057b553b19c20135b259875834a4fe9deb218a6be25b4cf3"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 159,
+    "sha256": "b225d617c025463b9e157e06afea8b90dc7078fc70b013c533328423e0486b4a"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 377607901,
+    "sha256": "8aa76ab2243c81747a1f832954586bc566090c83a0ac167df6f31f0fa917d74a"
+   }
+  ]
+ }
+]

@@ -51,7 +51,12 @@ modular: ouvido, cérebro, voz e rosto são peças diferentes, que trabalham ao 
 não espera uma etapa inteira acabar para começar a outra. Mas a expressão é escolhida por regras a partir do que foi dito e do tom, e não
 criada por um modelo. Não é a mesma tecnologia, e não dizemos que é.
 
-## A boca, medida contra gente falando
+## O rosto principal agora é outro
+
+O que vem na seção abaixo descreve o **rosto simples**, usado só quando não há placa de vídeo. Com placa, a pessoa inteira é criada a cada
+quadro: ver [ROSTO.md](ROSTO.md).
+
+## A boca do rosto simples, medida contra gente falando
 
 O defeito estava em dois lugares. A **forma** de cada boca saía de uma conta feita à mão, e o “u” virava beijo. E o **ritmo** dava trancos:
 a boca pulava mais de um terço da abertura de um quadro para o outro.

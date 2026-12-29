@@ -66,10 +66,11 @@ export async function entrar(o: Opcoes): Promise<Sala> {
   const enquadrar = () => {
     const v = o.video, largo = v.videoWidth / (v.videoHeight || 1), caixa = v.clientWidth / (v.clientHeight || 1);
     if (!largo || !caixa) return;
+    const estudio = Math.abs(largo - 1) < 0.02; v.classList.toggle('estudio', estudio); // o rosto gerado vem num quadrado de fundo escuro, que se dissolve na tela
     const visto = Math.min(1, caixa / largo), sobra = 1 - visto;
     let corte = Math.min(sobra, Math.max(0, centro - visto / 2)); // quanto sai pela esquerda, com o rosto no meio
-    // o selo de IA fica nos primeiros 20% da imagem: aparece inteiro, ou não aparece (a tela tem o próprio aviso), mas nunca cortado
-    if (corte > 0 && corte < 0.2) { if (centro / visto < 0.66) corte = 0; else if (sobra >= 0.2 && (centro - 0.2) / visto > 0.34) corte = 0.2; }
+    // o selo de IA fica nos primeiros 20% da imagem: aparece inteiro, ou não aparece (a tela tem o próprio aviso), mas nunca cortado; no estúdio ele já vem para dentro
+    if (!estudio && corte > 0 && corte < 0.2) { if (centro / visto < 0.66) corte = 0; else if (sobra >= 0.2 && (centro - 0.2) / visto > 0.34) corte = 0.2; }
     const x = sobra > 0.001 ? corte / sobra : 0.5;
     v.style.objectPosition = `${(x * 100).toFixed(1)}% 30%`;
   };

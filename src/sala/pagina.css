@@ -37,3 +37,8 @@ ol { text-align: left; padding-left: 20px; margin: 0; max-width: 460px; } ol li 
   .palco { background: var(--fundo); } .palco > video { object-fit: cover; height: min(100%, 135vw); -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); } .selo.ia { display: block; } .aviso { left: auto; }
   .barra { flex-wrap: nowrap; gap: 8px; } .barra .b { flex: 1 1 auto; padding: 0 10px; font-size: 13.5px; line-height: 1.2; }
 }
+/* o rosto gerado: a pessoa inteira no quadro, num estúdio escuro que se dissolve na tela, sem moldura */
+.palco:has(> video.estudio) { background: radial-gradient(80% 90% at 50% 40%, #211f1f, #0f0e0e 72%); }
+.palco > video.estudio { object-fit: contain; -webkit-mask-image: linear-gradient(90deg, transparent calc(50% - 50cqmin), #000 calc(50% - 39cqmin) calc(50% + 39cqmin), transparent calc(50% + 50cqmin)); mask-image: linear-gradient(90deg, transparent calc(50% - 50cqmin), #000 calc(50% - 39cqmin) calc(50% + 39cqmin), transparent calc(50% + 50cqmin)); }
+.palco:has(> video.estudio) { container-type: size; }
+@media (orientation: portrait) { .palco > video.estudio { object-fit: cover; height: min(100%, 135vw); -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); } }

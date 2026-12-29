@@ -47,3 +47,7 @@ body.em-chamada { overflow: hidden; } body.em-chamada .voice-player { display: n
 @media (max-width: 860px) { .ch-nome { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; max-width: 46%; } }
 @media (max-height: 460px) { .ch-c { font-size: 0 !important; } .ch-pe { gap: 8px; padding-bottom: 10px; } .ch-c span { width: 46px; height: 46px; } .ch-minha { bottom: 76px; } }
 @media (orientation: portrait) { .chamada:not(.com-painel) .ch-palco > video { height: min(100%, 135vw); top: max(0px, calc((100% - 135vw) * .22)); -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 80%, transparent); mask-image: linear-gradient(transparent, #000 9%, #000 80%, transparent); } }
+/* o rosto gerado: a pessoa inteira no quadro, num estúdio escuro que se dissolve na tela, sem moldura */
+.ch-palco:has(> video.estudio.on) { background: radial-gradient(80% 90% at 50% 40%, #211f1f, #0f0e0e 72%); } .ch-palco:has(> video.estudio.on) > .ch-foto { opacity: 0; transition: opacity .7s; }
+.ch-palco > video.estudio { left: 50%; right: auto; width: min(100%, 100dvh); transform: translateX(-50%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 11% 89%, transparent); mask-image: linear-gradient(90deg, transparent, #000 11% 89%, transparent); }
+@media (orientation: portrait) { .chamada:not(.com-painel) .ch-palco > video.estudio { width: 100%; } }

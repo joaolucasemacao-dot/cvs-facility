@@ -44,4 +44,16 @@ services:
       MOTOR_URL: http://motor:8790
       TRABALHADOR_CHAVE: "${TRABALHADOR_CHAVE:?}"
       BAIXAR_OPCOES: "${BAIXAR_OPCOES:-}"
-volumes: { caddy: {}, motor: {}, modelos: {}, trabalho: {} }
+      GEMEO_ROSTO_URL: "${GEMEO_ROSTO_URL:-}" # http://rosto:8795 quando a placa está nesta máquina
+      GEMEO_ROSTO_CHAVE: "${GEMEO_ROSTO_CHAVE:-}"
+  rosto: # o rosto gerado: só sobe com "docker compose --profile placa up -d" e placa NVIDIA
+    profiles: [placa]
+    build: { context: .., dockerfile: instalar/Rosto.Dockerfile }
+    restart: unless-stopped
+    volumes: ["modelos-rosto:/modelos", "compilado:/home/clone/.cache"]
+    environment:
+      DHS_TOKEN: "${GEMEO_ROSTO_CHAVE:-}"
+      ROSTO_VERSAO: "${ROSTO_VERSAO:-pro}"
+      FLASHHEAD_LOSSY_ACCEL: "${FLASHHEAD_LOSSY_ACCEL:-1}"
+    deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }] } } }
+volumes: { modelos-rosto: {}, compilado: {}, caddy: {}, motor: {}, modelos: {}, trabalho: {} }
