@@ -23,6 +23,7 @@ export interface Config {
   gemini: { key: string; base: string; modelo: string; /** modelo que transcreve os áudios dos clientes */ modeloAudio: string };
   /** Muse Image (Meta Model API): gerador de imagens principal da Jesse quando tem chave */
   muse?: { key: string; base: string; modelo: string };
+  // (a cobrança do Muse é da conta da Meta: museEstado.parado guarda quando ela recusou)
   timezone: string;
   /** servidor de demonstração (plano grátis, sem disco): cria clientes de exemplo e deixa o painel restaurar os que sumiram */
   demo?: boolean;
@@ -77,7 +78,7 @@ export function loadConfig(): Config {
     muse: {
       key: env('MUSE_API_KEY') || env('MODEL_API_KEY'),
       base: env('MUSE_BASE_URL', 'https://api.meta.ai/v1').replace(/\/$/, ''),
-      modelo: env('MUSE_MODELO', 'muse-image-1.0'),
+      modelo: env('MUSE_MODELO', 'muse-image-2.0'),
     },
     timezone: env('TZ', 'America/Sao_Paulo'),
     demo: env('DEMO') === '1',
@@ -112,6 +113,10 @@ export const igWebhook = (c: Config) => ({
   verifyToken: c.instagram.verifyToken || c.whatsapp.verifyToken,
 });
 
+/** a Meta recusou por falta de cartão: por 30 minutos a Jesse nem tenta (faz a arte sem imagem nova) e depois tenta de novo sozinha */
+export const museEstado = { parado: 0, link: '' };
+export const museParado = () => Date.now() - museEstado.parado < 30 * 60_000;
+
 /** O que está ligado — mostrado ao app em /api/status (nunca os segredos). */
 export function features(c: Config) {
   return {
@@ -125,9 +130,9 @@ export function features(c: Config) {
     nfseAmbiente: c.focus.env,
     agenda: Boolean(c.publicUrl),
     voz: Boolean(c.voz.url),
-    imagem: Boolean(c.gemini.key || c.muse?.key),
+    imagem: Boolean(c.gemini.key || (c.muse?.key && !museParado())),
     audio: Boolean(c.gemini.key), // o servidor transcreve o que o dono fala
     /** a Jesse cria as imagens com o Muse (Meta) */
-    muse: Boolean(c.muse?.key),
+    muse: Boolean(c.muse?.key && !museParado()),
   };
 }

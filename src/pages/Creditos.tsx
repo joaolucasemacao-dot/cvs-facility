@@ -1,7 +1,8 @@
 // Créditos do cliente: quanto tem, em que gastou e o pedido de mais. O medidor pequeno fica no início.
+import { Espera } from '../components/Espera';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { Modal, Spinner, toast } from '../components/ui';
+import { Modal, toast } from '../components/ui';
 import { GASTO_MEDIO, nivelDe, numero, type Saldo } from '../lib/creditos';
 import { AGENTS, artigo, temNoPlano } from '../agents/registry';
 import { cApi, refreshConnector } from '../services/connector';
@@ -28,7 +29,7 @@ export function CreditosPage() {
   const [pedir, setPedir] = useState(false), [recado, setRecado] = useState(''), [busy, setBusy] = useState(false), [pronto, setPronto] = useState(false);
   const carregar = useCallback(async () => { try { const r = await cApi<{ saldo: Saldo | null; gastos: { nome: string; creditos: number }[] }>('/api/creditos'); setS(r.saldo); setGastos(r.gastos); } catch { /* fica com o que já sabia */ } finally { setPronto(true); } }, []);
   useEffect(() => { void carregar(); }, [carregar]);
-  if (!s) return <div className="page"><h1>Créditos</h1>{pronto ? <p className="text2 mt16">O seu plano não tem limite de créditos.</p> : <div className="pr-vazio"><Spinner /></div>}</div>;
+  if (!s) return <div className="page"><h1>Créditos</h1>{pronto ? <p className="text2 mt16">O seu plano não tem limite de créditos.</p> : <Espera id="creditos" segundos={2} texto="Somando os seus créditos" />}</div>;
   const n = nivelDe(s), maior = Math.max(1, ...gastos.map((g) => g.creditos));
   const enviar = async () => {
     setBusy(true);
@@ -48,7 +49,7 @@ export function CreditosPage() {
         {[['💬', `1 resposta ${temNoPlano('joe') ? `${artigo('joe') === 'a' ? 'da' : 'do'} ${AGENTS.joe.name}` : 'no chat'}`, GASTO_MEDIO.resposta], ...(temNoPlano('mac') ? [['🎨', '1 arte', GASTO_MEDIO.arte]] : []), ['🔎', '1 busca de clientes', GASTO_MEDIO.busca], ['✉️', '1 mensagem de prospecção', GASTO_MEDIO.mensagem]].map(([e, t, c]) => <div key={String(t)} className="cr-linha"><span aria-hidden>{e}</span><span className="grow">{t}</span><b>~{c}</b></div>)}
         <p className="small text2">São médias. Conversa longa gasta um pouco mais.</p></section>
       {gastos.length > 0 && <section className="pr-grupo"><h3>Onde foi neste mês</h3>{gastos.map((g) => <div key={g.nome} className="cr-gasto"><span>{g.nome}</span><b>{numero(g.creditos)}</b><span className="wa-medidor"><span style={{ width: `${Math.max(3, (g.creditos / maior) * 100)}%` }} /></span></div>)}</section>}
-      <Modal open={pedir} onClose={() => setPedir(false)} title="Pedir mais créditos" footer={<><button className="btn ghost" onClick={() => setPedir(false)}>Cancelar</button><button className="btn primary verde" disabled={busy} onClick={() => void enviar()}>{busy ? <Spinner /> : 'Enviar pedido'}</button></>}>
+      <Modal open={pedir} onClose={() => setPedir(false)} title="Pedir mais créditos" footer={<><button className="btn ghost" onClick={() => setPedir(false)}>Cancelar</button><button className="btn primary verde" disabled={busy} onClick={() => void enviar()}>{busy ? <Espera id="pedir" segundos={3} texto="Enviando" curto /> : 'Enviar pedido'}</button></>}>
         <p className="text2">O pedido vai direto para quem cuida do seu plano.</p>
         <textarea className="textarea mt12" rows={3} maxLength={200} value={recado} onChange={(e) => setRecado(e.target.value)} placeholder="Recado (opcional). Ex.: vai ter promoção este mês" aria-label="Recado" />
       </Modal>

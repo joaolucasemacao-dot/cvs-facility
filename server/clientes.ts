@@ -100,7 +100,7 @@ export function configDoCliente(principal: Config, l: Linha): Config {
     },
     muse: {
       get key() { return principal.muse?.key ?? ''; }, set key(_v: string) { /* revenda */ },
-      base: principal.muse?.base ?? 'https://api.meta.ai/v1', modelo: principal.muse?.modelo ?? 'muse-image-1.0',
+      base: principal.muse?.base ?? 'https://api.meta.ai/v1', modelo: principal.muse?.modelo ?? 'muse-image-2.0',
     },
     timezone: principal.timezone,
     agentes,

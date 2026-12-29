@@ -3,7 +3,7 @@
 // Uma chave enviada pelo app tem prioridade; apagando-a, volta a valer a variável do servidor (se houver).
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type { Config } from './config.ts';
-import { features } from './config.ts';
+import { features, museEstado } from './config.ts';
 import type { DB } from './db.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 
@@ -70,7 +70,7 @@ function gravar(c: Config, k: Chave, v: string) {
     case 'VOZ_TOKEN': c.voz.token = v; break;
     case 'PUBLIC_URL': c.publicUrl = v.replace(/\/+$/, ''); break;
     case 'GEMINI_API_KEY': c.gemini.key = v; break;
-    case 'MUSE_API_KEY': if (c.muse) c.muse.key = v; else c.muse = { key: v, base: 'https://api.meta.ai/v1', modelo: 'muse-image-1.0' }; break;
+    case 'MUSE_API_KEY': if (c.muse) { if (c.muse.key !== v) museEstado.parado = 0; c.muse.key = v; } else c.muse = { key: v, base: 'https://api.meta.ai/v1', modelo: 'muse-image-2.0' }; museEstado.parado = 0; break;
     case 'FOCUS_CAMPOS_EXTRAS': try { const o = v ? JSON.parse(v) : {}; c.focus.extra = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { c.focus.extra = {}; } break;
   }
 }

@@ -1,4 +1,5 @@
 // Joe: catálogo de produtos com fotos, comentários do Instagram e onde o Joe atende sozinho.
+import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, Send as Direct, MessageCircle, Package, Pencil, Plus, Reply, Sparkles, Trash2 } from 'lucide-react';
@@ -85,7 +86,7 @@ function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose: () => 
       <Field label={n("Descrição (o Joe usa para explicar)")}><textarea className="textarea" value={p.descricao} onChange={(e) => setP({ ...p, descricao: e.target.value })} placeholder="O que é, para quem serve, o que vem junto, prazo…" style={{ minHeight: 70 }} /></Field>
       <Field label="Outros nomes que o cliente usa (separe por vírgula)"><input className="input" value={p.apelidos} onChange={(e) => setP({ ...p, apelidos: e.target.value })} placeholder="Ex.: kit de clarear" /></Field>
       <div className="row between mt16"><b className="small">Fotos ({p.fotos.length}/{MAX_FOTOS})</b>
-        <button className="btn soft sm" disabled={subindo || p.fotos.length >= MAX_FOTOS} onClick={() => input.current?.click()}>{subindo ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <ImagePlus size={15} />} Adicionar fotos</button>
+        <button className="btn soft sm" disabled={subindo || p.fotos.length >= MAX_FOTOS} onClick={() => input.current?.click()}>{subindo ? <Espera id="foto-produto" segundos={4} texto="Guardando" curto /> : <><ImagePlus size={15} /> Adicionar fotos</>}</button>
       </div>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => adicionar(e.target.files)} />
       <p className="xsmall muted">{aiReady() ? n('O Joe olha cada foto e escreve o que ela mostra. Confira e ajuste: é assim que ele escolhe a foto certa para o cliente.') : n('Escreva em cada foto o que ela mostra (ex.: "de frente, cor azul"): é assim que o Joe escolhe a foto certa.')}</p>
@@ -232,7 +233,7 @@ function ItemComentario({ c }: { c: ComentarioIG }) {
         {aberto && (
           <div className="row mt8" style={{ gap: 6 }}>
             <input className="input grow" value={texto} maxLength={300} onChange={(e) => setTexto(e.target.value)} />
-            <button className="btn agent sm" disabled={busy} onClick={responder}>{busy ? <span className="spinner" style={{ width: 12, height: 12 }} /> : 'Publicar'}</button>
+            <button className="btn agent sm" disabled={busy} onClick={responder}>{busy ? <Espera id="responder-comentario" segundos={4} texto="Publicando" curto /> : 'Publicar'}</button>
           </div>
         )}
       </div>

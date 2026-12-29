@@ -220,7 +220,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     steps: [
       { title: 'Entre no site de desenvolvedores da Meta', text: 'Abra dev.meta.ai e toque em Login. Entre com a mesma conta da Meta que você usa no Facebook/Instagram da empresa.', ui: 'Login', url: 'https://dev.meta.ai' },
       { title: 'Crie a chave da API', text: 'No painel, abra a parte de chaves (API keys) e crie uma chave nova. Copie a chave inteira: ela começa com LLM — copie também essa parte.', ui: 'Create API key' },
-      { title: 'Ative a cobrança', text: 'O Muse é pago por imagem (cerca de US$ 0,01 cada, uns centavos de real). Cadastre um cartão na parte de cobrança (Billing) do painel. O custo aparece sozinho no Painel do dono.', ui: 'Billing' },
+      { title: 'Cadastre o cartão', text: 'O Muse não vende pacote de créditos: você cadastra um cartão e paga só o que usar, US$ 0,01 por imagem. Abra Billing, toque em Add payment method, coloque o cartão e toque em Save. Depois preencha nome e endereço e toque em Save de novo.', ui: 'Add payment method', url: 'https://dev.meta.ai/billing' },
+      { title: 'Peça um aviso de gasto', text: 'Ainda em Billing, abra Spend Limits e escolha um valor. A Meta manda um e-mail quando o gasto chega nele (o aviso não bloqueia).', ui: 'Spend Limits' },
       { title: 'Cole a chave aqui e toque em Enviar e ativar', text: n('A chave vai para o servidor (nunca fica no celular). Pronto: quando você pedir uma arte, a Jesse cria a imagem com o Muse e escreve o texto por cima com a tipografia certa. Se o Muse cair, ela usa o Google (se você tiver ligado).'), ui: 'Enviar e ativar' },
     ],
     requisitos: (s) => [servidorReq(s), { label: 'Chave do Muse (Meta)', ok: tem(s, 'MUSE_API_KEY') }],

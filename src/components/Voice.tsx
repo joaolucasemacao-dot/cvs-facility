@@ -1,3 +1,4 @@
+import { Espera } from './Espera';
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Square, Play, Pause, Trash2, Pencil, Check, Plus, Lightbulb } from 'lucide-react';
 import { useRecorder, falaServe, fmtDuration, type RecorderResult } from '../lib/speech';
@@ -67,7 +68,7 @@ export function CommandBar({ placeholder, onSubmit, busy, agent }: { placeholder
       <button type="button" className={cls('icon-btn', listening ? '' : 'agent')} style={listening ? { background: 'var(--bad)', color: '#fff', borderColor: 'transparent', width: 46, height: 46 } : { width: 46, height: 46 }} onClick={toggle} aria-label="Falar comando">
         {listening ? <Square size={16} fill="currentColor" /> : <Mic size={20} />}
       </button>
-      <button className="btn agent" disabled={busy || listening || !text.trim()} type="submit">{busy ? <span className="spinner" /> : 'Enviar'}</button>
+      <button className="btn agent" disabled={busy || listening || !text.trim()} type="submit">{busy ? <Espera id="comando" segundos={8} texto="Pensando" curto /> : 'Enviar'}</button>
       {agent && <span hidden>{AGENTS[agent].name}</span>}
     </form>
   );

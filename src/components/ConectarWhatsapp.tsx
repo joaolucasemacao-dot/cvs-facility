@@ -1,5 +1,6 @@
 // Conectar o WhatsApp como um caminho: uma parada por vez, o Joe anda junto e cada parada acende quando fica pronta.
 // A pessoa só cola dois códigos (token e chave secreta). O servidor faz o resto na API oficial da Meta.
+import { Espera } from './Espera';
 import { n as nm, gen } from '../lib/nomes';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -68,7 +69,7 @@ function Colar({ campo, rotulo, exemplo, jaTem, onOk }: { campo: 'token' | 'appS
       <div className="row" style={{ gap: 8 }}>
         <input id={`wa-${campo}`} className="input grow" value={v} placeholder={jaTem ? 'Guardado ✓' : exemplo} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
           onChange={(e) => setV(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); setV(t.trim()); void guardar(t); } }} />
-        <button type="button" className="btn primary" disabled={!v.trim() || ocupado} onClick={() => guardar(v)}>{ocupado ? <Spinner /> : 'Conferir'}</button>
+        <button type="button" className="btn primary" disabled={!v.trim() || ocupado} onClick={() => guardar(v)}>{ocupado ? <Espera id="wa-chave" segundos={3} texto="Conferindo" curto /> : 'Conferir'}</button>
       </div>
       {etapa && <Luzes etapas={[etapa]} />}
     </div>
@@ -92,7 +93,7 @@ export function ConectarWhatsapp({ paginas, onMudou }: { paginas: Paginas | null
   useEffect(() => { if (conectado && !sit?.recebidaEm && !refazer && parada < 5) setParadaState(5); }, [conectado, sit?.recebidaEm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (erro) return <section className="wa-caixa"><p>Não consegui falar com o servidor agora.</p><button className="btn soft" onClick={() => void atualizar()}><RefreshCw size={15} /> Tentar de novo</button></section>;
-  if (!sit) return <section className="wa-caixa" aria-busy="true"><Spinner /></section>;
+  if (!sit) return <section className="wa-caixa" aria-busy="true"><Espera id="wa-abrir" segundos={3} texto="Olhando a sua conexão" /></section>;
   if (conectado && sit.recebidaEm && !refazer && !festejando) return <CentralWhatsapp sit={sit} atualizar={atualizar} onRefazer={() => { setRefazer(true); setParada(3); }} />;
 
   const seguir = () => setParada(Math.min(parada + 1, PARADAS.length - 1));
@@ -228,7 +229,7 @@ function ParadaChave({ sit, onOk, onPronto }: { sit: SituacaoWhats; onOk: () => 
       ]} />
     </>}
     {!r?.ok && <Colar campo="appSecret" rotulo="Cole a chave secreta" exemplo="cole aqui" jaTem={sit.rascunho.segredo} onOk={onOk} />}
-    {!r?.ok && <button className="btn primary wa-ligar" disabled={!temOsDois || ocupado} onClick={() => conectar()}>{ocupado ? <><Spinner /> {FALAS[Math.max(fala, 0)]}</> : r ? 'Tentar de novo' : nm('⚡ Ligar o Joe')}</button>}
+    {!r?.ok && <button className="btn primary wa-ligar" disabled={!temOsDois || ocupado} onClick={() => conectar()}>{ocupado ? <Espera id="wa-ligar" segundos={12} texto={FALAS[Math.max(fala, 0)].replace(/…$/, '')} curto /> : r ? 'Tentar de novo' : nm('⚡ Ligar o Joe')}</button>}
     {!temOsDois && !ocupado && <p className="xsmall muted" style={{ textAlign: 'center' }}>{sit.rascunho.token ? 'O botão acende quando você colar a chave.' : 'Falta o token: volte uma parada.'}</p>}
     {r && <Luzes etapas={r.etapas} />}
     {r?.precisa === 'numero' && <div className="wa-escolhas"><b>{nm("Achei mais de um número. Qual é o do Joe?")}</b>{r.numeros!.map((n) => <button type="button" key={n.id} className="wa-escolha" onClick={() => conectar({ phoneId: n.id })}><span>📞</span><div><b>{n.numero}</b><small>{n.teste ? 'número de teste da Meta' : n.nome || 'sem nome'}</small></div></button>)}</div>}
@@ -273,7 +274,7 @@ function ParadaOi({ sit, atualizar, onChegou, onFim }: { sit: SituacaoWhats; atu
       <div className={cls(respondeu && 'on')}><span>{respondeu ? '✅' : '🤖'}</span><b>{nm("O Joe respondeu")}</b></div>
     </div>
     {!chegou && limpo && <a className="btn soft wa-ir" href={`https://wa.me/${limpo}?text=oi`} target="_blank" rel="noreferrer">{nm("Abrir a conversa com o Joe ")}<ExternalLink size={15} /></a>}
-    {!respondeu && <p className="wa-espera"><Spinner /> {chegou ? nm('Chegou! O Joe está escrevendo…') : 'Esperando o seu "oi"…'}</p>}
+    {!respondeu && <p className="wa-espera">{chegou ? <Espera id="wa-resposta" segundos={10} texto={nm('Chegou! O Joe está escrevendo')} curto /> : <><Spinner /> Esperando o seu "oi". Depois que você mandar, leva uns 15 segundos.</>}</p>}
     {!chegou && demora && <div className="wa-dica aviso">Ainda nada? O motivo mais comum é o app <b>não estar publicado</b> (parada anterior). Confira também se o "oi" foi para o número certo.</div>}
     {chegou && !respondeu && demora && <div className="wa-dica aviso">{nm("A mensagem chegou, mas o Joe não respondeu. ")}{sit.alerta ? sit.alerta.texto : nm('Veja se você já ensinou o Joe (Início › Ensine o Joe) e se o piloto automático está ligado na conversa.')}</div>}
     {respondeu && <><p className="wa-porque">A partir de agora {gen('joe', 'ele atende sozinho', 'ela atende sozinha')}, 24 horas por dia, mesmo com este app fechado.</p><button className="btn primary wa-ligar" onClick={() => { onFim(); window.location.hash = '#/'; }}>Ir para o início</button></>}
@@ -308,7 +309,7 @@ function CentralWhatsapp({ sit, atualizar, onRefazer }: { sit: SituacaoWhats; at
         <p className="xsmall muted">{cobradas > 0 ? `${cobradas.toLocaleString('pt-BR')} já foram cobradas pela Meta, direto na sua conta de lá.` : 'Depois de 1.000, a Meta cobra alguns centavos por resposta, direto no cartão da sua conta de lá.'} Mensagem que você recebe nunca é cobrada.</p>
       </section>
       <section className="wa-caixa esq">
-        <div className="row between"><b>Exame da conexão</b><button className="btn soft sm" onClick={examinar} disabled={vendo}>{vendo ? <Spinner /> : <RefreshCw size={14} />} Examinar</button></div>
+        <div className="row between"><b>Exame da conexão</b><button className="btn soft sm" onClick={examinar} disabled={vendo}>{vendo ? <Espera id="wa-exame" segundos={5} texto="Examinando" curto /> : <><RefreshCw size={14} /> Examinar</>}</button></div>
         {exame ? <Luzes etapas={exame} /> : <p className="small muted">Conferindo com a Meta…</p>}
       </section>
       <section className="wa-caixa esq">

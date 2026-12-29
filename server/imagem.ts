@@ -2,6 +2,7 @@
 // Se o Muse estiver fora do ar e houver chave do Google, a Jesse usa o Google naquela imagem. As chaves ficam só aqui no servidor.
 // A Jesse pede sempre a imagem SEM texto: a tipografia é desenhada depois pelo app, para sair correta em português.
 import type { Deps } from './app.ts';
+import { museEstado, museParado } from './config.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 import { ACABOU, semCreditos } from './creditos.ts';
 import { registrarConsumo } from './consumo.ts';
@@ -33,7 +34,7 @@ export function registerImagem(router: Router, { config, fetch, log, db }: Deps)
   /** Muse Image: /images/generations (só texto) ou /images/edits (com fotos de referência, em JSON). */
   async function gerarComMuse(prompt: string, aspecto: string, refs: { mime: string; data: string }[]) {
     const m = config.muse!;
-    const corpo: Record<string, unknown> = { model: m.modelo, prompt, n: 1, size: tamanhoMuse(aspecto), output_format: 'png', response_format: 'b64_json' };
+    const corpo: Record<string, unknown> = { model: m.modelo, prompt, n: 1, size: tamanhoMuse(aspecto), output_format: 'jpeg', response_format: 'b64_json' };
     if (refs.length) corpo.images = refs.map((r) => ({ image_url: `data:${r.mime};base64,${r.data}` }));
     let r: Response;
     try {
@@ -41,6 +42,7 @@ export function registerImagem(router: Router, { config, fetch, log, db }: Deps)
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${m.key}` },
         body: JSON.stringify(corpo),
+        signal: AbortSignal.timeout(150_000),
       });
     } catch (e) {
       log('imagem', `Sem conexão com o Muse: ${(e as Error).message}`);
@@ -51,20 +53,41 @@ export function registerImagem(router: Router, { config, fetch, log, db }: Deps)
       const msg = (typeof d.error === 'string' ? d.error : d.error?.message) ?? `erro ${r.status}`;
       log('imagem', `Muse recusou (${r.status}): ${msg}`);
       if (r.status === 401 || r.status === 403) throw new HttpError(400, 'A chave do Muse foi recusada. Confira em Conexões › Muse.');
-      if (r.status === 402) throw new HttpError(402, 'Falta ativar a cobrança do Muse: entre em dev.meta.ai › Billing e cadastre um cartão.');
+      if (r.status === 402) {
+        museEstado.parado = Date.now(); museEstado.link = msg.match(/https:\/\/dev\.meta\.ai\/billing\/\?team_id=\d+/)?.[0] ?? '';
+        if (config.gemini.key) throw new MuseFora('sem cobrança');
+        throw new HttpError(config.cliente ? 503 : 402, config.cliente ? 'As imagens novas ainda não foram ligadas.' : 'Falta ativar a cobrança do Muse: entre em dev.meta.ai › Billing e cadastre um cartão.');
+      }
       if (r.status === 429 || r.status >= 500) throw new MuseFora(msg);
       throw new HttpError(r.status === 400 || r.status === 422 ? 422 : 502, `O Muse não aceitou o pedido (${msg}). Reformule e tente de novo.`);
     }
     const data = d.data?.[0]?.b64_json;
     if (!data) throw new MuseFora('respondeu sem imagem');
     const fmt = d.output_format === 'jpeg' || d.output_format === 'webp' ? d.output_format : 'png';
+    museEstado.parado = 0;
     registrarConsumo(db, 'jesse-imagem', m.modelo, { input_tokens: 0, output_tokens: 1 });
     return { mime: `image/${fmt}`, data };
   }
 
+  // painel da revenda: como está o Muse e um teste de verdade (cria uma imagem, US$ 0,01)
+  if (!config.cliente) {
+    const estado = () => ({ chave: Boolean(config.muse?.key), semCobranca: museParado(), link: museEstado.link || 'https://dev.meta.ai/billing/', modelo: config.muse?.modelo ?? '' });
+    router.add('GET', '/api/muse', ({ res }) => send(res, 200, estado()));
+    router.add('POST', '/api/muse/testar', async ({ res }) => {
+      if (!config.muse?.key) throw new HttpError(409, 'Cole a chave do Muse primeiro.');
+      try {
+        const i = await gerarComMuse('Professional advertising photo of a colorful gourmet lunch box on a light wooden table, natural window light, shallow depth of field, vivid fresh ingredients, magazine quality. No text.', '4:5', []);
+        send(res, 200, { ...estado(), ok: true, imagem: i });
+      } catch (e) {
+        if (museParado()) return send(res, 200, { ...estado(), ok: false });
+        throw e instanceof MuseFora ? new HttpError(502, 'O Muse não respondeu agora. Tente de novo em alguns minutos.') : e;
+      }
+    });
+  }
+
   router.add('POST', '/api/imagem/gerar', async ({ req, res }) => {
     if (semCreditos(config, db)) throw new HttpError(402, ACABOU);
-    const temMuse = Boolean(config.muse?.key);
+    const temMuse = Boolean(config.muse?.key) && !(museParado() && config.gemini.key);
     if (!temMuse && !config.gemini.key) throw new HttpError(503, 'O gerador de imagens não está ligado (cole a chave do Muse ou do Google em Conexões › Gerador de imagens).');
     const b = await readJson<Pedido>(req, 24 * 1024 * 1024);
     const prompt = typeof b.prompt === 'string' ? b.prompt.trim() : '';

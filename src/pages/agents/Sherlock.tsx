@@ -1,3 +1,4 @@
+import { Espera } from '../../components/Espera';
 import { n as nm } from '../../lib/nomes';
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useState } from 'react';
@@ -47,7 +48,7 @@ function JobModal({ open, onClose, initial }: { open: boolean; onClose: () => vo
         <Field label="Salário e benefícios" className="span2"><input className="input" value={f.salary} onChange={(e) => setF({ ...f, salary: e.target.value })} placeholder="Ex.: R$ 2.200 + VT + VR" /></Field>
         <div className="span2 card flat tight" style={{ background: 'var(--agent-soft)', border: 0 }}>
           <div className="small bold">{nm("Deixe o Sherlock escrever a vaga")}</div>
-          <div className="row mt8"><input className="input grow" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="O que a pessoa vai fazer? (fale ou escreva)" /><MicButton size="sm" onResult={(r) => r.transcript && setNotes(r.transcript)} /><button className="btn agent" onClick={write} disabled={busy}>{busy ? <span className="spinner" /> : <Sparkles size={16} />} Escrever</button></div>
+          <div className="row mt8"><input className="input grow" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="O que a pessoa vai fazer? (fale ou escreva)" /><MicButton size="sm" onResult={(r) => r.transcript && setNotes(r.transcript)} /><button className="btn agent" onClick={write} disabled={busy}>{busy ? <Espera id="vaga" segundos={12} texto="Escrevendo" curto /> : <><Sparkles size={16} /> Escrever</>}</button></div>
         </div>
         <Field label="Descrição" className="span2"><textarea className="textarea" style={{ minHeight: 150 }} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         <Field label="Requisitos" className="span2"><textarea className="textarea" value={f.requirements} onChange={(e) => setF({ ...f, requirements: e.target.value })} /></Field>
@@ -140,7 +141,7 @@ function TeamComms() {
         <div className="card col" style={{ gap: 12 }}>
           <div className="card-title" style={{ marginBottom: 0 }}><h3>Comunicado ou cobrança</h3></div>
           <div className="row"><input className="input grow" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder='Ex.: folga no sábado' /><MicButton size="sm" onResult={(r) => r.transcript && setGoal(r.transcript)} /></div>
-          <button className="btn soft" onClick={draft} disabled={busy || !goal.trim()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />}{nm(" Sherlock, escreve pra mim")}</button>
+          <button className="btn soft" onClick={draft} disabled={busy || !goal.trim()}>{busy ? <Espera id="recado-equipe" segundos={8} texto="Escrevendo" curto /> : <><Sparkles size={16} />{nm(" Sherlock, escreve pra mim")}</>}</button>
           <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensagem (use {nome} para personalizar)" />
           <button className="btn agent" disabled={!text.trim()} onClick={() => request(text, 'Enviar mensagem para a equipe')}><Send size={16} /> Pedir aprovação e enviar</button>
         </div>
@@ -235,7 +236,7 @@ export function SherlockPage() {
                         <div className="row between"><b className="small ellipsis" style={{ cursor: 'pointer' }} onClick={() => setViewCand(c)}>{c.name}</b>{c.score !== undefined && <span className={cls('chip', c.score >= 75 ? 'good' : c.score >= 50 ? 'warn' : 'bad')}>{c.score}</span>}</div>
                         <div className="xsmall muted">{c.source}</div>
                         <div className="row mt8" style={{ gap: 4 }}>
-                          <button className="btn soft sm" style={{ height: 28, padding: '0 10px', fontSize: 12 }} disabled={!!busy} onClick={() => screen(c)}>{busy === c.id ? <span className="spinner" /> : <ScanSearch size={12} />} Triagem</button>
+                          <button className="btn soft sm" style={{ height: 28, padding: '0 10px', fontSize: 12 }} disabled={!!busy} onClick={() => screen(c)}>{busy === c.id ? <Espera id="triagem" segundos={12} texto="Lendo" curto /> : <><ScanSearch size={12} /> Triagem</>}</button>
                           <select className="select" style={{ height: 28, fontSize: 12, padding: '0 8px' }} value={c.stage} onChange={(e) => updateCandidate(c.id, { stage: e.target.value as CandidateStage })}>{STAGES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
                         </div>
                       </div>

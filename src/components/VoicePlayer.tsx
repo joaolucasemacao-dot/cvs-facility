@@ -1,3 +1,4 @@
+import { Espera } from './Espera';
 import { useState } from 'react';
 import { ChevronDown, Pause, Play, Square, Volume1, Volume2, VolumeX, X } from 'lucide-react';
 import { AGENTS } from '../agents/registry';
@@ -30,11 +31,11 @@ export function VoicePlayer() {
       <AgentAvatar id={a.id} size={34} />
       <div className="vp-info">
         <b className="small">{a.name}</b>
-        <span className="xsmall muted">{status}</span>
+        <span className="xsmall muted">{st.estado === 'gerando' && !preparando ? <Espera id="voz" segundos={5} texto="Preparando a voz" curto /> : status}</span>
         {preparando && <span className="vp-prog"><i style={{ width: `${Math.round(nav.progresso * 100)}%` }} /></span>}
       </div>
       {st.estado === 'gerando'
-        ? <span className="spinner" style={{ width: 18, height: 18 }} />
+        ? preparando && <span className="spinner" style={{ width: 18, height: 18 }} />
         : <span className={`vp-wave ${st.estado === 'tocando' ? 'on' : ''}`} aria-hidden><i /><i /><i /><i /></span>}
       {st.estado === 'tocando' && <button className="icon-btn sm" onClick={pausar} aria-label="Pausar"><Pause size={16} /></button>}
       {st.estado === 'pausado' && <button className="icon-btn sm" onClick={continuar} aria-label="Continuar"><Play size={16} /></button>}

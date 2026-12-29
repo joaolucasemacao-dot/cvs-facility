@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { json, start, until } from './helpers.ts';
 import { ipInterno, rede } from '../../server/prospeccao.ts';
+import { putState } from '../../server/state.ts';
 import type { Busca } from '../../src/lib/prospeccao.ts';
 
 process.env.NODE_ENV = 'test';
@@ -81,7 +82,16 @@ test('prospecção completa: procura, peneira, escreve sem IA, envia pelo Gmail 
     b = await ver(id);
     const um = b.contatos.find((c) => c.email === 'contato@um.com.br')!;
     assert.match(um.texto, /equipe Um![\s\S]*Fazemos sites\./);
+    // mudou o que oferece: escreve todas de novo; sem mudar nada, não mexe no que já está pronto
+    await post(`/api/prospeccao/${id}/escrever`, { ids, oferta: 'uniformes bordados' });
+    await until(async () => (await ver(id)).etapa === 'escritos');
+    assert.match((await ver(id)).contatos.find((c) => c.id === um.id)!.texto, /Trabalhamos com uniformes bordados\./);
     await post(`/api/prospeccao/${id}/contato/${um.id}`, { texto: 'Meu texto ajustado' }, 'PUT');
+    assert.equal((await (await post(`/api/prospeccao/${id}/escrever`, { ids })).json() as Busca).etapa, 'escritos', 'nada novo para escrever');
+    // banner da empresa
+    assert.equal((await post('/api/prospeccao/banner', { imagem: 'data:image/svg+xml;base64,PHN2Zz4=' }, 'PUT')).status, 400);
+    assert.equal((await post('/api/prospeccao/banner', { imagem: 'data:image/png;base64,iVBORw0KGgoAAAA=', onde: 'topo' }, 'PUT')).status, 200);
+    assert.deepEqual((await (await post('/api/prospeccao/banner', { onde: 'fim' }, 'PUT')).json()).banner, { imagem: 'data:image/png;base64,iVBORw0KGgoAAAA=', onde: 'fim' });
     assert.equal((await post(`/api/prospeccao/${id}/enviar`)).status, 409, 'sem Gmail não envia');
 
     assert.equal((await post('/api/prospeccao/gmail', { email: 'eu@gmail.com', senha: 'minhasenha1' }, 'PUT')).status, 400, 'só senha de app');
@@ -96,6 +106,7 @@ test('prospecção completa: procura, peneira, escreve sem IA, envia pelo Gmail 
     assert.equal((await post(`/api/prospeccao/${id}/enviar`)).status, 200);
     await until(() => smtp.cartas.length === 1);
     assert.match(smtp.cartas[0], /Meu texto ajustado/); assert.match(smtp.cartas[0], /List-Unsubscribe/); assert.match(smtp.cartas[0], /sair/);
+    assert.match(smtp.cartas[0], /text\/html/); assert.match(smtp.cartas[0], /Content-ID: <banner>/i); assert.match(smtp.cartas[0], /iVBORw0KGgoAAAA=/);
     await until(async () => (await ver(id)).contatos.some((c) => c.estado === 'enviado'));
     s.app.tarefas(); await new Promise((r) => setTimeout(r, 60));
     assert.equal((await ver(id)).contatos.filter((c) => c.estado === 'fila').length, 1, 'espera antes do próximo');
@@ -112,6 +123,24 @@ test('prospecção completa: procura, peneira, escreve sem IA, envia pelo Gmail 
     const de = (await ver(b2.id)).contatos.find((c) => c.email === 'contato@um.com.br')!;
     assert.deepEqual([de.chance, de.motivo], ['fora', 'pediu para não receber']);
   } finally { smtp.fechar(); await s.close(); }
+});
+
+test('ideia pronta: sai do que a empresa contou, com e sem a IA, e só pergunta de novo se a empresa mudar', async () => {
+  const estado = (sobre: string) => ({ company: { tradeName: 'Marmitas da Lu', name: '', owner: 'Lu', city: 'Santos', uf: 'SP', segment: 'Marmitaria', phone: '', address: '', instagram: '', openHour: '08:00', closeHour: '18:00', workDays: [1], regime: 'MEI', sobre } });
+  let vezes = 0;
+  const s = await start({ anthropic: { key: 'sk-ant-x', base: 'https://api.anthropic.test' } }, ((c: { url: string; body: string }) => {
+    if (!c.url.startsWith('https://api.anthropic.test')) return undefined;
+    vezes++; assert.match(c.body, /marmitas caseiras/);
+    return json({ id: 'm', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ oferta: 'Entregamos marmitas para equipes', alvos: [{ nome: 'Indústrias e fábricas', porque: 'Muita gente come no mesmo horário' }, { nome: 'Inventado', porque: 'x' }] }) }], usage: { input_tokens: 900, output_tokens: 100 } });
+  }) as never);
+  const ideia = async () => (await (await s.api('/api/prospeccao/ideia')).json()) as { oferta: string; alvos: { nome: string; porque: string }[] };
+  const por = (sobre: string) => { s.db.prepare('DELETE FROM state').run(); putState(s.db, 0, estado(sobre)); };
+  try {
+    por('Fazemos marmitas caseiras para empresas em Santos, com entrega todo dia.');
+    assert.deepEqual(await ideia(), { oferta: 'Entregamos marmitas para equipes', alvos: [{ nome: 'Indústrias e fábricas', porque: 'Muita gente come no mesmo horário' }] });
+    await ideia(); assert.equal(vezes, 1, 'guardada');
+    por('Fazemos marmitas caseiras e também bolos para festa de empresas em Santos.'); await ideia(); assert.equal(vezes, 2);
+  } finally { await s.close(); }
 });
 
 test('Gmail de negócios, lista colada e cidade que não existe', async () => {

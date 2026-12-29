@@ -1,3 +1,4 @@
+import { Espera } from '../../components/Espera';
 import { n, gen } from '../../lib/nomes';
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useState } from 'react';
@@ -129,7 +130,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
             <div className="meta row" style={{ gap: 4, justifyContent: 'flex-end' }}>{m.from === 'agente' && m.text && conv.channel === 'simulacao' && <button type="button" className="corrigir" onClick={() => abrirCorrecao(m.id, m.text)}>Corrigir</button>}{m.from === 'agente' && m.text && <SpeakButton agent="joe" text={m.text} id={m.id} />}{m.at.slice(11, 16)}{m.from === 'agente' ? n(' · Joe') : ''}</div>
           </div>
         ))}
-        {thinking && <div className="bubble out" style={{ opacity: 0.7 }}><span className="spinner" style={{ width: 12, height: 12 }} />{n(" Joe está digitando…")}</div>}
+        {thinking && <div className="bubble out" style={{ opacity: 0.7 }}><Espera id="joe-responde" segundos={8} texto={n("Joe está digitando")} curto /></div>}
         <div ref={endRef} />
       </div>
       {suggestion && (

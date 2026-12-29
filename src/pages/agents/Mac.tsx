@@ -1,3 +1,4 @@
+import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Images, Share2, Copy, Trash2, CalendarClock, CheckCircle2, Wand2, Download, RefreshCw, MessageSquareText, ShieldCheck, ShieldAlert, Send, History, Sparkles, Palette, Upload, X } from 'lucide-react';
@@ -143,7 +144,7 @@ export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onC
         <div className="col" style={{ gap: 10 }}>
           <div className="thumb" style={{ aspectRatio: proporcao(live), maxHeight: '60vh', margin: '0 auto', width: '100%' }}>
             {url ? <img src={url} alt={live.altText} /> : <span className="spinner" />}
-            {busy && <div className="col" style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.72)', justifyContent: 'center', alignItems: 'center', gap: 8 }}><span className="spinner" /><span className="small bold">{busy}</span></div>}
+            {busy && <div className="col" style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.72)', justifyContent: 'center', alignItems: 'center', gap: 8 }}><Espera id="arte-ajuste" segundos={18} texto={busy.replace(/…$/, '')} className="colada" /></div>}
           </div>
           {(live.versoes?.length ?? 0) > 1 && (
             <div>
@@ -331,7 +332,7 @@ function MarcaVisual() {
       <div className="row between wrap" style={{ gap: 8 }}>
         <span className="small bold">Referências e campanhas que você gosta</span>
         <input ref={refIn} type="file" accept="image/*" multiple hidden onChange={(e) => { void addRefs(e.target.files); e.target.value = ''; }} />
-        <button className="btn soft sm" disabled={busy} onClick={() => refIn.current?.click()}>{busy ? <span className="spinner" /> : <Images size={14} />} Adicionar referências</button>
+        <button className="btn soft sm" disabled={busy} onClick={() => refIn.current?.click()}>{busy ? <Espera id="referencia" segundos={4} texto="Guardando" curto /> : <><Images size={14} /> Adicionar referências</>}</button>
       </div>
       {!brand.referencias?.length ? <p className="xsmall muted mt8">{n("Mande prints de posts, fotos de produto ou do ambiente. A Jesse entende a linguagem visual sem copiar.")}</p> : (
         <div className="list mt8">
@@ -397,7 +398,9 @@ export function MacPage() {
 
   const [prompt, setPrompt] = useState('');
   const querPrompt = !fotos.length && pedeSoPrompt(pedido);
+  const [quantas, setQuantas] = useState(1);
   const criar = async (qtd = 1) => {
+    setQuantas(qtd);
     setPrompt('');
     // "me dá um prompt…": entrega o texto do prompt, não uma arte
     if (querPrompt) {
@@ -457,8 +460,9 @@ export function MacPage() {
                 {([['', 'Post', 'pf'], ['feed11', 'Quadrado', 'pq'], ['story', 'Story', 'ps']] as const).map(([id, nome, forma]) => <button type="button" key={id} role="radio" aria-checked={formato === id} className={cls(formato === id && 'sim')} onClick={() => setFormato(id as FormatoId | '')}><i className={forma} aria-hidden /><span>{nome}</span></button>)}
               </div>
               <button className="btn agent lg" disabled={!!step || (!fotos.length && !pedido.trim())} onClick={() => void criar(1)}>
-                {step ? <><span className="spinner" /> {step}</> : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : querPrompt ? 'Escrever o prompt' : 'Criar a arte'}</>}
+                {step ? 'Criando…' : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : querPrompt ? 'Escrever o prompt' : 'Criar a arte'}</>}
               </button>
+              {step && <Espera key={quantas} id={quantas > 1 ? 'arte-3' : querPrompt ? 'arte-prompt' : 'arte'} segundos={quantas > 1 ? 80 : querPrompt ? 12 : 35} texto={step.replace(/…$/, '')} className="colada" />}
               {!fotos.length && !querPrompt && <button className="btn ghost sm" disabled={!!step || !pedido.trim()} onClick={() => void criar(3)}>Quero 3 opções para escolher</button>}
               {prompt && (
                 <div className="card soft col" style={{ gap: 10 }} data-prompt>

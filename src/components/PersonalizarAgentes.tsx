@@ -1,11 +1,12 @@
 // "Agora vamos personalizar seus agentes": cada agente faz as perguntas dele e o dono responde em áudio.
 // As respostas viram o cérebro de cada agente. O Joe só fecha com todas as perguntas respondidas (ou "não se aplica").
+import { Espera } from './Espera';
 import { n } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Pause, Check, PenLine, ChevronRight, CircleCheck, Circle } from 'lucide-react';
 import { AGENTS, planoCliente } from '../agents/registry';
 import { AgentAvatar } from './AgentAvatar';
-import { Spinner, toast } from './ui';
+import { toast } from './ui';
 import { useRecorder, fmtDuration } from '../lib/speech';
 import { cls } from '../lib/util';
 import { EXIGE_TODAS, ORDEM as ORDEM_TODOS, perguntaDaVez, type AgentePersonalizavel, type Pergunta } from '../lib/personalizar';
@@ -79,7 +80,7 @@ export function PersonalizarAgentes({ onFim, onDepois }: { onFim: () => void; on
   const [feitos, setFeitos] = useState<AgentePersonalizavel[]>([]);
   const [aceite, setAceite] = useState(false);
   useEffect(() => { void perguntasPara().then(setPerguntas); }, []);
-  if (!perguntas) return <div className="col" style={{ alignItems: 'center', gap: 12, padding: '40px 0' }}><Spinner /><span className="small">Preparando as perguntas de cada agente para o seu tipo de negócio…</span></div>;
+  if (!perguntas) return <Espera id="perguntas" segundos={18} texto="Preparando as perguntas para o seu tipo de negócio" />;
   const agente = ORDEM[idx];
   const lista = perguntas[agente];
   const fim = idx >= ORDEM.length;
@@ -131,7 +132,7 @@ export function PersonalizarAgentes({ onFim, onDepois }: { onFim: () => void; on
           onTerminar={() => void processar()}
           onPular={EXIGE_TODAS[agente] ? undefined : proximo} />
       )}
-      {fase === 'processando' && <div className="col" style={{ alignItems: 'center', gap: 12, padding: '40px 0' }}><Spinner /><span className="small">{AGENTS[agente].name} está organizando o que você explicou…</span></div>}
+      {fase === 'processando' && <Espera id="explicacao" segundos={15} texto={`${AGENTS[agente].name} está organizando o que você explicou`} />}
       {fase === 'revisar' && (
         <div className="col" style={{ gap: 12 }}>
           <div className="row" style={{ gap: 10 }}><AgentAvatar id={agente} size={40} /><h3 style={{ fontSize: 18 }}>{AGENTS[agente].name} entendeu assim</h3></div>

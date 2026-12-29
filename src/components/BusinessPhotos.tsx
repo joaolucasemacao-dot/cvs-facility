@@ -1,3 +1,4 @@
+import { Espera } from './Espera';
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Star, Trash2 } from 'lucide-react';
 import { useApp } from '../store/store';
@@ -75,7 +76,7 @@ export function BusinessPhotos({ compacto = false }: { compacto?: boolean }) {
         ))}
         {fotos.length < MAX && (
           <button className="foto-slot" onClick={() => input.current?.click()} disabled={ocupado}>
-            {ocupado ? <span className="spinner" /> : <><ImagePlus size={26} /><span className="small bold">Adicionar foto</span><span className="xsmall muted">{MAX - fotos.length} de {MAX} livres</span></>}
+            {ocupado ? <Espera id="foto" segundos={2} texto="Preparando" curto /> : <><ImagePlus size={26} /><span className="small bold">Adicionar foto</span><span className="xsmall muted">{MAX - fotos.length} de {MAX} livres</span></>}
           </button>
         )}
       </div>

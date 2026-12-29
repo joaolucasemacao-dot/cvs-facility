@@ -1,3 +1,4 @@
+import { Espera } from '../components/Espera';
 import { cls } from '../lib/util';
 import { salvarNome } from '../components/JeitoDeAtender';
 import { limparNome } from '../lib/nomes';
@@ -7,7 +8,7 @@ import { ArrowRight, ArrowLeft, Brain, Sparkles, Check, Server } from 'lucide-re
 import { useApp } from '../store/store';
 import { AGENTS, AGENT_ORDER, agentList, artigo, nomesCom, planoCliente, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
-import { Field, Logo, Modal, Spinner, toast } from '../components/ui';
+import { Field, Logo, Modal, toast } from '../components/ui';
 import { checkConnector, cleanUrl } from '../services/connector';
 import { onConnectorConnected, useSync } from '../services/sync';
 import { CompanyForm } from './Settings';
@@ -181,7 +182,7 @@ export function Onboarding() {
         {step === 2 && (
           <div className="mt24">
             {montando ? (
-              <div className="col" style={{ alignItems: 'center', gap: 12, padding: '40px 0' }}><Spinner /><span className="small">{time.length === 1 && cliente ? `${artigo(time[0]).toUpperCase()} ${AGENTS[time[0]].name} está aprendendo…` : 'Montando a configuração da sua equipe…'}</span></div>
+              <Espera id="montar" segundos={25} texto={time.length === 1 && cliente ? `${artigo(time[0]).toUpperCase()} ${AGENTS[time[0]].name} está aprendendo sobre a sua empresa` : 'Montando a configuração da sua equipe'} />
             ) : proposta && !configurado ? (
               <RevisaoConfig proposta={proposta} segundos={exp?.seg ?? 0} onSalvo={(f) => { salvo(f); setStep(cliente ? 5 : 3); }} />
             ) : cliente ? (
@@ -224,7 +225,7 @@ export function Onboarding() {
               <button className="btn ghost" onClick={() => setStep(3)}><ArrowLeft size={16} /> Voltar</button>
               {!plan && <div className="row wrap" style={{ gap: 10 }}>
                 <button className="btn ghost" onClick={() => setStep(5)}>Usar modo demonstração</button>
-                <button className="btn primary" disabled={!key.trim().startsWith('sk-') || testing} onClick={connect}>{testing ? <Spinner /> : <Check size={16} />} Conectar</button>
+                <button className="btn primary" disabled={!key.trim().startsWith('sk-') || testing} onClick={connect}>{testing ? <Espera id="chave" segundos={5} texto="Testando" curto /> : <><Check size={16} /> Conectar</>}</button>
               </div>}
             </div>
           </div>
@@ -234,7 +235,7 @@ export function Onboarding() {
           <div className="mt24">
             <h2 className="onboard-title row" style={{ gap: 10 }}><Sparkles size={26} /> Tudo pronto</h2>
             {exp && !configurado && (
-              montando ? <div className="row mt16" style={{ gap: 10 }}><Spinner /> <span className="small">Montando a configuração da sua equipe…</span></div>
+              montando ? <Espera id="montar" segundos={25} texto="Montando a configuração da sua equipe" />
               : proposta ? <div className="mt16"><RevisaoConfig proposta={proposta} segundos={exp.seg} onSalvo={salvo} /></div>
               : <div className="banner mt16"><Sparkles size={18} /><span className="small grow">Sua explicação foi gravada. Agora a equipe monta a configuração para você conferir.</span><button className="btn primary sm" onClick={() => void montar()}>Montar agora</button></div>
             )}
@@ -252,7 +253,7 @@ export function Onboarding() {
           </div>
         )}
         <Modal open={joining} onClose={() => setJoining(false)} title="Entrar no servidor da empresa"
-          footer={<><button className="btn ghost" onClick={() => setJoining(false)}>Voltar</button><button className="btn primary" disabled={testing || !srv.url || !srv.token} onClick={join}>{testing ? <Spinner /> : <Check size={16} />} Entrar</button></>}>
+          footer={<><button className="btn ghost" onClick={() => setJoining(false)}>Voltar</button><button className="btn primary" disabled={testing || !srv.url || !srv.token} onClick={join}>{testing ? <Espera id="entrar" segundos={4} texto="Entrando" curto /> : <><Check size={16} /> Entrar</>}</button></>}>
           <p className="small text2">Use o mesmo endereço e token do servidor (CVS Connector) que você já usa no outro aparelho. Ele está em Conexões › CVS Connector.</p>
           <div className="col mt12" style={{ gap: 12 }}>
             <Field label="Endereço do servidor"><input className="input" inputMode="url" placeholder="https://cvs-sua-empresa.onrender.com" value={srv.url} onChange={(e) => setSrv({ ...srv, url: e.target.value })} /></Field>

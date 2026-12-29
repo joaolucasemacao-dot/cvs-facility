@@ -4,7 +4,7 @@ import { n, gen } from '../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import { nowISO } from '../lib/util';
 import { useWhats } from '../components/useWhats';
-import { ChevronRight, MessageCircle, PartyPopper, Plug } from 'lucide-react';
+import { MessageCircle, PartyPopper } from 'lucide-react';
 import { useApp } from '../store/store';
 import { AGENTS, AGENT_ORDER, nomesCom, planoCliente } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
@@ -15,8 +15,9 @@ import { connectorFeatures } from '../services/connector';
 import { irParaConexao } from '../services/integrations';
 import { chave } from '../lib/espaco';
 import { timeAgo } from '../lib/dates';
-import { quemProcura } from '../components/CenaBusca';
-import { MedidorCreditos } from './Creditos';
+import { MedidorCreditos, useSaldo } from './Creditos';
+import { nivelDe } from '../lib/creditos';
+import { ChamadaProspeccao } from '../components/ChamadaProspeccao';
 import { soltarConfete } from '../components/Confete';
 
 const VISTO = chave('cvs-visto-fechamentos');
@@ -38,6 +39,8 @@ export function PainelCliente() {
   const conversasHoje = conversas.filter((c) => c.channel !== 'simulacao' && c.messages.some((m) => m.from === 'cliente' && m.at.startsWith(hoje))).length;
   const plano = AGENT_ORDER.filter((a) => planoCliente()?.includes(a));
   const joe = plano.includes('joe'), jesse = plano.includes('mac');
+  const lider = joe ? 'joe' : jesse ? 'mac' : plano[0] ?? 'joe';
+  const saldo = useSaldo();
   const posts = useApp((s) => s.posts);
   const paraAprovar = posts.filter((p) => p.status === 'rascunho').length;
   const artesMes = posts.filter((p) => p.createdAt.startsWith(mes)).length;
@@ -60,37 +63,32 @@ export function PainelCliente() {
 
   return (
     <div className="page painel-cliente">
-      <div className="pc-topo">
-        <div>
-          <h1 className="pc-ola">Olá{nome ? `, ${nome}` : ''} 👋</h1>
-          {joe && (<>
-            {alerta
-            ? <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {alerta.titulo}</button>
-            : whats
-            ? <span className="pc-status ok"><span className="pc-ponto" />{n(" O Joe está atendendo o seu WhatsApp")}</span>
-            : <button className="pc-status falta" onClick={() => irParaConexao('whatsapp')}><Plug size={14} /> {comChaves ? 'Falta só o teste: mande um "oi"' : n('Conecte o WhatsApp para o Joe começar')}</button>}
-          </>)}
+      <h1 className="pc-ola">Olá{nome ? `, ${nome}` : ''} 👋</h1>
+
+      <section className="pc-heroi" style={{ ['--cor' as string]: AGENTS[lider].color }}>
+        <div className="pc-heroi-fala">
+          <small>{joe ? (alerta ? alerta.titulo : whats ? <><i className="pc-ponto" /> Atendendo o seu WhatsApp</> : AGENTS.joe.name) : nomesCom(plano, false)}</small>
+          <h2>{!joe ? (paraAprovar ? (paraAprovar === 1 ? '1 arte espera a sua aprovação' : `${paraAprovar} artes esperam a sua aprovação`) : 'O que vamos criar hoje?')
+            : novos.length ? `Fechei ${novos.length} cliente${novos.length > 1 ? 's' : ''} enquanto você estava fora! 🎉`
+            : fechadosHoje ? `Hoje já fechei ${fechadosHoje} cliente${fechadosHoje > 1 ? 's' : ''}! 💪`
+            : whats ? 'Tudo certo por aqui' : `Estou ${gen('joe', 'pronto', 'pronta')} para começar`}</h2>
+          <p>{!joe ? (paraAprovar ? 'Toque para ver como ficaram.' : 'Peça uma arte e eu faço.')
+            : novos.length ? `${nomes(novos.slice(0, 3).map((a) => a.nome || 'um cliente'))}${novos.length > 3 ? ` e mais ${novos.length - 3}` : ''}.`
+            : alerta ? 'Preciso da sua ajuda para voltar a atender.' : whats ? 'Aviso você quando fechar com alguém.' : comChaves ? 'Falta só mandar um "oi" para testar.' : 'Falta só conectar o seu WhatsApp.'}</p>
+          {joe && (alerta || !whats)
+            ? <button className="btn white" onClick={() => irParaConexao('whatsapp')}>{alerta ? 'Resolver agora' : comChaves ? 'Fazer o teste' : 'Conectar WhatsApp'}</button>
+            : <a className="btn white" href={`#/agente/${lider}`}>{joe ? 'Ver conversas' : paraAprovar ? 'Ver artes' : 'Criar agora'}</a>}
         </div>
-      </div>
+        <img src={`./agents/${lider}-corpo.webp`} alt="" />
+      </section>
 
-      <div className="pc-recado">
-        <AgentAvatar id={joe ? 'joe' : plano[0] ?? 'joe'} size={52} />
-        <div className="pc-balao">
-          {!joe ? <><b>{paraAprovar ? `${paraAprovar === 1 ? '1 arte espera' : `${paraAprovar} artes esperam`} a sua aprovação.` : 'Tudo certo por aqui.'}</b><span>{plano.length > 1 ? `${nomesCom(plano, false)} estão à sua disposição.` : 'É só me chamar quando precisar.'}</span></> : <>
-          {novos.length
-            ? <><b>Enquanto você estava fora, fechei {novos.length} cliente{novos.length > 1 ? 's' : ''}! 🎉</b><span>{nomes(novos.slice(0, 5).map((a) => a.nome || 'um cliente'))}{novos.length > 5 ? ` e mais ${novos.length - 5}` : ''}.</span></>
-            : fechadosHoje
-              ? <><b>Hoje já fechei {fechadosHoje} cliente{fechadosHoje > 1 ? 's' : ''}. 💪</b><span>Sigo atendendo por aqui.</span></>
-              : whats
-                ? <><b>Tudo certo por aqui.</b><span>Estou atendendo o seu WhatsApp e te aviso quando fechar alguém.</span></>
-                : <><b>Estou {gen('joe', 'pronto', 'pronta')} para começar!</b><span>{comChaves ? 'O WhatsApp já está ligado. Falta mandar um "oi" para testar.' : 'Falta só conectar o seu WhatsApp.'}</span></>}
-          </>}
-        </div>
-      </div>
+      {pedem.length > 0 && (
+        <a className="pc-alerta" href="#/agente/joe"><MessageCircle size={18} /> <span className="grow">{pedem.length === 1 ? `${pedem[0].contactName} precisa de você` : `${pedem.length} conversas precisam de você`}</span><b>Ver</b></a>
+      )}
 
-      <MedidorCreditos />
+      <ChamadaProspeccao />
 
-      <a className="pr-chamada" href="#/prospeccao"><img src={`./agents/${quemProcura()}-corpo.webp`} alt="" /><span className="grow"><b>Achar clientes novos</b><small>Procuro empresas e escrevo para cada uma</small></span><ChevronRight size={22} /></a>
+      {saldo && nivelDe(saldo) !== 'ok' && <MedidorCreditos />}
 
       {plano.length > 1 && (
         <section className="pc-equipe" aria-label="Sua equipe">
@@ -103,16 +101,12 @@ export function PainelCliente() {
         </section>
       )}
 
-      {!joe && jesse && <div className="pc-numeros"><div><span className="pc-emoji">🎨</span><span className="pc-n">{artesMes}</span><span>artes no mês</span></div><div><span className="pc-emoji">👀</span><span className="pc-n">{paraAprovar}</span><span>para aprovar</span></div><div><span className="pc-emoji">📸</span><span className="pc-n">{posts.filter((p) => p.status === 'publicado').length}</span><span>publicadas</span></div></div>}
+      {!joe && jesse && <div className="pc-numeros"><div><span className="pc-n">{artesMes}</span><span>artes no mês</span></div><div><span className="pc-n">{paraAprovar}</span><span>para aprovar</span></div><div><span className="pc-n">{posts.filter((p) => p.status === 'publicado').length}</span><span>publicadas</span></div></div>}
       {joe && <div className="pc-numeros">
-        <div><span className="pc-emoji">🎉</span><span className="pc-n">{fechadosHoje}</span><span>fechados hoje</span></div>
-        <div><span className="pc-emoji">📈</span><span className="pc-n">{fechadosMes}</span><span>fechados no mês</span></div>
-        <div><span className="pc-emoji">💬</span><span className="pc-n">{conversasHoje}</span><span>conversas hoje</span></div>
+        <div><span className="pc-n">{fechadosHoje}</span><span>fechados hoje</span></div>
+        <div><span className="pc-n">{fechadosMes}</span><span>fechados no mês</span></div>
+        <div><span className="pc-n">{conversasHoje}</span><span>conversas hoje</span></div>
       </div>}
-
-      {pedem.length > 0 && (
-        <a className="pc-alerta" href="#/agente/joe"><MessageCircle size={18} /> <span className="grow">{pedem.length === 1 ? `${pedem[0].contactName} precisa de você` : `${pedem.length} conversas precisam de você`}</span><b>Ver</b></a>
-      )}
 
       <InstalarApp />
 

@@ -77,7 +77,7 @@ test('Muse (Meta): gera com /images/generations, usa as fotos de referência em 
     assert.equal(call.url, `${MUSE}/images/generations`);
     assert.equal(call.headers.authorization, 'Bearer LLM|chave-de-teste-1234567890');
     let body = JSON.parse(call.body);
-    assert.deepEqual([body.model, body.size, body.n, body.output_format, body.response_format, body.images], ['muse-image-1.0', '1229x1536', 1, 'png', 'b64_json', undefined]);
+    assert.deepEqual([body.model, body.size, body.n, body.output_format, body.response_format, body.images], ['muse-image-1.0', '1229x1536', 1, 'jpeg', 'b64_json', undefined]);
     // com a foto do produto → edits (JSON com data URL)
     r = await s.api('/api/imagem/gerar', { method: 'POST', body: JSON.stringify({ prompt: 'a pizza da foto numa mesa de festa', aspecto: '9:16', referencias: [{ mime: 'image/jpeg', data: '/9j/AA==' }] }) });
     assert.equal(r.status, 200);
@@ -108,10 +108,18 @@ test('Muse (Meta): gera com /images/generations, usa as fotos de referência em 
   } finally { await s2.close(); }
 
   // conta sem cobrança ativa (resposta real da Meta: 402): diz o que fazer
-  const s3 = await start({ muse: { key: 'LLM_1234567890_chaveSemCobranca', base: MUSE, modelo: 'muse-image-1.0' } }, (c) => (c.url.startsWith(MUSE) ? json({ error: { message: 'Billing verification failed.' } }, 402) : undefined));
+  let cartao = false;
+  const s3 = await start({ muse: { key: 'LLM_1234567890_chaveSemCobranca', base: MUSE, modelo: 'muse-image-1.0' } }, (c) => (c.url.startsWith(MUSE) ? cartao ? json({ data: [{ b64_json: 'iVBORok=' }], output_format: 'jpeg' }) : json({ error: { message: 'Billing verification failed. go here: https://dev.meta.ai/billing/?team_id=123' } }, 402) : undefined));
   try {
     const r = await s3.api('/api/imagem/gerar', { method: 'POST', body: JSON.stringify({ prompt: 'pizza artesanal na mesa de madeira' }) });
     assert.equal(r.status, 402);
     assert.match((await r.json()).mensagem, /cobrança do Muse.*Billing/);
+    // enquanto isso a Jesse nem tenta (a arte sai sem imagem nova) e o painel mostra o caminho para o cartão
+    assert.equal((await (await s3.api('/api/status')).json()).features.imagem, false);
+    const m = await (await s3.api('/api/muse')).json(); assert.deepEqual([m.chave, m.semCobranca, m.link], [true, true, 'https://dev.meta.ai/billing/?team_id=123']);
+    const t = await (await s3.api('/api/muse/testar', { method: 'POST' })).json(); assert.equal(t.ok, false); assert.ok(!JSON.stringify(t).includes('chaveSemCobranca'));
+    cartao = true;
+    const t2 = await (await s3.api('/api/muse/testar', { method: 'POST' })).json(); assert.deepEqual([t2.ok, t2.semCobranca, t2.imagem.data], [true, false, 'iVBORok=']);
+    assert.equal((await (await s3.api('/api/status')).json()).features.imagem, true);
   } finally { await s3.close(); }
 });

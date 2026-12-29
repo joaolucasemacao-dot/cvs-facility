@@ -1,3 +1,4 @@
+import { Espera } from '../../components/Espera';
 import { n as nm } from '../../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -122,7 +123,7 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
               const r = await processBatch([live.id]);
               setBusy(false);
               toast.ok(r.emitted ? 'Nota autorizada!' : r.awaiting ? 'Enviada para sua aprovação.' : 'Verifique os erros.');
-            }}>{busy ? <span className="spinner" /> : <Receipt size={16} />} Emitir</button>
+            }}>{busy ? <Espera id="nota" segundos={20} texto="Emitindo" curto /> : <><Receipt size={16} /> Emitir</>}</button>
           )}
         </>
       }>
@@ -502,7 +503,7 @@ export function HamiltonPage() {
                   <button key={s} className="chip" onClick={() => onCommand(s)} disabled={busy}>{s}</button>
                 ))}
               </div>
-              {progress && <div className="banner info mt12"><span className="spinner" />{progress}</div>}
+              {progress && <div className="banner info mt12"><Espera id="nota" segundos={20} texto={progress.replace(/…$/, '')} className="colada" /></div>}
               {answer && !progress && <div className="banner info mt12" style={{ whiteSpace: 'pre-wrap' }}><Receipt size={18} /><span className="grow">{answer}</span><SpeakButton agent="hamilton" text={answer} id="ham-answer" /></div>}
             </div>
 

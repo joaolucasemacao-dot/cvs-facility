@@ -1,3 +1,4 @@
+import { Espera } from '../../components/Espera';
 import { temNoPlano } from '../../agents/registry';
 import { n } from '../../lib/nomes';
 import { useEffect, useState } from 'react';
@@ -128,7 +129,7 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
         </div>
         <div className="col">
           <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="…ou escreva aqui" />
-          <button className="btn agent" disabled={busy || !text.trim()} onClick={() => analyze()}>{busy ? <span className="spinner" /> : <Sparkles size={16} />}{n(" Milton, organiza isso")}</button>
+          <button className="btn agent" disabled={busy || !text.trim()} onClick={() => analyze()}>{busy ? <Espera id="contas" segundos={12} texto="Organizando" curto /> : <><Sparkles size={16} />{n(" Milton, organiza isso")}</>}</button>
         </div>
       </div>
       {items && (
@@ -296,7 +297,7 @@ export function FinnPage() {
               </div>
             </div>
             <div className="card">
-              <div className="card-title"><h3 className="row" style={{ gap: 6 }}>{n("O que o Milton recomenda")}{advice && <SpeakButton agent="finn" text={advice} id="finn-advice" />}</h3><button className="btn agent sm" onClick={runAdvice} disabled={adviceBusy}>{adviceBusy ? <span className="spinner" /> : <Sparkles size={16} />} Analisar agora</button></div>
+              <div className="card-title"><h3 className="row" style={{ gap: 6 }}>{n("O que o Milton recomenda")}{advice && <SpeakButton agent="finn" text={advice} id="finn-advice" />}</h3><button className="btn agent sm" onClick={runAdvice} disabled={adviceBusy}>{adviceBusy ? <Espera id="conselho" segundos={20} texto="Analisando" curto /> : <><Sparkles size={16} /> Analisar agora</>}</button></div>
               {advice ? <p className="small" style={{ whiteSpace: 'pre-line' }}>{advice}</p> : <p className="small muted">{n("Toque em \"Analisar agora\" para o Milton olhar seus números e dizer o que fazer esta semana.")}</p>}
             </div>
             <div className="card tight row between wrap">

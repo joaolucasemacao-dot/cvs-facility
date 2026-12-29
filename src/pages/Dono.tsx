@@ -1,5 +1,6 @@
 // Painel do dono da CVS: quanto cada empresa e cada agente gasta, quanto cada empresa paga, lucro e margem.
 // Fica só neste aparelho (não vai para o servidor da empresa) e abre com um PIN.
+import { Espera } from '../components/Espera';
 import { n } from '../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import { Crown, Lock, Plus, RefreshCw, Trash2, Server, Smartphone, Calculator, BookOpen, ExternalLink } from 'lucide-react';
@@ -224,7 +225,7 @@ export function DonoPage() {
         <h1 className="row" style={{ gap: 10, fontSize: 24 }}><Crown size={24} /> Painel do dono</h1>
         <div className="row" style={{ gap: 8 }}>
           <label className="row xsmall" style={{ gap: 6 }}>US$ 1 = R$ <input className="input num" style={{ width: 76, height: 34 }} inputMode="decimal" defaultValue={String(dados.cotacao).replace('.', ',')} onBlur={(e) => { const v = Number(e.target.value.replace(',', '.')); if (v > 0) salvar({ ...dados, cotacao: v }); }} /></label>
-          <button className="btn ghost sm" disabled={carregando} onClick={() => void atualizar()}>{carregando ? <span className="spinner" /> : <RefreshCw size={14} />} Atualizar</button>
+          <button className="btn ghost sm" disabled={carregando} onClick={() => void atualizar()}>{carregando ? <Espera id="contas-dono" segundos={3} texto="Somando" curto /> : <><RefreshCw size={14} /> Atualizar</>}</button>
         </div>
       </div>
       <Tabs value={tab} onChange={setTab} items={[{ id: 'lucro', label: 'Lucro por empresa' }, { id: 'agentes', label: 'Gasto por agente' }, { id: 'cobrar', label: 'Quanto cobrar' }, { id: 'skills', label: n('Skills da Jesse') }]} />

@@ -1,3 +1,4 @@
+import { Espera } from './Espera';
 import { Pause, Play, Square, Volume2 } from 'lucide-react';
 import type { AgentId } from '../agents/registry';
 import { continuar, falar, parar, pausar, usePlayer, useVozConfig } from '../lib/voz';
@@ -9,7 +10,7 @@ export function SpeakButton({ agent, text, id }: { agent: AgentId; text: string;
   const atual = usePlayer((s) => (s.chave === id ? s.estado : null));
   if (!cfg.ativo || !text.trim()) return null;
   const btn = { className: 'icon-btn sm plain', style: { width: 28, height: 28 } } as const;
-  if (atual === 'gerando') return <span className="row" style={{ gap: 4 }}><span className="spinner" style={{ width: 13, height: 13 }} aria-label="Gerando voz" /><button type="button" {...btn} aria-label="Cancelar" onClick={parar}><Square size={12} /></button></span>;
+  if (atual === 'gerando') return <span className="row" style={{ gap: 4 }}><Espera id="voz" segundos={5} texto="Voz" curto /><button type="button" {...btn} aria-label="Cancelar" onClick={parar}><Square size={12} /></button></span>;
   if (atual === 'tocando' || atual === 'pausado') {
     return (
       <span className="row" style={{ gap: 2 }}>

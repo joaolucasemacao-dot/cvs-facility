@@ -1,3 +1,4 @@
+import { Espera } from '../components/Espera';
 import { n as nm } from '../lib/nomes';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, BookOpen, CheckCircle2, ChevronDown, Copy, ExternalLink, Eye, EyeOff, Info, KeyRound, Send, X, XCircle } from 'lucide-react';
@@ -362,7 +363,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
       {!naoPrecisa && (
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn lg grow" style={{ background: color }} disabled={busy || foraDoAlcance || precisaServidor} onClick={enviar}>
-            {busy ? <span className="spinner" /> : <Send size={18} />} {!def.fields.length ? 'Testar' : preenchido || !ativo ? 'Enviar e ativar' : 'Testar de novo'}
+            {busy ? <Espera id="conexao" segundos={6} texto="Testando" curto /> : <><Send size={18} /> {!def.fields.length ? 'Testar' : preenchido || !ativo ? 'Enviar e ativar' : 'Testar de novo'}</>}
           </button>
           {temAlgo && <button type="button" className="btn ghost lg" disabled={busy} onClick={apagar}>{def.id === 'connector' ? 'Desconectar' : 'Apagar chave'}</button>}
         </div>

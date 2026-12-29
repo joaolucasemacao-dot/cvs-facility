@@ -1,5 +1,6 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { Espera } from '../components/Espera';
 import { n as nm } from '../lib/nomes';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
@@ -8,8 +9,8 @@ import { AGENTS, AGENT_ORDER, nomesCom, type AgentId } from '../agents/registry'
 import { soltarConfete } from '../components/Confete';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { testKey } from '../lib/ai';
-import { Empty, Field, Modal, Spinner, toast, confirmDialog } from '../components/ui';
-import { cApi, connectorConf } from '../services/connector';
+import { Empty, Field, Modal, toast, confirmDialog } from '../components/ui';
+import { cApi, connectorConf, refreshConnector } from '../services/connector';
 import { cls } from '../lib/util';
 import { custoUS } from '../lib/consumo';
 import { creditosDe, creditosDoCliente, GASTO_MEDIO, MARGEM_PADRAO, nivelDe, numero, type Saldo } from '../lib/creditos';
@@ -130,12 +131,49 @@ function LigarInteligencia({ demo, ondeChave, copiar, onLigada }: { demo: boolea
       </ol>
       <form className="cerebro-chave" onSubmit={(e) => { e.preventDefault(); void ligar(); }}>
         <input className="input" type="password" autoComplete="off" placeholder="sk-ant-…" aria-label="Chave do Claude" value={chave} onChange={(e) => setChave(e.target.value)} />
-        <button className="btn primary" disabled={busy || !chave.trim()}>{busy ? <Spinner /> : 'Ligar'}</button>
+        <button className="btn primary" disabled={busy || !chave.trim()}>{busy ? <Espera id="ligar-ia" segundos={6} texto="Testando" curto /> : 'Ligar'}</button>
       </form>
       {msg && <p className="small" style={{ color: 'var(--bad)' }}>{msg}</p>}
       <details><summary className="small">O plano Pro ou Max do Claude serve?</summary><p className="small">Não para os apps dos clientes. A Anthropic só permite o plano para uso pessoal; produto vendido usa a chave, paga pelo que gastar.</p></details>
       {demo && <details><summary className="small">Deixar ligada para sempre, mesmo quando o servidor grátis dormir</summary><p className="small">{ondeChave ? <><a href={ondeChave} target="_blank" rel="noreferrer">Abra esta página do Render</a>, toque em <b>Add Environment Variable</b>, em Key escreva </> : <>Nas variáveis do servidor, crie </>}<button type="button" className="copiavel" onClick={() => copiar('ANTHROPIC_API_KEY', 'Nome copiado.')}>ANTHROPIC_API_KEY</button>, em Value cole a chave e salve.</p></details>}
     </div></div>
+  );
+}
+
+interface Muse { chave: boolean; semCobranca: boolean; link: string; modelo: string }
+/** Imagens da Jesse: a chave do Muse, o cartão na Meta e um teste que cria uma imagem de verdade. */
+function LigarMuse({ onLigado }: { onLigado: () => void }) {
+  const [m, setM] = useState<Muse | null>(null), [chave, setChave] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [img, setImg] = useState('');
+  useEffect(() => { void cApi<Muse>('/api/muse').then(setM).catch(() => undefined); }, []);
+  const testar = async () => {
+    setBusy(true); setMsg('');
+    try {
+      const r = await cApi<Muse & { ok: boolean; imagem?: { mime: string; data: string } }>('/api/muse/testar', { method: 'POST' });
+      setM(r);
+      if (r.ok && r.imagem) { setImg(`data:${r.imagem.mime};base64,${r.imagem.data}`); toast.ok('O Muse está funcionando!'); onLigado(); } else setMsg('A chave está certa. Falta só o cartão na sua conta da Meta.');
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  const guardar = async () => {
+    const k = chave.trim(); setBusy(true); setMsg('');
+    try { await cApi('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { MUSE_API_KEY: k } }) }); setChave(''); await testar(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); }
+  };
+  if (!m) return null;
+  return (
+    <details className={cls('cerebro muse', img && 'ligado')} open={!!img || !!msg || m.semCobranca || undefined}><summary><span aria-hidden>🎨</span><span className="grow"><b>Imagens da Jesse (Muse)</b><small>{img ? 'Funcionando' : !m.chave ? 'Falta a chave' : m.semCobranca ? 'Falta o cartão na Meta' : 'Chave guardada. Toque para testar'}</small></span></summary>
+      <div className="col" style={{ gap: 12 }}>
+        {img && <img src={img} alt="Imagem criada agora pelo Muse" className="muse-foto" />}
+        <p>O Muse é da Meta e não vende pacote de créditos: você cadastra um cartão e paga só o que usar, <b>US$ 0,01 por imagem</b>. Uma conta só serve para todos os seus clientes.</p>
+        <ol>
+          <li>Abra a <a href={m.link} target="_blank" rel="noreferrer">página de cobrança da Meta</a> e toque em <b>Add payment method</b>.</li>
+          <li>Coloque o cartão, toque em <b>Save</b>, preencha o seu nome e endereço e toque em <b>Save</b> de novo.</li>
+          <li>Na mesma página, em <b>Spend Limits</b>, escolha um valor para receber aviso por e-mail.</li>
+          <li>Volte aqui e toque em <b>Criar uma imagem de teste</b>.</li>
+        </ol>
+        {!m.chave && <form className="cerebro-chave" onSubmit={(e) => { e.preventDefault(); void guardar(); }}><input className="input" type="password" autoComplete="off" placeholder="LLM…" aria-label="Chave do Muse" value={chave} onChange={(e) => setChave(e.target.value)} /><button className="btn primary" disabled={busy || chave.trim().length < 20}>Guardar</button></form>}
+        {busy ? <Espera id="muse-teste" segundos={25} texto="Criando a imagem de teste" className="colada" /> : m.chave && <><a className="btn soft grande" href={m.link} target="_blank" rel="noreferrer">Cadastrar o cartão na Meta</a><button type="button" className="btn primary grande" onClick={() => void testar()}>Criar uma imagem de teste</button></>}
+        {msg && <p className="small" style={{ color: 'var(--bad)' }}>{msg}</p>}
+      </div>
+    </details>
   );
 }
 
@@ -231,10 +269,11 @@ export function ClientesPage() {
       {info && (info.ia
         ? <div className="cerebro ligado"><span aria-hidden>🧠</span><div className="grow"><b>Inteligência ligada</b><p>Os agentes de todos os seus clientes já pensam e respondem com a sua conta do Claude.</p></div></div>
         : <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />)}
+      {info && <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />}
       {demo && <details className="pv-aviso"><summary>🧪 Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto e as conversas são apagadas. Os acessos deste painel voltam sozinhos quando você o abre. Para entregar a clientes de verdade, use o plano pago do Render.</p></details>}
       {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
       {erro && <div className="banner bad mt8">{erro}</div>}
-      {lista === null ? <div className="col mt24" style={{ alignItems: 'center', gap: 10 }}><span className="spinner" />{demora && <p className="small text2" style={{ textAlign: 'center' }}>Acordando o servidor. Na primeira vez do dia pode levar até um minuto.</p>}</div> : !lista.length ? (
+      {lista === null ? <div className="col mt24" style={{ alignItems: 'center', gap: 10 }}><Espera key={String(demora)} id={demora ? 'acordar' : 'clientes'} segundos={demora ? 50 : 3} texto={demora ? 'Acordando o servidor' : 'Abrindo os seus clientes'} />{demora && <p className="small text2" style={{ textAlign: 'center' }}>Isso só acontece na primeira vez do dia.</p>}</div> : !lista.length ? (
         <Empty icon={<Users size={24} />} title="Nenhum cliente ainda" text="Crie o primeiro: escolha o que ele pagou e o link sai na hora." action={<button className="btn primary" onClick={() => setNovo(true)}>Criar cliente</button>} />
       ) : (
         <div className="col mt16" style={{ gap: 12 }}>
@@ -268,7 +307,7 @@ export function ClientesPage() {
       )}
 
       <Modal open={novo} onClose={() => setNovo(false)} title="Criar app de um cliente"
-        footer={<><button className="btn ghost" onClick={() => setNovo(false)}>Cancelar</button><button className="btn primary" disabled={busy} onClick={criar}>{busy ? <span className="spinner" /> : <Link2 size={16} />} Gerar link e senha</button></>}>
+        footer={<><button className="btn ghost" onClick={() => setNovo(false)}>Cancelar</button><button className="btn primary" disabled={busy} onClick={criar}>{busy ? <Espera id="gerar-link" segundos={3} texto="Gerando" curto /> : <><Link2 size={16} /> Gerar link e senha</>}</button></>}>
         <div className="pv-passo"><span>1</span><b>Quem é o cliente?</b></div>
         <input className="input" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Pizzaria do Zé" aria-label="Nome do cliente" autoFocus />
         <div className="pv-passo"><span>2</span><b>O que ele pagou?</b></div>

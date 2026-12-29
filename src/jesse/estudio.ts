@@ -2,6 +2,7 @@
 // 1 recebe  2 analisa (fotos, referências, marca)  3 planeja (roteador de skills + direção de arte)
 // 4 gera (foto do cliente, gerador de imagens configurado ou peça tipográfica)  5 compõe (tipografia por código)
 // 6 revisa (técnica sempre; visual pela IA quando houver IA) e corrige  7 apresenta  8 aprovação  9 publicação só com autorização.
+import { planoCliente } from '../agents/registry';
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { getApp } from '../store/store';
 import type { Brand, PlanoArte, Post, PostLook, RevisaoArte, VersaoPost } from '../store/types';
@@ -507,7 +508,9 @@ export async function criarPecas(p0: PedidoJesse, onStep?: (s: string) => void):
         fotoOrigem = 'gerada';
         usouGerador = true;
       } catch (e) {
-        avisos.push(`O gerador de imagens falhou (${e instanceof Error ? e.message : String(e)}); usei outra base.`);
+        const m = e instanceof Error ? e.message : String(e);
+        // o cliente da revenda não resolve a conta do gerador: para ele basta saber que a arte saiu de outro jeito
+        avisos.push(planoCliente() ? 'Desta vez montei a arte sem criar uma foto nova. Se quiser, mande uma foto sua.' : `O gerador de imagens falhou (${m}); usei outra base.`);
       }
     }
     if (!fotoKey && keyNeg && negocioAprovada) { fotoKey = keyNeg; fotoOrigem = 'negocio'; }

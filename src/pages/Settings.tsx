@@ -1,3 +1,4 @@
+import { Espera } from '../components/Espera';
 import { NomesDaEquipe } from '../components/JeitoDeAtender';
 import { n as nm } from '../lib/nomes';
 import { chave } from '../lib/espaco';
@@ -243,7 +244,7 @@ function ExplicarDeNovo() {
       <div className="grow" style={{ minWidth: 200 }}><b className="small">Explique como é a sua empresa</b><div className="xsmall text2">{sobre ? 'A equipe já conhece a empresa. Grave de novo se algo mudou.' : 'Um áudio de 3 minutos e a equipe fica configurada.'}</div></div>
       <button className="btn soft" onClick={() => setAberto(true)}>{sobre ? 'Explicar de novo' : 'Gravar agora'}</button>
       <Modal open={aberto} onClose={fechar} title="Sua empresa em áudio" wide>
-        {montando ? <div className="row" style={{ gap: 10, padding: 30, justifyContent: 'center' }}><span className="spinner" /> Montando a configuração da sua equipe…</div>
+        {montando ? <Espera id="montar" segundos={25} texto="Montando a configuração da sua equipe" />
           : proposta && exp ? <RevisaoConfig proposta={proposta} segundos={exp.seg} onSalvo={(f) => { toast.ok(f.slice(0, 3).join(' ')); fechar(); }} />
           : <ExplicarEmpresa onConcluir={(texto, seg) => void montar({ texto, seg })} />}
       </Modal>
@@ -284,7 +285,7 @@ function ConsumoIA() {
     <div className="card">
       <div className="card-title"><h3 className="row" style={{ gap: 8 }}><BarChart3 size={18} /> Consumo de IA</h3><span className="hint">{aiWhere === 'plano' ? 'Dentro do Claude: usa o seu plano' : 'Chave API'}</span></div>
       {aiWhere === 'plano' && <p className="small text2">Aqui dentro do Claude, os agentes usam o seu plano do Claude (sem cobrança por token; conta nos limites do plano). Com a chave API (app instalado e WhatsApp), o consumo aparece abaixo.</p>}
-      {!dados ? <span className="spinner" /> : (
+      {!dados ? <Espera id="servidor" segundos={3} texto="Olhando o servidor" curto /> : (
         <>
           <div className="grid g3 mt12">
             <div className="consumo-box"><span className="xsmall muted">Hoje</span><b>{brl(hoje!.custo)}</b><span className="xsmall muted">{usd(hoje!.custo)} · {hoje!.chamadas} chamadas</span></div>

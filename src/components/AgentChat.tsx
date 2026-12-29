@@ -1,3 +1,4 @@
+import { Espera } from './Espera';
 import { n } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Copy, MessagesSquare, Send, Undo2 } from 'lucide-react';
@@ -116,7 +117,7 @@ export function AgentChat({ agent, inicial }: { agent: AgentId; inicial?: string
             {m.role === 'assistant' && <div className="row end" style={{ marginTop: 4 }}><button type="button" className="icon-btn sm plain" style={{ width: 28, height: 28 }} aria-label="Copiar" title="Copiar" onClick={async () => ((await copiar(m.text)) ? toast.ok('Copiado.') : toast.err('Não consegui copiar. Segure o dedo no texto para selecionar.'))}><Copy size={14} /></button><SpeakButton agent={agent} text={m.text} id={m.id} /></div>}
           </div>
         ))}
-        {busy && <div className="bubble in" style={{ opacity: 0.75 }}><span className="spinner" style={{ width: 12, height: 12 }} /> {a.name} está {artigo(agent) === 'a' ? 'pensando' : 'pensando'}…</div>}
+        {busy && <div className="bubble in" style={{ opacity: 0.75 }}><Espera id={`conversa-${agent}`} segundos={agent === 'mac' ? 20 : 8} texto={`${a.name} está pensando`} curto /></div>}
         <div ref={fim} />
       </div>
       <div className="composer" style={{ marginTop: 0 }}>

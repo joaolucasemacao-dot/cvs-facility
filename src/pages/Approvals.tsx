@@ -1,3 +1,4 @@
+import { Espera } from '../components/Espera';
 import { useState } from 'react';
 import { Check, X, Inbox, ExternalLink } from 'lucide-react';
 import { useApp } from '../store/store';
@@ -33,7 +34,7 @@ export function ApprovalCard({ a, onDone }: { a: Approval; onDone?: (r: Decision
         <p className="small text2" style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{a.detail}</p>
         {a.status === 'pendente' ? (
           <div className="row mt12" style={{ gap: 8 }}>
-            <button className="btn agent sm" disabled={busy} onClick={() => run(true)}>{busy ? <span className="spinner" /> : <Check size={16} />} Aprovar</button>
+            <button className="btn agent sm" disabled={busy} onClick={() => run(true)}>{busy ? <Espera id="aprovar" segundos={5} texto="Fazendo" curto /> : <><Check size={16} /> Aprovar</>}</button>
             <button className="btn ghost sm" disabled={busy} onClick={() => run(false)}><X size={16} /> Recusar</button>
           </div>
         ) : (

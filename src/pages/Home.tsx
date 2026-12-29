@@ -1,4 +1,4 @@
-import { quemProcura } from '../components/CenaBusca';
+import { ChamadaProspeccao } from '../components/ChamadaProspeccao';
 import { n } from '../lib/nomes';
 import { PainelCliente } from './PainelCliente';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
@@ -111,7 +111,7 @@ function HomeRevenda() {
         </div>
       )}
 
-      <a className="pr-chamada mt16" href="#/prospeccao"><img src={`./agents/${quemProcura()}-corpo.webp`} alt="" /><span className="grow"><b>Achar clientes novos</b><small>Procuro empresas e escrevo para cada uma</small></span><ArrowRight size={20} /></a>
+      <div className="mt16"><ChamadaProspeccao /></div>
       <h3 className="mt24" style={{ fontSize: 17 }}>Sua equipe</h3>
       <div className="grid g4 mt12">
         {agentList().map((a) => (

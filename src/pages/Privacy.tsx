@@ -27,7 +27,7 @@ export function Privacy() {
         <Block icon={<Globe size={18} />} title="Serviços de terceiros (só quando você conecta)">
           <p><b>Anthropic (Claude):</b> recebe o texto, as fotos e os documentos que um agente precisa analisar naquele momento. Pela política comercial da Anthropic, dados enviados pela API não são usados para treinar modelos.</p>
           <p><b>Meta (WhatsApp e Instagram):</b> mensagens e publicações passam pela Meta, conforme os termos do WhatsApp Business e do Instagram.</p>
-          <p><b>Prospecção (Google e OpenStreetMap):</b> a busca usa só e-mails que as próprias empresas divulgam no site ou no mapa público. As mensagens saem pelo seu Gmail, com a opção de não receber mais. A senha de app fica protegida no servidor e você pode apagar quando quiser.</p>
+          <p><b>Prospecção (Google e OpenStreetMap):</b> a busca usa só e-mails que as próprias empresas divulgam no site ou no mapa público. As mensagens saem pelo seu Gmail, com a opção de não receber mais. O banner que você escolher fica guardado no servidor até você tirar. A senha de app fica protegida no servidor e você pode apagar quando quiser.</p>
           <p><b>Focus NFe:</b> recebe os dados necessários para emitir as notas fiscais (prestador, tomador, serviço e valores) e guarda o certificado digital.</p>
           <p>Alguns desses serviços podem processar dados fora do Brasil (transferência internacional, art. 33 da LGPD).</p>
         </Block>

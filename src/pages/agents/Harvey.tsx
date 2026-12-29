@@ -1,3 +1,4 @@
+import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { planoCliente } from '../../agents/registry';
@@ -67,7 +68,7 @@ function Consult() {
           </div>
         )}
         {chat.map((m) => <div key={m.id} className={cls('bubble', m.role === 'user' ? 'out' : 'in')} style={{ maxWidth: '88%' }}>{m.text}{m.role !== 'user' && <div className="row end" style={{ marginTop: 4 }}><SpeakButton agent="harvey" text={m.text} id={m.id} /></div>}</div>)}
-        {busy && <div className="bubble in"><span className="spinner" style={{ width: 12, height: 12 }} />{n(" Harvey está analisando a legislação…")}</div>}
+        {busy && <div className="bubble in"><Espera id="harvey" segundos={20} texto={n("Harvey está analisando a legislação")} curto /></div>}
         <div ref={end} />
       </div>
       <div className="composer">
@@ -130,7 +131,7 @@ function Vault() {
                 </div>
                 {d.expiresAt && <span className={cls('chip', d.expiresAt < today ? 'bad' : 'warn')}>{d.expiresAt < today ? 'Vencido' : `Vence ${fmtDate(d.expiresAt)}`}</span>}
                 {d.analysis && <button className="chip agent" onClick={() => setView(d)}>Ver análise</button>}
-                <button className="btn soft sm" disabled={!!busy} onClick={() => analyze(d)}>{busy === d.id ? <span className="spinner" /> : <ScanSearch size={14} />} Analisar</button>
+                <button className="btn soft sm" disabled={!!busy} onClick={() => analyze(d)}>{busy === d.id ? <Espera id="contrato-ler" segundos={30} texto="Lendo" curto /> : <><ScanSearch size={14} /> Analisar</>}</button>
                 <button className="icon-btn sm" onClick={() => open(d)} aria-label="Abrir"><ExternalLink size={14} /></button>
                 <button className="icon-btn sm plain" onClick={async () => { if (await confirmDialog('Excluir documento?')) { deleteBlob(d.fileKey); removeDocument(d.id); } }} aria-label="Excluir"><Trash2 size={14} /></button>
               </div>
@@ -178,7 +179,7 @@ function Contracts() {
         <p className="xsmall muted">{n("Modelos gerados pelo Harvey são um ponto de partida: revise valores, prazos e nomes, e peça a um(a) advogado(a) para validar antes de assinar.")}</p>
         <div className="row wrap" style={{ gap: 6 }}>{CONTRACT_TEMPLATES.map((t) => <button key={t.id} className={cls('chip', kind.id === t.id && 'agent')} onClick={() => setKind(t)}>{t.name}</button>)}</div>
         <Field label="Detalhes (fale ou escreva)" help="Partes, valores, prazos, o que não pode faltar."><textarea className="textarea" style={{ minHeight: 140 }} value={details} onChange={(e) => setDetails(e.target.value)} /></Field>
-        <div className="row"><MicButton size="sm" onResult={(r) => r.transcript && setDetails((d) => `${d} ${r.transcript}`.trim())} /><button className="btn agent grow" disabled={busy || !aiReady()} onClick={gen}>{busy ? <><span className="spinner" /> Redigindo…</> : 'Gerar contrato'}</button></div>
+        <div className="row"><MicButton size="sm" onResult={(r) => r.transcript && setDetails((d) => `${d} ${r.transcript}`.trim())} /><button className="btn agent grow" disabled={busy || !aiReady()} onClick={gen}>{busy ? <Espera id="contrato" segundos={40} texto="Redigindo" curto /> : 'Gerar contrato'}</button></div>
       </div>
       <div className="card">
         <div className="card-title"><h3>Rascunho</h3>{draft && <div className="row" style={{ gap: 6 }}><button className="icon-btn sm" onClick={() => { navigator.clipboard?.writeText(draft); toast.ok('Copiado.'); }} aria-label="Copiar"><Copy size={14} /></button><button className="icon-btn sm" onClick={() => downloadBlob(new Blob([draft], { type: 'text/plain;charset=utf-8' }), `${kind.name}.txt`)} aria-label="Baixar"><Download size={14} /></button><button className="btn soft sm" onClick={toVault}>Guardar no cofre</button></div>}</div>

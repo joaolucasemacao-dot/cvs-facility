@@ -1,10 +1,11 @@
 // Tela de entrada do cliente da revenda: usuário e senha que a revenda passou. Depois de entrar, o aparelho fica conectado.
+import { Espera } from '../components/Espera';
 import { useEffect, useState } from 'react';
 import { AGENTS, AGENT_ORDER, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { LogIn } from 'lucide-react';
 import { useApp } from '../store/store';
-import { Logo, Spinner, toast } from '../components/ui';
+import { Logo, toast } from '../components/ui';
 import { refreshConnector } from '../services/connector';
 import { onConnectorConnected } from '../services/sync';
 import { nowISO } from '../lib/util';
@@ -45,7 +46,7 @@ export function EntrarCliente() {
         <label className="col mt12" style={{ gap: 6 }}><span className="small bold">Senha</span>
           <input className="input" type={ver ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="ex.: abcd-2345" /></label>
         <label className="row small mt8" style={{ gap: 8 }}><input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar a senha</label>
-        <button className="btn primary block mt16" type="submit" disabled={busy}>{busy ? <Spinner /> : <LogIn size={18} />} Entrar</button>
+        <button className="btn primary block mt16" type="submit" disabled={busy}>{busy ? <Espera id="entrar" segundos={3} texto="Entrando" curto /> : <><LogIn size={18} /> Entrar</>}</button>
         <div className="mt16"><InstalarApp /></div>
         <p className="xsmall muted mt16" style={{ textAlign: 'center' }}><a href="privacidade" target="_blank" rel="noreferrer">Privacidade</a> · <a href="termos" target="_blank" rel="noreferrer">Termos de uso</a></p>
       </form>

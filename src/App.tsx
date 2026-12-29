@@ -1,3 +1,4 @@
+import { Espera } from './components/Espera';
 import { Suspense, lazy, useState } from 'react';
 import { useApp } from './store/store';
 import { planoCliente, temNoPlano, type AgentId } from './agents/registry';
@@ -79,7 +80,7 @@ export default function App() {
   return (
     <>
       <Shell route={route} onVoice={() => setVoice(true)}>
-        <Suspense fallback={<div className="page row" style={{ justifyContent: 'center', paddingTop: 80 }}><span className="spinner" /></div>}>
+        <Suspense fallback={<div className="page"><Espera id="abrir-tela" segundos={2} texto="Abrindo" /></div>}>
           <Page route={route} />
         </Suspense>
       </Shell>
