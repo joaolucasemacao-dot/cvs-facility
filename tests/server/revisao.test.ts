@@ -247,6 +247,7 @@ test('créditos do cliente: 80% e 100% avisam uma vez, a IA para no fim, o clien
   });
   try {
     await s.api('/api/push/inscrever', { method: 'POST', body: JSON.stringify({ inscricao: inscricao('https://push.test/revenda') }) });
+    s.app.deps.db.prepare("INSERT OR REPLACE INTO kv (chave, valor) VALUES ('resumo', ?)").run(new Date().toLocaleDateString('sv')); // o resumo das 19h não entra nesta conta
     assert.equal((await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'X', agentes: ['joe'], custoUS: -1 }) })).status, 400);
     const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Loja', agentes: ['joe'], custoUS: 1 }) })).json() as { id: string; usuario: string; senha: string; saldo: { total: number } };
     const base = `${s.url}/c/${c.id}/api`;

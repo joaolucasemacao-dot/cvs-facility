@@ -1,5 +1,6 @@
 // Conectar o WhatsApp como um caminho: uma parada por vez, o Joe anda junto e cada parada acende quando fica pronta.
 // A pessoa só cola dois códigos (token e chave secreta). O servidor faz o resto na API oficial da Meta.
+import { Ic } from './Ic';
 import { copiarTexto } from '../lib/copiar';
 import { Espera } from './Espera';
 import { n as nm, gen } from '../lib/nomes';
@@ -9,7 +10,6 @@ import { cApi, refreshConnector } from '../services/connector';
 import { chave } from '../lib/espaco';
 import { cls } from '../lib/util';
 import { AgentAvatar } from './AgentAvatar';
-import { soltarConfete } from './Confete';
 import { Spinner, toast } from './ui';
 import { useWhats, type Etapa, type SituacaoWhats } from './useWhats';
 
@@ -34,7 +34,7 @@ const copiar = async (t: string) => { try { await copiarTexto(t); toast.ok('Copi
 function Passinhos({ itens, de = 1 }: { itens: { t: ReactNode; ver?: string }[]; de?: number }) {
   return (
     <ol className="wa-passinhos" start={de}>
-      {itens.map((x, i) => <li key={i}><span className="n">{i + de}</span><div className="grow" style={{ minWidth: 0 }}>{x.t}{x.ver && <span className="wa-ver">👀 Procure: <b>{x.ver}</b></span>}</div></li>)}
+      {itens.map((x, i) => <li key={i}><span className="n">{i + de}</span><div className="grow" style={{ minWidth: 0 }}>{x.t}{x.ver && <span className="wa-ver">Procure: <b>{x.ver}</b></span>}</div></li>)}
     </ol>
   );
 }
@@ -68,7 +68,7 @@ function Colar({ campo, rotulo, exemplo, jaTem, onOk }: { campo: 'token' | 'appS
     <div className="wa-colar">
       <label className="small bold" htmlFor={`wa-${campo}`}>{rotulo}</label>
       <div className="row" style={{ gap: 8 }}>
-        <input id={`wa-${campo}`} className="input grow" value={v} placeholder={jaTem ? 'Guardado ✓' : exemplo} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        <input id={`wa-${campo}`} className="input grow" value={v} placeholder={jaTem ? 'Guardado' : exemplo} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
           onChange={(e) => setV(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); setV(t.trim()); void guardar(t); } }} />
         <button type="button" className="btn primary" disabled={!v.trim() || ocupado} onClick={() => guardar(v)}>{ocupado ? <Espera id="wa-chave" segundos={3} texto="Conferindo" curto /> : 'Conferir'}</button>
       </div>
@@ -115,13 +115,13 @@ export function ConectarWhatsapp({ paginas, onMudou }: { paginas: Paginas | null
         {PARADAS.map((p, i) => (
           <li key={p.nome} className={cls(i < parada && 'feita', i === parada && 'aqui')}>
             <button type="button" onClick={() => i < parada && setParada(i)} disabled={i > parada} aria-current={i === parada ? 'step' : undefined} aria-label={p.nome}>
-              {i === parada ? <AgentAvatar id="joe" size={42} /> : i < parada ? <Check size={16} /> : <span className="wa-emo">{p.emoji}</span>}
+              {i === parada ? <AgentAvatar id="joe" size={42} /> : i < parada ? <Check size={16} /> : <span className="wa-emo"><Ic e={p.emoji} /></span>}
             </button>
           </li>
         ))}
       </ol>
       <div className="wa-cartao" key={parada}>
-        <div className="wa-cab"><span className="wa-emojao" aria-hidden>{PARADAS[parada].emoji}</span><span className="wa-conta">Parada {parada + 1} de {PARADAS.length}</span></div>
+        <div className="wa-cab"><span className="wa-emojao" aria-hidden><Ic e={PARADAS[parada].emoji} s={24} /></span><span className="wa-conta">Parada {parada + 1} de {PARADAS.length}</span></div>
         {tela}
         <div className="wa-pe">
           {parada > 0 ? <button className="btn ghost" onClick={() => setParada(parada - 1)}><ArrowLeft size={16} /> Voltar</button> : <span />}
@@ -139,11 +139,11 @@ function ParadaNumero({ onEscolha }: { onEscolha: () => void }) {
   return <>
     <h2>{nm("Qual número o Joe vai atender?")}</h2>
     <div className="wa-escolhas">
-      <button type="button" className={cls('wa-escolha', qual === 'novo' && 'sim')} onClick={() => { setQual('novo'); onEscolha(); }}><span>🆕</span><div><b>{nm("Um número só para o Joe")}</b><small>Um chip novo, ou um número que não está no WhatsApp. É o mais fácil.</small></div></button>
-      <button type="button" className={cls('wa-escolha', qual === 'meu' && 'sim')} onClick={() => { setQual('meu'); onEscolha(); }}><span>💬</span><div><b>O número que já uso no WhatsApp</b><small>Dá, mas ele sai do seu celular.</small></div></button>
+      <button type="button" className={cls('wa-escolha', qual === 'novo' && 'sim')} onClick={() => { setQual('novo'); onEscolha(); }}><span><Ic e="📱" /></span><div><b>{nm("Um número só para o Joe")}</b><small>Um chip novo, ou um número que não está no WhatsApp. É o mais fácil.</small></div></button>
+      <button type="button" className={cls('wa-escolha', qual === 'meu' && 'sim')} onClick={() => { setQual('meu'); onEscolha(); }}><span><Ic e="💬" /></span><div><b>O número que já uso no WhatsApp</b><small>Dá, mas ele sai do seu celular.</small></div></button>
     </div>
-    {qual === 'novo' && <div className="wa-dica bom">👍 Ótima escolha. O número só precisa <b>receber SMS ou ligação</b> uma vez, para confirmar. O seu WhatsApp de hoje continua igual.</div>}
-    {qual === 'meu' && <div className="wa-dica aviso">⚠️ <b>Leia antes.</b>{nm(" A Meta não deixa o mesmo número no aplicativo e no Joe por este caminho. Você teria que ")}<b>apagar a conta no aplicativo</b> (Configurações › Conta › Apagar conta) e <b>perderia as conversas</b>. Se elas são importantes, use um número novo.</div>}
+    {qual === 'novo' && <div className="wa-dica bom">Ótima escolha. O número só precisa <b>receber SMS ou ligação</b> uma vez, para confirmar. O seu WhatsApp de hoje continua igual.</div>}
+    {qual === 'meu' && <div className="wa-dica aviso"><b>Leia antes.</b>{nm(" A Meta não deixa o mesmo número no aplicativo e no Joe por este caminho. Você teria que ")}<b>apagar a conta no aplicativo</b> (Configurações › Conta › Apagar conta) e <b>perderia as conversas</b>. Se elas são importantes, use um número novo.</div>}
     <details className="wa-mais"><summary>Que tipo de negócio a Meta não aceita?</summary><p className="small">A Meta pode bloquear contas que vendem bebida alcoólica, cigarro, drogas, jogos de azar, conteúdo adulto ou suplementos inseguros. Isso vale para o WhatsApp oficial de qualquer empresa. Na dúvida, leia a <a href="https://business.whatsapp.com/policy" target="_blank" rel="noreferrer">política oficial</a> antes de continuar.</p></details>
   </>;
 }
@@ -173,7 +173,7 @@ function ParadaLigar() {
       { t: <>Cadastre um cartão na sua conta da Meta. As <b>primeiras 1.000 respostas de cada mês são grátis</b>; sem cartão, a Meta para de entregar depois delas.</>, ver: 'Forma de pagamento (Payment method)' },
     ]} />
     <IrParaMeta url="https://business.facebook.com/billing_hub">Abrir o pagamento da Meta</IrParaMeta>
-    <div className="wa-dica">💡 Não use o número que começa com <b>+1 555</b>: ele é só de teste.</div>
+    <div className="wa-dica">Não use o número que começa com <b>+1 555</b>: ele é só de teste.</div>
   </>;
 }
 
@@ -208,7 +208,7 @@ function ParadaChave({ sit, onOk, onPronto }: { sit: SituacaoWhats; onOk: () => 
     try {
       const x = await cApi<Resultado>('/api/whatsapp/conectar', { method: 'POST', body: JSON.stringify(corpo) });
       setR(x);
-      if (x.ok) { soltarConfete(60); if (!x.pin) toast.ok('✅ WhatsApp ligado! Faltam só duas paradas.'); }
+      if (x.ok) { if (!x.pin) toast.ok('WhatsApp ligado! Faltam só duas paradas.'); }
     } catch (e) { setR({ ok: false, etapas: [{ id: 'geral', titulo: 'Não deu certo', estado: 'erro', texto: msgErro(e) }] }); }
     finally { setFala(-1); }
   };
@@ -230,13 +230,13 @@ function ParadaChave({ sit, onOk, onPronto }: { sit: SituacaoWhats; onOk: () => 
       ]} />
     </>}
     {!r?.ok && <Colar campo="appSecret" rotulo="Cole a chave secreta" exemplo="cole aqui" jaTem={sit.rascunho.segredo} onOk={onOk} />}
-    {!r?.ok && <button className="btn primary wa-ligar" disabled={!temOsDois || ocupado} onClick={() => conectar()}>{ocupado ? <Espera id="wa-ligar" segundos={12} texto={FALAS[Math.max(fala, 0)].replace(/…$/, '')} curto /> : r ? 'Tentar de novo' : nm('⚡ Ligar o Joe')}</button>}
+    {!r?.ok && <button className="btn primary wa-ligar" disabled={!temOsDois || ocupado} onClick={() => conectar()}>{ocupado ? <Espera id="wa-ligar" segundos={12} texto={FALAS[Math.max(fala, 0)].replace(/…$/, '')} curto /> : r ? 'Tentar de novo' : nm('Ligar o Joe')}</button>}
     {!temOsDois && !ocupado && <p className="xsmall muted" style={{ textAlign: 'center' }}>{sit.rascunho.token ? 'O botão acende quando você colar a chave.' : 'Falta o token: volte uma parada.'}</p>}
     {r && <Luzes etapas={r.etapas} />}
-    {r?.precisa === 'numero' && <div className="wa-escolhas"><b>{nm("Achei mais de um número. Qual é o do Joe?")}</b>{r.numeros!.map((n) => <button type="button" key={n.id} className="wa-escolha" onClick={() => conectar({ phoneId: n.id })}><span>📞</span><div><b>{n.numero}</b><small>{n.teste ? 'número de teste da Meta' : n.nome || 'sem nome'}</small></div></button>)}</div>}
+    {r?.precisa === 'numero' && <div className="wa-escolhas"><b>{nm("Achei mais de um número. Qual é o do Joe?")}</b>{r.numeros!.map((n) => <button type="button" key={n.id} className="wa-escolha" onClick={() => conectar({ phoneId: n.id })}><span><Ic e="📞" /></span><div><b>{n.numero}</b><small>{n.teste ? 'número de teste da Meta' : n.nome || 'sem nome'}</small></div></button>)}</div>}
     {r?.precisa === 'troca' && <button className="btn soft" onClick={() => conectar({ trocar: true })}>{nm("Entendi, passar as mensagens para o Joe")}</button>}
     {p && <form className="wa-colar" onSubmit={(e) => { e.preventDefault(); if (campo.trim()) void conectar({ [p.k]: campo.trim() }); }}><label className="small bold" htmlFor="wa-extra">{p.t}</label><span className="xsmall muted">{p.dica}</span><div className="row" style={{ gap: 8 }}><input id="wa-extra" className="input grow" inputMode="numeric" value={campo} placeholder={p.ex} onChange={(e) => setCampo(e.target.value)} /><button className="btn primary" disabled={!campo.trim()}>Continuar</button></div></form>}
-    {r?.pin && <div className="wa-dica aviso">📝 <b>Anote este PIN: <code>{r.pin}</code></b><br />Ele protege o seu número. A Meta pede este PIN se um dia você mudar de sistema. <button type="button" className="btn soft sm" onClick={() => copiar(r.pin!)}><Copy size={13} /> Copiar</button></div>}
+    {r?.pin && <div className="wa-dica aviso"><b>Anote este PIN: <code>{r.pin}</code></b><br />Ele protege o seu número. A Meta pede este PIN se um dia você mudar de sistema. <button type="button" className="btn soft sm" onClick={() => copiar(r.pin!)}><Copy size={13} /> Copiar</button></div>}
     {r?.ok && <button className="btn primary wa-ligar" onClick={() => void onPronto()}>{r.pin ? 'Já anotei, continuar' : 'Continuar'} <ArrowRight size={17} /></button>}
   </>;
 }
@@ -259,20 +259,20 @@ function ParadaPublicar({ paginas }: { paginas: Paginas | null }) {
 function ParadaOi({ sit, atualizar, onChegou, onFim }: { sit: SituacaoWhats; atualizar: () => Promise<void>; onChegou: () => void; onFim: () => void }) {
   useEffect(() => { onChegou(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const chegou = !!sit.recebidaEm, respondeu = chegou && !!sit.respondidaEm;
-  const festa = useRef(false);
+
   const [desde] = useState(() => Date.now());
   const [, tique] = useState(0);
   useEffect(() => { const t = setInterval(() => { tique((n) => n + 1); if (document.visibilityState === 'visible' && !respondeu) void atualizar(); }, 4000); return () => clearInterval(t); }, [respondeu, atualizar]);
-  useEffect(() => { if (respondeu && !festa.current) { festa.current = true; soltarConfete(140); } }, [respondeu]);
+
   const demora = Date.now() - desde > 60_000;
   const limpo = sit.numero.replace(/\D/g, '');
   return <>
-    <h2>{respondeu ? nm('O Joe está no ar! 🎉') : nm('Mande um "oi" para o Joe')}</h2>
+    <h2>{respondeu ? nm('O Joe está no ar!') : nm('Mande um "oi" para o Joe')}</h2>
     {!respondeu && <p className="wa-porque">Pegue <b>outro celular</b> (ou peça para alguém) e mande um "oi" para {sit.numero ? <b>{sit.numero}</b> : nm('o número do Joe')}. Fique olhando aqui: as luzes acendem sozinhas.</p>}
     <div className="wa-semaforo">
-      <div className={cls(chegou && 'on')}><span>{chegou ? '✅' : '📩'}</span><b>Chegou</b></div>
+      <div className={cls(chegou && 'on')}><span><Ic e={chegou ? '✅' : '📩'} /></span><b>Chegou</b></div>
       <i className={cls(chegou && 'on')} />
-      <div className={cls(respondeu && 'on')}><span>{respondeu ? '✅' : '🤖'}</span><b>{nm("O Joe respondeu")}</b></div>
+      <div className={cls(respondeu && 'on')}><span><Ic e={respondeu ? '✅' : '🤖'} /></span><b>{nm("O Joe respondeu")}</b></div>
     </div>
     {!chegou && limpo && <a className="btn soft wa-ir" href={`https://wa.me/${limpo}?text=oi`} target="_blank" rel="noreferrer">{nm("Abrir a conversa com o Joe ")}<ExternalLink size={15} /></a>}
     {!respondeu && <p className="wa-espera">{chegou ? <Espera id="wa-resposta" segundos={10} texto={nm('Chegou! O Joe está escrevendo')} curto /> : <><Spinner /> Esperando o seu "oi". Depois que você mandar, leva uns 15 segundos.</>}</p>}

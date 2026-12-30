@@ -57,3 +57,33 @@ export function promptBasico(mensagem: string, ramo = ''): string {
   if (!assunto) return '';
   return `Foto realista de ${assunto}, luz natural suave, um único destaque em primeiro plano, fundo limpo e desfocado, cores reais, espaço livre no topo para o título. Sem texto, sem logotipo.`;
 }
+
+// ---------------- o atendente fala pouco ----------------
+/** frases que cabem em uma resposta do atendente (sem contar "Oi, Ana!" e "Aqui é o Joe, da Loja.") */
+export const FRASES_DO_JOE = 2;
+const ABREVIADA = /(?:^|[\s(])(?:av|r|dr|dra|sr|sra|srta|prof|profa|n|nº|al|pça|jd|ex|obs|tel|apto|ap|min|seg|h|hs|ltda|cia|st|sta|bl|km|pag|art)\.$/i;
+/** separa em frases sem quebrar "Av. Paulista", "Dr. João", "R$ 1.500" ou um endereço de site */
+export function emFrases(texto: string): string[] {
+  const out: string[] = [];
+  for (const linha of texto.split(/\n+/)) {
+    let atual = '';
+    for (const p of linha.trim().split(/(?<=[.!?…][)"”']?)\s+/)) { atual = atual ? `${atual} ${p}` : p; if (!ABREVIADA.test(atual)) { out.push(atual); atual = ''; } }
+    if (atual) out.push(atual);
+  }
+  // emoji solto fica com a frase de antes
+  return out.map((x) => x.trim()).filter(Boolean).reduce<string[]>((l, x) => { if (l.length && !/[\p{L}\d]/u.test(x)) l[l.length - 1] += ` ${x}`; else l.push(x); return l; }, []);
+}
+const PRELUDIO = /^(oi+|ol[áa]|opa|bom dia|boa tarde|boa noite|tudo bem)\b[^.!?]{0,40}[.!?]?$|^(marcado|combinado|pronto|certo|claro|perfeito|entendi|sem problema|dá sim)(, ?[\p{L}]+)?[.!](\s*\p{Extended_Pictographic}\uFE0F?)?$|^(aqui [ée]|eu sou|sou|me chamo) (o|a) [^.!?]{2,90}[.!]?$/iu;
+/** Corta o textão: no máximo 2 frases, guardando a pergunta do final. `fixas` são frases que o dono mandou dizer sempre. */
+export function respostaCurta(texto: string, fixas: string[] = [], max = FRASES_DO_JOE): string {
+  // lista em linhas vira uma frase só: "Temos: limpeza, canal, clareamento."
+  const junto = texto.replace(/(?:^[ \t]*(?:[-•*]|\d{1,2}[.)])[ \t]+.+(?:\n|$))+/gm, (l) => `${l.trim().split('\n').map((x) => x.replace(/^[ \t]*(?:[-•*]|\d{1,2}[.)])[ \t]+/, '').replace(/[.;,]\s*$/, '').trim()).slice(0, 5).join(', ')}.\n`).replace(/:(\**)[ \t]*\n+/g, ':$1 ');
+  const t = semMarkdown(junto), igual = (a: string, b: string) => semAcento(a).replace(/[^a-z0-9 ]/g, '').trim().includes(semAcento(b).replace(/[^a-z0-9 ]/g, '').trim());
+  const f = emFrases(t), fixa = (x: string) => fixas.some((y) => y.trim().length > 1 && igual(x, y));
+  const conta = f.filter((x) => !PRELUDIO.test(x) && !fixa(x));
+  if (conta.length <= max) return t.replace(/\n{2,}/g, '\n');
+  const pergunta = [...conta].reverse().find((x) => /\?[)"”']?(\s*\p{Extended_Pictographic}\uFE0F?)*$/u.test(x)), resto = conta.filter((x) => x !== pergunta), cabem = pergunta ? max - 1 : max;
+  // o que tem número (preço, dia, hora) é a resposta de verdade: vale mais do que "Dá sim."
+  const fica = new Set([...(pergunta ? [pergunta] : []), ...[...resto.slice(0, 3).filter((x) => /\d/.test(x)), ...resto].filter((x, i, l) => l.indexOf(x) === i).slice(0, cabem)]);
+  return f.filter((x) => fica.has(x) || PRELUDIO.test(x) || fixa(x)).join(' ');
+}

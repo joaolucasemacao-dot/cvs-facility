@@ -38,7 +38,7 @@ export function lerAtendimento(v: unknown): ConfigAtendimento {
 export const fichaTexto = (c: ConfigAtendimento) => FICHA.filter((f) => c.ficha[f.id]).map((f) => `### ${f.titulo}\n${c.ficha[f.id]}`).join('\n');
 
 const REGRA_PRECO: Record<Preco, string> = {
-  falar: 'Perguntou o preço: diga o valor direto, se ele estiver na ficha, nas instruções ou no catálogo, e em seguida uma frase do que está incluído. Se o valor não foi informado, diga com naturalidade do que ele depende, faça UMA pergunta que ajude a chegar no valor certo e ofereça resolver isso com a equipe (ou na conversa marcada).',
+  falar: 'Perguntou o preço: diga o valor direto, se ele estiver na ficha, nas instruções ou no catálogo, e só isso (o que está incluído, só se ele perguntar). Se o valor não foi informado, diga com naturalidade do que ele depende, faça UMA pergunta que ajude a chegar no valor certo e ofereça resolver isso com a equipe (ou na conversa marcada).',
   ideia: 'Perguntou o preço: dê só uma noção ("a partir de…"), usando o menor valor informado para aquilo, explique em uma frase o que faz o valor mudar e diga que o valor fechado sai na conversa com a equipe. Se nenhum valor foi informado, diga do que depende. Nunca passe a tabela inteira.',
   reuniao: 'Perguntou o preço: NÃO informe valores, nem os que você conhece. Explique com honestidade e simpatia que o valor muda conforme o caso (cite 1 ou 2 fatores reais deste negócio) e que é melhor ver isso na conversa com a equipe, para passar o valor certo. Se a pessoa insistir, reconheça que ela quer uma ideia antes, diga que a equipe passa o valor fechado na conversa, sem compromisso, e pergunte algo sobre o caso dela. Não repita a mesma frase.',
 };
@@ -48,9 +48,9 @@ const REGRA_OBJETIVO: Record<Objetivo, string> = {
   informar: 'O seu papel é tirar dúvidas muito bem. Não empurre venda nem agendamento: ofereça só se a pessoa pedir ou demonstrar que quer.',
 };
 const REGRA_TOM: Record<Tom, string> = {
-  amigo: 'Tom: próximo e acolhedor, como um atendente simpático que conhece bem a casa.',
+  amigo: 'Tom: profissional e acolhedor, como um atendente simpático que conhece bem a casa. Sem gíria.',
   profissional: 'Tom: profissional e cordial, frases completas, sem gíria.',
-  divertido: 'Tom: leve e descontraído, com bom humor na medida, sem exagerar na gíria.',
+  divertido: 'Tom: leve e simpático, com bom humor na medida, sem perder o profissionalismo.',
 };
 
 /** Tudo o que molda o atendente a esta empresa. Vai no contexto da IA, logo depois dos dados da empresa. */

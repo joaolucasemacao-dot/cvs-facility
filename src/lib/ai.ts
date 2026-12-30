@@ -350,7 +350,7 @@ export async function testKey(key: string): Promise<{ ok: boolean; message: stri
 const codigo = (e: unknown): number | null => { const x = e as { status?: unknown; constructor?: { name?: string } }; if (typeof x?.status === 'number') return x.status; return e instanceof Error && /^Connection error|timed out/i.test(e.message) ? 0 : null; };
 
 export function friendlyError(e: unknown): string {
-  if (e instanceof AIUnavailableError || e instanceof AIRefusalError) return e.message;
+  if (e instanceof AIUnavailableError || e instanceof AIRefusalError || (e instanceof Error && e.name === 'ConnectorError')) return e.message;
   if (codigo(e) === 401) return 'A chave da Anthropic é inválida. Atualize em Conexões.';
   if (codigo(e) === 429) return 'Muitos pedidos ao mesmo tempo ou créditos esgotados. Aguarde um pouco.';
   if (codigo(e) === 0) return 'Sem conexão com a internet. Tente de novo.';

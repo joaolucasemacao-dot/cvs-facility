@@ -33,7 +33,7 @@ function Consult() {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [chat.length, busy]);
+  useEffect(() => { if (chat.length) end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [chat.length, busy]);
   const ask = async (text = q) => {
     const t = text.trim();
     if (!t) return;

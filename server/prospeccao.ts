@@ -6,6 +6,8 @@ import { connect, isIP } from 'node:net';
 import Anthropic from '@anthropic-ai/sdk';
 import nodemailer from 'nodemailer';
 import { alvoDe, ALVOS, bannerValido, dominio, emailHtml, emailsDoTexto, emailValido, escolherEmail, GRATIS, ideiaPadrao, lerLista, mensagemPadrao, POR_DIA, quemDe, raizDominio, regrasDaMensagem, rodape, TRABALHANDO, type Banner, type Busca, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../src/lib/prospeccao.ts';
+import { alternar, contador } from '../src/lib/umaPorEmpresa.ts';
+import { dentroDe, entenderCidade, kmEntre, limpar, nomeCidade, vizinhas, type Cidade } from './cidades.ts';
 import { companyContextOf } from '../src/lib/context.ts';
 import { fichaTexto } from '../src/lib/atendimento.ts';
 import type { Deps } from './app.ts';
@@ -110,11 +112,11 @@ export function registerProspeccao(router: Router, deps: Deps) {
     return true;
   }
   const limpo = (t: string) => t.replace(/<[^<>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&[a-z]+;|&#\d+;/gi, ' ').replace(/\s+/g, ' ').trim();
-  async function lerSite(site: string): Promise<{ emails: string[]; sobre: string } | null> {
+  async function lerSite(site: string): Promise<{ emails: string[]; sobre: string; texto: string } | null> {
     if (!(await podeLer(site))) return null;
     const p = await pagina(site);
     if (!p) return null;
-    let emails = emailsDoTexto(p.html);
+    let emails = emailsDoTexto(p.html), texto = p.html;
     const topo = p.html.slice(0, 60_000);
     const sobre = limpo((topo.match(/<meta[^<>]{1,300}name=["']description["'][^<>]{0,300}content=["']([^"']{10,400})/i) ?? topo.match(/<title[^<>]{0,200}>([^<]{4,200})/i))?.[1] ?? '').slice(0, 220);
     if (!emails.length) {
@@ -122,27 +124,46 @@ export function registerProspeccao(router: Router, deps: Deps) {
       for (const l of [...new Set(links)].slice(0, 2)) {
         let u = ''; try { const x = new URL(l, p.url); if (raizDominio(x.hostname) === raizDominio(new URL(p.url).hostname)) u = x.toString(); } catch { /* link quebrado */ }
         const c = u ? await pagina(u) : null;
-        if (c) emails = emailsDoTexto(c.html);
+        if (c) { emails = emailsDoTexto(c.html); texto += c.html; }
         if (emails.length) break;
       }
     }
-    return { emails, sobre };
+    return { emails, sobre, texto };
   }
 
   // ---------------- onde procurar ----------------
   const PERTO_KM = 15;
-  interface Achado { nome: string; site: string; emails: string[]; ramo: string; km?: number }
-  async function noMapa(b: Busca): Promise<Achado[]> {
-    const geo = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: `${b.cidade}, Brasil`, format: 'json', limit: '1', countrycodes: 'br' })}`, { headers: { 'User-Agent': AGENTE, 'Accept-Language': 'pt-BR' }, signal: AbortSignal.timeout(12_000) });
-    const lugar = ((await geo.json()) as { boundingbox?: string[]; lat?: string; lon?: string }[])[0];
-    if (!lugar?.boundingbox) throw new HttpError(422, `Não achei a cidade "${b.cidade}". Escreva assim: Santos, SP.`);
-    let [s, n, o, l] = lugar.boundingbox.map(Number);
+  interface Achado { nome: string; site: string; emails: string[]; ramo: string; km?: number; marca?: string; /** veio da internet: falta confirmar a cidade */ conferir?: boolean }
+  type Lugar = { boundingbox?: string[]; geojson?: { type?: string; coordinates?: unknown }; address?: Record<string, string> };
+  const nominatim = async (caminho: string, p: Record<string, string>): Promise<Lugar[]> => { const r = await fetch(`https://nominatim.openstreetmap.org/${caminho}?${new URLSearchParams({ ...p, format: 'json' })}`, { headers: { 'User-Agent': AGENTE, 'Accept-Language': 'pt-BR' }, signal: AbortSignal.timeout(12_000) }); return r.ok ? ((await r.json()) as Lugar[]) : []; };
+  const contornos = new Map<string, Lugar>();
+  /** a cidade de verdade: nossa lista entende erro de escrita; bairro ou lugar que não está nela, o mapa responde */
+  async function acharCidade(texto: string): Promise<Cidade | null> {
+    const uf = view(readState(db).data ?? {}).company?.uf ?? '', e = entenderCidade(texto, uf);
+    if (e.certeza === 'certa') return e.lista[0];
+    if (!e.lista.length) try {
+      const a = (await nominatim('search', { q: `${texto}, Brasil`, limit: '1', countrycodes: 'br', addressdetails: '1' }))[0]?.address;
+      const c = a && entenderCidade(`${a.city ?? a.town ?? a.municipality ?? a.village ?? ''}, ${(a['ISO3166-2-lvl4'] ?? '').slice(3)}`, uf);
+      if (c && c.certeza !== 'nenhuma') return c.lista[0];
+    } catch (x) { log('prospeccao', `Cidade: ${(x as Error).message}`); }
+    return e.lista[0] ?? null;
+  }
+  async function noMapa(b: Busca, cid: Cidade): Promise<Achado[]> {
+    let lugar = contornos.get(cid.osm);
+    if (!lugar) {
+      lugar = (await nominatim('lookup', { osm_ids: `R${cid.osm}`, polygon_geojson: '1', polygon_threshold: '0.001' }).catch(() => []))[0];
+      if (lugar?.boundingbox) { if (contornos.size > 40) contornos.clear(); contornos.set(cid.osm, lugar); }
+    }
+    // sem o contorno (mapa ocupado): uma caixa em volta do centro da cidade
+    const meia = cid.pop > 1_000_000 ? 0.2 : cid.pop > 200_000 ? 0.12 : 0.08;
+    let [s, n, o, l] = lugar?.boundingbox?.map(Number) ?? [cid.lat - meia, cid.lat + meia, cid.lon - meia, cid.lon + meia];
+    const longe = b.vizinhas ? 0.22 : 0; s -= longe; n += longe; o -= longe; l += longe;
     const alvo = alvoDe(b.alvo);
     const termo = b.alvo.replace(/[^\p{L}\d ]/gu, '').trim().split(/\s+/).filter((x) => x.length > 3).slice(0, 3).join('|');
     const filtros = alvo ? alvo.osm : termo ? [`["name"~"${termo}",i]`] : ALVOS[0].osm;
-    const cLat = Number(lugar.lat ?? (s + n) / 2), cLon = Number(lugar.lon ?? (o + l) / 2);
     type Ponto = { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } };
-    const km = (p: Ponto) => { const a = p.lat ?? p.center?.lat, c = p.lon ?? p.center?.lon; return a === undefined || c === undefined ? 0 : Math.round(Math.hypot((a - cLat) * 111, (c - cLon) * 111 * Math.cos(cLat * Math.PI / 180))); };
+    const km = (p: Ponto) => { const a = p.lat ?? p.center?.lat, c = p.lon ?? p.center?.lon; return a === undefined || c === undefined ? 0 : Math.round(kmEntre(cid, { lat: a, lon: c })); };
+    const aqui = (p: Ponto) => { const a = p.lat ?? p.center?.lat, c = p.lon ?? p.center?.lon; return a === undefined || c === undefined || dentroDe(lugar?.geojson, a, c); };
     const consultar = async (voltas: number): Promise<Ponto[] | null> => {
       const caixa = `(${[s, o, n, l].map((x) => x.toFixed(4)).join(',')})`;
       const q = `[out:json][timeout:25];(${filtros.map((f) => `nwr${f}[~"^(contact:)?(email|website)$"~"."]${caixa};`).join('')});out tags center 400;`;
@@ -168,29 +189,29 @@ export function registerProspeccao(router: Router, deps: Deps) {
       }
       return null;
     };
-    let el = await consultar(4);
-    if (!el) throw new MapaFora('fora do ar');
-    if (el.length < b.quantos * 2) { s -= 0.2; n += 0.2; o -= 0.2; l += 0.2; const mais = await consultar(2); if (mais && mais.length > el.length) el = mais; } // cidade pequena: olha as vizinhas
+    const tudo = await consultar(4);
+    if (!tudo) throw new MapaFora('fora do ar');
+    const el = b.vizinhas ? tudo : tudo.filter(aqui); // sem pedir as vizinhas, só entra quem fica dentro da cidade
     return el.map((p) => {
       const t = p.tags ?? {};
       const site = (t.website || t['contact:website'] || '').split(';')[0].trim();
-      return { nome: (t.name || t.brand || '').slice(0, 80), site: site && !/(facebook|instagram|wa\.me|whatsapp|linktr)/i.test(site) ? (/^https?:/i.test(site) ? site : `http://${site}`) : '', emails: emailsDoTexto(`${t.email ?? ''} ${t['contact:email'] ?? ''}`), ramo: alvo?.nome ?? b.alvo, km: km(p) };
+      return { nome: (t.name || t.brand || '').slice(0, 80), site: site && !/(facebook|instagram|wa\.me|whatsapp|linktr)/i.test(site) ? (/^https?:/i.test(site) ? site : `http://${site}`) : '', emails: emailsDoTexto(`${t.email ?? ''} ${t['contact:email'] ?? ''}`), ramo: alvo?.nome ?? b.alvo, km: aqui(p) ? 0 : Math.max(1, km(p)), marca: (t.brand ?? '').slice(0, 60) };
     }).filter((x) => x.nome && (x.site || x.emails.length));
   }
   /** a busca na internet do Claude só traz nomes e sites; o e-mail é lido no site da própria empresa */
-  async function naInternet(b: Busca): Promise<Achado[]> {
+  async function naInternet(b: Busca, cid: Cidade): Promise<Achado[]> {
     if (!config.anthropic.key) return [];
     const client = new Anthropic({ apiKey: config.anthropic.key, baseURL: config.anthropic.base, fetch, maxRetries: 1, timeout: 90_000 });
     const r = await client.messages.create({
       model: DEFAULT_MODEL, max_tokens: 6000,
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5, user_location: { type: 'approximate', country: 'BR' } }] as never,
-      messages: [{ role: 'user', content: `Procure na internet empresas reais do tipo "${b.alvo}" em ${b.cidade} ou cidades vizinhas${b.tipo === 'gmail' ? ', de preferência pequenas, que divulgam um e-mail do Gmail' : ', com site próprio'}. Faça buscas diferentes para achar o máximo que puder, até ${b.quantos * 2}.\nResponda SÓ com uma lista, uma empresa por linha, no formato: nome | endereço do site da própria empresa. Não use portais, guias, redes sociais nem empresas que você não viu nos resultados.` }],
+      messages: [{ role: 'user', content: `Procure na internet empresas reais do tipo "${b.alvo}" que ficam em ${nomeCidade(cid)}${b.vizinhas ? ` ou nas cidades vizinhas (${vizinhas(cid).slice(0, 6).map((x) => x.nome).join(', ')})` : `, dentro desta cidade e não em outra`}${b.tipo === 'gmail' ? ', de preferência pequenas, que divulgam um e-mail do Gmail' : ', com site próprio'}. Quero empresas DIFERENTES: no máximo 2 unidades da mesma empresa, rede ou franquia, e só depois de listar todas as outras. Faça buscas diferentes (centro, bairros, tipos de serviço) para achar o máximo que puder, até ${b.quantos * 2}.\nResponda SÓ com uma lista, uma empresa por linha, no formato: nome | endereço do site da própria empresa. Não use portais, guias, redes sociais nem empresas que você não viu nos resultados.` }],
     });
     registrarConsumo(db, 'prospec-busca', r.model, r.usage as Uso);
     const buscas = (r.usage as { server_tool_use?: { web_search_requests?: number } | null }).server_tool_use?.web_search_requests ?? 0;
     if (buscas) registrarConsumo(db, 'prospec-busca', 'busca-web', { output_tokens: buscas });
     const texto = r.content.map((x) => (x.type === 'text' ? x.text : '')).join('\n');
-    return texto.split('\n').map((l) => l.match(/^[\s\d.*-]*(.{2,80}?)\s*\|\s*<?((?:https?:\/\/)?[a-z0-9][^\s|>]+\.[^\s|>]+)/i)).filter((m): m is RegExpMatchArray => !!m).map((m) => ({ nome: m[1].replace(/\*+/g, '').trim(), site: /^https?:/i.test(m[2]) ? m[2] : `https://${m[2]}`, emails: [], ramo: alvoDe(b.alvo)?.nome ?? b.alvo }));
+    return texto.split('\n').map((l) => l.match(/^[\s\d.*-]*(.{2,80}?)\s*\|\s*<?((?:https?:\/\/)?[a-z0-9][^\s|>]+\.[^\s|>]+)/i)).filter((m): m is RegExpMatchArray => !!m).map((m) => ({ nome: m[1].replace(/\*+/g, '').trim(), site: /^https?:/i.test(m[2]) ? m[2] : `https://${m[2]}`, emails: [], ramo: alvoDe(b.alvo)?.nome ?? b.alvo, conferir: true }));
   }
 
   /** confere se dá para confiar no e-mail, sem prometer entrega */
@@ -213,9 +234,12 @@ export function registerProspeccao(router: Router, deps: Deps) {
   async function procurar(b: Busca, lista: { nome: string; email: string }[]) {
     try {
       const contatos: Contato[] = [], usados = new Set<string>();
-      const por = async (nome: string, email: string, site: string, ramo: string, sobre: string, noSite: boolean, daLista = false, km = 0) => {
+      const cid = b.tipo === 'lista' ? null : await acharCidade(b.cidade), nomes = cid ? [cid.nome, ...vizinhas(cid).map((x) => x.nome)] : [], porEmpresa = contador(nomes);
+      const por = async (nome: string, email: string, site: string, ramo: string, sobre: string, noSite: boolean, daLista = false, km = 0, semCerteza = false, marca = '') => {
         if (usados.has(email)) return; usados.add(email);
-        const p = await peneirar(email, noSite, site, daLista);
+        const p = await peneirar(email, noSite, site, daLista), dela = { nome, site, emails: [email], marca };
+        if (!daLista && p.chance !== 'fora') { if (!porEmpresa.cabe(dela)) return; porEmpresa.mais(dela); } // no máximo 2 da mesma empresa
+        if (semCerteza && p.chance === 'boa') { p.chance = 'media'; p.motivo = `não confirmei se fica em ${cid?.nome ?? b.cidade}`; }
         contatos.push({ id: randomBytes(5).toString('hex'), nome, email, site, ramo, sobre, ...p, marcado: p.chance !== 'fora', assunto: '', texto: '', estado: 'novo', ...(km >= PERTO_KM ? { km } : {}) });
         b.achados = contatos.filter((c) => c.chance !== 'fora').length;
       };
@@ -223,19 +247,22 @@ export function registerProspeccao(router: Router, deps: Deps) {
         passo(b, { etapa: 'peneirando', progresso: 40, vistos: lista.length, restaS: 5 });
         for (const x of lista) await por(x.nome, x.email, '', '', '', false, true);
       } else {
-        const inicio = Date.now();
+        if (!cid) throw new HttpError(422, `Não achei a cidade "${b.cidade}". Confira o nome, ex.: Santos, SP.`);
+        b.cidade = nomeCidade(cid);
+        const inicio = Date.now(), noNome = nomes.map((x) => ` ${limpar(x)} `);
         let mapaFora = false;
         const partes = await Promise.all([
-          noMapa(b).catch((e) => { if (e instanceof HttpError) throw e; mapaFora = true; log('prospeccao', `Mapa: ${(e as Error).message}`); return [] as Achado[]; }),
-          naInternet(b).catch((e) => { log('prospeccao', `Busca na internet: ${(e as Error).message}`); return [] as Achado[]; }),
+          noMapa(b, cid).catch((e) => { if (e instanceof HttpError) throw e; mapaFora = true; log('prospeccao', `Mapa: ${(e as Error).message}`); return [] as Achado[]; }),
+          naInternet(b, cid).catch((e) => { log('prospeccao', `Busca na internet: ${(e as Error).message}`); return [] as Achado[]; }),
         ]);
         const faixa = (x: Achado) => Math.floor((x.km ?? 0) / PERTO_KM); // primeiro a cidade pedida, depois as vizinhas, da mais perto para a mais longe
-        const chaves = new Set<string>(), achados: Achado[] = [];
+        const unicos = new Set<string>(), juntos: Achado[] = [];
         for (const x of [...partes[1], ...partes[0].sort((a, c) => faixa(a) - faixa(c) || c.emails.length - a.emails.length)]) {
-          let k = x.nome.toLowerCase(); try { if (x.site) k = raizDominio(new URL(x.site).hostname); } catch { x.site = ''; }
-          if (!k || chaves.has(k)) continue; chaves.add(k); achados.push(x);
+          let k = ''; try { if (x.site) k = new URL(x.site).hostname.replace(/^www\./, ''); } catch { x.site = ''; }
+          k = `${k}|${limpar(x.nome)}`; if (unicos.has(k)) continue; unicos.add(k); juntos.push(x);
         }
-        if (!achados.length) return passo(b, { etapa: 'erro', recado: mapaFora ? 'O mapa de empresas está cheio agora. Espere um minuto e toque em Procurar de novo.' : `Não achei ${b.alvo.toLowerCase()} com e-mail público em ${b.cidade}. Tente outro público ou uma cidade maior por perto.`, restaS: 0 });
+        const achados = alternar(juntos, nomes); // uma de cada empresa primeiro; a segunda unidade só depois de todas
+        if (!achados.length) return passo(b, { etapa: 'erro', recado: mapaFora ? 'O mapa de empresas está cheio agora. Espere um minuto e toque em Procurar de novo.' : `Não achei ${b.alvo.toLowerCase()} com e-mail público em ${b.cidade}. ${b.vizinhas ? 'Tente outro público ou uma cidade maior por perto.' : 'Quer que eu olhe também as cidades vizinhas?'}`, poucos: !mapaFora && !b.vizinhas, restaS: 0 });
         passo(b, { etapa: 'lendo', progresso: 30, vistos: 0 });
         const fila = achados.slice(0, Math.max(60, b.quantos * 6));
         const bons = () => contatos.filter((c) => c.chance !== 'fora').length;
@@ -246,8 +273,10 @@ export function registerProspeccao(router: Router, deps: Deps) {
             await new Promise((r) => setImmediate(r)); // deixa o Joe responder entre um site e outro
             if (!x || bons() >= b.quantos || Date.now() - inicio > 200_000 || b.etapa !== 'lendo') return;
             const s = x.site ? await lerSite(x.site).catch(() => null) : null;
-            const doSite = s ? escolherEmail(s.emails, x.site, b.tipo) : '', doMapa = escolherEmail(x.emails, x.site, b.tipo);
-            if (doSite || doMapa) await por(x.nome, doSite || doMapa, x.site, x.ramo, s?.sobre ?? '', !!doSite, false, x.km);
+            const livres = (l: string[]) => l.filter((e) => !usados.has(e)); // a segunda unidade usa outro e-mail do mesmo site
+            const doSite = s ? escolherEmail(livres(s.emails), x.site, b.tipo) : '', doMapa = escolherEmail(livres(x.emails), x.site, b.tipo);
+            const dito = s && x.conferir ? ` ${limpar(s.texto.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^<>]+>/g, ' '))} ` : '';
+            if (doSite || doMapa) await por(x.nome, doSite || doMapa, x.site, x.ramo, s?.sobre ?? '', !!doSite, false, x.km, !!x.conferir && !(b.vizinhas ? noNome : noNome.slice(0, 1)).some((c) => dito.includes(c)), x.marca);
             feitos++;
             const parte = Math.max(feitos / (feitos + fila.length), bons() / b.quantos), ritmo = (Date.now() - inicio) / 1000 / Math.max(1, feitos);
             Object.assign(b, { vistos: feitos, progresso: Math.round(30 + 60 * Math.min(1, parte)), restaS: Math.max(5, Math.round(Math.min(fila.length, ((b.quantos - bons()) * feitos) / Math.max(1, bons())) * ritmo)) });
@@ -262,9 +291,10 @@ export function registerProspeccao(router: Router, deps: Deps) {
       await new Promise((r) => setTimeout(r, rede.esperaMs)); // tempo de a pessoa ver o que está acontecendo
       const ordem = { boa: 0, media: 1, fora: 2 };
       contatos.sort((a, c) => ordem[a.chance] - ordem[c.chance] || (a.km ?? 0) - (c.km ?? 0));
-      const servem = contatos.filter((c) => c.chance !== 'fora').slice(0, b.quantos), fora = contatos.filter((c) => c.chance === 'fora');
-      if (!servem.length) return passo(b, { etapa: 'erro', contatos: fora, recado: b.tipo === 'lista' ? 'Nenhum e-mail da lista pode receber agora. Confira se estão escritos certos.' : `Achei empresas, mas nenhuma divulga ${b.tipo === 'gmail' ? 'um Gmail' : 'um e-mail próprio'} no site. Tente o outro tipo de e-mail ou outro público.`, restaS: 0 });
-      passo(b, { etapa: 'prontos', progresso: 100, restaS: 0, contatos: [...servem, ...fora], achados: servem.length, recado: '' });
+      const bonsTodos = contatos.filter((c) => c.chance !== 'fora');
+      const servem = (b.tipo === 'lista' ? bonsTodos : alternar(bonsTodos.map((c) => ({ ...c, emails: [c.email] })), nomes).map(({ emails: _e, ...c }) => c as Contato)).slice(0, b.quantos), fora = contatos.filter((c) => c.chance === 'fora');
+      if (!servem.length) return passo(b, { etapa: 'erro', contatos: fora, recado: b.tipo === 'lista' ? 'Nenhum e-mail da lista pode receber agora. Confira se estão escritos certos.' : `Achei empresas, mas nenhuma divulga ${b.tipo === 'gmail' ? 'um Gmail' : 'um e-mail próprio'} no site. Tente o outro tipo de e-mail ou outro público.`, poucos: b.tipo !== 'lista' && !b.vizinhas, restaS: 0 });
+      passo(b, { etapa: 'prontos', progresso: 100, restaS: 0, contatos: [...servem, ...fora], achados: servem.length, recado: '', poucos: b.tipo !== 'lista' && !b.vizinhas && servem.length < b.quantos * 0.6 });
       log('prospeccao', `${servem.length} contatos encontrados (${b.alvo || 'lista'}).`);
       void notificar(deps, `🔎 ${servem.length} contatos encontrados`, 'Toque para escolher e escrever as mensagens.', '#/prospeccao');
     } catch (e) {
@@ -398,7 +428,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
     send(res, 200, { ...situacao(), buscas: ids.map((x) => ler(x.id)) });
   });
   router.add('POST', '/api/prospeccao', async ({ req, res }) => {
-    const p = await readJson<{ tipo?: string; alvo?: string; cidade?: string; quantos?: number; oferta?: string; lista?: string }>(req, 300_000);
+    const p = await readJson<{ tipo?: string; alvo?: string; cidade?: string; quantos?: number; oferta?: string; lista?: string; vizinhas?: boolean }>(req, 300_000);
     const tipo = (['empresa', 'gmail', 'lista'] as const).find((x) => x === p.tipo) as TipoEmail | undefined;
     if (!tipo) throw new HttpError(400, 'Escolha o tipo de e-mail.');
     const t = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -406,10 +436,18 @@ export function registerProspeccao(router: Router, deps: Deps) {
     const lista = tipo === 'lista' ? lerLista(String(p.lista ?? '')).slice(0, 200) : [];
     if (tipo === 'lista' ? !lista.length : !alvo || !cidade) throw new HttpError(400, tipo === 'lista' ? 'Não achei nenhum e-mail na sua lista. Cole um por linha.' : 'Diga quem você quer achar e em qual cidade.');
     if ([...vivas.values()].some((x) => TRABALHANDO.includes(x.etapa))) throw new HttpError(409, 'Já tem uma busca em andamento. Espere ela terminar.');
-    const b: Busca = { id: randomBytes(8).toString('hex'), criadaEm: new Date().toISOString(), tipo, alvo, cidade, quantos: tipo === 'lista' ? lista.length : quantos, oferta: t(p.oferta, 600), etapa: 'procurando', progresso: 8, restaS: tipo === 'lista' ? 6 : 60 + quantos * 3, vistos: 0, achados: 0, recado: '', contatos: [] };
+    // a cidade é entendida antes de começar: escreveu errado, o app já mostra o nome certo
+    const cid = tipo === 'lista' ? null : await acharCidade(cidade);
+    if (tipo !== 'lista' && !cid) throw new HttpError(422, `Não achei a cidade "${cidade}". Confira o nome, ex.: Santos, SP.`);
+    const b: Busca = { id: randomBytes(8).toString('hex'), criadaEm: new Date().toISOString(), tipo, alvo, cidade: cid ? nomeCidade(cid) : '', ...(p.vizinhas ? { vizinhas: true } : {}), quantos: tipo === 'lista' ? lista.length : quantos, oferta: t(p.oferta, 600), etapa: 'procurando', progresso: 8, restaS: tipo === 'lista' ? 6 : 60 + quantos * 3, vistos: 0, achados: 0, recado: '', contatos: [] };
     vivas.set(b.id, b); salvar(b);
     void procurar(b, lista);
     send(res, 200, b);
+  });
+  // enquanto a pessoa digita: as cidades que podem ser
+  router.add('GET', '/api/prospeccao/cidades', ({ req, res }) => {
+    const e = entenderCidade(new URL(req.url ?? '/', 'http://x').searchParams.get('q') ?? '', view(readState(db).data ?? {}).company?.uf ?? '');
+    send(res, 200, { certeza: e.certeza, lista: e.lista.map(nomeCidade) });
   });
   router.add('PUT', '/api/prospeccao/gmail', async ({ req, res }) => {
     const p = await readJson<{ email?: string; senha?: string }>(req);

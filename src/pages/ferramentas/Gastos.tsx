@@ -1,11 +1,11 @@
 // Cortar gastos: lê o extrato e mostra uma coisa por vez, com o pedido pronto. Dois botões: cortei ou é preciso.
+import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useRef, useState } from 'react';
 import { Copy, FileUp } from 'lucide-react';
 import { Espera } from '../../components/Espera';
 import { HeroiFerramenta } from '../../components/Ferramentas';
 import { MicButton } from '../../components/Voice';
-import { soltarConfete } from '../../components/Confete';
 import { Field, Modal, toast } from '../../components/ui';
 import { temNoPlano } from '../../agents/registry';
 import { aiReady, friendlyError } from '../../lib/ai';
@@ -51,7 +51,7 @@ export function GastosPage() {
   const decidir = (a: Achado, cortou: boolean, valor = a.valor) => {
     const s = useApp.getState(), resta = (s.ferramentas.achados ?? []).filter((x) => x.id !== a.id);
     if (a.voltou) useApp.setState((x) => ({ economias: x.economias.filter((e) => e.chave !== a.id) })); // cobrou de novo: a economia antiga não valeu
-    if (cortou) { economizou({ ...(valor === a.valor ? { chave: a.id } : {}), titulo: a.titulo, valor, mensal: a.mensal, de: 'gastos' }); soltarConfete(40); toast.ok(`Menos ${money(valor)}${a.mensal ? ' por mês' : ''}!`); }
+    if (cortou) { economizou({ ...(valor === a.valor ? { chave: a.id } : {}), titulo: a.titulo, valor, mensal: a.mensal, de: 'gastos' }); toast.ok(`Menos ${money(valor)}${a.mensal ? ' por mês' : ''}!`); }
     setFerramentas({ achados: resta, ignorados: [...(s.ferramentas.ignorados ?? []).filter((i) => i !== a.id), a.id].slice(-200) });
     window.scrollTo(0, 0);
   };
@@ -63,7 +63,7 @@ export function GastosPage() {
     <div className="page fe">
       <HeroiFerramenta id="gastos" titulo={total ? `Até ${money(total)} por mês` : 'Olha o que achei'} texto={achados!.length === 1 ? 'Falta só esta.' : `Faltam ${achados!.length}. Uma de cada vez.`} />
       <article className="fe-carta" key={a.id}>
-        <span className="fe-carta-emoji" aria-hidden>{a.voltou ? '⚠️' : EMOJI[a.tipo]}</span>
+        <span className="fe-carta-emoji" aria-hidden><Ic e={a.voltou ? '⚠️' : EMOJI[a.tipo]} s={30} /></span>
         <h2>{a.titulo}</h2><strong>{money(a.valor)}{a.mensal && <small> por mês</small>}</strong>
         <p>{a.porque}</p><div className="fe-dica"><b>O que fazer</b>{a.fazer}</div>
         <div className="fe-dica fe-pedido"><b>Pedido pronto</b>{pedido}<button type="button" className="btn soft grande" onClick={() => void copiar(pedido)}><Copy size={17} /> Copiar pedido</button></div>
@@ -79,7 +79,7 @@ export function GastosPage() {
       <input ref={arq} type="file" multiple accept=".ofx,.csv,.txt,.pdf,text/csv,application/pdf,application/x-ofx,image/*" hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void abrir(f); }} />
       <button type="button" className="fe-opcao" onClick={() => arq.current?.click()}><FileUp size={26} /><span className="grow"><b>{lido ? 'Colocar outro extrato' : 'Colocar o extrato do banco'}</b><small>{aiReady() ? 'PDF, foto, OFX ou CSV' : 'Em OFX ou CSV'}</small></span></button>
       <details className="pr-ajuda"><summary>Como pego o extrato?</summary><p>No app do banco, abra <b>Extrato</b>, toque em <b>Compartilhar</b> ou <b>Exportar</b> e salve o arquivo. Pegue os últimos 3 meses: assim eu vejo o que se repete. Se o PDF pedir senha, prefira OFX, CSV ou um print.</p></details>
-      {temNoPlano('finn') && doMilton.length > 2 && <button type="button" className="fe-opcao" onClick={() => void analisar(doMilton)}><span aria-hidden>📒</span><span className="grow"><b>Usar os gastos que já contei</b><small>{doMilton.length} gastos anotados</small></span></button>}
+      {temNoPlano('finn') && doMilton.length > 2 && <button type="button" className="fe-opcao" onClick={() => void analisar(doMilton)}><span aria-hidden><Ic e="📒" /></span><span className="grow"><b>Usar os gastos que já contei</b><small>{doMilton.length} gastos anotados</small></span></button>}
       <div className="fe-cartao centro"><b>Ou me conte</b><MicButton size="lg" label={'"Pago 100 de internet e 60 de Netflix"'} onResult={(r) => falou(r.transcript)} /></div>
       {!!lido?.maiores?.length && <section className="fe-cartao"><b className="fe-titulo">Onde vai mais dinheiro, por mês</b>{lido.maiores.map((m) => <div key={m.quem} className="fe-conta"><span className="grow">{m.quem}</span><b>{money(m.valor)}</b></div>)}</section>}
     </div>

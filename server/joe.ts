@@ -9,7 +9,8 @@ import { JOE_PROMPT } from '../src/agents/prompts.ts';
 import { avisoDeEscopo } from '../src/lib/escopo.ts';
 import { companyContextOf, marcadosDoCliente, trainingContextOf } from '../src/lib/context.ts';
 import { fmtDate, nowContext, proximosDias, toYMD } from '../src/lib/dates.ts';
-import { instrucoesDoAtendimento } from '../src/lib/atendimento.ts';
+import { instrucoesDoAtendimento, ordensDoDono } from '../src/lib/atendimento.ts';
+import { respostaCurta } from '../src/lib/limites.ts';
 import { trocarNomes } from '../src/lib/nomes.ts';
 import { agendaDeDias, checkBooking } from '../src/lib/schedule.ts';
 import { nowISO, uid } from '../src/lib/util.ts';
@@ -104,8 +105,8 @@ export function toApiMessages(conv: Conversation, lerFoto?: (key: string) => { m
 }
 
 const CANAL: Record<string, string> = {
-  whatsapp: 'Esta conversa é no WhatsApp real: responda em mensagens curtas e naturais, sem markdown.',
-  instagram: 'Esta conversa é no Direct do Instagram real: responda curto e natural, sem markdown, no máximo 900 caracteres. Se for marcar horário, faça por aqui mesmo.',
+  whatsapp: 'Esta conversa é no WhatsApp real: no máximo 2 frases curtas e naturais, sem markdown.',
+  instagram: 'Esta conversa é no Direct do Instagram real: no máximo 2 frases curtas e naturais, sem markdown. Se for marcar horário, faça por aqui mesmo.',
 };
 
 export interface FotoParaEnviar { key: string; legenda: string; produtoId: string; mime: string }
@@ -233,7 +234,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
   const imagens: FotoParaEnviar[] = [];
   const contato = conv.channel === 'instagram' ? `Instagram ${conv.igUser ? `@${conv.igUser}` : '(sem @)'}` : `WhatsApp ${conv.phone || 'não informado'}`;
 
-  const client = new Anthropic({ apiKey: config.anthropic.key, baseURL: config.anthropic.base, fetch: deps.fetch, maxRetries: 2 });
+  const client = new Anthropic({ apiKey: config.anthropic.key, baseURL: config.anthropic.base, fetch: deps.fetch, maxRetries: 2, timeout: 25_000 });
   const system = [
     { type: 'text' as const, text: trocarNomes(JOE_PROMPT, v.nomes), cache_control: { type: 'ephemeral' as const } },
     {
@@ -253,6 +254,8 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
       ].filter(Boolean).join('\n\n'),
     },
   ];
+  // o que o dono mandou dizer sempre não conta no limite de 2 frases
+  const ordens = ordensDoDono((v.training.joe ?? []).filter((t) => t.active).map((t) => t.transcript)), fixas = [...ordens.inicio, ...ordens.fim, ordens.saudacao].filter(Boolean);
   const history: BetaMessageParam[] = [...messages];
   // cliente da revenda: sempre o Haiku (custo previsível na conta da revenda), não importa o que vier do app
   const modelo = deps.config.cliente ? DEFAULT_MODEL : v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
@@ -261,12 +264,12 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
   for (let step = 0; step < 8; step++) {
     const res = await client.beta.messages.create({
       model: modelo,
-      max_tokens: 4000,
+      max_tokens: 1800,
       system,
       messages: history,
       tools: TOOLS,
       ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
-      output_config: { effort: 'medium' },
+      output_config: { effort: 'low' }, // conversa de WhatsApp: resposta curta e rápida
     });
     registrarConsumo(deps.db, conv.channel === 'instagram' ? 'joe-instagram' : 'joe-whatsapp', res.model, res.usage as Uso);
     if (res.stop_reason === 'refusal') {
@@ -280,7 +283,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
     if (res.stop_reason !== 'tool_use' || !uses.length) {
       const texto = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
       if (opts.retomar && /SEM_RETOMADA/.test(texto)) return vazio;
-      return { text: texto, imagens };
+      return { text: respostaCurta(texto, fixas), imagens };
     }
     const results: BetaContentBlockParam[] = [];
     for (const u of uses) {

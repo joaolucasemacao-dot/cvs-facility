@@ -1,11 +1,11 @@
 // Meu site: a Jesse cria um site de verdade, a pessoa pede mudanças falando, coloca no ar e, se quiser, compra o endereço próprio.
+import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Copy, ExternalLink, ImagePlus, Plus, Share2, Sparkles, Undo2, X } from 'lucide-react';
 import { HeroiFerramenta } from '../../components/Ferramentas';
 import { Espera } from '../../components/Espera';
 import { MicButton } from '../../components/Voice';
-import { soltarConfete } from '../../components/Confete';
 import { Field, Modal, Switch, toast } from '../../components/ui';
 import { aiReady } from '../../lib/ai';
 import { coresDe, type SiteSpec } from '../../lib/site';
@@ -50,14 +50,14 @@ export function VitrinePage() {
     if (!company.segment && oque.trim()) setCompany({ segment: oque.trim() });
     setCriando(true); window.scrollTo(0, 0);
     const t0 = Date.now();
-    try { const r = await criarSite(); await new Promise((ok) => setTimeout(ok, Math.max(0, 2500 - (Date.now() - t0)))); guardarSite(r.site); soltarConfete(60); }
+    try { const r = await criarSite(); await new Promise((ok) => setTimeout(ok, Math.max(0, 2500 - (Date.now() - t0)))); guardarSite(r.site); }
     catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setCriando(false); }
   };
   const noAr = async (on: boolean) => {
     if (on && !temZap) return toast.err('Escreva o seu WhatsApp com DDD primeiro.');
     setFerramentas({ vitrine: { ...v, site: spec!, ligada: on } });
     if (!on) return toast.info('Site fora do ar. Só você vê.');
-    soltarConfete(80); toast.ok('Seu site está no ar!');
+    toast.ok('Seu site está no ar!');
     try { setSit(await api.endereco()); } catch { /* o endereço comprido continua valendo */ }
   };
   const mandar = async () => {
@@ -93,7 +93,7 @@ export function VitrinePage() {
         {sit?.revenda && <Linha emoji="🌐" t="Endereço próprio" s={falaDominio(d, sit.preco)} on={() => setAbre('endereco')} />}
       </div>
       {!!v?.antes?.length && <button type="button" className="pr-link centro" onClick={() => { desfazerSite(); toast.ok('Voltei como estava antes.'); }}><Undo2 size={16} /> Desfazer a última mudança</button>}
-      {ligada && <div className="fe-extra"><span aria-hidden>🟢</span><span className="grow"><b>Site no ar</b><small className="st-link">{link ? link.replace(/^https?:\/\//, '') : 'o link aparece no seu aplicativo'}</small></span><Switch on onChange={(on) => void noAr(on)} label="Site no ar" /></div>}
+      {ligada && <div className="fe-extra"><span aria-hidden><Ic e="🟢" /></span><span className="grow"><b>Site no ar</b><small className="st-link">{link ? link.replace(/^https?:\/\//, '') : 'o link aparece no seu aplicativo'}</small></span><Switch on onChange={(on) => void noAr(on)} label="Site no ar" /></div>}
       <div className="pr-pe fixo">{ligada ? <button className="btn primary verde grande" onClick={() => void mandar()}>{typeof navigator.share === 'function' ? <Share2 size={19} /> : <Copy size={19} />} Enviar meu site</button> : <button className="btn primary verde grande" onClick={() => void noAr(true)}>Colocar no ar</button>}</div>
 
       {abre === 'ver' && <Inteiro spec={spec} onClose={() => setAbre('')} />}
@@ -103,7 +103,7 @@ export function VitrinePage() {
       {abre === 'endereco' && sit && <EnderecoProprio sit={sit} nome={nome} noAr={ligada} onSit={setSit} onClose={() => setAbre('')} />}
       {abre === 'produtos' && <Modal open onClose={() => setAbre('')} title="Produtos e preços" footer={<button className="btn primary verde grande" onClick={() => setAbre('')}>Pronto</button>}>
         <div className="col" style={{ gap: 14 }}>
-          {produtos.length > 0 && <div className="fe-lista">{produtos.slice(0, 60).map((p) => <button type="button" key={p.id} className="fe-linha" onClick={() => setEdita(p)}>{p.fotos[0] ? <Foto k={p.fotos[0].key} alt="" className="fe-mini" /> : <span className="fe-mini" aria-hidden>📦</span>}<span className="grow"><b>{p.nome}</b><small>{p.preco ? money(p.preco) : 'preço a combinar'}</small></span><ChevronRight size={18} /></button>)}</div>}
+          {produtos.length > 0 && <div className="fe-lista">{produtos.slice(0, 60).map((p) => <button type="button" key={p.id} className="fe-linha" onClick={() => setEdita(p)}>{p.fotos[0] ? <Foto k={p.fotos[0].key} alt="" className="fe-mini" /> : <span className="fe-mini" aria-hidden><Ic e="📦" /></span>}<span className="grow"><b>{p.nome}</b><small>{p.preco ? money(p.preco) : 'preço a combinar'}</small></span><ChevronRight size={18} /></button>)}</div>}
           <button type="button" className="btn soft grande" onClick={() => setEdita(novoProduto())}><Plus size={18} /> {produtos.length ? 'Colocar outro' : 'Colocar o primeiro'}</button>
         </div>
       </Modal>}
@@ -111,7 +111,7 @@ export function VitrinePage() {
     </div>
   );
 }
-const Linha = ({ emoji, t, s, on }: { emoji: string; t: string; s: string; on: () => void }) => <button type="button" className="fe-linha" onClick={on}><span className="fe-mini" aria-hidden>{emoji}</span><span className="grow"><b>{t}</b><small>{s}</small></span><ChevronRight size={18} /></button>;
+const Linha = ({ emoji, t, s, on }: { emoji: string; t: string; s: string; on: () => void }) => <button type="button" className="fe-linha" onClick={on}><span className="fe-mini" aria-hidden><Ic e={emoji} /></span><span className="grow"><b>{t}</b><small>{s}</small></span><ChevronRight size={18} /></button>;
 
 /** fotos da empresa: entram na abertura e na galeria */
 function useMandarFotos(depois: (chaves: string[]) => void) {

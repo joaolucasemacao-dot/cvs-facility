@@ -17,6 +17,7 @@ import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
+import { registerSeguranca } from './seguranca.ts';
 import { registerProspeccao } from './prospeccao.ts';
 import { registerGoogle } from './google.ts';
 import { registerCreditos, saldo } from './creditos.ts';
@@ -149,19 +150,25 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerVoz(router, deps);
   registerPush(router, deps);
   if (!config.cliente) registerGoogle(router, config, deps.fetch, deps.log);
+  registerSeguranca(router, deps);
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
   const loja = registerLoja(router, deps);
   // tráfego pago: só no painel da revenda, com a Página de cada cliente
   if (!config.cliente) registerAnuncios(router, deps, (id) => { const c = clientes?.umCliente(id); return c ? { nome: c.nome, pagina: c.perfil.pagina ?? '', ativo: c.ativo } : null; });
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
+  // saúde do servidor para o painel: tempo das últimas respostas e falhas na última hora
+  const medidor = { desde: Date.now(), tempos: [] as number[], falhas: [] as number[], contar(ms: number, status: number) { if (ms) this.tempos.push(ms); if (this.tempos.length > 200) this.tempos.shift(); if (status >= 500) { this.falhas.push(Date.now()); if (this.falhas.length > 200) this.falhas.shift(); } },
+    ver() { const t = [...this.tempos].sort((a, b) => a - b), h = Date.now() - 3_600_000; return { ms: t.length ? Math.round(t[Math.floor(t.length / 2)]) : 0, falhas: this.falhas.filter((x) => x > h).length, ligadoHa: Math.round((Date.now() - this.desde) / 60_000), memoriaMB: Math.round(process.memoryUsage().rss / 1048576) }; } };
   type Espaco = { site: AppCliente['site']; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void; avisarDono: (t: string, c: string) => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
     (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, site: a.site, db: cdb, config: c, tarefas: a.tarefas, avisarDono: a.avisarDono }; }, deps.log,
-    (t, corpo) => { void notificar(deps, t, corpo, '#/clientes'); });
+    (t, corpo) => { void notificar(deps, t, corpo, '#/clientes'); }, () => medidor.ver());
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    // o que depende da IA, de fotos ou de sites de fora demora por natureza: não conta como servidor lento
+    if (clientes && /\/api\//.test(url.pathname)) { const t0 = performance.now(), lento = /\/api\/(ai|imagem|prospeccao|seguranca|transcrever|voz|blobs|anuncios)/.test(url.pathname); res.once('finish', () => medidor.contar(lento ? 0 : performance.now() - t0, res.statusCode)); }
     // site do cliente no endereço curto (/s/nome) ou no próprio (nome.com.br): por ali só abre o site, nunca o app
     if (clientes && clientes.abrirSite(req, res, url.pathname)) return;
     if (clientes && url.pathname.startsWith('/c/')) {

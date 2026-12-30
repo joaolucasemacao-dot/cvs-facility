@@ -1,20 +1,20 @@
 // Prospecção: o Sherlock acha clientes novos em poucos toques. Tudo já vem preenchido com o que a empresa contou no áudio do começo.
+import { Ic } from '../components/Ic';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, ExternalLink, Eye, Image as Imagem, List, Pencil, Send, Share2, Wand2, X } from 'lucide-react';
+import { AGENTS } from '../agents/registry';
 import { BannerEmail } from '../components/BannerEmail';
 import { CenaBusca } from '../components/CenaBusca';
-import { soltarConfete } from '../components/Confete';
-import { aquecerSherlock, SherlockVivo } from '../components/SherlockVivo';
 import { Field, Modal, confirmDialog, toast } from '../components/ui';
 import { Espera } from '../components/Espera';
 import { MicButton } from '../components/Voice';
 import { GASTO_MEDIO } from '../lib/creditos';
 import { ALVOS, falta as tempo, lerLista, linkGmail, qtd, rodape, TIPOS, TRABALHANDO, type Banner, type Busca, type Chance, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../lib/prospeccao';
 import { cls } from '../lib/util';
-import { apagarBusca, caminhosDeEnvio, conectarGmail, desligarGmail, entrarComGoogle, enviarTodas, escreverMensagens, ideiaDaEmpresa, ideiaPronta, mudarContato, pararBusca, procurarClientes, verBusca, verProspeccao, type Situacao } from '../services/prospeccao';
+import { apagarBusca, caminhosDeEnvio, cidadesParecidas, conectarGmail, desligarGmail, entrarComGoogle, enviarTodas, escreverMensagens, ideiaDaEmpresa, ideiaPronta, mudarContato, pararBusca, procurarClientes, verBusca, verProspeccao, type Situacao } from '../services/prospeccao';
 import { useApp } from '../store/store';
 
-const CHANCE: Record<Chance, { emoji: string; nome: string }> = { boa: { emoji: '🟢', nome: 'Boa chance' }, media: { emoji: '🟡', nome: 'Pode funcionar' }, fora: { emoji: '⚪', nome: 'Tirei da lista' } };
+const CHANCE: Record<Chance, { nome: string }> = { boa: { nome: 'Boa chance' }, media: { nome: 'Pode funcionar' }, fora: { nome: 'Tirei da lista' } };
 const erroDe = (e: unknown) => toast.err(e instanceof Error ? e.message : String(e));
 
 export function ProspeccaoPage() {
@@ -27,7 +27,7 @@ export function ProspeccaoPage() {
       if (abrir) { const viva = s.buscas.find((x) => !['feito', 'erro'].includes(x.etapa)); if (viva) setB(viva); }
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
   }, []);
-  useEffect(() => { aquecerSherlock(); void carregar(true); }, [carregar]);
+  useEffect(() => { void carregar(true); }, [carregar]);
   const id = b?.id, etapa = b?.etapa;
   useEffect(() => { window.scrollTo(0, 0); }, [id, etapa]);
   // durante a busca e as mensagens a tela é toda do trabalho, sem menus em volta
@@ -35,7 +35,7 @@ export function ProspeccaoPage() {
   useEffect(() => {
     if (!id || !etapa || !(TRABALHANDO.includes(etapa) || etapa === 'enviando')) return;
     let vivo = true;
-    const t = setInterval(() => { void verBusca(id).then((x) => { if (!vivo) return; if (x.etapa === 'prontos' && etapa !== 'prontos') soltarConfete(60); if (x.etapa === 'feito') { soltarConfete(90); void carregar(); } setB(x); }).catch(() => undefined); }, etapa === 'enviando' ? 5000 : 1200);
+    const t = setInterval(() => { void verBusca(id).then((x) => { if (!vivo) return; if (x.etapa === 'feito') { void carregar(); } setB(x); }).catch(() => undefined); }, etapa === 'enviando' ? 5000 : 1200);
     return () => { vivo = false; clearInterval(t); };
   }, [id, etapa, carregar]);
 
@@ -45,10 +45,11 @@ export function ProspeccaoPage() {
     document.addEventListener('visibilitychange', ver); window.addEventListener('pageshow', ver);
     return () => { document.removeEventListener('visibilitychange', ver); window.removeEventListener('pageshow', ver); };
   }, [id]);
+  const comVizinhas = async () => { if (!b) return; try { setB(await procurarClientes({ tipo: b.tipo, alvo: b.alvo, cidade: b.cidade, quantos: b.quantos, oferta: b.oferta, vizinhas: true })); } catch (e) { erroDe(e); } };
   const inicio = () => { setB(null); void carregar(); };
   const parar = async () => { if (!b) return; if (b.etapa !== 'enviando' && !(await confirmDialog('Cancelar a busca?', { okLabel: 'Cancelar busca' }))) return; try { setB(await pararBusca(b.id)); } catch (e) { erroDe(e); } };
 
-  if (erro) return <div className="page prospec"><div className="pr-vazio"><span className="pr-emoji" aria-hidden>📡</span><b>Não consegui abrir agora</b><p>{erro}</p><button className="btn primary" onClick={() => void carregar(true)}>Tentar de novo</button></div></div>;
+  if (erro) return <div className="page prospec"><div className="pr-vazio"><span className="pr-emoji" aria-hidden><Ic e="📡" /></span><b>Não consegui abrir agora</b><p>{erro}</p><button className="btn primary" onClick={() => void carregar(true)}>Tentar de novo</button></div></div>;
   if (!sit) return <div className="page prospec"><Espera id="abrir-prospeccao" segundos={3} texto="Abrindo a prospecção" /></div>;
   if (!b) return <div className="page prospec"><Comecar sit={sit} setSit={(s) => setSit({ ...sit, ...s })} onBusca={setB} abrir={setB} recarregar={() => void carregar()} /></div>;
 
@@ -58,8 +59,8 @@ export function ProspeccaoPage() {
     <div className="page prospec cheia">
       <header className="pr-topo"><button className="icon-btn" aria-label="Voltar" onClick={inicio}><ArrowLeft size={20} /></button><h1>{titulo}</h1>{sit.exemplo && <span className="chip">demonstração</span>}</header>
       {cena ? <CenaBusca busca={b} exemplo={sit.exemplo} onParar={() => void parar()} />
-        : b.etapa === 'erro' ? <div className="pr-vazio"><SherlockVivo pose="escrever" className="pr-sherlock" /><b>Desta vez não deu</b><p>{b.recado}</p><button className="btn primary grande" onClick={inicio}>Procurar de novo</button></div>
-        : b.etapa === 'prontos' ? <Achados b={b} setB={setB} />
+        : b.etapa === 'erro' ? <div className="pr-vazio"><img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" /><b>Desta vez não deu</b><p>{b.recado}</p>{b.poucos && <button className="btn primary grande" onClick={() => void comVizinhas()}>Olhar as cidades vizinhas</button>}<button className={cls('btn grande', b.poucos ? 'ghost' : 'primary')} onClick={inicio}>{b.poucos ? 'Mudar a busca' : 'Procurar de novo'}</button></div>
+        : b.etapa === 'prontos' ? <Achados b={b} setB={setB} onVizinhas={() => void comVizinhas()} />
         : <Mensagens key={b.id} b={b} setB={setB} sit={sit} setSit={(s) => setSit({ ...sit, ...s })} onNovo={inicio} />}
     </div>
   );
@@ -91,48 +92,67 @@ function Comecar({ sit, setSit, onBusca, abrir, recarregar }: { sit: Situacao; s
     try { onBusca(await procurarClientes({ tipo, alvo: publico, cidade: cidade.trim(), quantos, oferta: oferta.trim(), lista })); } catch (e) { erroDe(e); } finally { setBusy(false); }
   };
   const linha = (f: Folha, emoji: string, rotulo: string, valor: string, selo = '') => (
-    <button type="button" className={cls('pr-escolha', !valor && 'vazia')} onClick={() => setFolha(f)}>{emoji && <span className="pr-ic" aria-hidden>{emoji}</span>}<span className="grow"><small>{rotulo}{selo && <em>{selo}</em>}</small><b>{valor || 'Toque aqui'}</b></span><ChevronRight size={20} /></button>
+    <button type="button" className={cls('pr-escolha', !valor && 'vazia')} onClick={() => setFolha(f)}>{emoji && <span className="pr-ic" aria-hidden><Ic e={emoji} /></span>}<span className="grow"><small>{rotulo}{selo && <em>{selo}</em>}</small><b>{valor || 'Toque aqui'}</b></span><ChevronRight size={20} /></button>
   );
   const pronto = <button className="btn primary verde grande" onClick={() => setFolha(null)}>Pronto</button>;
   return (<>
     <section className="pr-heroi">
       <div><small>Prospecção{sit.exemplo ? ' · demonstração' : ''}</small><h1>Vou achar clientes para você</h1><p>{ideia.oferta ? 'Já preparei tudo com o que você me contou.' : 'Conte o que você vende e eu começo.'}</p></div>
-      <SherlockVivo pose="olhar" className="pr-sherlock" />
+      <img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" />
     </section>
     <div className="pr-escolhas">
       {tipo === 'lista' ? linha('tipo', '📋', 'Quem vai receber', pessoas ? qtd(pessoas, 'pessoa da sua lista', 'pessoas da sua lista') : '') : linha('quem', ALVOS.find((a) => a.nome === publico)?.emoji ?? '🎯', 'Quem procurar', publico, outro.trim() || mexeu.alvo ? '' : 'combina com você')}
       {linha('oferta', '💼', 'O que você oferece', oferta, doAudio ? 'você já me contou' : '')}
       {tipo !== 'lista' && <div className="pr-duas">{linha('onde', '', 'Cidade', cidade)}{linha('tipo', '', 'Quantos', `${quantos} ${tipo === 'gmail' ? 'Gmails' : 'e-mails'}`)}</div>}
-      <button type="button" className="pr-escolha" onClick={() => setFolha('banner')}><span className="pr-ic" aria-hidden>🖼️</span><span className="grow"><small>Banner no e-mail</small>{sit.banner ? <img src={sit.banner.imagem} alt="Banner da sua empresa" /> : <b>Colocar o banner da empresa</b>}</span><ChevronRight size={20} /></button>
+      <button type="button" className="pr-escolha" onClick={() => setFolha('banner')}><span className="pr-ic" aria-hidden><Ic e="🖼️" /></span><span className="grow"><small>Banner no e-mail</small>{sit.banner ? <img src={sit.banner.imagem} alt="Banner da sua empresa" /> : <b>Colocar o banner da empresa</b>}</span><ChevronRight size={20} /></button>
     </div>
     <div className="pr-pe fixo coluna"><button className="btn primary verde grande" disabled={busy} onClick={() => void ir()}>{busy ? 'Começando…' : tipo === 'lista' ? 'Conferir a lista' : 'Procurar clientes'}</button>
-      <small>⏱️ {tipo === 'lista' ? 'Leva menos de 1 minuto' : `Leva perto de ${tempo(60 + quantos * 3)}`}{sit.ia && ` · uns ${(tipo === 'lista' ? pessoas : GASTO_MEDIO.busca + quantos) * GASTO_MEDIO.mensagem} créditos`}</small></div>
+      <small>{tipo === 'lista' ? 'Leva menos de 1 minuto' : `Leva perto de ${tempo(60 + quantos * 3)}`}{sit.ia && ` · uns ${(tipo === 'lista' ? pessoas : GASTO_MEDIO.busca + quantos) * GASTO_MEDIO.mensagem} créditos`}</small></div>
 
     {sit.buscas.length > 0 && <section className="pr-antes"><h2>Buscas anteriores</h2>
       {sit.buscas.map((x) => { const n = x.contatos.filter((c) => c.estado === 'enviado').length, nome = x.tipo === 'lista' ? 'Minha lista' : x.alvo; return (
-        <div key={x.id} className="pr-linha"><button type="button" onClick={() => abrir(x)}><span aria-hidden>{TIPOS.find((t) => t.id === x.tipo)?.emoji}</span><span className="grow"><b>{nome}</b><small>{x.etapa === 'erro' ? 'não deu certo' : `${x.achados} e-mails${n ? ` · ${qtd(n, 'enviado', 'enviados')}` : ''}`}{x.cidade ? ` · ${x.cidade}` : ''}</small></span><ChevronRight size={18} /></button>
+        <div key={x.id} className="pr-linha"><button type="button" onClick={() => abrir(x)}><span aria-hidden><Ic e={TIPOS.find((t) => t.id === x.tipo)?.emoji} /></span><span className="grow"><b>{nome}</b><small>{x.etapa === 'erro' ? 'não deu certo' : `${x.achados} e-mails${n ? ` · ${qtd(n, 'enviado', 'enviados')}` : ''}`}{x.cidade ? ` · ${x.cidade}` : ''}</small></span><ChevronRight size={18} /></button>
           <button type="button" className="icon-btn plain" aria-label={`Apagar a busca ${nome}`} onClick={async () => { if (await confirmDialog('Apagar esta busca?', { danger: true, okLabel: 'Apagar' })) { try { await apagarBusca(x.id); recarregar(); } catch (e) { erroDe(e); } } }}><X size={16} /></button></div>); })}
     </section>}
 
     <Modal open={folha === 'quem'} onClose={() => setFolha(null)} title="Quem você quer como cliente?" footer={pronto}>
       <p className="text2 small">Os primeiros combinam mais com a sua empresa.</p>
-      <div className="pr-opcoes mt12">{ideia.alvos.map((a) => { const sim = !outro.trim() && alvo === a.nome; return <button type="button" key={a.nome} aria-pressed={sim} className={cls('pr-opcao', sim && 'sim')} onClick={() => { setAlvo(a.nome); setOutro(''); setMexeu({ ...mexeu, alvo: true }); }}><span className="pr-emoji" aria-hidden>{ALVOS.find((x) => x.nome === a.nome)?.emoji}</span><span className="grow"><b>{a.nome}</b><small>{a.porque}</small></span><span className="pr-bola">{sim && <Check size={15} />}</span></button>; })}</div>
+      <div className="pr-opcoes mt12">{ideia.alvos.map((a) => { const sim = !outro.trim() && alvo === a.nome; return <button type="button" key={a.nome} aria-pressed={sim} className={cls('pr-opcao', sim && 'sim')} onClick={() => { setAlvo(a.nome); setOutro(''); setMexeu({ ...mexeu, alvo: true }); }}><span className="pr-emoji" aria-hidden><Ic e={ALVOS.find((x) => x.nome === a.nome)?.emoji} /></span><span className="grow"><b>{a.nome}</b><small>{a.porque}</small></span><span className="pr-bola">{sim && <Check size={15} />}</span></button>; })}</div>
       <h4 className="pr-sub">Outros</h4>
-      <div className="pr-grade">{ALVOS.filter((a) => !ideia.alvos.some((x) => x.nome === a.nome)).map((a) => <button type="button" key={a.id} aria-pressed={!outro.trim() && alvo === a.nome} className={cls(!outro.trim() && alvo === a.nome && 'sim')} onClick={() => { setAlvo(a.nome); setOutro(''); setMexeu({ ...mexeu, alvo: true }); }}><span aria-hidden>{a.emoji}</span>{a.nome}</button>)}</div>
+      <div className="pr-grade">{ALVOS.filter((a) => !ideia.alvos.some((x) => x.nome === a.nome)).map((a) => <button type="button" key={a.id} aria-pressed={!outro.trim() && alvo === a.nome} className={cls(!outro.trim() && alvo === a.nome && 'sim')} onClick={() => { setAlvo(a.nome); setOutro(''); setMexeu({ ...mexeu, alvo: true }); }}><span aria-hidden><Ic e={a.emoji} /></span>{a.nome}</button>)}</div>
       <div className="mt16"><Field label="Não achou? Escreva aqui"><input className="input" value={outro} maxLength={60} onChange={(e) => setOutro(e.target.value)} placeholder="Ex.: gráficas" /></Field></div>
     </Modal>
     <Modal open={folha === 'oferta'} onClose={() => setFolha(null)} title="O que você oferece?" footer={pronto}>
       <CampoOferta valor={oferta} onChange={(v) => { setOferta(v); setMexeu({ ...mexeu, oferta: true }); }} ideia={ideia.oferta} />
     </Modal>
     <Modal open={folha === 'onde'} onClose={() => setFolha(null)} title="Em qual cidade?" footer={pronto}>
-      <input className="input grande" value={cidade} maxLength={60} onChange={(e) => setCidade(e.target.value)} placeholder="Ex.: Santos, SP" aria-label="Cidade" autoComplete="address-level2" /><p className="small text2 mt12">Se for pequena, olho também as vizinhas.</p>
+      <CampoCidade valor={cidade} onChange={setCidade} />
     </Modal>
     <Modal open={folha === 'tipo'} onClose={() => setFolha(null)} title="Que tipo de e-mail?" footer={pronto}>
-      <div className="pr-opcoes">{TIPOS.map((x) => <button type="button" key={x.id} aria-pressed={tipo === x.id} className={cls('pr-opcao', tipo === x.id && 'sim')} onClick={() => setTipo(x.id)}><span className="pr-emoji" aria-hidden>{x.emoji}</span><span className="grow"><b>{x.nome}</b><small>{x.texto}</small></span><span className="pr-bola">{tipo === x.id && <Check size={15} />}</span></button>)}</div>
+      <div className="pr-opcoes">{TIPOS.map((x) => <button type="button" key={x.id} aria-pressed={tipo === x.id} className={cls('pr-opcao', tipo === x.id && 'sim')} onClick={() => setTipo(x.id)}><span className="pr-emoji" aria-hidden><Ic e={x.emoji} /></span><span className="grow"><b>{x.nome}</b><small>{x.texto}</small></span><span className="pr-bola">{tipo === x.id && <Check size={15} />}</span></button>)}</div>
       {tipo === 'lista' ? <div className="mt16"><Field label="Cole a lista, um por linha" help="Só de quem já te conhece. Pode ter o nome junto."><textarea className="textarea" rows={6} value={lista} onChange={(e) => setLista(e.target.value)} placeholder={'Ana Souza, ana@gmail.com\nCarlos, carlos@empresa.com.br'} /></Field></div>
         : <><h4 className="pr-sub">Quantos?</h4><div className="pr-quantos">{[10, 20, 30, 40].map((n) => <button type="button" key={n} aria-pressed={quantos === n} className={cls(quantos === n && 'sim')} onClick={() => setQuantos(n)}>{n}</button>)}</div><p className="small text2 mt12">Até esse número: depende de quantas empresas da cidade divulgam o e-mail.</p></>}
     </Modal>
     <BannerEmail open={folha === 'banner'} onClose={() => setFolha(null)} banner={sit.banner ?? null} oferta={oferta} onBanner={(banner) => setSit({ banner })} />
+  </>);
+}
+
+/** a pessoa escreve do jeito dela; o app mostra a cidade que entendeu */
+function CampoCidade({ valor, onChange }: { valor: string; onChange: (v: string) => void }) {
+  const [texto, setTexto] = useState(valor), [r, setR] = useState<{ certeza: string; lista: string[] } | null>(null);
+  useEffect(() => {
+    if (texto.trim().length < 2) { setR(null); return; }
+    let vivo = true;
+    const t = setTimeout(() => { void cidadesParecidas(texto).then((x) => { if (!vivo) return; setR(x); if (x.lista[0]) onChange(x.lista[0]); }).catch(() => undefined); }, 220);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [texto]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (<>
+    <input className="input grande" value={texto} maxLength={60} onChange={(e) => { setTexto(e.target.value); onChange(e.target.value); }} placeholder="Ex.: Santos" aria-label="Cidade" autoComplete="address-level2" />
+    <div className="cid-lista" aria-live="polite">
+      {r?.lista.slice(0, r.certeza === 'certa' ? 3 : 5).map((c) => <button type="button" key={c} aria-pressed={valor === c} className={cls(valor === c && 'sim')} onClick={() => onChange(c)}><span>{c}</span>{valor === c && <Check size={18} />}</button>)}
+      {r && !r.lista.length && <p className="small text2">Não achei essa cidade. Confira o nome.</p>}
+    </div>
+    <p className="small text2">Procuro só dentro da cidade. Pode escrever do seu jeito, eu entendo.</p>
   </>);
 }
 
@@ -145,19 +165,20 @@ function CampoOferta({ valor, onChange, ideia }: { valor: string; onChange: (v: 
 }
 
 // ---------------- o que passou na peneira ----------------
-function Achados({ b, setB }: { b: Busca; setB: (b: Busca) => void }) {
+function Achados({ b, setB, onVizinhas }: { b: Busca; setB: (b: Busca) => void; onVizinhas: () => void }) {
   const [ids, setIds] = useState(() => b.contatos.filter((c) => c.marcado).map((c) => c.id));
   const [busy, setBusy] = useState(false);
   const de = (x: Chance) => b.contatos.filter((c) => c.chance === x);
   const fora = de('fora'), servem = b.contatos.length - fora.length;
-  const linha = (c: Contato) => <label key={c.id} className="pr-contato"><input type="checkbox" checked={ids.includes(c.id)} onChange={() => setIds((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))} /><span className="pr-bola"><Check size={15} /></span><span className="grow"><b>{c.nome}</b><small>{c.email}</small>{c.km && <small className="pr-longe">📍 a {c.km} km de {b.cidade.split(',')[0]}</small>}</span></label>;
+  const linha = (c: Contato) => <label key={c.id} className="pr-contato"><input type="checkbox" checked={ids.includes(c.id)} onChange={() => setIds((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))} /><span className="pr-bola"><Check size={15} /></span><span className="grow"><b>{c.nome}</b><small>{c.email}</small>{c.km && <small className="pr-longe">a {c.km} km de {b.cidade.split(',')[0]}</small>}</span></label>;
   return (<>
-    <section className="pr-resultado"><SherlockVivo pose="achou" className="pr-sherlock" /><div><h2>{servem === 1 ? 'Achei 1 cliente!' : `Achei ${servem} clientes!`}</h2>
+    <section className="pr-resultado"><img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" /><div><h2>{servem === 1 ? 'Achei 1 cliente!' : `Achei ${servem} clientes!`}</h2>
       <p>{b.tipo !== 'lista' && servem < b.quantos ? `Você pediu ${b.quantos}. Estes são os que divulgam o próprio e-mail.` : 'Toque para tirar quem você não quer.'}</p>
       {b.recado && <p className="small" style={{ color: 'var(--bad)' }}>{b.recado}</p>}</div></section>
-    {(['boa', 'media'] as Chance[]).map((x) => de(x).length > 0 && <section key={x} className="pr-grupo"><h3>{CHANCE[x].emoji} {CHANCE[x].nome} <i>{de(x).length}</i></h3><p className="small text2">{x === 'boa' ? (b.tipo === 'lista' ? 'O endereço recebe e-mail.' : 'Está no site da empresa e o endereço recebe e-mail.') : 'O endereço recebe e-mail, mas pode ser antigo.'}</p>{de(x).map(linha)}</section>)}
-    {fora.length > 0 && <details className="pr-fora"><summary>⚪ {qtd(fora.length, 'e-mail que tirei', 'e-mails que tirei')} da lista</summary>{fora.slice(0, 60).map((c) => <p key={c.id}><b>{c.email}</b><small>{c.motivo}</small></p>)}</details>}
+    {(['boa', 'media'] as Chance[]).map((x) => de(x).length > 0 && <section key={x} className="pr-grupo"><h3><i className={`luz ${x}`} aria-hidden /> {CHANCE[x].nome} <i>{de(x).length}</i></h3><p className="small text2">{x === 'boa' ? (b.tipo === 'lista' ? 'O endereço recebe e-mail.' : 'Está no site da empresa e o endereço recebe e-mail.') : 'O endereço recebe e-mail, mas pode ser antigo.'}</p>{de(x).map(linha)}</section>)}
+    {fora.length > 0 && <details className="pr-fora"><summary>{qtd(fora.length, 'e-mail que tirei', 'e-mails que tirei')} da lista</summary>{fora.slice(0, 60).map((c) => <p key={c.id}><b>{c.email}</b><small>{c.motivo}</small></p>)}</details>}
     <p className="small text2">Conferi se o endereço existe e recebe e-mail. Não dá para garantir que a pessoa vai abrir ou responder.{b.tipo !== 'lista' && ' Fontes: sites das empresas e © colaboradores do OpenStreetMap.'}</p>
+    {b.poucos && b.tipo !== 'lista' && <button type="button" className="fe-opcao" onClick={onVizinhas}><span aria-hidden><Ic e="📍" /></span><span className="grow"><b>Olhar as cidades vizinhas</b><small>Até 45 km de {b.cidade.split(',')[0]}</small></span><ChevronRight size={18} /></button>}
     <div className="pr-pe fixo coluna"><button className="btn primary verde grande" disabled={busy || !ids.length} onClick={async () => { setBusy(true); try { setB(await escreverMensagens(b.id, ids)); } catch (e) { erroDe(e); setBusy(false); } }}>{ids.length ? `Escrever ${qtd(ids.length, 'mensagem', 'mensagens')}` : 'Escolha pelo menos um'}</button><small>Você lê tudo antes de enviar</small></div>
   </>);
 }
@@ -208,7 +229,7 @@ function Mensagens({ b, setB, sit, setSit, onNovo }: { b: Busca; setB: (b: Busca
   const confirmarEnvio = async () => {
     if (!(await confirmDialog(`Você enviou para ${c.nome}?`, { okLabel: 'Enviei' }))) return;
     const x = await mudar(c.id, { enviado: true }), prox = x?.contatos.find((y) => y.marcado && y.texto && y.estado !== 'enviado');
-    if (prox) setCid(prox.id); else if (x) { setCid(''); setNaMao(false); soltarConfete(90); }
+    if (prox) setCid(prox.id); else if (x) { setCid(''); setNaMao(false); }
   };
   const podeMandarFoto = !!sit.banner && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] });
   const comBanner = async () => {
@@ -219,7 +240,7 @@ function Mensagens({ b, setB, sit, setSit, onNovo }: { b: Busca; setB: (b: Busca
       await confirmarEnvio();
     } catch (e) { if ((e as Error).name !== 'AbortError') toast.err('Este aparelho não deixou mandar a imagem junto. Use o botão Abrir no Gmail.'); }
   };
-  if (!lista.length) return <div className="pr-vazio"><SherlockVivo pose="olhar" className="pr-sherlock" /><b>Nenhuma mensagem por aqui</b><button className="btn primary grande" onClick={onNovo}>Procurar clientes</button></div>;
+  if (!lista.length) return <div className="pr-vazio"><img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" /><b>Nenhuma mensagem por aqui</b><button className="btn primary grande" onClick={onNovo}>Procurar clientes</button></div>;
 
   const folhas = (<>
     <Modal open={folha === 'editar'} onClose={() => setFolha(null)} title={c?.nome ?? ''} footer={<button className="btn primary verde grande" onClick={async () => { if (await mudar(c.id, { assunto: ass, texto })) { toast.ok('Salvo.'); setFolha(null); } }}>Salvar</button>}>
@@ -258,8 +279,8 @@ function Mensagens({ b, setB, sit, setSit, onNovo }: { b: Busca; setB: (b: Busca
   // ---- a lista ----
   const n = aprovadas.length, todas = n === falta.length;
   return (<>
-    {fim ? <section className="pr-resultado"><SherlockVivo pose="achou" className="pr-sherlock" /><div><h2>{qtd(enviados, 'mensagem enviada', 'mensagens enviadas')}!</h2><p>{sit.exemplo ? 'Na demonstração nenhum e-mail sai de verdade.' : 'As respostas chegam no seu Gmail. Se alguém pedir para sair, abra a mensagem e marque.'}</p></div></section>
-      : <section className="pr-resultado"><SherlockVivo pose="escrever" className="pr-sherlock" /><div><h2>{falta.length === 1 ? 'A mensagem está pronta!' : `${falta.length} mensagens prontas!`}</h2><p>Envie todas de uma vez ou olhe uma por uma.</p></div></section>}
+    {fim ? <section className="pr-resultado"><img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" /><div><h2>{qtd(enviados, 'mensagem enviada', 'mensagens enviadas')}!</h2><p>{sit.exemplo ? 'Na demonstração nenhum e-mail sai de verdade.' : 'As respostas chegam no seu Gmail. Se alguém pedir para sair, abra a mensagem e marque.'}</p></div></section>
+      : <section className="pr-resultado"><img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" /><div><h2>{falta.length === 1 ? 'A mensagem está pronta!' : `${falta.length} mensagens prontas!`}</h2><p>Envie todas de uma vez ou olhe uma por uma.</p></div></section>}
     {b.recado && <div className="banner">{b.recado}</div>}
     {!fim && <button type="button" className="btn ghost grande" onClick={() => setCid(falta[0].id)}><Eye size={19} /> Ver uma por uma</button>}
     <div className="pr-lista">
@@ -267,7 +288,7 @@ function Mensagens({ b, setB, sit, setSit, onNovo }: { b: Busca; setB: (b: Busca
       {lista.map((x) => <div key={x.id} className={cls('pr-item', x.estado !== 'enviado' && !x.marcado && 'fora')}>
         {x.estado === 'enviado' ? <span className="pr-feita" aria-hidden><Check size={16} /></span>
           : <button type="button" role="checkbox" aria-checked={x.marcado} aria-label={`Enviar para ${x.nome}`} className="pr-marca" onClick={() => void mudar(x.id, { marcado: !x.marcado })}><span className="pr-bola"><Check size={15} /></span></button>}
-        <button type="button" className="pr-abre" onClick={() => setCid(x.id)}><span className="grow"><b>{x.nome}</b><small>{x.estado === 'enviado' ? 'enviada' : x.estado === 'falhou' ? `⚠️ ${x.erro}` : x.marcado ? x.assunto.replace(`${x.nome}: `, '') : 'não vai ser enviada'}</small></span><ChevronRight size={18} /></button>
+        <button type="button" className="pr-abre" onClick={() => setCid(x.id)}><span className="grow"><b>{x.nome}</b><small>{x.estado === 'enviado' ? 'enviada' : x.estado === 'falhou' ? x.erro : x.marcado ? x.assunto.replace(`${x.nome}: `, '') : 'não vai ser enviada'}</small></span><ChevronRight size={18} /></button>
       </div>)}
     </div>
     {!fim && <div className="pr-duas-acoes"><button type="button" onClick={() => setFolha('banner')}><Imagem size={19} />{sit.banner ? 'Trocar o banner' : 'Pôr um banner'}</button><button type="button" onClick={() => { setOferta(b.oferta || sit.quem.oferta); setFolha('oferta'); }}><Wand2 size={19} />Oferecer outra coisa</button></div>}
@@ -314,7 +335,7 @@ function LigarGmail({ open, enviar, atual, onClose, onSit, onLigado, onNaMao }: 
           : via.google ? <>
             <p className="pr-passo1">Escolha a sua conta e toque em <b>Permitir</b>.{depois}</p>
             <button type="button" className="btn-google" disabled={busy} onClick={() => void google()}>{G} {busy ? 'Abrindo o Google…' : 'Entrar com o Google'}</button>
-            <p className="small text2">🔒 Só peço permissão para enviar. Não leio os seus e-mails. É uma vez só.</p>
+            <p className="small text2">Só peço permissão para enviar. Não leio os seus e-mails. É uma vez só.</p>
             <details className="pr-ajuda"><summary>Apareceu “O Google não verificou este app”?</summary><p>É normal em app novo. Toque em <b>Avançado</b> e depois em <b>Acessar</b>. Deixe marcada a caixinha de enviar e-mails.</p></details>
             {via.senha && <details className="pr-ajuda"><summary>Prefiro usar uma senha de app</summary>{comSenha}</details>}</>
           : via.senha ? comSenha

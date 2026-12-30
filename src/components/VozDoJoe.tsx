@@ -1,5 +1,6 @@
 // "Ensine o Joe" (cliente da revenda): um áudio só. Antes de começar, a dica "fale como se fosse um funcionário seu";
 // durante a fala, uma pergunta por vez aparece e as que ela já respondeu ficam marcadas.
+import { Ic } from './Ic';
 import { n, gen } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Mic, PenLine, Square } from 'lucide-react';
@@ -64,7 +65,7 @@ export function VozDoJoe({ onConcluir, onDepois }: { onConcluir: (texto: string,
     <div className="voz-joe">
       <h2 className="onboard-title">{tituloDoPlano()}</h2>
       <p className="small text2">Conte como explicaria para um funcionário novo. Use as perguntas abaixo como roteiro.</p>
-      {CELULAR && <p className="voz-teclado"><span aria-hidden>🎤</span> <span>Dá para <b>falar aqui também</b>: toque no campo e depois no microfone do teclado do seu celular.</span></p>}
+      {CELULAR && <p className="voz-teclado"><span aria-hidden><Ic e="🎤" /></span> <span>Dá para <b>falar aqui também</b>: toque no campo e depois no microfone do teclado do seu celular.</span></p>}
       <ul className="voz-perguntas mt12">{PERGUNTAS.map((p) => <li key={p.id} className={cls(p.cobre.test(texto) && 'ok')}>{p.cobre.test(texto) ? <Check size={14} /> : <span className="pt" />}{p.texto}</li>)}</ul>
       <textarea className="textarea mt12" style={{ minHeight: 200 }} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: Somos a Pizzaria do Zé. A pizza grande custa R$ 69…" />
       <div className="row between mt16" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -89,7 +90,7 @@ export function VozDoJoe({ onConcluir, onDepois }: { onConcluir: (texto: string,
         </div>
       ) : <div className="voz-pergunta ok"><b>Perfeito! Você respondeu tudo.</b><span className="xsmall muted">Pode concluir quando quiser.</span></div>)}
       {comecou && <div className="voz-chips">{PERGUNTAS.map((p) => <span key={p.id} className={cls('chip', feitas.includes(p.id) && 'good')}>{feitas.includes(p.id) && <Check size={12} />} {p.curto}</span>)}</div>}
-      {rec.recording && !rec.aoVivo && !rec.live && <p className="xsmall muted">🎙️ Está gravando. {CELULAR ? 'O texto aparece quando você terminar.' : 'O texto aparece alguns segundos depois, ou quando você terminar.'}</p>}
+      {rec.recording && !rec.aoVivo && !rec.live && <p className="xsmall muted">Está gravando. {CELULAR ? 'O texto aparece quando você terminar.' : 'O texto aparece alguns segundos depois, ou quando você terminar.'}</p>}
       {comecou && falado && <p className="xsmall muted voz-entendi">“{falado.length > 170 ? `…${falado.slice(-170)}` : falado}”</p>}
       {rec.error && <p className="xsmall" style={{ color: 'var(--bad)' }}>{rec.error}</p>}
       {rec.recording && rec.mudo && !rec.live.trim() && <p className="xsmall muted">Não estou ouvindo nada. Confira se o navegador tem permissão para o microfone.</p>}

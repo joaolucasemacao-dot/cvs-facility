@@ -119,7 +119,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
       {conv.parouEm && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> <span className="grow">{n("Este cliente pediu para não receber mais mensagens. O Joe só responde se ele chamar.")}</span></div>}
       {conv.needsHuman && <div className="banner" style={{ borderRadius: 0 }}><Hand size={16} /> <span className="grow">{n("O Joe pediu um responsável nesta conversa (ex.: desconto). Ele continua atendendo; responda como você se quiser.")}</span><button className="btn ghost sm" onClick={() => upsert({ ...conv, needsHuman: false })}>Resolvido</button></div>}
       {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} />{temNoPlano('op') ? n(' Na agenda da Lex: ') : ' Marcado: '}{events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
-      {!aiOn && conv.channel === 'simulacao' && <details className="sem-ia"><summary>⚙️ <b>Modo básico</b> · só responde com a ficha</summary><p>A inteligência ainda não foi ligada neste sistema. {planoCliente() ? 'Fale com quem te vendeu o app para ligar.' : <a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Ligar agora</a>}</p></details>}
+      {!aiOn && conv.channel === 'simulacao' && <details className="sem-ia"><summary><b>Modo básico</b> · só responde com a ficha</summary><p>A inteligência ainda não foi ligada neste sistema. {planoCliente() ? 'Fale com quem te vendeu o app para ligar.' : <a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Ligar agora</a>}</p></details>}
       <div className="chat" style={{ borderRadius: 0 }}>
         {!conv.messages.length && <div className="bubble sys">{conv.channel === 'simulacao' ? n('Escreva como se fosse o cliente para ver o Joe atendendo.') : 'Aguardando mensagens.'}</div>}
         {conv.messages.map((m) => (
@@ -224,7 +224,7 @@ export function JoePage() {
                       <Person name={c.contactName} />
                       <div className="grow">
                         <div className="row between"><b className="small ellipsis">{c.contactName}</b><span className="xsmall muted">{timeAgo(c.updatedAt)}</span></div>
-                        <div className="xsmall muted ellipsis">{(() => { const u = c.messages[c.messages.length - 1]; return !u ? 'Sem mensagens' : u.text || (u.imagem ? '📷 Foto' : ''); })()}</div>
+                        <div className="xsmall muted ellipsis">{(() => { const u = c.messages[c.messages.length - 1]; return !u ? 'Sem mensagens' : u.text || (u.imagem ? 'Foto' : ''); })()}</div>
                         <div className="row mt8" style={{ gap: 4, marginTop: 4 }}>{stageChip(c.stage)}{c.needsHuman && <span className="chip warn">Precisa de você</span>}{c.channel === 'simulacao' ? <span className="chip">teste</span> : c.channel === 'instagram' ? <span className="chip ig">Instagram</span> : <span className="chip good">WhatsApp</span>}{c.unread > 0 && c.id !== openId && <span className="chip bad">{c.unread} nova{c.unread > 1 ? 's' : ''}</span>}</div>
                       </div>
                     </div>

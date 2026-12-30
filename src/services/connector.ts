@@ -24,6 +24,7 @@ export class ConnectorError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
+    this.name = 'ConnectorError'; // a mensagem já vem pronta do servidor
     this.status = status;
   }
 }
@@ -46,6 +47,7 @@ export async function cApi<T = unknown>(path: string, init: RequestInit = {}, co
   // 409 com "conflict" é a sincronização pedindo para mesclar; qualquer outro 409 é erro de verdade
   if (!r.ok && !(r.status === 409 && (data as { conflict?: boolean } | null)?.conflict)) {
     const msg = (data as { mensagem?: string } | null)?.mensagem;
+    if (r.status === 403 && ESPACO && /suspenso/.test(msg ?? '')) getApp().setIntegration('connector', { lastError: 'suspenso' }); // a revenda desativou: o app para na hora
     if (r.status === 401) throw new ConnectorError(401, 'Token do servidor inválido. Confira em Conexões › Servidor da empresa.');
     throw new ConnectorError(r.status, msg || `O servidor respondeu com erro ${r.status}.`);
   }
@@ -76,8 +78,9 @@ export async function refreshConnector() {
   const conf = connectorConf();
   if (!conf) return;
   const r = await checkConnector(conf.url, conf.token);
-  // cliente da revenda com senha trocada ou acesso suspenso: volta para a tela de entrar
-  if (!r.ok && ESPACO && /inválido|suspenso/i.test(r.message)) { getApp().setIntegration('connector', { status: 'desconectado', fields: {}, lastError: r.message }); return; }
+  if (!r.ok && ESPACO && /suspenso/i.test(r.message)) { getApp().setIntegration('connector', { lastError: 'suspenso' }); return; } // desativado: quando a revenda religa, volta sozinho
+  // cliente da revenda com senha trocada: volta para a tela de entrar
+  if (!r.ok && ESPACO && /inválido/i.test(r.message)) { getApp().setIntegration('connector', { status: 'desconectado', fields: {}, lastError: r.message }); return; }
   if (r.ok && r.info) {
     definirPlano(r.info.plano?.agentes, r.info.plano?.ferramentas);
     getApp().setIntegration('connector', { info: r.info, lastError: undefined });

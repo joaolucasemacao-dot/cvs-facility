@@ -1,4 +1,5 @@
 // "Jeito de atender": o dono molda o atendente à empresa (nome, preço, objetivo, tom, ficha e respostas certas).
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { AGENTS, AGENT_ORDER, planoCliente, type AgentId } from '../agents/registry';
@@ -49,7 +50,7 @@ export function NomesDaEquipe() {
 function Opcoes<T extends string>({ valor, onChange, itens }: { valor: T; onChange: (v: T) => void; itens: { id: T; emoji: string; titulo: string; texto: string }[] }) {
   return (
     <div className="ja-opcoes" role="radiogroup">
-      {itens.map((i) => <button type="button" key={i.id} role="radio" aria-checked={valor === i.id} className={cls(valor === i.id && 'sim')} onClick={() => onChange(i.id)}><span aria-hidden>{i.emoji}</span><b>{i.titulo}</b><small>{i.texto}</small></button>)}
+      {itens.map((i) => <button type="button" key={i.id} role="radio" aria-checked={valor === i.id} className={cls(valor === i.id && 'sim')} onClick={() => onChange(i.id)}><span aria-hidden><Ic e={i.emoji} /></span><b>{i.titulo}</b><small>{i.texto}</small></button>)}
     </div>
   );
 }
@@ -71,25 +72,25 @@ export function JeitoDeAtender({ onTestar }: { onTestar?: () => void }) {
   return (
     <div className="ja">
       <section className="card">
-        <h3>🏷️ Como vai se chamar?</h3>
+        <h3>Como vai se chamar?</h3>
         <p className="small text2 mt8">É com este nome que o seu cliente vai conversar.</p>
         <NomeDoAgente id="joe" />
       </section>
 
       <section className="card">
-        <h3>💰 Quando perguntarem o preço</h3>
+        <h3>Quando perguntarem o preço</h3>
         <Opcoes valor={cfg.preco} onChange={(preco) => mudar({ preco })} itens={[
           { id: 'falar', emoji: '🗣️', titulo: 'Fala o valor', texto: 'Diz o preço que está na ficha.' },
           { id: 'ideia', emoji: '🤏', titulo: 'Só dá uma ideia', texto: '"A partir de…" e o resto na conversa.' },
           { id: 'reuniao', emoji: '🤝', titulo: 'Deixa para a reunião', texto: 'Explica do que depende e não fala valor.' },
         ]} />
-        <h3 className="mt16">🎯 O que você mais quer que aconteça?</h3>
+        <h3 className="mt16">O que você mais quer que aconteça?</h3>
         <Opcoes valor={cfg.objetivo} onChange={(objetivo) => mudar({ objetivo })} itens={[
           { id: 'agendar', emoji: '📅', titulo: 'Marcar horário', texto: 'Consulta, visita, reunião.' },
           { id: 'vender', emoji: '🛒', titulo: 'Fechar o pedido', texto: 'Ajuda a escolher e fecha na conversa.' },
           { id: 'informar', emoji: '💬', titulo: 'Tirar dúvidas', texto: 'Responde bem, sem empurrar nada.' },
         ]} />
-        <h3 className="mt16">🎭 Jeito de falar</h3>
+        <h3 className="mt16">Jeito de falar</h3>
         <Opcoes valor={cfg.tom} onChange={(tom) => mudar({ tom })} itens={[
           { id: 'amigo', emoji: '😊', titulo: 'Próximo', texto: 'Simpático, como quem conhece a casa.' },
           { id: 'profissional', emoji: '👔', titulo: 'Profissional', texto: 'Cordial, sem gíria.' },
@@ -102,14 +103,14 @@ export function JeitoDeAtender({ onTestar }: { onTestar?: () => void }) {
       </section>
 
       <section className="card">
-        <div className="row between"><h3>📖 Ficha da sua empresa</h3><span className={cls('chip', cheias >= 5 && 'good')}>{cheias} de {FICHA.length}</span></div>
+        <div className="row between"><h3>Ficha da sua empresa</h3><span className={cls('chip', cheias >= 5 && 'good')}>{cheias} de {FICHA.length}</span></div>
         <p className="small text2 mt8">Tudo o que estiver aqui vira resposta. O que não estiver, {gen('joe', 'ele', 'ela')} não inventa: chama você.</p>
         <div className="ja-ficha">
           {FICHA.map((f) => {
             const ok = !!cfg.ficha[f.id], ab = aberta === f.id;
             return (
               <div key={f.id} className={cls(ok && 'ok', ab && 'aberta')}>
-                <button type="button" aria-expanded={ab} onClick={() => setAberta(ab ? null : f.id)}><span aria-hidden>{f.emoji}</span><span className="grow"><b>{f.titulo}</b>{!ab && <small className="ellipsis">{ok ? cfg.ficha[f.id]!.split('\n')[0] : 'toque para contar'}</small>}</span>{ok ? <Check size={18} /> : <Plus size={18} />}</button>
+                <button type="button" aria-expanded={ab} onClick={() => setAberta(ab ? null : f.id)}><span aria-hidden><Ic e={f.emoji} /></span><span className="grow"><b>{f.titulo}</b>{!ab && <small className="ellipsis">{ok ? cfg.ficha[f.id]!.split('\n')[0] : 'toque para contar'}</small>}</span>{ok ? <Check size={18} /> : <Plus size={18} />}</button>
                 {ab && <textarea className="textarea" rows={4} value={bruto?.ficha?.[f.id] ?? ''} onChange={(e) => ficha(f.id, e.target.value)} placeholder={`Ex.: ${f.exemplo}`} aria-label={f.titulo} />}
               </div>
             );
@@ -119,7 +120,7 @@ export function JeitoDeAtender({ onTestar }: { onTestar?: () => void }) {
       </section>
 
       <section className="card">
-        <h3>✅ Respostas certas</h3>
+        <h3>Respostas certas</h3>
         <p className="small text2 mt8">Ensine a resposta de uma pergunta que sempre aparece. No teste, toque em <b>Corrigir</b> para criar uma daqui.</p>
         <div className="ja-faq">
           {cfg.faq.map((q) => <div key={q.id}><div className="grow"><b className="small">{q.pergunta}</b><p className="small text2">{q.resposta}</p></div><button type="button" className="icon-btn sm plain" aria-label={`Apagar: ${q.pergunta}`} onClick={() => mudar({ faq: cfg.faq.filter((x) => x.id !== q.id) })}><Trash2 size={15} /></button></div>)}

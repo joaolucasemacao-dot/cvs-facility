@@ -1,8 +1,8 @@
 // Divulgação dos clientes da revenda: um carrossel por empresa e anúncio para todas de uma vez, com o total na tela.
+import { Ic } from '../../components/Ic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Megaphone, Sparkles } from 'lucide-react';
 import { Fita, LevarCarrossel, LigarAnuncios } from '../../components/Carrossel';
-import { soltarConfete } from '../../components/Confete';
 import { Espera } from '../../components/Espera';
 import { Field, Modal, confirmDialog, toast } from '../../components/ui';
 import { paletaOk } from '../../jesse/estudio';
@@ -33,22 +33,9 @@ export function EscolherFerramentas({ valor, onChange }: { valor: FerramentaId[]
       <button type="button" className={cls('chip combo', todas && 'sim')} aria-pressed={todas} onClick={() => onChange(todas ? [] : [...FERRAMENTA_IDS])}>{todas ? 'Tirar todas' : 'Todas as ferramentas'}</button>
       {FERRAMENTAS.map((f) => { const on = valor.includes(f.id); return (
         <button type="button" key={f.id} role="checkbox" aria-checked={on} className={cls('pv-ferr', on && 'sim')} onClick={() => onChange(FERRAMENTA_IDS.filter((x) => (x === f.id ? !on : valor.includes(x))))}>
-          <span aria-hidden>{f.emoji}</span><span className="grow"><b>{f.nome}</b><small>{f.faz}</small></span><i aria-hidden>{on && <Check size={15} />}</i>
+          <span aria-hidden><Ic e={f.emoji} /></span><span className="grow"><b>{f.nome}</b><small>{f.faz}</small></span><i aria-hidden>{on && <Check size={15} />}</i>
         </button>); })}
     </div>
-  );
-}
-
-/** quem é a empresa, em três linhas */
-export function ResumoEmpresa({ c, onEditar }: { c: Empresa; onEditar: () => void }) {
-  const p = c.perfil, onde = [p.cidade, p.uf].filter(Boolean).join(', ');
-  return (
-    <button type="button" className="pv-resumo" onClick={onEditar} aria-label={`Editar o resumo de ${c.nome}`}>
-      <p>{p.faz || p.segmento || 'Toque para contar o que esta empresa faz.'}</p>
-      <span>{onde ? `📍 ${onde}` : '📍 Falta a cidade'}</span>
-      {p.vende.length > 0 && <span>🛍️ {p.vende.slice(0, 3).map((v) => v.split(' · ')[0]).join(', ')}{p.vende.length > 3 ? ` e mais ${p.vende.length - 3}` : ''}</span>}
-      {p.fechados > 0 && <span>🤝 {p.fechados} {p.fechados === 1 ? 'venda fechada' : 'vendas fechadas'}</span>}
-    </button>
   );
 }
 
@@ -135,7 +122,6 @@ export function AnunciarTodos({ lista, onClose, onMudou }: { lista: Empresa[]; o
       catch (e) { r.push({ id: c.id, ok: false, m: msg(e) }); }
       setRes([...r]);
     }
-    if (r.some((x) => x.ok)) soltarConfete(80);
     setEtapa('fim'); onMudou();
   };
   const parado = etapa === 'artes' || etapa === 'enviando';
@@ -155,13 +141,13 @@ export function AnunciarTodos({ lista, onClose, onMudou }: { lista: Empresa[]; o
                 <div className="field"><span>Página do Facebook dele</span>{paginas?.length ? <select className="select" aria-label="Página do Facebook" value={info[c.id].pagina} onChange={(e) => setInfo({ ...info, [c.id]: { ...info[c.id], pagina: e.target.value } })}><option value="">Escolher…</option>{paginas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select> : <p className="fe-nota">Nenhuma Página na sua conta. O cliente precisa dar acesso à Página dele no Gerenciador de Negócios.</p>}</div></div>}
             </div>); })}</div>
           <EscolherVerba v={v} set={setV} vezes={Math.max(1, prontas.length)} />
-          <p className="fe-nota">⚠️ Este valor sai do <b>seu</b> cartão na Meta, não do cartão do cliente.</p>
+          <p className="fe-nota">Este valor sai do <b>seu</b> cartão na Meta, não do cartão do cliente.</p>
         </>}
         {etapa === 'artes' && <Espera id="anuncios-artes" segundos={tempoArte() * prontas.length} progresso={Object.keys(artes).length / Math.max(1, prontas.length)} texto={`${Object.keys(artes).length} de ${prontas.length} artes prontas`} />}
         {etapa === 'conferir' && vao.map((c) => <section key={c.id} className="pv-feito aberto"><div className="row between" style={{ gap: 10 }}><span><b>{c.nome}</b><small>{info[c.id].cidade} · {nomePagina(info[c.id].pagina)}</small></span><button type="button" className="pr-link" onClick={() => setFora([...fora, c.id])}>Tirar</button></div><Fita p={artes[c.id]} /></section>)}
         {etapa === 'conferir' && <p className="fe-total"><b>{money(total)}</b><small>é o máximo: {vao.length} × {money(v.porDia)} × {v.dias} dias</small></p>}
         {etapa === 'enviando' && <Espera id="anuncios-envio" segundos={15 * vao.length} progresso={res.length / Math.max(1, vao.length)} texto={`${res.length} de ${vao.length} no ar`} />}
-        {etapa === 'fim' && <div className="fe-lista">{res.map((r) => <div key={r.id} className="fe-linha"><span aria-hidden style={{ fontSize: 22 }}>{r.ok ? '✅' : '⚠️'}</span><span className="grow"><b>{lista.find((c) => c.id === r.id)?.nome}</b><small>{r.m}</small></span></div>)}</div>}
+        {etapa === 'fim' && <div className="fe-lista">{res.map((r) => <div key={r.id} className="fe-linha"><span aria-hidden style={{ fontSize: 22 }}><Ic e={r.ok ? '✅' : '⚠️'} /></span><span className="grow"><b>{lista.find((c) => c.id === r.id)?.nome}</b><small>{r.m}</small></span></div>)}</div>}
         {erro && <p className="fe-erro">{erro}</p>}
       </div>
     </Modal>
@@ -187,7 +173,7 @@ export function Divulgar({ lista, onMudou, demo }: { lista: Empresa[]; onMudou: 
         <button type="button" onClick={() => setAbre('carrossel')}><Sparkles size={24} /><b>Carrossel para todos</b><small>{ativas.length} {ativas.length === 1 ? 'empresa' : 'empresas'}</small></button>
         <button type="button" className="ads" onClick={() => setAbre(an.ligado ? 'anuncio' : 'conta')}><Megaphone size={24} /><b>Anunciar para todos</b><small>{an.ligado ? 'você vê o total antes' : 'ligue a conta (1 vez)'}</small></button>
       </div>
-      {an.lista.length > 0 && <button type="button" className="fe-extra" aria-expanded={abre === 'lista'} onClick={() => setAbre(abre === 'lista' ? '' : 'lista')}><span aria-hidden>📣</span><span className="grow"><b>{noAr.length} no ar · {money(gasto)} gastos</b><small>{conv ? `${conv} ${conv === 1 ? 'pessoa chamou' : 'pessoas chamaram'} no WhatsApp` : 'Toque para ver cada um'}</small></span><ChevronDown size={19} /></button>}
+      {an.lista.length > 0 && <button type="button" className="fe-extra" aria-expanded={abre === 'lista'} onClick={() => setAbre(abre === 'lista' ? '' : 'lista')}><span aria-hidden><Ic e="📣" /></span><span className="grow"><b>{noAr.length} no ar · {money(gasto)} gastos</b><small>{conv ? `${conv} ${conv === 1 ? 'pessoa chamou' : 'pessoas chamaram'} no WhatsApp` : 'Toque para ver cada um'}</small></span><ChevronDown size={19} /></button>}
       {abre === 'lista' && <><div className="fe-lista">{an.lista.slice(0, 60).map((a) => <LinhaAnuncio key={a.id} a={a} onMudou={() => void an.ver()} />)}</div>{noAr.length > 0 && <button className="btn ghost grande" disabled={busy} onClick={() => void pausar()}>Pausar todos</button>}</>}
       {abre === 'carrossel' && <CarrosselTodos lista={ativas} onClose={() => setAbre('')} />}
       {abre === 'anuncio' && <AnunciarTodos lista={ativas} onClose={() => setAbre('')} onMudou={() => { void an.ver(); onMudou(); }} />}

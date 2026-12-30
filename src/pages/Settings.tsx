@@ -52,7 +52,7 @@ export function CompanyForm() {
     <div className="grid g2">
       <Field label="Nome fantasia"><input className="input" value={c.tradeName} onChange={(e) => setCompany({ tradeName: e.target.value })} placeholder="Ex.: Clínica Vitta" /></Field>
       {fiscal && <Field label="Razão social"><input className="input" value={c.name} onChange={(e) => setCompany({ name: e.target.value })} /></Field>}
-      <Field label={fiscal ? 'CNPJ' : 'CNPJ (opcional)'} error={!cnpjOk ? 'CNPJ inválido' : null} help={c.cnpj && cnpjOk ? '✓ Válido — buscamos os dados na Receita' : undefined}>
+      <Field label={fiscal ? 'CNPJ' : 'CNPJ (opcional)'} error={!cnpjOk ? 'CNPJ inválido' : null} help={c.cnpj && cnpjOk ? 'Válido — buscamos os dados na Receita' : undefined}>
         <input className="input" inputMode="numeric" value={formatDocument(c.cnpj)} onChange={(e) => setCompany({ cnpj: onlyDigits(e.target.value).slice(0, 14) })} onBlur={lookupCnpj} />
       </Field>
       <Field label="Ramo de atividade"><input className="input" value={c.segment} onChange={(e) => setCompany({ segment: e.target.value })} placeholder="Ex.: Clínica odontológica" /></Field>
@@ -127,7 +127,7 @@ function VozesAudio() {
             <b className="small">Vozes naturais neste aparelho</b>
             <div className="xsmall muted">
               {cfg.navegador === false ? 'Desligado: usa o serviço de voz do servidor ou a voz do Claude.'
-                : nav.estado === 'pronto' ? '✓ Prontas. Cada agente com a sua voz (masculina ou feminina), sem servidor e sem custo.'
+                : nav.estado === 'pronto' ? 'Prontas. Cada agente com a sua voz (masculina ou feminina), sem servidor e sem custo.'
                   : nav.estado === 'baixando' ? `Preparando… ${Math.round(nav.progresso * 100)}% (só na primeira vez, cerca de 110 MB)`
                     : nav.estado === 'erro' ? `Não deu para preparar: ${nav.erro ?? 'erro'}`
                       : 'Fala com a voz certa de cada agente direto no aparelho (baixa cerca de 110 MB uma vez).'}
@@ -337,7 +337,7 @@ export function SettingsPage() {
       <div className="topbar"><div><h1>Ajustes</h1><div className="sub">{planoCliente() ? 'Os dados da sua empresa.' : 'Dados da empresa, cérebro dos agentes e seus dados.'}</div></div></div>
       <div className="stack">
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Building2 size={18} /> Empresa</h3><span className="hint">Usado por todos os agentes e nas notas fiscais</span></div><CompanyForm /></div>
-        <div className="card"><div className="card-title"><h3>🏷️ Nomes da sua equipe</h3><span className="hint">Chame cada um como quiser</span></div><NomesDaEquipe /></div>
+        <div className="card"><div className="card-title"><h3>Nomes da sua equipe</h3><span className="hint">Chame cada um como quiser</span></div><NomesDaEquipe /></div>
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Fotos do seu negócio</h3><span className="hint">A escolhida vira a capa do painel</span></div><BusinessPhotos /></div>
         {planoCliente() && <a href="#/ensinar" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><Mic size={20} /><span className="grow"><b className="small">Ensinar de novo</b><span className="xsmall text2" style={{ display: 'block' }}>Mudou preço, horário ou serviço? Conte por áudio.</span></span></a>}
         {!planoCliente() && (<>
@@ -379,8 +379,8 @@ export function SettingsPage() {
           </div>
           <p className="xsmall muted mt12">Fotos, áudios e documentos ficam no armazenamento interno do app neste aparelho. A cópia de segurança leva os cadastros e lançamentos.</p>
         </div>
-        {!planoCliente() && <a href="#/clientes" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">🤝 Clientes (revenda)</b><span className="small text2">escolha os agentes de cada cliente, gere o link de instalação e veja o gasto</span></a>}
-        {!planoCliente() && <a href="#/dono" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">👑 Painel do dono da CVS</b><span className="small text2">gasto por empresa e por agente, mensalidade, lucro e margem (protegido por PIN)</span></a>}
+        {!planoCliente() && <a href="#/clientes" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">Clientes (revenda)</b><span className="small text2">escolha os agentes de cada cliente, gere o link de instalação e veja o gasto</span></a>}
+        {!planoCliente() && <a href="#/dono" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">Painel do dono da CVS</b><span className="small text2">gasto por empresa e por agente, mensalidade, lucro e margem (protegido por PIN)</span></a>}
         <p className="xsmall muted" style={{ textAlign: 'center' }}>CVS Facility · versão 1.2 · <a href="#/privacidade">Privacidade e LGPD</a></p>
       </div>
     </div>

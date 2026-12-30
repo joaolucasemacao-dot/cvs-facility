@@ -30,7 +30,7 @@ export function Espera({ id, segundos, texto, curto, className, progresso }: { i
     <div className={cls('espera', className)}>
       <b role="status">{texto}…</b>
       <span className="espera-barra" role="progressbar" aria-label={texto} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)}><i style={{ width: `${Math.max(5, p * 100)}%` }} /></span>
-      <small>⏱️ {quanto.charAt(0).toUpperCase() + quanto.slice(1)}</small>
+      <small>{quanto.charAt(0).toUpperCase() + quanto.slice(1)}</small>
     </div>
   );
 }

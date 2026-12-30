@@ -5,6 +5,7 @@ import type { CalendarEvent, Company, Conversation, Produto } from '../store/typ
 import { pedidoDeFora, soDoServico } from './escopo.ts';
 import { aplicarOrdens, ordensDoDono, type ConfigAtendimento } from './atendimento.ts';
 import { addDays, fmtDate, fromYMD, parseDatePt, parseTimePt, toYMD } from './dates.ts';
+import { respostaCurta } from './limites.ts';
 import { freeSlots } from './schedule.ts';
 
 export interface EntradaBasica {
@@ -68,7 +69,7 @@ export function respostaBasica(e: EntradaBasica): SaidaBasica {
   const emoji = cfg.emojis && cfg.tom !== 'profissional';
   const base = fatos(e);
   /** a primeira opção que ainda não foi dita nesta conversa */
-  const dizer = (...op: string[]) => op.find((o) => !minhas.some((m) => m.includes(strip(o)))) ?? op[op.length - 1];
+  const dizer = (...op: string[]) => op.find((o) => !minhas.some((m) => m.includes(strip(respostaCurta(o))))) ?? op[op.length - 1];
   const quando = (d: string) => fmtDate(d, { weekday: true });
   const noDia = (d: string) => { const w = fromYMD(d).getDay(); return `${w === 0 || w === 6 ? 'no' : 'na'} ${quando(d)}`; };
   const livres = (d: string) => { let s = freeSlots(company, e.events, d, dur, agora); if (/\b(tarde|depois do almoco|mais tarde)\b/.test(t) && !/boa tarde/.test(t)) s = s.filter((x) => x >= '12:00'); if (/\b(de manha|pela manha|manha|mais cedo|cedo)\b/.test(t.replace(/amanha/g, ''))) s = s.filter((x) => x < '12:00'); if (/\b(noite)\b/.test(t) && !/boa noite/.test(t)) s = s.filter((x) => x >= '18:00'); return s; };
@@ -93,7 +94,7 @@ export function respostaBasica(e: EntradaBasica): SaidaBasica {
   const chamarEquipe = (motivo: string) => { patch.needsHuman = true; saida.chamar = motivo; };
   const saida: SaidaBasica = { text: '', patch };
   const ordens = ordensDoDono([...e.treinos, company.sobre ?? '', cfg.ficha.funciona ?? '', cfg.ficha.regras ?? '']);
-  const fim = (x: string) => { saida.text = aplicarOrdens(x.replace(/ {2,}/g, ' ').trim(), ordens, cli, primeira); return saida; };
+  const fim = (x: string) => { saida.text = aplicarOrdens(respostaCurta(x.replace(/ {2,}/g, ' ').trim()), ordens, cli, primeira); return saida; };
 
   const oi = /^\W*(oi+|ola|opa|e ?ai|bom dia|boa tarde|boa noite)\b/.test(t);
   const primeira = !minhas.length;
@@ -150,7 +151,7 @@ export function respostaBasica(e: EntradaBasica): SaidaBasica {
     const certos = achar(cru, comValor);
     if (CARO.test(t) && !PRECO.test(t)) {
       const motivo = base.find((f) => f.tema === 'diferenciais'), pag = base.find((f) => f.tema === 'pagamento');
-      partes.push(dizer(`Faz sentido olhar isso com calma.${motivo ? ` O que o pessoal mais valoriza aqui: ${comoFrase(motivo.texto)}` : ''}${pag ? ` E no pagamento: ${comoFrase(pag.texto)}` : ''} O que pesou mais para você, o valor ou o momento?`, 'Sem pressa, viu? Se ficar qualquer dúvida para decidir, me chama por aqui.'));
+      partes.push(dizer(`${motivo ? comoFrase(motivo.texto) : pag ? comoFrase(pag.texto) : 'Entendo, faz sentido olhar com calma.'} O que pesou mais para você, o valor ou o momento?`, 'Sem pressa, viu? Se ficar qualquer dúvida para decidir, me chama por aqui.'));
       return fim(ola + partes[0]);
     }
     if (cfg.preco === 'reuniao') {
@@ -160,7 +161,7 @@ export function respostaBasica(e: EntradaBasica): SaidaBasica {
       const vals = (certos.length ? certos : comValor).flatMap((f) => [...f.texto.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?/gi)].map((m) => Number(`${m[1].replace(/\./g, '')}.${m[2] ?? 0}`))).filter((v) => v >= 5);
       partes.push(dizer(`Fica a partir de ${brl(Math.min(...vals))}. O valor final depende do que você precisa, e a equipe fecha isso com você. O que você está buscando?`, `Para ter uma noção, começa em ${brl(Math.min(...vals))} e muda conforme o caso.`));
     } else if (certos.length) partes.push(certos.slice(0, 2).map((f) => comoFrase(f.texto)).join(' '));
-    else if (comValor.length && raizes(cru).length < 2) partes.push(`Os valores são: ${comValor.slice(0, 4).map((f) => f.texto.replace(/[.;]$/, '')).join('; ')}. Qual te interessou?`);
+    else if (comValor.length && raizes(cru).length < 2) partes.push(`Os valores são: ${comValor.slice(0, 3).map((f) => f.texto.replace(/[.;]$/, '')).join('; ')}. Qual te interessou?`);
     else { chamarEquipe(`perguntou um preço que não está na ficha: ${cru.slice(0, 80)}`); partes.push(dizer('Esse valor eu não tenho aqui e não quero te passar errado. Já pedi para a equipe confirmar e te respondo por aqui.', 'O valor ainda está com a equipe para confirmar. Quer me contar um pouco mais do que você precisa?')); }
   }
 
@@ -189,7 +190,7 @@ export function respostaBasica(e: EntradaBasica): SaidaBasica {
   if (!partes.length && /\b(cancel\w*|remarc\w*|troca\w*|garantia|devol\w*)\b/.test(t)) partes.push(tema('regras'));
   if (!partes.length && /\b(como funciona|como e que funciona|como (e|eh) feito|demora|quanto tempo|dura)\b/.test(t)) partes.push(achar(cru, base.filter((f) => f.tema === 'funciona'))[0]?.texto ? comoFrase(achar(cru, base.filter((f) => f.tema === 'funciona'))[0].texto) : tema('funciona'));
   if (!partes.length && /\b(confia\w*|por que voces|diferencial|serio|vale a pena|recomenda)\b/.test(t)) partes.push(tema('diferenciais'));
-  if (!partes.length && /\b(o que (voces )?(fazem|vendem|oferecem|tem)|quais (sao )?(os )?(servicos|produtos)|cardapio|catalogo|trabalham com)\b/.test(t)) { const s = base.filter((f) => f.tema === 'servicos').slice(0, 5); partes.push(s.length ? `Aqui a gente tem: ${s.map((f) => (cfg.preco === 'falar' ? f.texto : f.texto.replace(/[:\s–-]*(por |custa )?r\$\s*[\d.,]+|[\d.,]+ reais/gi, '')).replace(/[.;]$/, '').trim()).join('; ')}. Qual te interessa?` : ''); }
+  if (!partes.length && /\b(o que (voces )?(fazem|vendem|oferecem|tem)|quais (sao )?(os )?(servicos|produtos)|cardapio|catalogo|trabalham com)\b/.test(t)) { const s = base.filter((f) => f.tema === 'servicos').slice(0, 3); partes.push(s.length ? `Aqui a gente tem: ${s.map((f) => (cfg.preco === 'falar' ? f.texto : f.texto.replace(/[:\s–-]*(por |custa )?r\$\s*[\d.,]+|[\d.,]+ reais/gi, '')).replace(/[.;]$/, '').trim()).join('; ')}. Qual te interessa?` : ''); }
   const util = partes.filter(Boolean);
   if (util.length) return fim(ola + util.join(' '));
 

@@ -58,7 +58,7 @@ function VersaoMini({ k, ativa, aprovada, n, onClick }: { k: string; ativa: bool
   return (
     <button className={cls('versao-mini', ativa && 'on')} onClick={onClick} title={`Versão ${n}`}>
       {url ? <img src={url} alt={`Versão ${n}`} /> : <span className="spinner" />}
-      <span className="xsmall">v{n}{aprovada ? ' ✓' : ''}</span>
+      <span className="xsmall">v{n}{aprovada ? ' aprovada' : ''}</span>
     </button>
   );
 }
@@ -456,7 +456,7 @@ export function MacPage() {
                 <MicButton size="sm" onResult={(r) => r.transcript && setPedido((b) => (b ? `${b} ${r.transcript}` : r.transcript))} />
                 <textarea className="textarea grow" style={{ minHeight: 96 }} value={pedido} onChange={(e) => setPedido(e.target.value)} placeholder="Fale ou escreva. Ex.: Vestido novo por 120 reais, até sábado" />
               </div>
-              {!pedido && <div className="row wrap" style={{ gap: 6 }}>{IDEIAS.map((x) => <button type="button" key={x.t} className="chip" onClick={() => setPedido(x.t)}>{x.e} {x.t}</button>)}</div>}
+              {!pedido && <div className="row wrap" style={{ gap: 6 }}>{IDEIAS.map((x) => <button type="button" key={x.t} className="chip" onClick={() => setPedido(x.t)}>{x.t}</button>)}</div>}
               <div className="js-formatos" role="radiogroup" aria-label="Formato">
                 {([['', 'Post', 'pf'], ['feed11', 'Quadrado', 'pq'], ['story', 'Story', 'ps']] as const).map(([id, nome, forma]) => <button type="button" key={id} role="radio" aria-checked={formato === id} className={cls(formato === id && 'sim')} onClick={() => setFormato(id as FormatoId | '')}><i className={forma} aria-hidden /><span>{nome}</span></button>)}
               </div>
@@ -480,7 +480,7 @@ export function MacPage() {
               </details>
             </div>
             <div className="card col" style={{ gap: 12 }}>
-              <Soltar titulo="📷 Tem foto? Coloque aqui" dica="Sem foto também funciona: a arte sai com ilustração" arquivos={fotos} setArquivos={setFotos} max={10} icone={<ImagePlus size={28} color="var(--agent)" />} />
+              <Soltar titulo="Tem foto? Coloque aqui" dica="Sem foto também funciona: a arte sai com ilustração" arquivos={fotos} setArquivos={setFotos} max={10} icone={<ImagePlus size={28} color="var(--agent)" />} />
               <details className="js-mais"><summary>Quero me inspirar em um post que gostei</summary><div className="mt8"><Soltar titulo="Post de inspiração" dica={n("a Jesse se inspira, sem copiar")} arquivos={refs} setArquivos={setRefs} max={3} icone={<Palette size={28} color="var(--agent)" />} /></div></details>
             </div>
           </div>

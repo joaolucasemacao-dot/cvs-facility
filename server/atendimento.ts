@@ -27,8 +27,8 @@ export type Atendimento = ReturnType<typeof criarAtendimento>;
 
 export function criarAtendimento(deps: Deps) {
   const { db, log, config } = deps;
-  const debounceMs = Number(process.env.JOE_DEBOUNCE_MS ?? 3000);
-  const retryMs = Number(process.env.JOE_RETRY_MS ?? 2000);
+  const debounceMs = Number(process.env.JOE_DEBOUNCE_MS ?? 1200);
+  const retryMs = Number(process.env.JOE_RETRY_MS ?? 1200);
   // conversas que ficaram sem resposta (a IA falhou ou o servidor reiniciou no meio): o Joe volta nelas sozinho
   db.exec('CREATE TABLE IF NOT EXISTS joe_refazer (conv TEXT PRIMARY KEY, msg TEXT NOT NULL, vezes INTEGER NOT NULL, proxima INTEGER NOT NULL)');
   /** respostas por conversa em 1 hora: acima disso é robô falando com robô (gasta dinheiro e queima o número) */
@@ -37,6 +37,14 @@ export function criarAtendimento(deps: Deps) {
   const canais = new Map<string, Canal>();
   const running = new Map<string, { again: boolean }>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** quanto demoraram as últimas respostas (para o painel mostrar se está rápido) */
+  function guardarTempo(ms: number) {
+    if (!(ms >= 0 && ms < 600_000)) return; // resposta retomada depois de queda não conta
+    db.exec('CREATE TABLE IF NOT EXISTS kv (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)');
+    let l: number[] = []; try { l = JSON.parse((db.prepare("SELECT valor FROM kv WHERE chave = 'joe-tempos'").get() as { valor: string } | undefined)?.valor ?? '[]') as number[]; } catch { /* começa de novo */ }
+    db.prepare("INSERT INTO kv (chave, valor) VALUES ('joe-tempos', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run(JSON.stringify([...l, Math.round(ms)].slice(-30)));
+  }
 
   const nomeCanal = (c: Conversation) => (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp');
 
@@ -64,7 +72,11 @@ export function criarAtendimento(deps: Deps) {
     return vezes;
   }
 
+  /** a revenda desativou este cliente: o Joe não fala mais nada, nem o que já estava escrevendo */
+  const desativado = () => config.cliente?.ativo?.() === false;
+
   async function respond(convId: string, opts: { retomar?: boolean } = {}) {
+    if (desativado()) return;
     const cur = running.get(convId);
     if (cur) { cur.again = true; return; }
     const inicio = conversa(convId);
@@ -91,7 +103,7 @@ export function criarAtendimento(deps: Deps) {
         let r = { text: '', imagens: [] as FotoParaEnviar[] };
         let falhou = false;
         const antes = conversa(convId);
-        if (antes?.autopilot && !opts.retomar) canais.get(antes.channel)?.digitando?.(antes);
+        if (antes?.autopilot && !opts.retomar && (!debounceMs || state.again)) canais.get(antes.channel)?.digitando?.(antes);
         for (let tentativa = 0; tentativa < 3; tentativa++) {
           try { r = await joeReply(deps, convId, opts); falhou = false; break; }
           catch (e) {
@@ -123,7 +135,7 @@ export function criarAtendimento(deps: Deps) {
           break;
         }
         const conv = view(readState(db).data ?? {}).conversations.find((c) => c.id === convId);
-        if (!conv || !conv.autopilot) break; // o dono desligou o piloto automático enquanto o Joe pensava
+        if (!conv || !conv.autopilot || desativado()) break; // o dono desligou o piloto automático enquanto o Joe pensava
         if (state.again) continue; // chegou mensagem nova: responde tudo de uma vez
         const canal = canais.get(conv.channel);
         if (!canal) break;
@@ -139,6 +151,8 @@ export function criarAtendimento(deps: Deps) {
         }
         if (r.text) {
           const sent = await canal.enviarTexto(conv, r.text);
+          const chegou = ultimaDoCliente(conv);
+          if (sent.ok && !falhou && !opts.retomar && chegou) guardarTempo(Date.now() - Date.parse(chegou.at));
           const novas: ChatMessage[] = [{ id: uid('m_'), from: 'agente', text: r.text, at: nowISO() }];
           if (!sent.ok) {
             novas.push({ id: uid('m_'), from: 'sistema', text: `Não enviado pelo ${nomeCanal(conv)}: ${sent.message}`, at: nowISO() });
@@ -184,6 +198,8 @@ export function criarAtendimento(deps: Deps) {
 
   function schedule(convId: string) {
     if (!config.anthropic.key) return;
+    // o "digitando…" aparece na hora em que a mensagem chega
+    if (debounceMs && !timers.has(convId)) { const c = conversa(convId); if (c?.autopilot) canais.get(c.channel)?.digitando?.(c); }
     clearTimeout(timers.get(convId));
     timers.set(convId, setTimeout(() => { timers.delete(convId); void respond(convId); }, debounceMs));
   }

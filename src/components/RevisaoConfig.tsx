@@ -1,7 +1,8 @@
 // O dono confere o que a equipe entendeu do áudio antes de salvar.
+import { Ic } from './Ic';
 import { n as nm } from '../lib/nomes';
 import { useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { AGENTS, planoCliente, temNoPlano } from '../agents/registry';
 import { AgentAvatar } from './AgentAvatar';
 import { Switch } from './ui';
@@ -30,32 +31,32 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
         </div>
       )}
       {(p.nome || p.endereco || p.tom || p.emojis !== null || p.duracao > 0 || p.preco) ? <div className="card tight col" style={{ gap: 10 }}>
-        <b className="small">🗣️ O que mais entendi</b>
+        <b className="small">O que mais entendi</b>
         {p.nome && <label className="field"><span>Nome da empresa</span><input className="input" value={p.nome} onChange={(x) => setP({ ...p, nome: x.target.value })} /></label>}
         {p.endereco && <label className="field"><span>Endereço</span><input className="input" value={p.endereco} onChange={(x) => setP({ ...p, endereco: x.target.value })} /></label>}
         <div className="row wrap" style={{ gap: 6 }}>
-          {p.tom && <button type="button" className="chip" onClick={() => setP({ ...p, tom: '' })}>Jeito {p.tom === 'amigo' ? 'amigável' : p.tom} ✕</button>}
-          {p.emojis !== null && <button type="button" className="chip" onClick={() => setP({ ...p, emojis: null })}>{p.emojis ? 'Com emoji' : 'Sem emoji'} ✕</button>}
-          {p.duracao > 0 && <button type="button" className="chip" onClick={() => setP({ ...p, duracao: 0 })}>Cada horário: {p.duracao} min ✕</button>}
-          {p.preco && <button type="button" className="chip" onClick={() => setP({ ...p, preco: '' })}>{p.preco === 'falar' ? 'Pode falar o preço' : p.preco === 'ideia' ? 'Só dá uma ideia do preço' : 'Não fala preço'} ✕</button>}
+          {p.tom && <button type="button" className="chip" onClick={() => setP({ ...p, tom: '' })}>Jeito {p.tom === 'amigo' ? 'amigável' : p.tom} <X size={13} aria-label="tirar" /></button>}
+          {p.emojis !== null && <button type="button" className="chip" onClick={() => setP({ ...p, emojis: null })}>{p.emojis ? 'Com emoji' : 'Sem emoji'} <X size={13} aria-label="tirar" /></button>}
+          {p.duracao > 0 && <button type="button" className="chip" onClick={() => setP({ ...p, duracao: 0 })}>Cada horário: {p.duracao} min <X size={13} aria-label="tirar" /></button>}
+          {p.preco && <button type="button" className="chip" onClick={() => setP({ ...p, preco: '' })}>{p.preco === 'falar' ? 'Pode falar o preço' : p.preco === 'ideia' ? 'Só dá uma ideia do preço' : 'Não fala preço'} <X size={13} aria-label="tirar" /></button>}
         </div>
       </div> : null}
       <div className="card tight col" style={{ gap: 10 }}>
-        <b className="small">🧰 Contato da empresa</b>
+        <b className="small">Contato da empresa</b>
         <div className="fe-dois"><label className="field"><span>Cidade</span><input className="input" maxLength={60} value={p.dados.cidade} onChange={(x) => dado({ cidade: x.target.value })} placeholder="Ex.: Santos" /></label>
           <label className="field"><span>Estado</span><select className="select" value={p.dados.uf} onChange={(x) => dado({ uf: x.target.value })}><option value="">Escolher</option>{Object.keys(UFS).map((u) => <option key={u}>{u}</option>)}</select></label></div>
         <label className="field"><span>WhatsApp da empresa</span><input className="input" type="tel" inputMode="tel" maxLength={20} value={p.dados.telefone} onChange={(x) => dado({ telefone: x.target.value })} placeholder="DDD + número" /></label>
         <label className="field"><span>Instagram</span><input className="input" autoCapitalize="none" maxLength={31} value={p.dados.instagram} onChange={(x) => dado({ instagram: x.target.value.trim() })} placeholder="@suaempresa" /></label>
-        {p.dados.produtos.length > 0 && <div className="field"><span>Vão para o catálogo</span><div className="row wrap" style={{ gap: 6 }}>{p.dados.produtos.map((x) => <button type="button" key={x.nome} className="chip" onClick={() => dado({ produtos: p.dados.produtos.filter((y) => y !== x) })}>{x.nome} · {money(x.preco)} ✕</button>)}</div></div>}
+        {p.dados.produtos.length > 0 && <div className="field"><span>Vão para o catálogo</span><div className="row wrap" style={{ gap: 6 }}>{p.dados.produtos.map((x) => <button type="button" key={x.nome} className="chip" onClick={() => dado({ produtos: p.dados.produtos.filter((y) => y !== x) })}>{x.nome} · {money(x.preco)} <X size={13} aria-label="tirar" /></button>)}</div></div>}
       </div>
-      <details className="rev-mais"><summary><span aria-hidden>📖</span><span className="grow"><b>O que a equipe vai falar da empresa</b><small>Resumo, preços e regras</small></span><ChevronDown size={19} /></summary><div className="col" style={{ gap: 12 }}>
+      <details className="rev-mais"><summary><span aria-hidden><Ic e="📖" /></span><span className="grow"><b>O que a equipe vai falar da empresa</b><small>Resumo, preços e regras</small></span><ChevronDown size={19} /></summary><div className="col" style={{ gap: 12 }}>
       <label className="field"><span>Como a empresa funciona {planoCliente()?.length === 1 ? `(o ${AGENTS[planoCliente()![0]].name} lê)` : '(todos os agentes leem)'}</span>
         <textarea className="textarea" style={{ minHeight: 110 }} value={p.resumo} onChange={(x) => setP({ ...p, resumo: x.target.value })} />
       </label>
-      {p.faq.length > 0 && <div className="card tight col" style={{ gap: 8 }}><b className="small">💬 Respostas certas</b>{p.faq.map((q, i) => <label key={i} className="field"><span>{q.pergunta}</span><textarea className="textarea" style={{ minHeight: 56 }} value={q.resposta} onChange={(x) => setP({ ...p, faq: p.faq.map((y, j) => (j === i ? { ...y, resposta: x.target.value } : y)) })} /></label>)}</div>}
+      {p.faq.length > 0 && <div className="card tight col" style={{ gap: 8 }}><b className="small">Respostas certas</b>{p.faq.map((q, i) => <label key={i} className="field"><span>{q.pergunta}</span><textarea className="textarea" style={{ minHeight: 56 }} value={q.resposta} onChange={(x) => setP({ ...p, faq: p.faq.map((y, j) => (j === i ? { ...y, resposta: x.target.value } : y)) })} /></label>)}</div>}
       {FICHA.some((f) => p.ficha[f.id]) && <div className="card tight col" style={{ gap: 10 }}>
-        <b className="small">📖 Ficha da empresa (é daqui que saem as respostas)</b>
-        {FICHA.filter((f) => p.ficha[f.id]).map((f) => <label key={f.id} className="field"><span>{f.emoji} {f.titulo}</span><textarea className="textarea" style={{ minHeight: 64 }} value={p.ficha[f.id]} onChange={(x) => setP({ ...p, ficha: { ...p.ficha, [f.id]: x.target.value } })} /></label>)}
+        <b className="small">Ficha da empresa (é daqui que saem as respostas)</b>
+        {FICHA.filter((f) => p.ficha[f.id]).map((f) => <label key={f.id} className="field"><span>{f.titulo}</span><textarea className="textarea" style={{ minHeight: 64 }} value={p.ficha[f.id]} onChange={(x) => setP({ ...p, ficha: { ...p.ficha, [f.id]: x.target.value } })} /></label>)}
       </div>}
       </div></details>
       {agentes.length > 0 && <details className="rev-mais"><summary><span className="pilha" aria-hidden>{agentes.slice(0, 3).map((a) => <span key={a}><AgentAvatar id={a} size={30} /></span>)}</span><span className="grow"><b>{agentes.length === 1 ? `O que ${AGENTS[agentes[0]].name} aprendeu` : `O que cada um aprendeu (${agentes.length})`}</b></span><ChevronDown size={19} /></summary><div className="col" style={{ gap: 12 }}>

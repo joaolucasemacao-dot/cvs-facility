@@ -1,4 +1,5 @@
 // O endereço próprio do site (exemplo.com.br): escolher, pagar por Pix e acompanhar. Quem compra e liga é a revenda, pelo painel dela.
+import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useEffect, useState } from 'react';
 import { Copy, Search } from 'lucide-react';
@@ -29,7 +30,7 @@ export function EnderecoProprio({ sit, nome, noAr, onSit, onClose }: { sit: Situ
             {api.exemplo() && <p className="fe-nota">Aqui é a demonstração: nada é cobrado.</p>}
             <button type="button" className="pr-link" onClick={() => void fazer('pede', async () => { onSit(await api.desistir()); })}>Quero outro endereço</button>
           </> : <>
-            <ol className="st-andar">{['Endereço escolhido', d.semPix ? 'Combinar o pagamento' : 'Conferir o pagamento', 'Comprar e ligar', 'No ar'].map((t, i) => <li key={t} className={cls(i < passo || passo === 3 ? 'feito' : i === passo && 'agora')}><span aria-hidden>{i < passo || passo === 3 ? '✓' : i + 1}</span>{t}</li>)}</ol>
+            <ol className="st-andar">{['Endereço escolhido', d.semPix ? 'Combinar o pagamento' : 'Conferir o pagamento', 'Comprar e ligar', 'No ar'].map((t, i) => <li key={t} className={cls(i < passo || passo === 3 ? 'feito' : i === passo && 'agora')}><span aria-hidden>{i < passo || passo === 3 ? <Ic e="✓" s={15} /> : i + 1}</span>{t}</li>)}</ol>
             <p className="fe-grande">{passo === 3 ? `Seu site abre em ${d.nome}. Já pode colocar no cartão e no Instagram.` : d.semPix && passo === 1 ? 'Seu pedido chegou. Quem te atende vai combinar o pagamento com você.' : passo === 1 ? 'Seu aviso chegou. Assim que o Pix for conferido, o endereço é comprado.' : 'Pagamento recebido. Depois de ligado, o endereço pode levar até 24 horas para abrir.'}</p>
             {passo < 3 && noAr && <p className="fe-nota">Enquanto isso, o seu link atual continua funcionando.</p>}
           </>}
@@ -42,7 +43,7 @@ export function EnderecoProprio({ sit, nome, noAr, onSit, onClose }: { sit: Situ
       <div className="col" style={{ gap: 16 }}>
         <p className="fe-grande">É o nome que a pessoa digita para achar você. Custa {money(sit.preco)} por ano.</p>
         <Field label="Como você quer?"><span className="st-dominio"><input className="input grande" value={q} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { setQ(e.target.value); setR(null); }} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim().length > 1) void procurar(); }} /><b>.com.br</b></span></Field>
-        {r && <div className={cls('st-livre', r.livre === false && 'nao')} role="status"><span aria-hidden>{r.livre === false ? '😕' : r.livre ? '🎉' : '🔎'}</span><span><b>{r.nome}</b><small>{r.livre === false ? 'Já tem dono.' : r.livre ? 'Está livre!' : 'Não consegui conferir agora. Se já tiver dono, você escolhe outro sem pagar de novo.'}</small></span></div>}
+        {r && <div className={cls('st-livre', r.livre === false && 'nao')} role="status"><span aria-hidden><Ic e={r.livre === false ? '🚫' : r.livre ? '✅' : '🔎'} s={26} /></span><span><b>{r.nome}</b><small>{r.livre === false ? 'Já tem dono.' : r.livre ? 'Está livre!' : 'Não consegui conferir agora. Se já tiver dono, você escolhe outro sem pagar de novo.'}</small></span></div>}
         {!!r?.sugestoes.length && <div className="field"><span>Estes parecem livres</span><div className="fe-chips coluna">{r.sugestoes.map((x) => <button type="button" key={x} onClick={() => void procurar(x)}>{x}</button>)}</div></div>}
       </div>
     </Modal>

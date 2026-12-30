@@ -139,6 +139,15 @@ test('Joe do cliente atende o WhatsApp DELE, com a chave do Claude da revenda', 
     assert.equal(enviados[0].body.to, '5511999990000');
     assert.equal(chaveUsada, 'sk-ant-da-revenda');
     const lista = await (await s.api('/api/clientes')).json() as { clientes: { canais: { whatsapp: boolean }; empresa: string; conversas: number; consumo: { chamadas: number } }[] };
+    // desativar para o Joe na hora, até no meio de uma resposta; a Meta continua recebendo 200 e o painel ainda vê o histórico
+    const manda = (id: string) => { const b = body.replace('wamid.C1', id); return fetch(`${c.base}/webhooks/whatsapp`, { method: 'POST', body: b, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'segredo-cliente').update(b).digest('hex') } }); };
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ ativo: false }) });
+    assert.equal((await manda('wamid.C2')).status, 200); await new Promise((ok) => setTimeout(ok, 120));
+    assert.equal(enviados.length, 1, 'desativada: o Joe não responde'); assert.equal((await c.api('/api/status')).status, 403);
+    const fora = (await (await s.api('/api/clientes')).json() as { clientes: { ativo: boolean; conversas: number; saude: { joeSeg: number | null } }[]; servidor: { ms: number; falhas: number } });
+    assert.deepEqual([fora.clientes[0].ativo, fora.clientes[0].conversas, typeof fora.servidor.ms, fora.servidor.falhas], [false, 1, 'number', 0]); assert.ok(fora.clientes[0].saude.joeSeg !== null);
+    await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ ativo: true }) });
+    assert.equal((await manda('wamid.C3')).status, 200); await until(() => enviados.length === 2);
     assert.deepEqual([lista.clientes[0].canais.whatsapp, lista.clientes[0].empresa, lista.clientes[0].conversas, lista.clientes[0].consumo.chamadas], [true, 'Pizzaria do Zé', 1, 1]);
   } finally { await s.close(); }
 });
@@ -159,7 +168,7 @@ test('link novo desliga o antigo; desativar suspende o acesso; mudar o plano val
     assert.equal((await st()).status, 403);
     const pag = await fetch(`${c.base}/`);
     assert.equal(pag.status, 403);
-    assert.match(await pag.text(), /Acesso suspenso/);
+    assert.match(await pag.text(), /Acesso pausado/);
     await s.api(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify({ ativo: true }) });
     assert.equal((await st()).status, 200, 'reativado, com os dados de antes');
     assert.equal((await fetch(`${s.url}/c/naoexiste123/api/status`)).status, 404);

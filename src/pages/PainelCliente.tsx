@@ -1,5 +1,6 @@
 // Início do cliente da revenda: tranquilo e direto. Recado do Joe com quem ele fechou desde a última visita,
 // números do dia e do mês, e os recados (fechamentos e pedidos de ajuda).
+import { Ic } from '../components/Ic';
 import { n, gen } from '../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
 import { nowISO } from '../lib/util';
@@ -20,7 +21,6 @@ import { nivelDe } from '../lib/creditos';
 import { ChamadaProspeccao } from '../components/ChamadaProspeccao';
 import { GradeFerramentas } from '../components/Ferramentas';
 import { JaRendeu } from '../components/JaRendeu';
-import { soltarConfete } from '../components/Confete';
 
 const VISTO = chave('cvs-visto-fechamentos');
 
@@ -57,7 +57,6 @@ export function PainelCliente() {
   // ao abrir: avisa quantos o Joe fechou desde a última visita, e marca como visto
   useEffect(() => {
     window.scrollTo(0, 0); // começa sempre do topo, com a mensagem do Joe à vista
-    if (novos.length) soltarConfete();
     const t = setTimeout(() => { try { localStorage.setItem(VISTO, nowISO()); } catch { /* sem espaço */ } }, 3000);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -65,14 +64,14 @@ export function PainelCliente() {
 
   return (
     <div className="page painel-cliente">
-      <h1 className="pc-ola">Olá{nome ? `, ${nome}` : ''} 👋</h1>
+      <h1 className="pc-ola">Olá{nome ? `, ${nome}` : ''}</h1>
 
       <section className="pc-heroi" style={{ ['--cor' as string]: AGENTS[lider].color }}>
         <div className="pc-heroi-fala">
           <small>{joe ? (alerta ? alerta.titulo : whats ? <><i className="pc-ponto" /> Atendendo o seu WhatsApp</> : AGENTS.joe.name) : nomesCom(plano, false)}</small>
           <h2>{!joe ? (paraAprovar ? (paraAprovar === 1 ? '1 arte espera a sua aprovação' : `${paraAprovar} artes esperam a sua aprovação`) : 'O que vamos criar hoje?')
-            : novos.length ? `Fechei ${novos.length} cliente${novos.length > 1 ? 's' : ''} enquanto você estava fora! 🎉`
-            : fechadosHoje ? `Hoje já fechei ${fechadosHoje} cliente${fechadosHoje > 1 ? 's' : ''}! 💪`
+            : novos.length ? `Fechei ${novos.length} cliente${novos.length > 1 ? 's' : ''} enquanto você estava fora!`
+            : fechadosHoje ? `Hoje já fechei ${fechadosHoje} cliente${fechadosHoje > 1 ? 's' : ''}!`
             : whats ? 'Tudo certo por aqui' : `Estou ${gen('joe', 'pronto', 'pronta')} para começar`}</h2>
           <p>{!joe ? (paraAprovar ? 'Toque para ver como ficaram.' : 'Peça uma arte e eu faço.')
             : novos.length ? `${nomes(novos.slice(0, 3).map((a) => a.nome || 'um cliente'))}${novos.length > 3 ? ` e mais ${novos.length - 3}` : ''}.`
@@ -116,7 +115,7 @@ export function PainelCliente() {
 
       <PrimeirosPassos whats={whats} />
 
-      {jesse && paraAprovar > 0 && joe && <a className="pc-alerta jesse" href="#/agente/mac"><span aria-hidden>🎨</span> <span className="grow">{paraAprovar === 1 ? n('Uma arte da Jesse espera') : n(`${paraAprovar} artes da Jesse esperam`)} a sua aprovação</span><b>Ver</b></a>}
+      {jesse && paraAprovar > 0 && joe && <a className="pc-alerta jesse" href="#/agente/mac"><span aria-hidden><Ic e="🎨" /></span> <span className="grow">{paraAprovar === 1 ? n('Uma arte da Jesse espera') : n(`${paraAprovar} artes da Jesse esperam`)} a sua aprovação</span><b>Ver</b></a>}
 
       {joe && <section className="pc-lista">
         <h2><PartyPopper size={18} />{n(" Clientes que o Joe fechou")}</h2>

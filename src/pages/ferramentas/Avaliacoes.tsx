@@ -1,4 +1,5 @@
 // Avaliações no Google: pedir para quem comprou e responder quem avaliou.
+import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Copy, Download, ExternalLink, Send, Sparkles, X } from 'lucide-react';
@@ -25,11 +26,11 @@ export function AvaliacoesPage() {
     <div className="page fe">
       <HeroiFerramenta id="avaliacoes" titulo={faltam.length ? `${faltam.length} para pedir` : 'Peça para quem comprou'} texto={faltam.length ? 'Um toque e a mensagem já vai pronta.' : 'Quem fechar com você aparece aqui.'} />
       {faltam.length > 0 && <div className="fe-lista">{faltam.slice(0, 30).map((c) => <div key={c.id} className="fe-linha"><span className="grow"><b>{c.contactName}</b><small>{c.interest || 'cliente'}</small></span><a className="btn primary verde" href={waLink(c.phone, pedidoAvaliacao(c.contactName, empresa, linkGoogle))} target="_blank" rel="noreferrer" onClick={() => pedi(c.id)}><Send size={16} /> Pedir</a></div>)}</div>}
-      <button type="button" className="fe-opcao" onClick={() => setLer(true)}><span aria-hidden>💬</span><span className="grow"><b>Responder avaliações</b><small>{aiReady() ? 'Mande o print e eu respondo todas' : 'Boa ou ruim, eu escrevo'}</small></span></button>
+      <button type="button" className="fe-opcao" onClick={() => setLer(true)}><span aria-hidden><Ic e="💬" /></span><span className="grow"><b>Responder avaliações</b><small>{aiReady() ? 'Mande o print e eu respondo todas' : 'Boa ou ruim, eu escrevo'}</small></span></button>
       {avaliacoes.map((a) => <Cartao key={a.id} a={a} />)}
-      <button type="button" className="fe-opcao" onClick={() => setPlaca(true)}><span aria-hidden>🪧</span><span className="grow"><b>Plaquinha do balcão</b><small>Com QR code, pronta para imprimir</small></span></button>
-      <button type="button" className="fe-opcao" onClick={() => setOutro(true)}><span aria-hidden>👤</span><span className="grow"><b>Pedir para outra pessoa</b><small>É só o nome e o WhatsApp</small></span></button>
-      {temNoPlano('joe') && <div className="fe-extra"><span aria-hidden>🤖</span><span className="grow"><b>{AGENTS.joe.name} pede sozinho</b><small>Depois do horário marcado, no WhatsApp</small></span><Switch on={!!joePede} onChange={(v) => setFerramentas({ joePede: v })} label="Pedir sozinho" /></div>}
+      <button type="button" className="fe-opcao" onClick={() => setPlaca(true)}><span aria-hidden><Ic e="🪧" /></span><span className="grow"><b>Plaquinha do balcão</b><small>Com QR code, pronta para imprimir</small></span></button>
+      <button type="button" className="fe-opcao" onClick={() => setOutro(true)}><span aria-hidden><Ic e="👤" /></span><span className="grow"><b>Pedir para outra pessoa</b><small>É só o nome e o WhatsApp</small></span></button>
+      {temNoPlano('joe') && <div className="fe-extra"><span aria-hidden><Ic e="🤖" /></span><span className="grow"><b>{AGENTS.joe.name} pede sozinho</b><small>Depois do horário marcado, no WhatsApp</small></span><Switch on={!!joePede} onChange={(v) => setFerramentas({ joePede: v })} label="Pedir sozinho" /></div>}
       <p className="fe-nota">O Google não deixa dar desconto ou brinde em troca de avaliação. Por isso o pedido é igual para todos. <button type="button" className="pr-link" onClick={() => setLink(true)}>Trocar o link</button></p>
       <Modal open={link} onClose={() => setLink(false)} title="Seu link do Google"><LinkGoogle onPronto={() => setLink(false)} /></Modal>
       {outro && <Outra link={linkGoogle} empresa={empresa} onClose={() => setOutro(false)} />}

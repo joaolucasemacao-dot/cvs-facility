@@ -1,8 +1,8 @@
 // Endereços de site pedidos pelos clientes: conferir o dinheiro, comprar, ligar e conferir se abriu. E o preço e o Pix da revenda.
+import { Ic } from '../../components/Ic';
 import { useState } from 'react';
-import { ChevronRight, Copy, ExternalLink } from 'lucide-react';
+import { Copy, ExternalLink } from 'lucide-react';
 import { Espera } from '../../components/Espera';
-import { soltarConfete } from '../../components/Confete';
 import { Field, Modal, confirmDialog, toast } from '../../components/ui';
 import { cls, money, parseMoneyInput } from '../../lib/util';
 import { cApi } from '../../services/connector';
@@ -14,29 +14,15 @@ type Copiar = (t: string, ok?: string) => void;
 /** número que a documentação do Render dá para o endereço sem www */
 const IP_RENDER = '216.24.57.1';
 
-/** só o que espera por você: dinheiro para conferir e endereço para ligar */
-export function PedidosDeSite({ lista, onde, host, copiar, onMudou }: { lista: ComSite[]; onde: string; host: string; copiar: Copiar; onMudou: () => void | Promise<void> }) {
-  const [abre, setAbre] = useState(''), l = lista.filter((c) => c.ativo && c.site?.dominio && c.site.dominio.estado !== 'noar'), c = lista.find((x) => x.id === abre);
-  if (!l.length && !c?.site?.dominio) return null;
-  return (
-    <>
-      {l.length > 0 && <section className="col mt16" style={{ gap: 9 }}>
-        <h2 className="fe-titulo">Pedidos de site</h2>
-        <div className="fe-lista">{l.map((x) => { const d = x.site!.dominio!; return <button type="button" key={x.id} className="fe-linha" onClick={() => setAbre(x.id)}><span className="fe-mini" aria-hidden>🌐</span><span className="grow"><b>{d.nome}</b><small>{x.nome}: {d.estado === 'pago' ? 'falta comprar e ligar' : d.semPix ? `combinar ${money(d.preco)}` : d.estado === 'pedido' ? 'escolheu, ainda não pagou' : `diz que pagou ${money(d.preco)}`}</small></span><ChevronRight size={18} /></button>; })}</div>
-      </section>}
-      {c?.site?.dominio && <Andamento key={c.id} c={c} onde={onde} host={host} copiar={copiar} onMudou={onMudou} onClose={() => setAbre('')} />}
-    </>
-  );
-}
-
-function Andamento({ c, onde, host, copiar, onMudou, onClose }: { c: ComSite; onde: string; host: string; copiar: Copiar; onMudou: () => void | Promise<void>; onClose: () => void }) {
+/** um pedido de endereço: conferir o dinheiro, comprar, ligar e conferir se abriu */
+export function Andamento({ c, onde, host, copiar, onMudou, onClose }: { c: ComSite; onde: string; host: string; copiar: Copiar; onMudou: () => void | Promise<void>; onClose: () => void }) {
   const d = c.site!.dominio!, [busy, setBusy] = useState(''), [recado, setRecado] = useState('');
   const andar = async (acao: string) => {
     setBusy(acao); setRecado('');
     try {
       const r = await cApi<ComSite & { recado: string }>(`/api/clientes/${c.id}/dominio`, { method: 'POST', body: JSON.stringify({ acao }) });
       setRecado(r.recado); if (acao === 'conferir' && r.site?.dominio?.estado !== 'noar') toast.info(r.recado); await onMudou();
-      if (r.site?.dominio?.estado === 'noar') { soltarConfete(90); toast.ok(`${d.nome} está no ar! O cliente já foi avisado.`); }
+      if (r.site?.dominio?.estado === 'noar') { toast.ok(`${d.nome} está no ar! O cliente já foi avisado.`); }
       if (acao === 'recusar') onClose();
     } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(''); }
   };
@@ -47,7 +33,7 @@ function Andamento({ c, onde, host, copiar, onMudou, onClose }: { c: ComSite; on
         {c.telefone && <a className="btn soft grande" href={`https://wa.me/${c.telefone}?text=${encodeURIComponent(`Olá! Recebi o seu pedido do endereço ${d.nome}.`)}`} target="_blank" rel="noreferrer">Falar com o cliente</a>}</div>
     </Modal>
   );
-  if (d.estado === 'noar') return <Modal open onClose={onClose} title={d.nome} footer={<button className="btn primary verde grande" onClick={onClose}>Pronto</button>}><div className="col" style={{ gap: 14 }}><p className="fe-grande">🎉 Está no ar. O cliente já foi avisado.</p><p>O endereço vale 1 ano. Renove no Registro.br antes de vencer.</p><a className="btn soft grande" href={`https://${d.nome}`} target="_blank" rel="noreferrer"><ExternalLink size={18} /> Abrir o site</a></div></Modal>;
+  if (d.estado === 'noar') return <Modal open onClose={onClose} title={d.nome} footer={<button className="btn primary verde grande" onClick={onClose}>Pronto</button>}><div className="col" style={{ gap: 14 }}><p className="fe-grande">Está no ar. O cliente já foi avisado.</p><p>O endereço vale 1 ano. Renove no Registro.br antes de vencer.</p><a className="btn soft grande" href={`https://${d.nome}`} target="_blank" rel="noreferrer"><ExternalLink size={18} /> Abrir o site</a></div></Modal>;
   return (
     <Modal open onClose={onClose} title={`Ligar ${d.nome}`} footer={busy ? <Espera id="dominio-conferir" segundos={6} texto="Vendo se já abre" /> : <button className="btn primary verde grande" onClick={() => void andar('conferir')}>Conferir se abriu</button>}>
       <ol className="st-passos">
@@ -77,7 +63,7 @@ export function VenderEndereco({ venda, demo, onMudou }: { venda: VendaSite; dem
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
-    <details className={cls('cerebro muse', venda.pix && 'ligado')} open={!!msg || undefined}><summary><span aria-hidden>🌐</span><span className="grow"><b>Endereço de site (.com.br)</b><small>{venda.pix ? `${money(venda.preco)} por ano, direto no seu Pix` : 'Coloque o seu Pix para receber'}</small></span></summary>
+    <details className={cls('cerebro muse', venda.pix && 'ligado')} open={!!msg || undefined}><summary><span aria-hidden><Ic e="🌐" /></span><span className="grow"><b>Endereço de site (.com.br)</b><small>{venda.pix ? `${money(venda.preco)} por ano, direto no seu Pix` : 'Coloque o seu Pix para receber'}</small></span></summary>
       <form className="col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
         <p>O cliente escolhe o endereço e paga no seu Pix. O pedido aparece no alto deste painel e você compra no Registro.br.</p>
         <Field label="Quanto cobrar por ano (R$)"><input className="input" inputMode="decimal" value={v.preco} onChange={(e) => setV({ ...v, preco: e.target.value })} /></Field>

@@ -298,7 +298,7 @@ export function CustomerModal({ open, onClose, initial }: { open: boolean; onClo
       footer={<><button className="btn ghost" onClick={() => onClose()}>Cancelar</button><button className="btn agent" disabled={!ok} onClick={save}>Salvar</button></>}>
       <div className="grid g2">
         <Field label="Nome / Razão social" className="span2"><input className="input" value={f.name} onChange={set('name')} /></Field>
-        <Field label="CPF ou CNPJ" error={f.document && !docOk ? 'Documento inválido — confira os números' : null} help={docOk ? '✓ Documento válido' : undefined}>
+        <Field label="CPF ou CNPJ" error={f.document && !docOk ? 'Documento inválido — confira os números' : null} help={docOk ? 'Documento válido' : undefined}>
           <input className={cls('input', f.document && !docOk && 'invalid')} inputMode="numeric" value={f.document} onChange={set('document')} onBlur={() => docOk && setF({ ...f, document: formatDocument(f.document) })} />
         </Field>
         <Field label="E-mail (para enviar a nota)" error={!emailOk ? 'E-mail inválido' : null}><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>

@@ -1,28 +1,29 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { Ic } from '../components/Ic';
 import { copiarTexto } from '../lib/copiar';
-import { CarrosselDe, Divulgar, EditarResumo, EscolherFerramentas, ResumoEmpresa, type PerfilResumo } from './clientes/Divulgar';
-import { PedidosDeSite, VENDA, VenderEndereco, type SiteDoCliente, type VendaSite } from './clientes/Sites';
-import { FERRAMENTAS, FERRAMENTA_IDS, type FerramentaId } from '../lib/ferramentas';
+import { CarrosselDe, Divulgar, EditarResumo, EscolherFerramentas, type PerfilResumo } from './clientes/Divulgar';
+import { CartaoEmpresa, EsperandoVoce, FichaEmpresa, SaudeServidor, type Saude, type Servidor } from './clientes/Empresas';
+import { Andamento, VENDA, VenderEndereco, type SiteDoCliente, type VendaSite } from './clientes/Sites';
+import { FERRAMENTA_IDS, type FerramentaId } from '../lib/ferramentas';
 import { Espera } from '../components/Espera';
 import { n as nm } from '../lib/nomes';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, ChevronDown, Copy, ExternalLink, Link2, MessageCircle, Plus, QrCode, RefreshCw, Power, Users } from 'lucide-react';
+import { Check, Copy, ExternalLink, Link2, MessageCircle, Plus, Users } from 'lucide-react';
 import { AGENTS, AGENT_ORDER, nomesCom, type AgentId } from '../agents/registry';
-import { soltarConfete } from '../components/Confete';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { testKey } from '../lib/ai';
 import { Empty, Field, Modal, toast, confirmDialog } from '../components/ui';
 import { cApi, connectorConf, refreshConnector } from '../services/connector';
 import { cls } from '../lib/util';
 import { custoUS } from '../lib/consumo';
-import { creditosDe, creditosDoCliente, GASTO_MEDIO, MARGEM_PADRAO, nivelDe, numero, type Saldo } from '../lib/creditos';
+import { creditosDe, creditosDoCliente, GASTO_MEDIO, MARGEM_PADRAO, numero, type Saldo } from '../lib/creditos';
 
 interface Cliente {
   id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
   instalar: string; usuario: string; senha: string; telefone: string; versao: number; revivido?: boolean; custoUS: number; margem: number; extraUS: number; extraMes: string; saldo: Saldo | null; pedido: { em: string; recado: string } | null;
-  ferramentas: FerramentaId[]; perfil: PerfilResumo; site?: SiteDoCliente;
+  ferramentas: FerramentaId[]; perfil: PerfilResumo; site?: SiteDoCliente; saude?: Saude;
   canais: { whatsapp: boolean; instagram: boolean };
   consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
 }
@@ -32,7 +33,7 @@ const gastoMes = (c: Cliente) => c.consumo.porModelo.reduce((a, r) => a + custoU
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const nomeDe = (c: Pick<Cliente, 'agentes'>) => nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)), false);
 const conta = (c: Cliente) => [c.agentes.includes('joe') && 'WhatsApp', c.agentes.includes('mac') && 'Instagram'].filter(Boolean).join(' e ');
-const mensagem = (c: Cliente) => `Olá! O seu aplicativo com ${nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)))} está pronto. 🎉\n\n1) Abra este link no celular:\n${c.instalar}\n\n2) Toque em "Instalar" (no iPhone: abra no Safari › Compartilhar › Adicionar à Tela de Início).\n\n3) Abra o app instalado e entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n4) Conte por áudio como a sua empresa funciona${conta(c) ? ` e conecte o seu ${conta(c)}` : ''}. O app mostra o caminho.`;
+const mensagem = (c: Cliente) => `Olá! O seu aplicativo com ${nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)))} está pronto.\n\n1) Abra este link no celular:\n${c.instalar}\n\n2) Toque em "Instalar" (no iPhone: abra no Safari › Compartilhar › Adicionar à Tela de Início).\n\n3) Abra o app instalado e entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n4) Conte por áudio como a sua empresa funciona${conta(c) ? ` e conecte o seu ${conta(c)}` : ''}. O app mostra o caminho.`;
 /** o que cada agente faz, em poucas palavras, para escolher rápido */
 const FAZ: Record<AgentId, string> = { joe: 'Atende e vende no WhatsApp', mac: 'Cria artes e posts', hamilton: 'Emite notas fiscais', finn: 'Cuida do dinheiro', op: 'Agenda e tarefas', harvey: 'Contratos', sherlock: 'Contratação e equipe' };
 const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'), agentes: ['joe'] }, { nome: nm('Joe + Jesse'), agentes: ['joe', 'mac'] }, { nome: 'Todos', agentes: [...AGENT_ORDER] }];
@@ -127,7 +128,7 @@ function LigarInteligencia({ demo, ondeChave, copiar, onLigada }: { demo: boolea
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
-    <details className="cerebro muse" open><summary><span aria-hidden>🧠</span><span className="grow"><b>Falta só a sua chave do Claude</b><small>Com ela, tudo pensa de verdade. É uma vez só</small></span></summary><div>
+    <details className="cerebro muse"><summary><span aria-hidden><Ic e="🧠" /></span><span className="grow"><b>Falta só a sua chave do Claude</b><small>Com ela, tudo pensa de verdade. É uma vez só</small></span></summary><div>
       <p>Hoje os agentes estão no <b>modo básico</b>: só respondem com o que está na ficha. Com a sua chave do Claude eles pensam de verdade, em todos os clientes.</p>
       <ol>
         <li>Entre em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>, coloque crédito em <b>Billing</b> e crie uma chave.</li>
@@ -163,7 +164,7 @@ function LigarMuse({ onLigado }: { onLigado: () => void }) {
   };
   if (!m) return null;
   return (
-    <details className={cls('cerebro muse', img && 'ligado')} open={!!img || !!msg || m.semCobranca || undefined}><summary><span aria-hidden>🎨</span><span className="grow"><b>Imagens da Jesse (Muse)</b><small>{img ? 'Funcionando' : !m.chave ? 'Falta a chave' : m.semCobranca ? 'Falta o cartão na Meta' : 'Chave guardada. Toque para testar'}</small></span></summary>
+    <details className={cls('cerebro muse', img && 'ligado')} open={!!img || !!msg || m.semCobranca || undefined}><summary><span aria-hidden><Ic e="🎨" /></span><span className="grow"><b>Imagens da Jesse (Muse)</b><small>{img ? 'Funcionando' : !m.chave ? 'Falta a chave' : m.semCobranca ? 'Falta o cartão na Meta' : 'Chave guardada. Toque para testar'}</small></span></summary>
       <div className="col" style={{ gap: 12 }}>
         {img && <img src={img} alt="Imagem criada agora pelo Muse" className="muse-foto" />}
         <p>O Muse é da Meta e não vende pacote de créditos: você cadastra um cartão e paga só o que usar, <b>US$ 0,01 por imagem</b>. Uma conta só serve para todos os seus clientes.</p>
@@ -204,7 +205,7 @@ function LigarGoogle({ demo, ondeChave, copiar }: { demo: boolean; ondeChave?: s
   if (!g) return null;
   const abrir = (href: string, t: string) => <a href={href} target="_blank" rel="noreferrer">{t}</a>;
   return (
-    <details className={cls('cerebro muse', g.pronto && 'ligado')} open={!!msg || undefined}><summary><span aria-hidden>✉️</span><span className="grow"><b>Envio automático pelo Gmail</b><small>{g.pronto ? 'Funcionando para todos os clientes' : 'Falta ligar: leva uns 10 minutos, uma vez só'}</small></span></summary>
+    <details className={cls('cerebro muse', g.pronto && 'ligado')} open={!!msg || undefined}><summary><span aria-hidden><Ic e="✉️" /></span><span className="grow"><b>Envio automático pelo Gmail</b><small>{g.pronto ? 'Funcionando para todos os clientes' : 'Falta ligar: leva uns 10 minutos, uma vez só'}</small></span></summary>
       <div className="col" style={{ gap: 12 }}>
         <p>Com isto, o cliente toca em <b>Entrar com o Google</b> e a prospecção envia todas as mensagens sozinha. O Google não cobra por isso.</p>
         {(!g.pronto || !ok) && <><ol>
@@ -229,7 +230,7 @@ function LigarGoogle({ demo, ondeChave, copiar }: { demo: boolean; ondeChave?: s
 
 export function ClientesPage() {
   const [lista, setLista] = useState<Cliente[] | null>(null);
-  const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite } | null>(null);
+  const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite; servidor?: Servidor | null } | null>(null);
   const [erro, setErro] = useState('');
   const [novo, setNovo] = useState(false);
   const [nome, setNome] = useState('');
@@ -237,7 +238,7 @@ export function ClientesPage() {
   const [telefone, setTelefone] = useState('');
   const [demora, setDemora] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [abertos, setAbertos] = useState<string[]>([]);
+  const [ficha, setFicha] = useState(''), [dominio, setDominio] = useState(''), [busca, setBusca] = useState(''), [viagem, setViagem] = useState(0);
   const [agentes, setAgentes] = useState<AgentId[]>(['joe']);
   const [ferr, setFerr] = useState<FerramentaId[]>([...FERRAMENTA_IDS]);
   const [resumo, setResumo] = useState<Cliente | null>(null), [carr, setCarr] = useState<Cliente | null>(null);
@@ -248,7 +249,7 @@ export function ClientesPage() {
   const [usMais, setUsMais] = useState('5');
   const abrirEdicao = (c: Cliente) => { setEditar({ ...c }); setUsEd(c.custoUS ? String(c.custoUS).replace('.', ',') : ''); };
   const darMais = async (c: Cliente, valor: number) => {
-    try { if (demo) await carregar(); await cApi(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: valor }) }); await carregar(); setMais(null); if (valor) { toast.ok(`${c.nome} recebeu mais ${numero(creditosDoCliente(valor, c.margem))} créditos.`); soltarConfete(50); } } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+    try { if (demo) await carregar(); await cApi(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: valor }) }); await carregar(); setMais(null); if (valor) { toast.ok(`${c.nome} recebeu mais ${numero(creditosDoCliente(valor, c.margem))} créditos.`); } } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
   };
   const [editar, setEditar] = useState<Cliente | null>(null);
   const [qr, setQr] = useState<Cliente | null>(null);
@@ -256,7 +257,7 @@ export function ClientesPage() {
 
   const carregar = async () => {
     try {
-      let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite }>('/api/clientes');
+      let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite; servidor?: Servidor | null }>('/api/clientes');
       if (r.demo) {
         const sumiram = lembrados().filter((x) => x.senha && !r.clientes.some((c) => c.id === x.id && !c.revivido));
         const k = localStorage.getItem(CHAVE);
@@ -266,15 +267,19 @@ export function ClientesPage() {
         lembrar(r.clientes);
       }
       setDemo(!!r.demo);
-      setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico, ondeChave: r.ondeChave, ondeSite: r.ondeSite, host: r.host, venda: r.venda }); setErro(''); }
+      setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico, ondeChave: r.ondeChave, ondeSite: r.ondeSite, host: r.host, venda: r.venda, servidor: r.servidor }); setErro('');
+      const t0 = performance.now(); void cApi('/api/health').then(() => setViagem(performance.now() - t0)).catch(() => undefined); }
     catch (e) { setErro(e instanceof Error ? e.message : String(e)); setLista([]); }
   };
   useEffect(() => {
     if (!connectorConf()) return;
     const t = setTimeout(() => setDemora(true), 4000);
     void carregar().finally(() => clearTimeout(t));
-    return () => clearTimeout(t);
-  }, []);
+    // aberto na mesa, o painel se atualiza sozinho
+    const de = setInterval(() => { if (!document.hidden) void carregar(); }, 60_000), volta = () => { if (!document.hidden) void carregar(); };
+    document.addEventListener('visibilitychange', volta);
+    return () => { clearTimeout(t); clearInterval(de); document.removeEventListener('visibilitychange', volta); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!connectorConf()) return (
     <div className="page"><div className="topbar"><div><h1>Clientes</h1></div></div>
@@ -291,80 +296,53 @@ export function ClientesPage() {
       setNovo(false); setNome(''); setUsuario(''); setTelefone(''); setAgentes(['joe']); setFerr([...FERRAMENTA_IDS]); setUs('20'); setMargem(MARGEM_PADRAO);
       await carregar();
       setQr(c);
-      soltarConfete(80);
+     
     } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
-  const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome' | 'telefone' | 'custoUS' | 'margem' | 'ferramentas'>>): Promise<boolean> => {
+  const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome' | 'telefone' | 'custoUS' | 'margem' | 'ferramentas'>>, ok = 'Salvo. Já vale no app do cliente.'): Promise<boolean> => {
     try {
       if (demo) await carregar(); // se o servidor grátis dormiu, os clientes voltam antes de mudar
-      await cApi(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify(p) }); await carregar(); toast.ok('Salvo. Vale na hora no app do cliente.'); return true;
+      await cApi(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify(p) }); await carregar(); toast.ok(ok); return true;
     } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); return false; }
+  };
+  const senhaNova = async (c: Cliente) => {
+    if (!await confirmDialog('Gerar uma senha nova? A antiga para de funcionar e os aparelhos pedem para entrar de novo. Os dados continuam.')) return;
+    try { if (demo) await carregar(); const x = await cApi<Cliente>(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); setQr(x); toast.ok('Senha nova pronta. Envie para o cliente.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
   };
   const copiar = async (t: string, ok = 'Link copiado.') => { try { await copiarTexto(t); toast.ok(ok); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
 
+  const ligar = async (c: Cliente, v: boolean) => {
+    if (!v && !await confirmDialog(`Desativar ${c.nome}? O app, o Joe e o site dela param agora. Os dados ficam guardados e você religa quando quiser.`, { danger: true, okLabel: 'Desativar' })) return;
+    if (await salvar(c, { ativo: v }, v ? `${c.nome} voltou a funcionar.` : `${c.nome} foi desativada.`)) setFicha('');
+  };
+  const liso = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const mostradas = (lista ?? []).filter((c) => !busca.trim() || liso(`${c.nome} ${c.empresa} ${c.perfil.faz} ${c.perfil.cidade}`).includes(liso(busca.trim()))).sort((a, b) => Number(b.ativo) - Number(a.ativo));
+  const aberta = lista?.find((c) => c.id === ficha), comDominio = lista?.find((c) => c.id === dominio);
   const ativos = (lista ?? []).filter((c) => c.ativo);
-  const gastoTotal = ativos.reduce((t, c) => t + gastoMes(c) * cotacao(), 0);
+  const gastoTotal = (lista ?? []).reduce((t, c) => t + gastoMes(c) * cotacao(), 0);
   return (
     <div className="page painel-vendas">
-      <section className="pv-topo">
-        <div className="grow" style={{ minWidth: 0 }}>
-          <h1>Seus clientes</h1>
-          <p>Escolha o que cada cliente pagou. O link, o usuário e a senha saem na hora.</p>
-          <button className="btn white" onClick={() => setNovo(true)}><Plus size={18} /> Criar app de um cliente</button>
-        </div>
-        <div className="pilha grande" aria-hidden>{(['joe', 'mac', 'hamilton'] as AgentId[]).map((a) => <span key={a}><AgentAvatar id={a} size={72} light /></span>)}</div>
-      </section>
-      {!!lista?.length && <div className="pc-numeros">
-        <div><span className="pc-emoji">🤝</span><span className="pc-n">{ativos.length}</span><span>clientes ativos</span></div>
-        <div><span className="pc-emoji">📲</span><span className="pc-n">{ativos.filter((c) => c.canais.whatsapp).length}</span><span>com WhatsApp ligado</span></div>
-        <div><span className="pc-emoji">🧠</span><span className="pc-n pv-dinheiro">{brl(gastoTotal)}</span><span>gasto de IA no mês</span></div>
-      </div>}
-      {info && (info.ia
-        ? <div className="cerebro ligado"><span aria-hidden>🧠</span><div className="grow"><b>Inteligência ligada</b><p>Os agentes de todos os seus clientes já pensam e respondem com a sua conta do Claude.</p></div></div>
-        : <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />)}
-      {!!lista?.length && info && <PedidosDeSite lista={lista} onde={info.ondeSite ?? ''} host={info.host ?? ''} copiar={(t, ok) => void copiar(t, ok)} onMudou={carregar} />}
-      {!!lista?.length && <Divulgar demo={demo} lista={lista} onMudou={() => void carregar()} />}
-      {demo && <details className="pv-aviso"><summary>🧪 Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto e as conversas são apagadas. Os acessos deste painel voltam sozinhos quando você o abre. Para entregar a clientes de verdade, use o plano pago do Render.</p></details>}
-      {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
-      {erro && <div className="banner bad mt8">{erro}</div>}
-      {lista === null ? <div className="col mt24" style={{ alignItems: 'center', gap: 10 }}><Espera key={String(demora)} id={demora ? 'acordar' : 'clientes'} segundos={demora ? 50 : 3} texto={demora ? 'Acordando o servidor' : 'Abrindo os seus clientes'} />{demora && <p className="small text2" style={{ textAlign: 'center' }}>Isso só acontece na primeira vez do dia.</p>}</div> : !lista.length ? (
-        <Empty icon={<Users size={24} />} title="Nenhum cliente ainda" text="Crie o primeiro: escolha o que ele pagou e o link sai na hora." action={<button className="btn primary" onClick={() => setNovo(true)}>Criar cliente</button>} />
-      ) : (
-        <div className="col mt16" style={{ gap: 12 }}>
-          {lista.map((c) => (
-            <article key={c.id} className={cls('pv-cliente', !c.ativo && 'pausado')}>
-              <div className="row pv-cab" style={{ gap: 12 }}>
-                <div className="pilha">{AGENT_ORDER.filter((a) => c.agentes.includes(a)).slice(0, 4).map((a) => <span key={a} title={AGENTS[a].name}><AgentAvatar id={a} size={44} /></span>)}</div>
-                <div className="grow" style={{ minWidth: 0 }}><h2 className="ellipsis">{c.nome}</h2><span className="small text2">{nomeDe(c)}</span></div>
-                <span className={cls('chip', c.ativo ? 'good' : 'bad')}>{c.ativo ? 'ativo' : 'suspenso'}</span>
-              </div>
-              <ResumoEmpresa c={c} onEditar={() => setResumo(c)} />
-              {c.ativo && c.pedido && <div className="cr-pedido"><span aria-hidden>📨</span><span className="grow"><b>Pediu mais créditos</b>{c.pedido.recado && <small>“{c.pedido.recado}”</small>}</span><button className="btn primary verde sm" onClick={() => { setUsMais('5'); setMais(c); }}>Ver</button></div>}
-              {c.ativo && c.saldo && <button type="button" className={cls('cr-mini', nivelDe(c.saldo))} onClick={() => { setUsMais('5'); setMais(c); }}><span className="cr-raio" aria-hidden>⚡</span><span className="grow"><b>{numero(c.saldo.restam)} de {numero(c.saldo.total)} créditos</b><span className="wa-medidor"><span style={{ width: `${Math.max(2, (c.saldo.restam / c.saldo.total) * 100)}%` }} /></span></span><em>Dar mais</em></button>}
-              {c.ativo && <>
-                <div className="pv-botoes">
-                  <a className="btn primary verde" href={zap(c)} target="_blank" rel="noreferrer"><MessageCircle size={17} /> Enviar acesso</a>
-                  <button className="btn soft" onClick={() => setCarr(c)}>🎠 Carrossel</button>
-                </div>
-              </>}
-              <button type="button" className="pv-mais" aria-expanded={abertos.includes(c.id)} onClick={() => setAbertos((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))}><span>{c.canais.whatsapp ? '🟢 WhatsApp ligado' : c.agentes.includes('joe') ? '⚪ WhatsApp ainda não ligado' : `${c.consumo.chamadas} respostas no mês`} · {brl(gastoMes(c) * cotacao())} de IA</span><ChevronDown size={18} className={cls(abertos.includes(c.id) && 'virado')} /></button>
-              {abertos.includes(c.id) && <div className="col" style={{ gap: 12 }}>
-                <p className="small text2">{c.consumo.chamadas} respostas e {c.conversas} conversas neste mês.{c.empresa && c.empresa !== c.nome ? ` No app: ${c.empresa}.` : ''}{c.agentes.includes('mac') ? ` Instagram ${c.canais.instagram ? 'ligado' : 'ainda não ligado'}.` : ''}{` Gasto real: ${brl(gastoMes(c) * cotacao())}.`}</p>
-                {c.site?.dominio?.estado === 'noar' && <p className="small text2">🌐 Site em <a href={`https://${c.site.dominio.nome}`} target="_blank" rel="noreferrer">{c.site.dominio.nome}</a>.</p>}
-                {c.ferramentas.length > 0 && <p className="small text2">Ferramentas: {FERRAMENTAS.filter((f) => c.ferramentas.includes(f.id)).map((f) => `${f.emoji} ${f.nome}`).join(', ')}.</p>}
-                <div className="row wrap" style={{ gap: 8 }}>
-                  {c.ativo && <button className="btn ghost sm" onClick={() => setQr(c)}><QrCode size={14} /> Link e senha</button>}
-                  <button className="btn ghost sm" onClick={() => abrirEdicao(c)}><Users size={14} /> Editar cliente</button>
-                  {c.ativo && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Gerar uma senha nova? A senha antiga para de funcionar e os aparelhos do cliente pedem para entrar de novo (os dados dele continuam).')) { try { if (demo) await carregar(); const novoAcesso = await cApi<Cliente>(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); setQr(novoAcesso); toast.ok('Senha nova gerada. Envie para o cliente.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } } }}><RefreshCw size={14} /> Senha nova</button>}
-                  <button className="btn ghost sm" onClick={async () => { if (c.ativo ? await confirmDialog(`Suspender ${c.nome}? O app dele para de funcionar até você reativar (os dados ficam guardados).`) : true) await salvar(c, { ativo: !c.ativo }); }}><Power size={14} /> {c.ativo ? 'Suspender' : 'Reativar'}</button>
-                </div>
-              </div>}
-            </article>
-          ))}
-        </div>
-      )}
+      <header className="pe-topo"><div className="grow"><h1>Suas empresas</h1><p>{lista?.length ? `${ativos.length} ${ativos.length === 1 ? 'ativa' : 'ativas'} · ${brl(gastoTotal)} de custo no mês` : 'Escolha o que cada uma pagou e o acesso sai na hora.'}</p></div><button className="btn primary verde" onClick={() => setNovo(true)}><Plus size={18} /> Nova</button></header>
+      {erro && <div className="banner bad">{erro}</div>}
+      {info && !info.ia && <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />}
+      {lista === null ? <div className="col mt24" style={{ alignItems: 'center', gap: 10 }}><Espera key={String(demora)} id={demora ? 'acordar' : 'clientes'} segundos={demora ? 50 : 3} texto={demora ? 'Acordando o servidor' : 'Abrindo as suas empresas'} />{demora && <p className="small text2" style={{ textAlign: 'center' }}>Isso só acontece na primeira vez do dia.</p>}</div> : !lista.length ? (
+        !erro && <Empty icon={<Users size={24} />} title="Nenhuma empresa ainda" text="Crie a primeira: escolha o que ela pagou e o link sai na hora." action={<button className="btn primary verde" onClick={() => setNovo(true)}>Criar empresa</button>} />
+      ) : <>
+        <EsperandoVoce lista={lista} onAbrir={(id, acao) => { const c = lista.find((x) => x.id === id)!; if (acao === 'creditos') { setUsMais('5'); setMais(c); } else if (acao === 'dominio') setDominio(id); else setFicha(id); }} />
+        {info && <SaudeServidor s={info.servidor} ia={info.ia} lista={ativos} viagem={viagem} />}
+        <section aria-label="Empresas"><h2 className="fe-titulo">Empresas</h2>
+          {lista.length > 5 && <input className="input grande" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar uma empresa" aria-label="Procurar uma empresa" style={{ marginBottom: 12 }} />}
+          <div className="ce-lista">{mostradas.map((c) => <CartaoEmpresa key={c.id} c={c} onAbrir={() => setFicha(c.id)} onLigar={(v) => void ligar(c, v)} />)}</div>
+          {!mostradas.length && <p className="fe-nota">Nenhuma empresa com esse nome.</p>}
+        </section>
+        <Divulgar demo={demo} lista={lista} onMudou={() => void carregar()} />
+      </>}
+      {aberta && !resumo && !carr && !editar && !mais && !qr && !dominio && <FichaEmpresa c={aberta} gasto={brl(gastoMes(aberta) * cotacao())} zap={zap(aberta)} onClose={() => setFicha('')} on={{ creditos: () => { if (!aberta.saldo) return abrirEdicao(aberta); setUsMais('5'); setMais(aberta); }, carrossel: () => setCarr(aberta), editar: () => abrirEdicao(aberta), resumo: () => setResumo(aberta), acesso: () => setQr(aberta), dominio: () => setDominio(aberta.id), ligar: (v) => void ligar(aberta, v) }} />}
+      {comDominio?.site?.dominio && info && <Andamento key={comDominio.id} c={comDominio} onde={info.ondeSite ?? ''} host={info.host ?? ''} copiar={(t, ok) => void copiar(t, ok)} onMudou={carregar} onClose={() => setDominio('')} />}
 
       {info && <section className="col mt24" style={{ gap: 12 }}><h2 className="fe-titulo">Suas ligações</h2>
+        {demo && <details className="pv-aviso"><summary>Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto, as conversas são apagadas e uma empresa desativada só volta a ficar bloqueada quando você abre este painel. Para clientes de verdade, use o plano pago do Render.</p></details>}
+        {!info.publico && <div className="banner">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático.</div>}
         {info.venda && <VenderEndereco key={info.venda.pix + info.venda.preco} venda={info.venda} demo={demo} onMudou={carregar} />}
         <LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
         <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />
@@ -372,7 +350,7 @@ export function ClientesPage() {
       {resumo && <EditarResumo c={resumo} onClose={() => setResumo(null)} onSalvo={() => { setResumo(null); void carregar(); }} />}
       {carr && <CarrosselDe key={carr.id} c={carr} onClose={() => setCarr(null)} onEditar={() => { setResumo(carr); setCarr(null); }} />}
 
-      <Modal open={novo} onClose={() => setNovo(false)} title="Criar app de um cliente"
+      <Modal open={novo} onClose={() => setNovo(false)} title="Nova empresa"
         footer={<><button className="btn ghost" onClick={() => setNovo(false)}>Cancelar</button><button className="btn primary" disabled={busy} onClick={criar}>{busy ? <Espera id="gerar-link" segundos={3} texto="Gerando" curto /> : <><Link2 size={16} /> Gerar link e senha</>}</button></>}>
         <div className="pv-passo"><span>1</span><b>Quem é o cliente?</b></div>
         <input className="input" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Pizzaria do Zé" aria-label="Nome do cliente" autoFocus />
@@ -390,7 +368,7 @@ export function ClientesPage() {
         <p className="xsmall muted mt8">A senha é criada sozinha, fácil de ditar por telefone.</p>
       </Modal>
 
-      <Modal open={!!editar} onClose={() => setEditar(null)} title="Editar cliente"
+      <Modal open={!!editar} onClose={() => setEditar(null)} title="Mudar plano"
         footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.nome.trim()) return toast.err('Dê um nome ao cliente.'); if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); if (await salvar(editar, { nome: editar.nome.trim(), telefone: editar.telefone, ferramentas: editar.ferramentas, agentes: editar.agentes, custoUS: lerUS(usEd), margem: editar.margem })) setEditar(null); }}>Salvar</button></>}>
         {editar && <Field label="Nome do cliente"><input className="input" value={editar.nome} onChange={(e) => setEditar({ ...editar, nome: e.target.value })} /></Field>}
         {editar && <Field label="WhatsApp do cliente (opcional)"><input className="input" type="tel" inputMode="tel" value={mostrarTel(editar.telefone)} placeholder="(13) 99999-0000" onChange={(e) => setEditar({ ...editar, telefone: e.target.value })} /></Field>}
@@ -402,7 +380,7 @@ export function ClientesPage() {
       <Modal open={!!mais} onClose={() => setMais(null)} title={`Mais créditos para ${mais?.nome ?? ''}`}
         footer={<>{mais?.pedido ? <button className="btn ghost" onClick={() => mais && void darMais(mais, 0)}>Agora não</button> : <button className="btn ghost" onClick={() => setMais(null)}>Cancelar</button>}<button className="btn primary verde" disabled={!lerUS(usMais)} onClick={() => mais && void darMais(mais, lerUS(usMais))}>Dar {numero(creditosDoCliente(lerUS(usMais), mais?.margem))}</button></>}>
         {mais && <div className="col" style={{ gap: 14 }}>
-          {mais.saldo && <p className="text2">{mais.saldo.restam ? `Ainda tem ${numero(mais.saldo.restam)} de ${numero(mais.saldo.total)}.` : 'Os créditos acabaram.'} O extra vale só neste mês. Para mudar todo mês, use Editar cliente.</p>}
+          {mais.saldo && <p className="text2">{mais.saldo.restam ? `Ainda tem ${numero(mais.saldo.restam)} de ${numero(mais.saldo.total)}.` : 'Os créditos acabaram.'} O extra vale só neste mês. Para mudar todo mês, use Mudar plano.</p>}
           <div className="row wrap" style={{ gap: 8 }}>{['2', '5', '10', '20'].map((x) => <button type="button" key={x} className={cls('chip combo', usMais === x && 'sim')} onClick={() => setUsMais(x)}>US$ {x}</button>)}</div>
           <label className="cr-campo"><span>US$</span><input inputMode="decimal" value={usMais} onChange={(e) => setUsMais(e.target.value.replace(/[^\d.,]/g, ''))} aria-label="Valor extra em dólar" /><small>= {numero(creditosDoCliente(lerUS(usMais), mais?.margem))} créditos para o cliente</small></label>
         </div>}
@@ -411,9 +389,10 @@ export function ClientesPage() {
       <Modal open={!!qr} onClose={() => setQr(null)} title={`App de ${qr?.nome ?? ''}`}
         footer={<><button className="btn ghost" onClick={() => qr && copiar(mensagem(qr), 'Mensagem copiada.')}><Copy size={14} /> Copiar tudo</button>{qr && <a className="btn primary verde" href={zap(qr)} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Enviar pelo WhatsApp</a>}</>}>
         {qr && <div className="col" style={{ gap: 14 }}>
-          <div className="row" style={{ gap: 12 }}><div className="pilha">{AGENT_ORDER.filter((a) => qr.agentes.includes(a)).slice(0, 4).map((a) => <span key={a}><AgentAvatar id={a} size={48} /></span>)}</div><div><b>Pronto para enviar! 🎉</b><div className="small text2">{nomeDe(qr)}</div></div></div>
+          <div className="row" style={{ gap: 12 }}><div className="pilha">{AGENT_ORDER.filter((a) => qr.agentes.includes(a)).slice(0, 4).map((a) => <span key={a}><AgentAvatar id={a} size={48} /></span>)}</div><div><b>Pronto para enviar!</b><div className="small text2">{nomeDe(qr)}</div></div></div>
           <Acesso c={qr} copiar={(t, ok) => void copiar(t, ok)} />
           <a className="btn soft" style={{ justifyContent: 'center' }} href={qr.instalar} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Abrir como o cliente vê</a>
+          <button type="button" className="pr-link" onClick={() => void senhaNova(qr)}>Gerar senha nova</button>
           <details className="wa-mais"><summary>Mostrar QR code</summary><div className="mt12"><Qr texto={qr.instalar} /></div></details>
         </div>}
       </Modal>

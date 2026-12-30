@@ -2,12 +2,16 @@
 
 - **O celular é o maior foco, sempre.** Toda tela nasce para 360 px de largura e só depois ganha versão de computador. Antes de entregar, veja a tela em 369×640 e 390×844, sem rolagem lateral, sem texto cortado e com alvos de toque de 40 px ou mais.
 - Público leigo. Português simples, frases curtas, uma decisão por tela, o próximo passo em destaque, tudo o que der já vem preenchido.
-- Visual no espírito do Duolingo (botões com base, cartões com contorno, personagens, animação leve), **sem XP, níveis, medalhas ou missões**.
+- Visual sério e bonito: fundo branco, linhas finas de 1px, cantos de 12 a 16px, azul-escuro `#0f1b2d` e verde `--verde`, sem sombra dura, sem confete. Ícones finos do `lucide-react` (`<Ic e="…" />` troca o emoji dos dados pelo desenho), **nunca emoji na tela**. Sem XP, níveis, medalhas ou missões. O celular fica mais bonito que o notebook.
 - **Toda espera mostra uma estimativa de tempo.** Use `<Espera>` (`src/components/Espera.tsx`), que aprende o tempo real. Espera longa vira uma ceninha com números reais, nunca só "carregando".
-- O cliente da revenda só vê os agentes que contratou (`planoCliente()` / `temNoPlano()`), inclusive nas ilustrações. Única exceção: o Sherlock é o rosto da Prospecção em todos os planos.
+- O cliente da revenda só vê os agentes que contratou (`planoCliente()` / `temNoPlano()`), inclusive nas ilustrações. Exceções (`ROSTO_FIXO`): Sherlock na Prospecção e na Cibersegurança, Milton em Cortar gastos, Lex em Avaliações.
 - Nunca mostre nome de ícone como texto. Emoji de verdade ou nada.
 - Agentes entregam só o que foi pedido, em poucas frases. Nada inventado.
-- Sherlock da Prospecção: em 3D (`public/sherlock`, tocado por `src/components/SherlockVivo.tsx`). Durante a busca ele anda sem parar; só para um instante para comemorar quando acha.
+- Sherlock da Prospecção: desenho 2D andando em uma linha só, com a lupa (`src/components/SherlockAnda.tsx`). Sem cenário e sem 3D. Anda sem parar durante a busca.
+- Joe: profissional, no máximo 2 frases por mensagem, responde só o que perguntaram (`respostaCurta` em `src/lib/limites.ts` garante). Rápido: junta as mensagens por 1,2 s.
+- Prospecção: no máximo 2 contatos por empresa, alternando (`src/lib/umaPorEmpresa.ts`); a cidade é entendida mesmo com erro (`server/cidades.ts`).
+- Cibersegurança: site dos outros recebe só a verificação do que é público. `/admin`, `/.env` e parecidos só depois da prova de dono (código no site). Só leitura, nunca explora falha, nunca guarda nem mostra o segredo achado.
+- Desativar uma empresa no painel para tudo: app, API, Joe, IA e site.
 - Envio da prospecção: "Entrar com o Google" (`server/google.ts`, só a permissão de enviar) e um botão que aprova e envia todas. Ver uma por uma é opcional. A senha de app (SMTP) é o segundo caminho, porque servidor grátis bloqueia.
 - Prospecção: só e-mails publicados pela própria empresa ou uma lista de quem já conhece o cliente. Toda mensagem leva identificação e a saída ("sair"). Limite de 40 por dia. O e-mail é detalhado e profissional, montado com o que a empresa contou no começo (`src/lib/prospeccao.ts`).
 - Ferramentas do cliente (`src/lib/ferramentas.ts`): a revenda escolhe em Clientes. Tela nova só abre com `temFerramenta()`. Tudo funciona sem IA e melhora com ela.

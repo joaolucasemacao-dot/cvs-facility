@@ -152,8 +152,9 @@ test('Gmail de negócios, lista colada e cidade que não existe', async () => {
     assert.deepEqual(g.contatos.map((c) => c.email), ['so@gmail.com']);
     const l = await fim((await nova({ tipo: 'lista', lista: 'Ana, ana@gmail.com\nBeto, beto@morto.com.br' })).id);
     assert.deepEqual(l.contatos.map((c) => [c.nome, c.chance]), [['Ana', 'boa'], ['Beto', 'fora']]);
-    const n = await fim((await nova({ tipo: 'empresa', alvo: 'Hotéis e pousadas', cidade: 'Nada', quantos: 5 })).id);
-    assert.equal(n.etapa, 'erro'); assert.match(n.recado, /Não achei a cidade/);
+    const n = await nova({ tipo: 'empresa', alvo: 'Hotéis e pousadas', cidade: 'Nada xqzwk', quantos: 5 }) as unknown as { mensagem: string };
+    assert.match(n.mensagem, /Não achei a cidade/);
+    assert.deepEqual(await (await s.api('/api/prospeccao/cidades?q=s%C3%A3o%20jose%20dos%20canpos')).json(), { certeza: 'certa', lista: ['São José dos Campos, SP'] });
   } finally { await s.close(); }
 });
 
@@ -182,15 +183,22 @@ test('com a IA: acha sites na internet, lê o e-mail no próprio site e escreve 
   } finally { await s.close(); }
 });
 
-test('cidade pequena: primeiro as empresas da cidade pedida, depois as vizinhas com a distância', async () => {
+test('fica na cidade pedida, mesmo escrita errado; as vizinhas só entram quando a pessoa pede', async () => {
   const visitados: string[] = [], base = mundo(visitados);
   const de = (nome: string, lat: number) => ({ ...el(nome, '', `contato@${nome.toLowerCase()}.com.br`), lat, lon: -46.35 });
-  const s = await start({}, (c) => (c.url.includes('overpass') ? json({ elements: [de('Longe', -23.55), de('Vizinha', -23.75), de('Daqui', -23.95)] }) : base(c)));
+  const s = await start({}, (c) => (c.url.includes('overpass') ? json({ elements: [de('Longe', -23.55), de('Vizinha', -23.75), de('Daqui', -23.95)] }) : c.url.includes('nominatim') ? json([{ boundingbox: ['-24', '-23.9', '-46.4', '-46.3'], geojson: { type: 'Polygon', coordinates: [[[-46.4, -24], [-46.3, -24], [-46.3, -23.9], [-46.4, -23.9], [-46.4, -24]]] } }]) : base(c)));
   try {
     rede.lidos.clear();
-    let b = await (await s.api('/api/prospeccao', { method: 'POST', body: JSON.stringify({ tipo: 'empresa', alvo: 'Escolas e cursos', cidade: 'Santos, SP', quantos: 10 }) })).json();
-    for (let i = 0; i < 60 && !['prontos', 'erro'].includes(b.etapa); i++) { await new Promise((r) => setTimeout(r, 50)); b = await (await s.api(`/api/prospeccao/${b.id}`)).json(); }
-    assert.deepEqual(b.contatos.map((c: { nome: string; km?: number }) => [c.nome, c.km]), [['Daqui', undefined], ['Vizinha', 22], ['Longe', 44]]);
+    const buscar = async (x: Record<string, unknown>) => {
+      let b = await (await s.api('/api/prospeccao', { method: 'POST', body: JSON.stringify({ tipo: 'empresa', alvo: 'Escolas e cursos', cidade: 'samtos', quantos: 10, ...x }) })).json();
+      for (let i = 0; i < 60 && !['prontos', 'erro'].includes(b.etapa); i++) { await new Promise((r) => setTimeout(r, 50)); b = await (await s.api(`/api/prospeccao/${b.id}`)).json(); }
+      return b;
+    };
+    const so = await buscar({});
+    assert.equal(so.cidade, 'Santos, SP'); assert.equal(so.poucos, true, 'achou pouco: oferece as vizinhas');
+    assert.deepEqual(so.contatos.map((c: { nome: string }) => c.nome), ['Daqui']);
+    const todas = await buscar({ vizinhas: true });
+    assert.deepEqual(todas.contatos.map((c: { nome: string }) => c.nome), ['Daqui', 'Vizinha', 'Longe']); assert.ok(todas.contatos[2].km > todas.contatos[1].km);
   } finally { rede.lidos.clear(); await s.close(); }
 });
 

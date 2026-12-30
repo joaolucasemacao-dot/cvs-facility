@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { n } from '../lib/nomes';
 import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2, Sparkles, Wrench } from 'lucide-react';
 import { FERRAMENTAS, type FerramentaId } from '../lib/ferramentas';
@@ -28,6 +29,7 @@ const COMO: Record<FerramentaId, string> = {
   gastos: 'Mande o extrato do banco (PDF, foto, OFX ou CSV). Aparece o que dá para cortar, com o pedido pronto para copiar.',
   avaliacoes: 'Cole o link do Google uma vez. Depois peça avaliações, mande o print para receber as respostas e imprima a plaquinha.',
   vitrine: 'Toque em Criar meu site e veja como ficou. Peça mudanças falando, coloque no ar e, se quiser, peça um endereço .com.br.',
+  seguranca: 'Escreva o endereço de um site. O Sherlock mostra o que está errado, o risco e como arrumar, com a mensagem pronta para o técnico.',
   resultado: 'Veja quem fechou, as visitas no site, o que você cortou e as horas que ganhou no mês.',
 };
 
@@ -95,7 +97,7 @@ export function Manual() {
           ]} color="#8B5CF6" />
         </Section>}
         {ferramentas.length > 0 && <Section icon={<Wrench size={18} />} title="Suas ferramentas">
-          <div className="fe-lista">{ferramentas.map((f) => <a key={f.id} href={`#${f.rota}`} className="fe-linha" style={{ textDecoration: 'none', color: 'inherit' }}><span className="fe-mini" aria-hidden style={{ background: `${f.cor}16` }}>{f.emoji}</span><span className="grow" style={{ minWidth: 0 }}><b>{f.nome}</b><small>{COMO[f.id]}</small></span></a>)}</div>
+          <div className="fe-lista">{ferramentas.map((f) => <a key={f.id} href={`#${f.rota}`} className="fe-linha" style={{ textDecoration: 'none', color: 'inherit' }}><span className="fe-mini" aria-hidden style={{ background: `${f.cor}16` }}><Ic e={f.emoji} /></span><span className="grow" style={{ minWidth: 0 }}><b>{f.nome}</b><small>{COMO[f.id]}</small></span></a>)}</div>
         </Section>}
         <Section icon={<Volume2 size={18} />} title="Vozes dos agentes">
           <p className="small text2">{n("Cada agente tem a sua voz. No computador, na primeira vez o app baixa cerca de 110 MB e depois fala sem custo. No celular, usa a voz do próprio celular, quando você toca em ouvir.")}</p>

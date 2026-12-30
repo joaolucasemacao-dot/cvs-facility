@@ -310,10 +310,10 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
           <div className="row" style={{ gap: 8 }}><KeyRound size={18} color={color} /><b>Cole aqui</b></div>
           {def.fields.map((f) => {
             const srv = noServidor(f.servidor);
-            const guardada = srv?.definida ? (srv.valor ? `Guardado no servidor: ${srv.valor}` : `✓ Guardada no servidor${srv.fim ? ` (termina em …${srv.fim})` : ''}. Para trocar, cole a nova.`) : null;
+            const guardada = srv?.definida ? (srv.valor ? `Guardado no servidor: ${srv.valor}` : `Guardada no servidor${srv.fim ? ` (termina em …${srv.fim})` : ''}. Para trocar, cole a nova.`) : null;
             const travado = foraDoAlcance || precisaServidor;
             return (
-              <Field key={f.key} label={<>{f.label}{f.required && !srv?.definida ? ' *' : ''}</>} help={guardada ?? <>{f.ondeAchar && <span className="onde-achar">📍 Onde achar: {f.ondeAchar}</span>}{f.help}</>}>
+              <Field key={f.key} label={<>{f.label}{f.required && !srv?.definida ? ' *' : ''}</>} help={guardada ?? <>{f.ondeAchar && <span className="onde-achar">Onde achar: {f.ondeAchar}</span>}{f.help}</>}>
                 {f.options ? (
                   <select className="select" value={fields[f.key] ?? srv?.valor ?? ''} disabled={travado} onChange={(e) => setFields({ ...fields, [f.key]: e.target.value })}>
                     <option value="">Selecione…</option>
@@ -329,7 +329,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
             );
           })}
           {def.id === 'connector' && s.servidor && <p className="xsmall muted">Conectado. Para trocar de servidor, cole o novo endereço e a nova senha.</p>}
-          {def.id === 'claude' && chaveLocal && <p className="xsmall muted">✓ Já tem uma chave guardada neste aparelho (termina em …{chaveLocal.slice(-4)}). Para trocar, cole a nova.</p>}
+          {def.id === 'claude' && chaveLocal && <p className="xsmall muted">Já tem uma chave guardada neste aparelho (termina em …{chaveLocal.slice(-4)}). Para trocar, cole a nova.</p>}
         </div>
       )}
 

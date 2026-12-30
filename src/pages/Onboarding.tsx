@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Espera } from '../components/Espera';
 import { cls } from '../lib/util';
 import { salvarNome } from '../components/JeitoDeAtender';
@@ -24,7 +25,6 @@ import { useHost } from '../lib/host';
 import { chave } from '../lib/espaco';
 import { InstalarApp } from '../components/InstalarApp';
 import { VozDoJoe } from '../components/VozDoJoe';
-import { soltarConfete } from '../components/Confete';
 import { AtivarNotificacoes } from '../components/AtivarNotificacoes';
 
 const STEPS = ['Boas-vindas', 'Sua empresa', 'Explique a empresa', 'Seus agentes', 'Cérebro', 'Começar'];
@@ -69,7 +69,6 @@ export function Onboarding() {
   };
   // chegou ao fim com a explicação gravada e ainda sem configuração: monta sozinho
   // cliente da revenda: chegou ao fim da configuração = festa
-  useEffect(() => { if (step === 5 && planoCliente() && configurado) soltarConfete(); }, [step, configurado]);
   useEffect(() => { if (step === 5 && exp && !configurado && !proposta && !montando) void montar(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   const salvo = (feito: string[]) => { setConfigurado(true); try { localStorage.setItem(`${ETAPA}-ok`, '1'); } catch { /* sem espaço */ } setProposta(null); setExample(false); toast.ok(feito.slice(0, 3).join(' ')); };
 
@@ -119,13 +118,13 @@ export function Onboarding() {
         {step === 0 && cliente && (
           <div className="mt24 ola-joe">
             <div className={time.length > 1 ? 'pilha grande' : ''}>{time.map((x) => <span key={x}><AgentAvatar id={x} size={time.length === 1 ? 132 : time.length <= 3 ? 104 : time.length <= 5 ? 60 : 52} /></span>)}</div>
-            <div className="ola-balao"><b>{time.length > 1 ? 'Oi! Somos a sua equipe. 👋' : `Oi! Eu sou ${nomesCom(time)}. 👋`}</b><span>{time.length > 1 ? <>{maiuscula(nomesCom(time))} já estão prontos para trabalhar{cliente.cliente ? <> na <b>{cliente.cliente}</b></> : ' na sua empresa'}.</> : time[0] === 'joe' ? <>Vou atender o WhatsApp {cliente.cliente ? <>da empresa <b>{cliente.cliente}</b></> : 'da sua empresa'}, de dia e de noite.</> : AGENTS[time[0]].tagline}</span></div>
+            <div className="ola-balao"><b>{time.length > 1 ? 'Oi! Somos a sua equipe.' : `Oi! Eu sou ${nomesCom(time)}.`}</b><span>{time.length > 1 ? <>{maiuscula(nomesCom(time))} já estão prontos para trabalhar{cliente.cliente ? <> na <b>{cliente.cliente}</b></> : ' na sua empresa'}.</> : time[0] === 'joe' ? <>Vou atender o WhatsApp {cliente.cliente ? <>da empresa <b>{cliente.cliente}</b></> : 'da sua empresa'}, de dia e de noite.</> : AGENTS[time[0]].tagline}</span></div>
             {time.length > 1 && <ul className="ola-time">{time.map((x) => <li key={x} style={{ background: AGENTS[x].soft }}><AgentAvatar id={x} size={34} /><span><b>{AGENTS[x].name}</b> {FAZ[x]}</span></li>)}</ul>}
             <ol className="ola-passos">
-              <li><span>🏪</span><div><b>O nome da empresa</b><small>Só isso, e é opcional.</small></div></li>
-              <li><span>🎙️</span><div><b>Um áudio seu</b><small>{time.length > 1 ? 'Você conta como funciona, e todos aprendem juntos.' : 'Você conta como funciona, eu aprendo.'}</small></div></li>
-              {time.includes('joe') && <li><span>📲</span><div><b>O seu WhatsApp</b><small>Um caminho guiado, uma parada por vez.</small></div></li>}
-              {!time.includes('joe') && time.includes('mac') && <li><span>🎨</span><div><b>A primeira arte</b><small>Peça um post e veja nascer.</small></div></li>}
+              <li><span><Ic e="🏪" /></span><div><b>O nome da empresa</b><small>Só isso, e é opcional.</small></div></li>
+              <li><span><Ic e="🎙️" /></span><div><b>Um áudio seu</b><small>{time.length > 1 ? 'Você conta como funciona, e todos aprendem juntos.' : 'Você conta como funciona, eu aprendo.'}</small></div></li>
+              {time.includes('joe') && <li><span><Ic e="📲" /></span><div><b>O seu WhatsApp</b><small>Um caminho guiado, uma parada por vez.</small></div></li>}
+              {!time.includes('joe') && time.includes('mac') && <li><span><Ic e="🎨" /></span><div><b>A primeira arte</b><small>Peça um post e veja nascer.</small></div></li>}
             </ol>
             <button className="btn primary ola-btn" onClick={() => setStep(1)}>Começar <ArrowRight size={18} /></button>
           </div>
@@ -240,7 +239,7 @@ export function Onboarding() {
               : <div className="banner mt16"><Sparkles size={18} /><span className="small grow">Sua explicação foi gravada. Agora a equipe monta a configuração para você conferir.</span><button className="btn primary sm" onClick={() => void montar()}>Montar agora</button></div>
             )}
             {configurado && <div className="banner good mt16"><Check size={18} /><span className="small">{planoCliente() ? (time.length > 1 ? 'A equipe já aprendeu com a sua explicação.' : `${artigo(time[0]).toUpperCase()} ${AGENTS[time[0]].name} já aprendeu com a sua explicação.`) : 'Equipe configurada com a sua explicação.'}</span></div>}
-            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><AtivarNotificacoes />{time.includes('joe') && <p className="small text2">📲 Depois é só ligar o seu <b>WhatsApp</b>. O app te leva pelo caminho, uma parada por vez.</p>}</div> : <>
+            {cliente ? <div className="col mt16" style={{ gap: 12 }}><InstalarApp /><AtivarNotificacoes />{time.includes('joe') && <p className="small text2">Depois é só ligar o seu <b>WhatsApp</b>. O app te leva pelo caminho, uma parada por vez.</p>}</div> : <>
             <p className="text2 mt16 small">Quer explorar com dados de exemplo antes de usar os seus? Dá para apagar tudo depois em Ajustes.</p>
             <label className="card tight row mt16" style={{ gap: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} style={{ width: 20, height: 20 }} />

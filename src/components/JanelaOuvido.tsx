@@ -1,4 +1,5 @@
 // Depois que a pessoa termina de falar: mostra que o app está entendendo o áudio, com o andamento e a saída.
+import { Ic } from './Ic';
 import { useOuvido } from '../lib/ouvido';
 
 export function JanelaOuvido() {
@@ -9,7 +10,7 @@ export function JanelaOuvido() {
   return (
     <div className="ouvido-fundo" role="dialog" aria-live="polite" aria-label="Entendendo o áudio">
       <div className="ouvido">
-        <span className="ouvido-emoji" aria-hidden>👂</span>
+        <span className="ouvido-emoji" aria-hidden><Ic e="🎙️" s={34} /></span>
         <b>{baixando ? 'Preparando para entender a sua voz…' : 'Entendendo o que você falou…'}</b>
         <p>{baixando ? 'É só na primeira vez neste aparelho. Deixe esta tela aberta.' : 'Falta pouco. Deixe esta tela aberta.'}</p>
         <div className="wa-medidor"><span style={{ width: `${pct}%` }} /></div>

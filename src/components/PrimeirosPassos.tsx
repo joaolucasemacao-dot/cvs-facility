@@ -1,5 +1,6 @@
 // "Para o Joe começar" no início do cliente: o que falta, em ordem, com o próximo passo em destaque.
 // Passo concluído = aviso de parabéns (uma vez só, guardado no aparelho).
+import { Ic } from './Ic';
 import { n, gen } from '../lib/nomes';
 import { useEffect } from 'react';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
@@ -69,7 +70,7 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
       </div>
 
       <button className="missao-agora" onClick={proxima.ir}>
-        <span className="missao-emoji grande">{proxima.emoji}</span>
+        <span className="missao-emoji grande"><Ic e={proxima.emoji} /></span>
         <span className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
           <span className="missao-rotulo">Próximo passo{proxima.opcional ? ' · opcional' : ''}</span>
           <b>{proxima.titulo}</b>
@@ -81,7 +82,7 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
       <div className="missoes-lista">
         {missoes.filter((m) => m !== proxima).map((m) => (
           <button key={m.id} className={cls('missao', m.ok && 'ok')} onClick={m.ir} disabled={m.ok}>
-            <span className="missao-emoji">{m.ok ? <Check size={16} /> : m.emoji}</span>
+            <span className="missao-emoji">{m.ok ? <Check size={16} /> : <Ic e={m.emoji} s={18} />}</span>
             <span className="grow" style={{ textAlign: 'left', minWidth: 0 }}><b className="small">{m.titulo}</b>{m.opcional && !m.ok && <span className="xsmall muted"> · opcional</span>}</span>
             {m.ok ? <span className="missao-xp ganho">feito</span> : <ChevronRight size={15} className="muted" />}
           </button>

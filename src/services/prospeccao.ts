@@ -6,7 +6,7 @@ import { uid } from '../lib/util';
 import { cApi, connectorConf } from './connector';
 
 export interface Situacao { gmail: { email: string } | null; hoje: number; porDia: number; quem: QuemEscreve; banner?: Banner | null; ia: boolean; buscas: Busca[]; exemplo?: boolean }
-export interface Pedido { tipo: TipoEmail; alvo: string; cidade: string; quantos: number; oferta: string; lista?: string }
+export interface Pedido { tipo: TipoEmail; alvo: string; cidade: string; quantos: number; oferta: string; lista?: string; vizinhas?: boolean }
 const env = (method: string, corpo: unknown = {}): RequestInit => ({ method, body: JSON.stringify(corpo) });
 
 // ---- exemplo, só neste aparelho ----
@@ -93,6 +93,8 @@ const local = {
 /** o endereço .invalid é o da demonstração: lá a busca é um exemplo, feito dentro da página */
 const temServidor = () => { const c = connectorConf(); return !!c && !/\.invalid$/.test(c.url); };
 export const verProspeccao = () => (temServidor() ? cApi<Situacao>('/api/prospeccao') : local.ver());
+/** as cidades que a pessoa pode estar querendo dizer, mesmo escrevendo errado */
+export const cidadesParecidas = async (q: string): Promise<{ certeza: 'certa' | 'duvida' | 'nenhuma'; lista: string[] }> => (temServidor() ? cApi(`/api/prospeccao/cidades?q=${encodeURIComponent(q)}`) : { certeza: 'certa', lista: [q.trim()] });
 export const verBusca = (id: string) => (temServidor() ? cApi<Busca>(`/api/prospeccao/${id}`) : local.uma(id));
 export const procurarClientes = (p: Pedido) => (temServidor() ? cApi<Busca>('/api/prospeccao', env('POST', p)) : local.procurar(p));
 export const escreverMensagens = (id: string, ids: string[], oferta?: string) => (temServidor() ? cApi<Busca>(`/api/prospeccao/${id}/escrever`, env('POST', { ids, oferta })) : local.escrever(id, ids, oferta));

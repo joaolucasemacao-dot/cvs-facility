@@ -194,8 +194,12 @@ export const planoCliente = () => liberados;
 /** no app do cliente: a revenda ligou esta ferramenta? (fora dele, sempre tem) */
 export const temFerramenta = (f: FerramentaId) => !ligadas || ligadas.includes(f);
 export const ferramentasLigadas = () => FERRAMENTAS.filter((f) => temFerramenta(f.id));
-/** quem apresenta a ferramenta: o dono do assunto, ou quem o cliente contratou (o Sherlock é sempre a cara de achar clientes) */
-export const rostoDa = (f: FerramentaId): AgentId => (f === 'prospeccao' ? 'sherlock' : agenteDoPlano(FERRAMENTAS.find((x) => x.id === f)!.agente));
+/** rostos fixos, mesmo fora do plano: Sherlock investiga (clientes e segurança), Milton corta gastos, Lex cuida das avaliações */
+const ROSTO_FIXO: Partial<Record<FerramentaId, AgentId>> = { prospeccao: 'sherlock', gastos: 'finn', avaliacoes: 'op', seguranca: 'sherlock' };
+/** quem apresenta a ferramenta na tela */
+export const rostoDa = (f: FerramentaId): AgentId => ROSTO_FIXO[f] ?? agenteDoPlano(FERRAMENTAS.find((x) => x.id === f)!.agente);
+/** quem assina o pedido à IA: sempre um agente que o cliente tem */
+export const assinaDa = (f: FerramentaId): AgentId => agenteDoPlano(FERRAMENTAS.find((x) => x.id === f)!.agente);
 /** Agente que assina um pedido à IA: o preferido, ou um que o cliente contratou (o servidor bloqueia os outros). */
 export const agenteDoPlano = (pref: AgentId): AgentId => (!liberados || liberados.includes(pref) ? pref : liberados[0]);
 export const agentList = () => (liberados ?? AGENT_ORDER).map((id) => AGENTS[id]);

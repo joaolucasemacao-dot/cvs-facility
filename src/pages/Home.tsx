@@ -67,7 +67,7 @@ function HomeRevenda() {
           <FotoGuardada chave={company.capa} alt={company.tradeName || company.name || 'Sua empresa'} />
           <div className="capa-texto">
             <div>
-              <h1>{greeting()}{firstName ? `, ${firstName}` : ''} 👋</h1>
+              <h1>{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
               <div className="sub">Sua equipe da {company.tradeName || company.name || 'CVS Facility'} está trabalhando.</div>
             </div>
             <a href="#/aprovacoes" className="btn ghost hide-mobile"><Inbox size={18} /> {approvals.length} para aprovar</a>
@@ -77,7 +77,7 @@ function HomeRevenda() {
         <>
           <div className="topbar">
             <div>
-              <h1>{greeting()}{firstName ? `, ${firstName}` : ''} 👋</h1>
+              <h1>{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
               <div className="sub">Sua equipe da {company.tradeName || company.name || 'CVS Facility'} está trabalhando.</div>
             </div>
             <a href="#/aprovacoes" className="btn ghost hide-mobile"><Inbox size={18} /> {approvals.length} para aprovar</a>

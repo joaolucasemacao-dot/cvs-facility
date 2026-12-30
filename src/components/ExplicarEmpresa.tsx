@@ -86,7 +86,7 @@ export function ExplicarEmpresa({ onConcluir, onDepois }: { onConcluir: (transcr
       </div>
       {falado && <p className="xsmall muted ao-vivo">…{falado.slice(-160)}</p>}
       {rec.error && <p className="xsmall" style={{ color: 'var(--bad)' }}>{rec.error}</p>}
-      {(semTranscricao || !falaServe()) && <p className="xsmall" style={{ color: 'var(--bad)' }}>{semTranscricao ? 'Não estou ouvindo nada. Confira a permissão do microfone.' : 'Aqui não dá para gravar. Toque em "Escrever": no celular, o 🎤 do teclado também dita.'}</p>}
+      {(semTranscricao || !falaServe()) && <p className="xsmall" style={{ color: 'var(--bad)' }}>{semTranscricao ? 'Não estou ouvindo nada. Confira a permissão do microfone.' : 'Aqui não dá para gravar. Toque em "Escrever": no celular, o microfone do teclado também dita.'}</p>}
       <button className="btn primary" disabled={total < MINIMO_SEGUNDOS} onClick={() => void concluir()}><Sparkles size={16} /> Montar a configuração</button>
       <div className="row wrap" style={{ gap: 10, justifyContent: 'center' }}>
         <button className="btn ghost sm" onClick={async () => { if (rec.recording) await alternar(); setTexto(falado); setEscrever(true); }}><PenLine size={14} /> Escrever em vez de falar</button>

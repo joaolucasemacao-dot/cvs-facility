@@ -1,7 +1,7 @@
 // Avaliações do Google: lê os prints da pessoa e escreve a resposta de cada uma.
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { aiReady, arr, int, obj, str, structured } from '../lib/ai';
-import { rostoDa } from '../agents/registry';
+import { assinaDa } from '../agents/registry';
 import { chaveAvaliacao, notaDe, respostaAvaliacao, type Avaliacao } from '../lib/avaliacoes';
 import { downscaleForAI } from '../lib/postStudio';
 import { uid } from '../lib/util';
@@ -22,7 +22,7 @@ const daEmpresa = () => { const c = useApp.getState().company; return { empresa:
 export async function lerPrints(fs: File[]): Promise<number> {
   if (!aiReady()) throw new Error('Para ler o print, a inteligência precisa estar ligada. Por enquanto, cole o texto da avaliação.');
   const fotos = await Promise.all(fs.slice(0, 6).map(async (f): Promise<BetaContentBlockParam> => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await downscaleForAI(f, 1568) } })));
-  const r = await structured<{ avaliacoes: Omit<Avaliacao, 'id'>[] }>({ agent: rostoDa('avaliacoes'), ferramenta: 'avaliacoes', effort: 'low', schema: obj({ avaliacoes: lista }), master: `Leia as avaliações que aparecem nas fotos. Copie o texto como está, sem melhorar. Ignore as que já têm resposta do proprietário e as cortadas no meio. Se não houver avaliação, devolva a lista vazia. ${REGRAS}`, content: [...fotos, { type: 'text', text: 'Leia todas e responda cada uma.' }] });
+  const r = await structured<{ avaliacoes: Omit<Avaliacao, 'id'>[] }>({ agent: assinaDa('avaliacoes'), ferramenta: 'avaliacoes', effort: 'low', schema: obj({ avaliacoes: lista }), master: `Leia as avaliações que aparecem nas fotos. Copie o texto como está, sem melhorar. Ignore as que já têm resposta do proprietário e as cortadas no meio. Se não houver avaliação, devolva a lista vazia. ${REGRAS}`, content: [...fotos, { type: 'text', text: 'Leia todas e responda cada uma.' }] });
   const { empresa, contato } = daEmpresa();
   return guardarAvaliacoes((r.avaliacoes ?? []).slice(0, 20).map((a) => ({ ...a, resposta: a.resposta?.trim() || respostaAvaliacao(a.texto, a.nome, empresa, contato) })));
 }
@@ -31,7 +31,7 @@ export async function responderTexto(texto: string, nome: string): Promise<numbe
   const { empresa, contato } = daEmpresa(), base = respostaAvaliacao(texto, nome, empresa, contato);
   let resposta = base;
   if (aiReady()) {
-    try { resposta = (await structured<{ resposta: string }>({ agent: rostoDa('avaliacoes'), ferramenta: 'avaliacoes', effort: 'low', schema: obj({ resposta: str('Até 3 frases curtas') }), master: REGRAS, content: `Nota provável: ${notaDe(texto)}. Quem avaliou: ${nome || '(não informado)'}.\nAvaliação:\n"""${texto.slice(0, 1500)}"""` })).resposta?.trim() || base; } catch { /* fica a resposta pronta */ }
+    try { resposta = (await structured<{ resposta: string }>({ agent: assinaDa('avaliacoes'), ferramenta: 'avaliacoes', effort: 'low', schema: obj({ resposta: str('Até 3 frases curtas') }), master: REGRAS, content: `Nota provável: ${notaDe(texto)}. Quem avaliou: ${nome || '(não informado)'}.\nAvaliação:\n"""${texto.slice(0, 1500)}"""` })).resposta?.trim() || base; } catch { /* fica a resposta pronta */ }
   }
   return guardarAvaliacoes([{ nome, texto, nota: 0, resposta }]);
 }

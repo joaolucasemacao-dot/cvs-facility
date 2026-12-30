@@ -16,6 +16,7 @@ import { Onboarding } from './pages/Onboarding';
 import { EntrarPainel } from './pages/EntrarPainel';
 import { EntrarCliente } from './pages/EntrarCliente';
 import { Preparando } from './pages/Preparando';
+import { Suspenso } from './pages/Suspenso';
 import { ESPACO } from './lib/espaco';
 import { CreditosPage } from './pages/Creditos';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
@@ -24,6 +25,7 @@ const ProspeccaoPage = lazy(() => import('./pages/Prospeccao').then((m) => ({ de
 const GastosPage = lazy(() => import('./pages/ferramentas/Gastos').then((m) => ({ default: m.GastosPage })));
 const AvaliacoesPage = lazy(() => import('./pages/ferramentas/Avaliacoes').then((m) => ({ default: m.AvaliacoesPage })));
 const VitrinePage = lazy(() => import('./pages/ferramentas/Vitrine').then((m) => ({ default: m.VitrinePage })));
+const SegurancaPage = lazy(() => import('./pages/ferramentas/Seguranca').then((m) => ({ default: m.SegurancaPage })));
 const ResultadoPage = lazy(() => import('./pages/ferramentas/Resultado').then((m) => ({ default: m.ResultadoPage })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
@@ -59,6 +61,7 @@ function Page({ route }: { route: string }) {
       case 'gastos': return <GastosPage />;
       case 'avaliacoes': return <AvaliacoesPage />;
       case 'vitrine': return <VitrinePage />;
+      case 'seguranca': return <SegurancaPage />;
       case 'resultado': return <ResultadoPage />;
     }
   }
@@ -84,8 +87,10 @@ export default function App() {
   const [voice, setVoice] = useState(false);
   useApp((s) => s.integrations.connector?.info?.plano); // redesenha quando o plano chega
   const conectado = useApp((s) => s.integrations.connector?.status === 'conectado');
+  const suspenso = useApp((s) => s.integrations.connector?.lastError === 'suspenso');
   // espaço de cliente da revenda sem acesso neste aparelho: entra com usuário e senha
   if (ESPACO && !conectado) return (<><EntrarCliente /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
+  if (ESPACO && suspenso) return (<><Suspenso /><Toasts /><ConfirmHost /></>);
   // entrou, mas o servidor ainda não disse o que foi contratado: não mostra nada do app antes disso
   if (ESPACO && !planoCliente()) return (<><Preparando /><Toasts /><ConfirmHost /></>);
   // painel da revenda aberto no endereço do próprio servidor: #/painel (pede a senha) ou #/painel/<chave> (entra direto)

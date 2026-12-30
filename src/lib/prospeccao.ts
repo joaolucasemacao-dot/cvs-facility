@@ -11,6 +11,7 @@ export type Etapa = 'procurando' | 'lendo' | 'peneirando' | 'prontos' | 'escreve
 export interface Busca {
   id: string; criadaEm: string; tipo: TipoEmail; alvo: string; cidade: string; quantos: number; oferta: string;
   etapa: Etapa; progresso: number; restaS: number; vistos: number; achados: number; recado: string; contatos: Contato[]; proximoEm?: number;
+  /** a pessoa pediu para olhar também as cidades em volta */ vizinhas?: boolean; /** achou pouco: vale oferecer as vizinhas */ poucos?: boolean;
 }
 export const TRABALHANDO: Etapa[] = ['procurando', 'lendo', 'peneirando', 'escrevendo'];
 

@@ -134,7 +134,7 @@ export function AudioTrainer({ agent }: { agent: AgentId }) {
         </div>
         <MicButton onResult={onResult} label={`Toque e diga: "${a.name}, você tem que…"`} />
         {!falaServe() && (
-          <p className="xsmall muted">{CELULAR ? 'Neste celular, toque em "Escrever em vez de falar" e use o 🎤 do teclado para ditar.' : 'Este navegador não transforma a fala em texto. Toque em "Escrever em vez de falar".'}</p>
+          <p className="xsmall muted">{CELULAR ? 'Neste celular, toque em "Escrever em vez de falar" e use o microfone do teclado para ditar.' : 'Este navegador não transforma a fala em texto. Toque em "Escrever em vez de falar".'}</p>
         )}
         <button className="btn ghost sm" onClick={() => setDraft({ result: { blob: null, transcript: '', durationSec: 0 }, title: '', transcript: '' })}>
           <Plus size={16} /> Escrever em vez de falar

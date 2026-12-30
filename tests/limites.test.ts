@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enxugar, pedePostEStory, pedeSoPrompt, promptBasico, quantasPediu, semMarkdown } from '../src/lib/limites.ts';
+import { enxugar, pedePostEStory, pedeSoPrompt, promptBasico, quantasPediu, respostaCurta, semMarkdown } from '../src/lib/limites.ts';
 import { assuntoDoPedido } from '../src/jesse/regras.ts';
 import * as P from '../src/agents/prompts.ts';
 import { LIMITE_DO_JOE } from '../src/lib/escopo.ts';
@@ -50,4 +50,13 @@ test('instruções: limites em todos; Jesse só monta a peça completa no estúd
   assert.doesNotMatch(P.MAC_PROMPT, /preencha os campos/); assert.match(P.MAC_PECA_PROMPT, /preencha os campos/);
   assert.match(P.MAC_PROMPT, /Regras|Conselho|conselho/); assert.doesNotMatch(P.HARVEY_PROMPT, /1\. Resposta direta/);
   assert.match(P.JOE_PROMPT, new RegExp(LIMITE_DO_JOE.trim().split('\n')[0].slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
+test('o atendente fala no máximo 2 frases, guarda a pergunta e respeita as ordens do dono', () => {
+  const textao = 'Oi, Ana! Aqui é o Joe, da Clínica Sorriso. A limpeza fica R$ 180. Ela inclui avaliação, polimento e flúor. Trabalhamos há 10 anos na região. Ficamos na Av. Ana Costa, 10. Quer marcar um horário?';
+  assert.equal(respostaCurta(textao), 'Oi, Ana! Aqui é o Joe, da Clínica Sorriso. A limpeza fica R$ 180. Quer marcar um horário?');
+  assert.equal(respostaCurta('Ficamos na Av. Ana Costa, 10. Fica perto do Dr. João.'), 'Ficamos na Av. Ana Costa, 10. Fica perto do Dr. João.');
+  assert.equal(respostaCurta('Fica R$ 1.500 à vista. Parcelo em 3x. Tem garantia. Te amo.', ['te amo']), 'Fica R$ 1.500 à vista. Parcelo em 3x. Te amo.');
+  assert.equal(respostaCurta('**Temos:**\n- Limpeza\n- Canal\n- Clareamento\nQual você quer? 😊'), 'Temos: Limpeza, Canal, Clareamento.\nQual você quer? 😊');
+  assert.equal(respostaCurta('Atendemos sim.'), 'Atendemos sim.');
 });

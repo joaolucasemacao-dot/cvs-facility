@@ -1,4 +1,5 @@
 // Meu resultado: o que o mês trouxe, comparado com o anterior. Só número guardado de verdade; estimativa vem com a conta aberta.
+import { Ic } from '../../components/Ic';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { HeroiFerramenta } from '../../components/Ferramentas';
@@ -40,11 +41,11 @@ export function ResultadoPage() {
   return (
     <div className="page fe">
       <HeroiFerramenta id="resultado" titulo={titulo} texto={linhas.length || total || t.minutos ? `Tudo o que aconteceu em ${MONTHS[Number(mes.slice(5)) - 1]}.` : 'Use as ferramentas e os números aparecem aqui.'} />
-      {linhas.length > 0 && <section className="fe-cartao">{linhas.map((l) => { const c = <><span className="re-emoji" aria-hidden>{l.e}</span><span className="grow"><b className="re-n">{l.n}</b> {l.t}{l.c && <small>{l.c}</small>}</span></>; return l.href ? <a key={l.t} className="re-linha" href={l.href}>{c}</a> : <div key={l.t} className="re-linha">{c}</div>; })}</section>}
-      {t.itens.length > 0 && <section className="fe-cartao"><b className="fe-titulo">⏰ {falaTempo(t.minutos)} livres</b>
-        {t.itens.map((i) => <div key={i.nome} className="fe-conta"><span aria-hidden>{i.emoji}</span><span className="grow">{i.quantos} {i.nome}</span><b>{falaTempo(i.minutos)}</b></div>)}
+      {linhas.length > 0 && <section className="fe-cartao">{linhas.map((l) => { const c = <><span className="re-emoji" aria-hidden><Ic e={l.e} /></span><span className="grow"><b className="re-n">{l.n}</b> {l.t}{l.c && <small>{l.c}</small>}</span></>; return l.href ? <a key={l.t} className="re-linha" href={l.href}>{c}</a> : <div key={l.t} className="re-linha">{c}</div>; })}</section>}
+      {t.itens.length > 0 && <section className="fe-cartao"><b className="fe-titulo">{falaTempo(t.minutos)} livres</b>
+        {t.itens.map((i) => <div key={i.nome} className="fe-conta"><span aria-hidden><Ic e={i.emoji} /></span><span className="grow">{i.quantos} {i.nome}</span><b>{falaTempo(i.minutos)}</b></div>)}
         <details className="pr-ajuda"><summary>Como faço esta conta?</summary><p>É uma estimativa: {MINUTOS.resposta} min por resposta, {MINUTOS.arte} por arte, {MINUTOS.nota} por nota e {MINUTOS.email} por e-mail, se fosse uma pessoa fazendo.</p></details></section>}
-      {economias.length > 0 && <section className="fe-cartao"><b className="fe-titulo">💰 {porMes ? `${money(porMes)} a menos por mês` : 'O que você cortou'}</b>{economias.map((e) => <div key={e.id} className="fe-conta"><span className="grow">{e.titulo}</span><b>{money(e.valor)}{e.mensal && <small>/mês</small>}</b><button type="button" className="icon-btn plain" aria-label={`Tirar ${e.titulo}`} onClick={() => void apagar(e.id, e.titulo)}><X size={16} /></button></div>)}<div className="fe-conta"><span className="grow">Total até hoje</span><b>{money(total)}</b></div></section>}
+      {economias.length > 0 && <section className="fe-cartao"><b className="fe-titulo">{porMes ? `${money(porMes)} a menos por mês` : 'O que você cortou'}</b>{economias.map((e) => <div key={e.id} className="fe-conta"><span className="grow">{e.titulo}</span><b>{money(e.valor)}{e.mensal && <small>/mês</small>}</b><button type="button" className="icon-btn plain" aria-label={`Tirar ${e.titulo}`} onClick={() => void apagar(e.id, e.titulo)}><X size={16} /></button></div>)}<div className="fe-conta"><span className="grow">Total até hoje</span><b>{money(total)}</b></div></section>}
       {temFerramenta('gastos') && <a className={linhas.length || total ? 'btn soft grande' : 'btn primary verde grande'} href="#/gastos">Procurar gastos para cortar</a>}
     </div>
   );

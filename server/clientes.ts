@@ -123,6 +123,18 @@ export function configDoCliente(principal: Config, l: Linha): Config {
   };
 }
 
+interface Saude { joeSeg: number | null; erros: number; alerta: string; ultimaMensagem: string | null }
+/** como está o espaço de um cliente: rapidez do Joe, falhas do último dia e aviso do WhatsApp */
+function saudeDe(db: DB): Saude {
+  const s: Saude = { joeSeg: null, erros: 0, alerta: '', ultimaMensagem: null };
+  const ler = (sql: string, ...p: string[]) => { try { return (db.prepare(sql).get(...p) as { v: string | number } | undefined)?.v; } catch { return undefined; } }; // tabela que ainda não existe
+  try { const t = (JSON.parse(String(ler("SELECT valor v FROM kv WHERE chave = 'joe-tempos'") ?? '[]')) as number[]).sort((a, b) => a - b); if (t.length) s.joeSeg = Math.round(t[Math.floor(t.length / 2)] / 100) / 10; } catch { /* sem tempos */ }
+  s.erros = Number(ler("SELECT COUNT(*) v FROM log WHERE kind = 'erro' AND at > ?", new Date(Date.now() - 86_400_000).toISOString()) ?? 0);
+  try { s.alerta = (JSON.parse(String(ler("SELECT valor v FROM wa_conexao WHERE chave = 'alerta'") || '{}')) as { titulo?: string }).titulo ?? ''; } catch { /* sem aviso */ }
+  s.ultimaMensagem = String(ler("SELECT valor v FROM wa_conexao WHERE chave = 'recebida'") ?? '') || null;
+  return s;
+}
+
 /** Qual agente uma rota usa (para bloquear o que não está no plano do cliente). */
 export function agenteDaRota(path: string, agenteIa: string): string | null {
   if (path.startsWith('/api/nfse')) return 'hamilton';
@@ -131,7 +143,7 @@ export function agenteDaRota(path: string, agenteIa: string): string | null {
   return null;
 }
 
-export function registrarClientes(router: Router, principal: Config, db: DB, fetch: Fetch, criar: (c: Config, db: DB, fetch: Fetch) => AppCliente, log: (k: string, t: string) => void, avisar: (titulo: string, corpo: string) => void = () => undefined) {
+export function registrarClientes(router: Router, principal: Config, db: DB, fetch: Fetch, criar: (c: Config, db: DB, fetch: Fetch) => AppCliente, log: (k: string, t: string) => void, avisar: (titulo: string, corpo: string) => void = () => undefined, medidas: () => unknown = () => null) {
   db.exec(`CREATE TABLE IF NOT EXISTS clientes (
     id TEXT PRIMARY KEY, nome TEXT NOT NULL, agentes TEXT NOT NULL, versao INTEGER NOT NULL DEFAULT 1,
     ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)`);
@@ -178,6 +190,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const cdb = openDb(cfg.dataDir);
     cfg.cliente!.creditos = () => creditosDaLinha(linha(l.id));
     cfg.cliente!.site = dominios.para(l.id, () => linha(l.id)?.nome ?? 'Um cliente');
+    cfg.cliente!.ativo = () => !!linha(l.id)?.ativo;
     cfg.cliente!.temIa = () => !!principal.anthropic.key;
     cfg.cliente!.pedirCreditos = (recado) => {
       const antes = linha(l.id)?.pedido;
@@ -186,7 +199,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       log('clientes', `${linha(l.id)?.nome}: pediu mais créditos.`);
     };
     // sem créditos, a IA para (como se não houvesse chave); o resto do app continua funcionando
-    const ia = { get key() { return semCreditos(cfg, cdb) ? '' : principal.anthropic.key; }, set key(_v: string) { /* revenda */ }, get base() { return principal.anthropic.base; }, set base(_v: string) { /* revenda */ } };
+    const ia = { get key() { return !linha(l.id)?.ativo || semCreditos(cfg, cdb) ? '' : principal.anthropic.key; }, set key(_v: string) { /* revenda */ }, get base() { return principal.anthropic.base; }, set base(_v: string) { /* revenda */ } };
     cfg.anthropic = ia;
     const app = criar(cfg, cdb, fetch);
     abertos.set(l.id, app);
@@ -211,10 +224,11 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   const link = (req: IncomingMessage, l: Linha) => `${base(req)}/c/${l.id}/#/entrar/${tokenDoCliente(principal.token, l.id, l.versao)}`;
 
   function resumo(req: IncomingMessage, l: Linha) {
-    const app = l.ativo ? abrir(l) : abertos.get(l.id);
+    const app = abrir(l); // desativada também: a revenda continua vendo o que ela já usou
     let consumo = { chamadas: 0, entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0, porModelo: [] as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
     let canais = { whatsapp: false, instagram: false };
     let empresa = '';
+    const saude: Saude = { joeSeg: null, erros: 0, alerta: '', ultimaMensagem: null };
     let conversas = 0;
     const nota = lerPerfil(l);
     const perfil = { faz: nota.faz ?? '', cidade: nota.cidade ?? '', uf: nota.uf ?? '', pagina: nota.pagina ?? '', whats: nota.whats ?? '', segmento: '', instagram: '', vende: [] as string[], cores: null as unknown, fechados: 0 };
@@ -227,6 +241,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
           cacheLido: rows.reduce((a, r) => a + r.cache_lido, 0), cacheCriado: rows.reduce((a, r) => a + r.cache_criado, 0), porModelo: rows,
         };
       } catch { /* sem consumo ainda */ }
+      Object.assign(saude, saudeDe(app.db));
       canais = { whatsapp: !!(app.config.whatsapp.token && app.config.whatsapp.phoneId), instagram: !!(app.config.instagram.token && app.config.instagram.userId) };
       const d = readState(app.db).data as { company?: { tradeName?: string; name?: string; segment?: string; city?: string; uf?: string; sobre?: string; instagram?: string; phone?: string }; conversations?: { stage?: string }[]; produtos?: { nome?: string; preco?: number; ativo?: boolean }[]; brand?: { cores?: unknown } } | null;
       empresa = d?.company?.tradeName || d?.company?.name || '';
@@ -244,7 +259,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const senhaClara = l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) : null;
     const selo = principal.demo && l.usuario && senhaClara ? `?a=${fazerSelo(principal.token, l.id, { nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ...(l.ferramentas ? { ferramentas: ferramentasDe(l) } : {}), usuario: l.usuario, senha: senhaClara, versao: l.versao, custoUS: l.custo_us, margem: l.margem })}` : '';
     return {
-      id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas, ferramentas: ferramentasDe(l), perfil, site: { slug: dominios.slugDe(l.id), dominio: dominios.dominioDe(l.id) },
+      id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas, saude, ferramentas: ferramentasDe(l), perfil, site: { slug: dominios.slugDe(l.id), dominio: dominios.dominioDe(l.id) },
       // o que a revenda manda para o cliente: o link para baixar/abrir o app, o usuário e a senha
       instalar: `${base(req)}/c/${l.id}/${selo}`, telefone: l.telefone ?? '', versao: l.versao, revivido: !!l.revivido, custoUS: l.custo_us ?? 0, margem: l.margem ?? MARGEM_PADRAO, extraUS: l.extra_mes === mesAtual() ? l.extra_us ?? 0 : 0, extraMes: l.extra_mes ?? '', saldo: app ? saldo(app.config, app.db) : null, pedido: l.pedido ? JSON.parse(l.pedido) as { em: string; recado: string } : null, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
     };
@@ -324,7 +339,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('GET', '/api/clientes', ({ req, res }) => {
     for (const r of db.prepare('SELECT id, nome FROM clientes WHERE usuario IS NULL').all() as { id: string; nome: string }[]) darAcesso(r.id, r.nome); // clientes antigos ganham usuário e senha
     const rows = db.prepare('SELECT * FROM clientes ORDER BY criado_em DESC').all() as unknown as Linha[];
-    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo, venda: dominios.venda(), ondeSite: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/settings#custom-domains` : '', host: process.env.RENDER_EXTERNAL_HOSTNAME || String(req.headers.host ?? ''), ondeChave: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/env` : '' });
+    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), servidor: medidas(), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo, venda: dominios.venda(), ondeSite: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/settings#custom-domains` : '', host: process.env.RENDER_EXTERNAL_HOSTNAME || String(req.headers.host ?? ''), ondeChave: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/env` : '' });
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {
@@ -432,10 +447,11 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
         } catch { /* sem o arquivo: segue o normal */ }
       }
     }
+    if (l && !l.ativo && req.method === 'POST' && (m[2] ?? '').startsWith('/webhooks/')) { req.resume(); send(res, 200, { ok: true }); return true; } // a Meta desliga o aviso de quem responde erro: recebe e joga fora
     if (!l || !l.ativo) {
       const api = (m[2] ?? '').startsWith('/api/') || (m[2] ?? '').startsWith('/webhooks/');
       if (api) send(res, l ? 403 : 404, { erro: true, mensagem: l ? 'Este acesso está suspenso. Fale com quem te vendeu o sistema.' : 'Endereço não encontrado.' });
-      else { res.writeHead(l ? 403 : 404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:system-ui;padding:40px;text-align:center"><h2>${l ? 'Acesso suspenso' : 'Endereço não encontrado'}</h2><p>${l ? 'Fale com quem te vendeu o sistema.' : 'Confira o link que você recebeu.'}</p></body>`); }
+      else { res.writeHead(l ? 403 : 404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CVS Facility</title>${l ? '<meta http-equiv="refresh" content="30">' : ''}<body style="font-family:system-ui;margin:0;min-height:90vh;display:grid;place-content:center;padding:32px;text-align:center;color:#0f1b2d"><h1 style="font-size:26px;margin:0 0 10px">${l ? 'Acesso pausado' : 'Endereço não encontrado'}</h1><p style="font-size:17px;line-height:1.5;max-width:340px;margin:0;color:#475569">${l ? 'Fale com quem te vendeu o aplicativo. Os seus dados estão guardados e tudo volta assim que o acesso for religado.' : 'Confira o link que você recebeu.'}</p></body></html>`); }
       return true;
     }
     if (!m[2]) { res.writeHead(301, { Location: `/c/${l.id}/` }); res.end(); return true; } // sem a barra, os arquivos do app não carregam

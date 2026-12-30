@@ -9,7 +9,8 @@ import { aiReady, enm, int, obj, runAgent, str, type ToolHandler } from '../lib/
 import { fmtDate, proximosDias, toYMD } from '../lib/dates';
 import { marcadosDoCliente } from '../lib/context';
 import { agendaDeDias } from '../lib/schedule';
-import { lerAtendimento } from '../lib/atendimento';
+import { lerAtendimento, ordensDoDono } from '../lib/atendimento';
+import { respostaCurta } from '../lib/limites';
 import { n, nomeDe } from '../lib/nomes';
 import { respostaBasica } from '../lib/respostaBasica';
 import { nowISO, uid } from '../lib/util';
@@ -206,8 +207,9 @@ export async function joeRespond(convId: string): Promise<{ text: string; sent: 
       `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(getApp().events, convId, toYMD(new Date()))}`,
       avisoDeEscopo(conv.messages, getApp().produtos.map((p) => p.nome)),
     ].filter(Boolean).join('\n\n');
-    const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'medium' });
-    text = r.text;
+    const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'low' });
+    const o = ordensDoDono(getApp().training.joe.filter((t) => t.active).map((t) => t.transcript));
+    text = respostaCurta(r.text, [...o.inicio, ...o.fim, o.saudacao].filter(Boolean));
   } else {
     text = responderSemIA(conv, fotos);
   }

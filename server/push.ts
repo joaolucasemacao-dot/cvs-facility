@@ -55,15 +55,17 @@ export async function resumoDoDia(deps: Deps, agora = new Date()): Promise<boole
   const ja = deps.db.prepare("SELECT valor FROM kv WHERE chave = 'resumo'").get() as { valor: string } | undefined;
   if (ja?.valor === dia) return false;
   if (!(deps.db.prepare('SELECT 1 FROM push_inscricoes LIMIT 1').get())) return false;
+  const ligado = !!(deps.config.whatsapp.token || deps.config.instagram.token), v = view(readState(deps.db).data ?? {});
+  if (!ligado && !v.conversations.some((c) => c.channel !== 'simulacao')) return false; // sem canal ligado, não há dia para resumir
   deps.db.prepare("INSERT INTO kv (chave, valor) VALUES ('resumo', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run(dia);
-  const v = view(readState(deps.db).data ?? {});
+  const reuniao = (n: number) => `${n} ${n > 1 ? 'reuniões' : 'reunião'}`;
   const conversas = v.conversations.filter((c) => c.channel !== 'simulacao' && c.messages.some((m) => m.from === 'cliente' && m.at.slice(0, 10) === dia)).length;
   const reunioes = v.events.filter((e) => e.source === 'joe' && e.createdAt.slice(0, 10) === dia && e.status !== 'cancelado').length;
   const pedem = v.conversations.filter((c) => c.needsHuman).length;
   const corpo = conversas
-    ? `Hoje o Joe atendeu ${conversas} conversa${conversas > 1 ? 's' : ''} e ${reunioes ? `marcou ${reunioes} reunião${reunioes > 1 ? 'ões' : ''}` : 'não marcou reuniões'}.${pedem ? ` ${pedem} precisa${pedem > 1 ? 'm' : ''} de você.` : ''}`
+    ? `Hoje o Joe atendeu ${conversas} conversa${conversas > 1 ? 's' : ''} e ${reunioes ? `marcou ${reuniao(reunioes)}` : 'não marcou reuniões'}.${pedem ? ` ${pedem} precisa${pedem > 1 ? 'm' : ''} de você.` : ''}`
     : 'Hoje ninguém chamou no WhatsApp nem no Instagram. O Joe segue de plantão.';
-  await notificar(deps, reunioes ? `📅 ${reunioes} reunião${reunioes > 1 ? 'ões' : ''} marcada${reunioes > 1 ? 's' : ''} hoje` : '📊 Resumo do dia do Joe', corpo, '#/agente/joe');
+  await notificar(deps, reunioes ? `📅 ${reuniao(reunioes)} marcada${reunioes > 1 ? 's' : ''} hoje` : '📊 Resumo do dia do Joe', corpo, '#/agente/joe');
   return true;
 }
 
