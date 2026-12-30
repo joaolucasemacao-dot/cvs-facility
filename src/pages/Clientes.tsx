@@ -1,6 +1,8 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { copiarTexto } from '../lib/copiar';
 import { CarrosselDe, Divulgar, EditarResumo, EscolherFerramentas, ResumoEmpresa, type PerfilResumo } from './clientes/Divulgar';
+import { PedidosDeSite, VENDA, VenderEndereco, type SiteDoCliente, type VendaSite } from './clientes/Sites';
 import { FERRAMENTAS, FERRAMENTA_IDS, type FerramentaId } from '../lib/ferramentas';
 import { Espera } from '../components/Espera';
 import { n as nm } from '../lib/nomes';
@@ -20,7 +22,7 @@ import { creditosDe, creditosDoCliente, GASTO_MEDIO, MARGEM_PADRAO, nivelDe, num
 interface Cliente {
   id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
   instalar: string; usuario: string; senha: string; telefone: string; versao: number; revivido?: boolean; custoUS: number; margem: number; extraUS: number; extraMes: string; saldo: Saldo | null; pedido: { em: string; recado: string } | null;
-  ferramentas: FerramentaId[]; perfil: PerfilResumo;
+  ferramentas: FerramentaId[]; perfil: PerfilResumo; site?: SiteDoCliente;
   canais: { whatsapp: boolean; instagram: boolean };
   consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
 }
@@ -37,12 +39,12 @@ const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'),
 const sugerir = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20);
 // servidor de demonstração (plano grátis) esquece tudo quando dorme: este aparelho lembra e devolve
 const LEMBRA = 'cvs-demo-clientes';
-type Lembrado = Pick<Cliente, 'id' | 'nome' | 'agentes' | 'usuario' | 'senha' | 'telefone' | 'versao' | 'ativo' | 'custoUS' | 'margem' | 'extraUS' | 'extraMes' | 'ferramentas' | 'perfil'>;
+type Lembrado = Pick<Cliente, 'id' | 'nome' | 'agentes' | 'usuario' | 'senha' | 'telefone' | 'versao' | 'ativo' | 'custoUS' | 'margem' | 'extraUS' | 'extraMes' | 'ferramentas' | 'perfil' | 'site'>;
 /** abre a conversa direto com o cliente quando o número foi informado; sem número, o WhatsApp pergunta para quem */
 const zap = (c: Cliente) => `https://wa.me/${c.telefone || ''}?text=${encodeURIComponent(mensagem(c))}`;
 const mostrarTel = (t: string) => t.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
 const lembrados = (): Lembrado[] => { try { return JSON.parse(localStorage.getItem(LEMBRA) || '[]') as Lembrado[]; } catch { return []; } };
-const lembrar = (l: Cliente[]) => { try { localStorage.setItem(LEMBRA, JSON.stringify(l.map(({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes, ferramentas, perfil }) => ({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes, ferramentas, perfil })))); } catch { /* sem espaço */ } };
+const lembrar = (l: Cliente[]) => { try { localStorage.setItem(LEMBRA, JSON.stringify(l.map(({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes, ferramentas, perfil, site }) => ({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes, ferramentas, perfil, site })))); } catch { /* sem espaço */ } };
 
 function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: AgentId[]) => void }) {
   const igual = (x: AgentId[]) => x.length === valor.length && x.every((a) => valor.includes(a));
@@ -125,7 +127,7 @@ function LigarInteligencia({ demo, ondeChave, copiar, onLigada }: { demo: boolea
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
-    <details className="cerebro muse" open={!!msg || undefined}><summary><span aria-hidden>🧠</span><span className="grow"><b>Falta ligar a inteligência</b><small>Toque para ver como. É uma vez só</small></span></summary><div>
+    <details className="cerebro muse" open><summary><span aria-hidden>🧠</span><span className="grow"><b>Falta só a sua chave do Claude</b><small>Com ela, tudo pensa de verdade. É uma vez só</small></span></summary><div>
       <p>Hoje os agentes estão no <b>modo básico</b>: só respondem com o que está na ficha. Com a sua chave do Claude eles pensam de verdade, em todos os clientes.</p>
       <ol>
         <li>Entre em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>, coloque crédito em <b>Billing</b> e crie uma chave.</li>
@@ -227,7 +229,7 @@ function LigarGoogle({ demo, ondeChave, copiar }: { demo: boolean; ondeChave?: s
 
 export function ClientesPage() {
   const [lista, setLista] = useState<Cliente[] | null>(null);
-  const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string } | null>(null);
+  const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite } | null>(null);
   const [erro, setErro] = useState('');
   const [novo, setNovo] = useState(false);
   const [nome, setNome] = useState('');
@@ -254,16 +256,17 @@ export function ClientesPage() {
 
   const carregar = async () => {
     try {
-      let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string }>('/api/clientes');
+      let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite }>('/api/clientes');
       if (r.demo) {
         const sumiram = lembrados().filter((x) => x.senha && !r.clientes.some((c) => c.id === x.id && !c.revivido));
         const k = localStorage.getItem(CHAVE);
         if (!r.ia && k) { await ligarChave(k).catch(() => undefined); r = await cApi('/api/clientes'); }
-        if (sumiram.length) { await cApi('/api/clientes/restaurar', { method: 'POST', body: JSON.stringify({ clientes: sumiram }) }); r = await cApi('/api/clientes'); }
+        const venda = !r.venda?.pix && localStorage.getItem(VENDA);
+        if (sumiram.length || venda) { await cApi('/api/clientes/restaurar', { method: 'POST', body: JSON.stringify({ clientes: sumiram, ...(venda ? { venda: JSON.parse(venda) } : {}) }) }); r = await cApi('/api/clientes'); }
         lembrar(r.clientes);
       }
       setDemo(!!r.demo);
-      setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico, ondeChave: r.ondeChave }); setErro(''); }
+      setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico, ondeChave: r.ondeChave, ondeSite: r.ondeSite, host: r.host, venda: r.venda }); setErro(''); }
     catch (e) { setErro(e instanceof Error ? e.message : String(e)); setLista([]); }
   };
   useEffect(() => {
@@ -297,7 +300,7 @@ export function ClientesPage() {
       await cApi(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify(p) }); await carregar(); toast.ok('Salvo. Vale na hora no app do cliente.'); return true;
     } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); return false; }
   };
-  const copiar = async (t: string, ok = 'Link copiado.') => { try { await navigator.clipboard.writeText(t); toast.ok(ok); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
+  const copiar = async (t: string, ok = 'Link copiado.') => { try { await copiarTexto(t); toast.ok(ok); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
 
   const ativos = (lista ?? []).filter((c) => c.ativo);
   const gastoTotal = ativos.reduce((t, c) => t + gastoMes(c) * cotacao(), 0);
@@ -319,6 +322,7 @@ export function ClientesPage() {
       {info && (info.ia
         ? <div className="cerebro ligado"><span aria-hidden>🧠</span><div className="grow"><b>Inteligência ligada</b><p>Os agentes de todos os seus clientes já pensam e respondem com a sua conta do Claude.</p></div></div>
         : <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />)}
+      {!!lista?.length && info && <PedidosDeSite lista={lista} onde={info.ondeSite ?? ''} host={info.host ?? ''} copiar={(t, ok) => void copiar(t, ok)} onMudou={carregar} />}
       {!!lista?.length && <Divulgar demo={demo} lista={lista} onMudou={() => void carregar()} />}
       {demo && <details className="pv-aviso"><summary>🧪 Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto e as conversas são apagadas. Os acessos deste painel voltam sozinhos quando você o abre. Para entregar a clientes de verdade, use o plano pago do Render.</p></details>}
       {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
@@ -346,6 +350,7 @@ export function ClientesPage() {
               <button type="button" className="pv-mais" aria-expanded={abertos.includes(c.id)} onClick={() => setAbertos((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))}><span>{c.canais.whatsapp ? '🟢 WhatsApp ligado' : c.agentes.includes('joe') ? '⚪ WhatsApp ainda não ligado' : `${c.consumo.chamadas} respostas no mês`} · {brl(gastoMes(c) * cotacao())} de IA</span><ChevronDown size={18} className={cls(abertos.includes(c.id) && 'virado')} /></button>
               {abertos.includes(c.id) && <div className="col" style={{ gap: 12 }}>
                 <p className="small text2">{c.consumo.chamadas} respostas e {c.conversas} conversas neste mês.{c.empresa && c.empresa !== c.nome ? ` No app: ${c.empresa}.` : ''}{c.agentes.includes('mac') ? ` Instagram ${c.canais.instagram ? 'ligado' : 'ainda não ligado'}.` : ''}{` Gasto real: ${brl(gastoMes(c) * cotacao())}.`}</p>
+                {c.site?.dominio?.estado === 'noar' && <p className="small text2">🌐 Site em <a href={`https://${c.site.dominio.nome}`} target="_blank" rel="noreferrer">{c.site.dominio.nome}</a>.</p>}
                 {c.ferramentas.length > 0 && <p className="small text2">Ferramentas: {FERRAMENTAS.filter((f) => c.ferramentas.includes(f.id)).map((f) => `${f.emoji} ${f.nome}`).join(', ')}.</p>}
                 <div className="row wrap" style={{ gap: 8 }}>
                   {c.ativo && <button className="btn ghost sm" onClick={() => setQr(c)}><QrCode size={14} /> Link e senha</button>}
@@ -360,6 +365,7 @@ export function ClientesPage() {
       )}
 
       {info && <section className="col mt24" style={{ gap: 12 }}><h2 className="fe-titulo">Suas ligações</h2>
+        {info.venda && <VenderEndereco key={info.venda.pix + info.venda.preco} venda={info.venda} demo={demo} onMudou={carregar} />}
         <LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
         <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />
       </section>}

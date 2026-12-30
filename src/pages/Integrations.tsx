@@ -1,3 +1,4 @@
+import { copiarTexto } from '../lib/copiar';
 import { Espera } from '../components/Espera';
 import { n as nm } from '../lib/nomes';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -111,7 +112,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="copy-row">
       <div className="grow" style={{ minWidth: 0 }}><span className="xsmall muted">{label}</span><code>{value}</code></div>
-      <button type="button" className="btn soft sm" onClick={async () => { try { await navigator.clipboard.writeText(value); toast.ok('Copiado.'); } catch { toast.err('Selecione o texto e copie.'); } }}><Copy size={14} /> Copiar</button>
+      <button type="button" className="btn soft sm" onClick={async () => { try { await copiarTexto(value); toast.ok('Copiado.'); } catch { toast.err('Selecione o texto e copie.'); } }}><Copy size={14} /> Copiar</button>
     </div>
   );
 }

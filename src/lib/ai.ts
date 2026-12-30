@@ -354,6 +354,8 @@ export function friendlyError(e: unknown): string {
   if (codigo(e) === 401) return 'A chave da Anthropic é inválida. Atualize em Conexões.';
   if (codigo(e) === 429) return 'Muitos pedidos ao mesmo tempo ou créditos esgotados. Aguarde um pouco.';
   if (codigo(e) === 0) return 'Sem conexão com a internet. Tente de novo.';
+  if (codigo(e) === 400 && /pdf|document|password|encrypt/i.test((e as Error).message)) return 'Não consegui abrir este PDF. Se ele tem senha, mande um print ou o extrato em OFX.';
+  if ((codigo(e) ?? 0) >= 500) return 'A inteligência está ocupada agora. Tente de novo em um minuto.';
   if (codigo(e) !== null) return `Erro ao falar com o cérebro dos agentes (${codigo(e)}).`;
   return e instanceof Error ? e.message : 'Algo deu errado.';
 }

@@ -1,5 +1,6 @@
 // "Baixar o app no celular" (PWA). Android e computador: janela de instalação do navegador.
 // iPhone/iPad: não existe botão de instalar, então mostramos o caminho. Em navegadores que não instalam, o link vai para o Safari/Chrome.
+import { copiarTexto } from '../lib/copiar';
 import { useEffect, useState } from 'react';
 import { Download, Share, Check, Copy } from 'lucide-react';
 import { linkDoApp } from '../lib/espaco';
@@ -28,7 +29,7 @@ export function InstalarApp() {
   }, []);
   if (feito || dentroDoClaude) return null; // na demonstração dentro do Claude não há o que instalar
   const link = linkDoApp();
-  const copiar = async () => { try { await navigator.clipboard.writeText(link); toast.ok('Link copiado. Agora abra o navegador e cole.'); } catch { toast.info('Segure o dedo no link para copiar.'); } };
+  const copiar = async () => { try { await copiarTexto(link); toast.ok('Link copiado. Agora abra o navegador e cole.'); } catch { toast.info('Segure o dedo no link para copiar.'); } };
   const noSafari = ios() && !safari();
   return (
     <section className="baixar" aria-label="Baixar o app">

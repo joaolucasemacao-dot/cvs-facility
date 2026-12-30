@@ -1,7 +1,7 @@
 import { n } from '../lib/nomes';
 import { agenteDoPlano, planoCliente, temFerramenta, temNoPlano } from '../agents/registry';
 // Áudio de boas-vindas → configuração pronta da equipe (o dono revisa antes de salvar).
-// Um áudio configura todos os agentes e também as ferramentas (Pix, página, compras, catálogo).
+// Um áudio configura todos os agentes e também as ferramentas (site e catálogo).
 import { getApp } from '../store/store';
 import type { Company } from '../store/types';
 import { AGENTS } from '../agents/registry';
@@ -12,7 +12,6 @@ import { entenderFala } from '../lib/entenderFala';
 import { toTransaction } from './finn';
 import { FICHA, lerAtendimento, somarFicha, type ConfigAtendimento, type Objetivo, type Preco, type Tom } from '../lib/atendimento';
 import { dadosDaFala, produtosDaFicha, type DadosFalados } from '../lib/falaDados';
-import { lerChavePix } from '../lib/pix';
 import { UFS } from '../lib/anuncios';
 import { achadosDaFala } from '../lib/cacaGastos';
 import { nowISO, uid } from '../lib/util';
@@ -34,7 +33,7 @@ export interface PropostaConfig {
   duracao: number;
   /** jeito de atender, nome e endereço ditos na fala ('' ou null = não disse) */
   tom: Tom | ''; objetivo: Objetivo | ''; emojis: boolean | null; nome: string; endereco: string;
-  /** cidade, contato, Pix, produtos e compras: ligam as ferramentas sozinhas */
+  /** cidade, contato e produtos: ligam as ferramentas sozinhas */
   dados: DadosFalados;
   pendencias: string[];
   usouIA: boolean;
@@ -73,7 +72,7 @@ const SCHEMA = obj({
   regra_de_preco: enm(['falar', 'ideia', 'reuniao', 'nao_disse']),
   tom_do_atendimento: enm(['amigo', 'profissional', 'divertido', 'nao_disse']), objetivo_do_atendimento: enm(['agendar', 'vender', 'informar', 'nao_disse']), emojis: enm(['sim', 'nao', 'nao_disse']),
   nome_da_empresa: str('Só se foi dito'), endereco: str('Endereço do local de atendimento, se foi dito'),
-  cidade: str('Só se foi dita'), uf: str('Sigla do estado, só se foi dito ou se a cidade é uma capital'), telefone: str('WhatsApp ou telefone da empresa com DDD, se foi dito'), instagram: str('@perfil, se foi dito'), chave_pix: str('Chave Pix, exatamente como foi dita'),
+  cidade: str('Só se foi dita'), uf: str('Sigla do estado, só se foi dito ou se a cidade é uma capital'), telefone: str('WhatsApp ou telefone da empresa com DDD, se foi dito'), instagram: str('@perfil, se foi dito'),
   compras: arr(obj({ item: str('O que a empresa compra sempre'), fornecedor: str(), valor: num('Quanto paga por mês') })),
   pendencias: arr(str()),
 });
@@ -84,7 +83,7 @@ interface RespostaIA {
   despesas_fixas: { descricao: string; valor: number; dia_vencimento: number | null; categoria: string }[];
   tom_da_marca: string; publico: string; nunca_mostrar_ou_dizer: string; pendencias: string[];
   ficha?: ConfigAtendimento['ficha']; perguntas_e_respostas?: { pergunta: string; resposta: string }[]; regra_de_preco?: string; duracao_min?: number; tom_do_atendimento?: string; objetivo_do_atendimento?: string; emojis?: string; nome_da_empresa?: string; endereco?: string;
-  cidade?: string; uf?: string; telefone?: string; instagram?: string; chave_pix?: string; compras?: { item: string; fornecedor: string; valor: number }[];
+  cidade?: string; uf?: string; telefone?: string; instagram?: string; compras?: { item: string; fornecedor: string; valor: number }[];
 }
 
 const escolha = <T extends string>(v: string | undefined, ok: readonly T[], padrao: T | ''): T | '' => (ok.includes(v as T) ? (v as T) : padrao);
@@ -95,7 +94,7 @@ const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 function soDoPlano(p: PropostaConfig): PropostaConfig {
   const plano = planoCliente();
   if (!plano) return p;
-  return { ...p, agentes: Object.fromEntries(Object.entries(p.agentes).filter(([a]) => plano.includes(a as AgenteConfig))), despesas: plano.includes('finn') || temFerramenta('gastos') ? p.despesas : [], dados: { ...p.dados, compras: temFerramenta('fornecedores') ? p.dados.compras : [], pix: temFerramenta('cobrar') ? p.dados.pix : '' } };
+  return { ...p, agentes: Object.fromEntries(Object.entries(p.agentes).filter(([a]) => plano.includes(a as AgenteConfig))), despesas: plano.includes('finn') || temFerramenta('gastos') ? p.despesas : [] };
 }
 
 export function propostaBasica(cru: string): PropostaConfig {
@@ -161,7 +160,7 @@ export async function proporConfiguracao(transcricao: string): Promise<PropostaC
       cidade: (r.cidade || base.dados.cidade).trim().slice(0, 60), uf: UFS[(r.uf ?? '').trim().toUpperCase()] ? r.uf!.trim().toUpperCase() : base.dados.uf,
       telefone: [10, 11].includes((r.telefone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').length) ? r.telefone!.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') : base.dados.telefone,
       instagram: /^@?[\w.]{2,30}$/.test((r.instagram ?? '').trim()) ? `@${r.instagram!.trim().replace(/^@/, '')}` : base.dados.instagram,
-      pix: lerChavePix(r.chave_pix ?? '')?.chave ?? base.dados.pix, produtos: produtosDaFicha(r.ficha?.servicos || base.ficha.servicos),
+      produtos: produtosDaFicha(r.ficha?.servicos || base.ficha.servicos),
       compras: (Array.isArray(r.compras) ? r.compras : []).filter((c) => c?.item?.trim() && Number(c.valor) > 0).slice(0, 10).map((c) => ({ item: c.item.trim().slice(0, 60), fornecedor: (c.fornecedor ?? '').trim().slice(0, 60), valor: Number(c.valor) })),
     },
     pendencias: (Array.isArray(r.pendencias) ? r.pendencias : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 10),
@@ -171,7 +170,7 @@ export async function proporConfiguracao(transcricao: string): Promise<PropostaC
 
 export interface Escolhas { agentes: Partial<Record<AgenteConfig, boolean>>; despesas: boolean[]; horario: boolean }
 
-/** o que foi dito já deixa as ferramentas prontas: catálogo, chave Pix e compras do mês */
+/** o que foi dito já deixa as ferramentas prontas: o catálogo do atendimento e do site */
 function ligarFerramentas(p: PropostaConfig): string[] {
   const s = getApp(), d = p.dados, feito: string[] = [], igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   let novos = 0;
@@ -181,12 +180,6 @@ function ligarFerramentas(p: PropostaConfig): string[] {
     s.upsertProduto({ id: uid('pr_'), nome: x.nome, preco: x.preco, descricao: '', apelidos: '', fotos: [], ativo: true, createdAt: nowISO() }); novos++;
   }
   if (novos) feito.push(`${novos} ${novos === 1 ? 'produto entrou' : 'produtos entraram'} no catálogo.`);
-  const chave = temFerramenta('cobrar') ? lerChavePix(d.pix) : null;
-  if (chave) { const c = getApp().company; s.setFerramentas({ pix: { chave: chave.chave, nome: s.ferramentas.pix?.nome || c.owner || c.tradeName || c.name || 'Empresa', cidade: c.city || 'Brasil' } }); feito.push('Cobrar no Pix: pronto para usar.'); }
-  if (temFerramenta('fornecedores') && d.compras.length) {
-    const antes = getApp().compras, mais = d.compras.filter((c) => !antes.some((y) => igual(y.item, c.item)));
-    if (mais.length) { s.patch({ compras: [...mais.map((c) => ({ id: uid('k_'), item: c.item, opcoes: [{ id: uid('f_'), nome: c.fornecedor || 'Fornecedor atual', contato: '', preco: c.valor, atual: true }], createdAt: nowISO() })), ...antes] }); feito.push(`Comprar mais barato: ${mais.map((c) => c.item.toLowerCase()).join(', ')}.`); }
-  }
   return feito;
 }
 

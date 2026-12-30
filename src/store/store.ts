@@ -6,7 +6,7 @@ import { persist } from 'zustand/middleware';
 import { guardarSemTravar } from './guardar';
 import type { AgentId } from '../agents/registry';
 import type {
-  Activity, AdvisorMessage, Approval, Brand, CalendarEvent, Candidate, Charge, AjustesFerramentas, Compra, Economia, Company, Conversation, Employee,
+  Activity, AdvisorMessage, Approval, Brand, CalendarEvent, Candidate, Charge, AjustesFerramentas, Economia, Company, Conversation, Employee,
   FiscalCustomer, FiscalService, HamiltonConfig, IntegrationId, IntegrationState, Invoice, Job, LegalDoc,
   PendingSale, Post, Settings, Task, TrainingItem, Transaction, Produto, ComentarioIG, CanaisJoe,
 } from './types';
@@ -71,7 +71,6 @@ export interface AppState {
   openingBalance: number;
   // Ferramentas
   economias: Economia[];
-  compras: Compra[];
   ferramentas: AjustesFerramentas;
   // Jesse
   posts: Post[];
@@ -187,7 +186,6 @@ const initialData = () => ({
   transactions: [] as Transaction[],
   charges: [] as Charge[],
   economias: [] as Economia[],
-  compras: [] as Compra[],
   ferramentas: {} as AjustesFerramentas,
   openingBalance: 0,
   posts: [] as Post[],
@@ -294,7 +292,7 @@ export const useApp = create<AppState>()(
       removeTransaction: (id) => set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) })),
       addCharge: (c) => set((s) => ({ charges: [{ ...c, id: uid('c_'), createdAt: nowISO() }, ...s.charges] })),
       setFerramentas: (p) => set((s) => ({ ferramentas: { ...s.ferramentas, ...p } })),
-      economizou: (e) => set((s) => ({ economias: [{ ...e, id: uid('ec_'), at: nowISO() }, ...s.economias] })),
+      economizou: (e) => set((s) => ({ economias: [{ ...e, id: uid('ec_'), at: nowISO() }, ...s.economias.filter((x) => !(e.mensal && x.mensal && (x.chave ? x.chave === e.chave : x.titulo.toLowerCase() === e.titulo.toLowerCase())))] })),
       updateCharge: (id, p) => set((s) => ({ charges: s.charges.map((c) => (c.id === id ? { ...c, ...p } : c)) })),
       removeCharge: (id) => set((s) => ({ charges: s.charges.filter((c) => c.id !== id) })),
 

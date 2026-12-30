@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crc16, lerChavePix, pixCopiaECola } from '../src/lib/pix.ts';
-import { cacarGastos, totalPorMes } from '../src/lib/cacaGastos.ts';
-import { economizado, falaTempo, tempoPoupado } from '../src/lib/resultado.ts';
-import { lerLinkGoogle, notaDe, pedidoAvaliacao, respostaAvaliacao } from '../src/lib/avaliacoes.ts';
-import { entenderCobranca, mensagemCobranca, situacao } from '../src/lib/cobranca.ts';
+import { cacarGastos, juntarAchados, pedidoDeCorte, porCobrador, totalPorMes } from '../src/lib/cacaGastos.ts';
+import { lerLinhas } from '../src/lib/statement.ts';
+import { comparar, doMes, economizado, falaTempo, mesAnterior, tempoPoupado } from '../src/lib/resultado.ts';
+import { chaveAvaliacao, lerLinkGoogle, notaDe, pedidoAvaliacao, respostaAvaliacao } from '../src/lib/avaliacoes.ts';
 import { ferramentaDaRota, lerFerramentas } from '../src/lib/ferramentas.ts';
 
 test('Pix: o código segue o padrão do Banco Central', () => {
@@ -50,7 +50,7 @@ test('Resultado: só conta o que foi confirmado; mensal soma por mês', () => {
   const r = economizado([{ id: '1', titulo: 'a', valor: 50, mensal: true, de: 'gastos', at: '2026-10-20T10:00:00' }, { id: '2', titulo: 'b', valor: 200, mensal: false, de: 'gastos', at: '2026-12-01T10:00:00' }], new Date('2026-12-15T10:00:00'));
   assert.deepEqual(r, { porMes: 50, total: 350 });
   const conv = (channel: string) => ({ channel, messages: [{ from: 'agente', at: '2026-12-02T10:00:00' }, { from: 'cliente', at: '2026-12-02T10:00:00' }, { from: 'agente', at: '2026-11-02T10:00:00' }] });
-  const t = tempoPoupado({ conversations: [conv('whatsapp'), conv('simulacao')] as never, posts: [{ createdAt: '2026-12-03T10:00:00' }] as never, invoices: [], charges: [] }, '2026-12');
+  const t = tempoPoupado({ conversations: [conv('whatsapp'), conv('simulacao')] as never, posts: [{ createdAt: '2026-12-03T10:00:00' }] as never, invoices: [] }, '2026-12');
   assert.equal(t.minutos, 32); assert.equal(t.itens.length, 2);
   assert.equal(falaTempo(32), '32 min'); assert.equal(falaTempo(150), '2 h 30'); assert.equal(falaTempo(1200), '20 h');
 });
@@ -65,20 +65,29 @@ test('Avaliações: link só do Google, pedido sem prêmio e resposta educada', 
   assert.match(respostaAvaliacao('Ótimo atendimento', '', 'Loja', ''), /^Obrigado pela avaliação! Que bom que gostou do atendimento/);
 });
 
-test('Cobrar: entende a fala e escreve a mensagem certa', () => {
-  const agora = new Date('2026-12-30T10:00:00'); // quarta
-  const c = entenderCobranca('cobrar cento e cinquenta reais da Maria Souza até sexta', agora);
-  assert.equal(c.valor, 150); assert.equal(c.nome, 'Maria Souza'); assert.equal(c.vence, '2027-01-01');
-  const d = entenderCobranca('O João me deve R$ 1.250,90 pelo conserto do portão, vence amanhã', agora);
-  assert.equal(d.valor, 1250.9); assert.equal(d.nome, 'João'); assert.equal(d.vence, '2026-12-31'); assert.equal(d.de, 'conserto do portão');
-  assert.equal(entenderCobranca('oi tudo bem', agora).valor, 0);
-  const b = { customer: 'Maria Souza', description: 'consulta', amount: 1250.5, due: '2026-12-20', status: 'aberta' };
-  assert.equal(situacao(b, '2026-12-30'), 'atrasada');
-  assert.match(mensagemCobranca(b, 'Loja', '2026-12-30'), /^Oi, Maria!.*Loja\.\nPassando para lembrar do pagamento de R\$ 1\.250,50 \(consulta\), que venceu em 20\/12/);
-  assert.match(mensagemCobranca({ ...b, due: '2026-12-30' }, '', '2026-12-30', 'https://mpago.la/x'), /vence hoje\.\nPara pagar.*\nhttps:\/\/mpago\.la\/x$/);
+test('Ferramentas: cliente antigo mantém o que tinha; rota e pedido apontam a ferramenta certa', () => {
+  assert.deepEqual(lerFerramentas(null), ['prospeccao']); assert.deepEqual(lerFerramentas([]), []); assert.deepEqual(lerFerramentas(['cobrar', 'gastos', 'anuncios']), ['gastos']);
+  assert.equal(ferramentaDaRota('/api/prospeccao/x'), 'prospeccao'); assert.equal(ferramentaDaRota('/api/ai/v1/messages', 'ferramenta:gastos'), 'gastos'); assert.equal(ferramentaDaRota('/api/ai/v1/messages', 'joe'), null);
 });
 
-test('Ferramentas: cliente antigo mantém o que tinha; rota e pedido apontam a ferramenta certa', () => {
-  assert.deepEqual(lerFerramentas(null), ['prospeccao']); assert.deepEqual(lerFerramentas([]), []); assert.deepEqual(lerFerramentas(['cobrar', 'nada']), ['cobrar']);
-  assert.equal(ferramentaDaRota('/api/prospeccao/x'), 'prospeccao'); assert.equal(ferramentaDaRota('/api/ai/v1/messages', 'ferramenta:gastos'), 'gastos'); assert.equal(ferramentaDaRota('/api/ai/v1/messages', 'joe'), null);
+test('Gastos: o que foi cortado e cobrou de novo volta primeiro; pedido pronto; a inteligência não inventa quem cobra', () => {
+  const l = [L('2026-10-08', 'NETFLIX.COM', 55.9), L('2026-11-08', 'NETFLIX.COM', 55.9), L('2026-12-08', 'NETFLIX.COM', 55.9), L('2026-12-09', 'TARIFA CESTA', 90)];
+  const cortado = [{ chave: 'assinatura:netflix', at: '2026-11-20T10:00:00Z' }];
+  const a = cacarGastos(l, ['assinatura:netflix'], cortado);
+  assert.equal(a[0].id, 'assinatura:netflix'); assert.ok(a[0].voltou); assert.match(a[0].porque, /08\/12/); assert.match(pedidoDeCorte(a[0]), /valor de volta/);
+  assert.ok(!cacarGastos(l.slice(0, 2), ['assinatura:netflix'], cortado).length, 'sem cobrança nova, não volta');
+  assert.match(pedidoDeCorte({ tipo: 'assinatura', titulo: 'Zoom', valor: 84.9 }, 'Loja'), /Loja.*cancelar Zoom.*84,90/);
+  const cob = porCobrador([...l, L('2026-12-01', 'PAGTO VIVO FIBRA', 139.9)]), ia = (quem: string, v: number) => ({ quem, tipo: 'negociar', titulo: 'Internet Vivo', porque: 'x', fazer: 'y', mensagem: 'z', economia_por_mes: v });
+  const j = juntarAchados([], [ia('vivo fibra', 9999), ia('empresa que nao existe', 50)], cob);
+  assert.equal(j.length, 1); assert.equal(j[0].valor, 139.9, 'nunca acima do que é cobrado');
+  assert.ok(!juntarAchados([], [ia('vivo fibra', 40)], cob, ['assinatura:vivo fibra']).length);
+  assert.deepEqual(lerLinhas(['2026-11-03|1.045,90|NETFLIX', 'x', '2026-13-01|5|a', '2026-11-04|-20,00|LOJA | CENTRO']), [{ date: '2026-11-03', description: 'NETFLIX', amount: 1045.9 }, { date: '2026-11-04', description: 'LOJA CENTRO', amount: 20 }]);
+});
+
+test('Resultado do mês e avaliações repetidas', () => {
+  const c = (stage: string, at: string, channel = 'whatsapp') => ({ channel, stage, updatedAt: at, messages: [{ from: 'cliente', at }, { from: 'agente', at }] });
+  assert.deepEqual(doMes({ conversations: [c('fechado', '2026-12-02T10:00:00'), c('novo', '2026-12-03T10:00:00'), c('fechado', '2026-11-02T10:00:00'), c('fechado', '2026-12-02T10:00:00', 'simulacao')] as never }, '2026-12'), { pessoas: 2, fechados: 1, respostas: 2 });
+  assert.equal(mesAnterior('2026-01'), '2025-12'); assert.equal(comparar(5, 3, 'novembro'), '2 a mais que em novembro'); assert.equal(comparar(5, 0, 'novembro'), '');
+  assert.equal(chaveAvaliacao({ nome: 'Ana', texto: 'Ótimo!' }), chaveAvaliacao({ nome: 'ana', texto: 'otimo' }));
+  assert.equal(lerLinkGoogle('Clínica Sorriso https://maps.app.goo.gl/abc'), 'https://maps.app.goo.gl/abc');
 });

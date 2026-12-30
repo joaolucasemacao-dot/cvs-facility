@@ -13,7 +13,8 @@ import { openDb, type DB } from './db.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 import { readState } from './state.ts';
 import type { Fetch } from './app.ts';
-import { FERRAMENTA_IDS, FERRAMENTAS_ANTES, lerFerramentas } from '../src/lib/ferramentas.ts';
+import { criarDominios } from './dominios.ts';
+import { FERRAMENTA_IDS, POSICAO_NO_SELO, FERRAMENTAS_ANTES, lerFerramentas } from '../src/lib/ferramentas.ts';
 
 export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
@@ -36,7 +37,7 @@ export function senhaConfere(senha: string, guardado: string | null): boolean {
 }
 const usuarioDe = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'cliente';
 
-type AppCliente = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void; avisarDono?: (titulo: string, corpo: string) => void };
+export type AppCliente = { site: (req: IncomingMessage, res: ServerResponse, resto: string, base?: string, url?: string) => void; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void; avisarDono?: (titulo: string, corpo: string) => void };
 
 /** Celular do cliente no formato do wa.me (só números, com 55). Vazio = sem celular; null = número inválido. */
 export function telefoneBR(v: unknown): string | null {
@@ -54,7 +55,7 @@ export function fazerSelo(token: string, id: string, s: Selo): string {
   const k = chaveSelo(token, id);
   // agentes nos primeiros números; ferramentas a partir do 8; o 20 diz que as ferramentas foram escolhidas (link antigo não tem)
   const mascara = AGENTES.reduce((a, x, i) => a | (s.agentes.includes(x) ? 1 << i : 0), 0)
-    | (s.ferramentas ? FERRAMENTA_IDS.reduce((a, x, i) => a | (s.ferramentas!.includes(x) ? 1 << (8 + i) : 0), 1 << 20) : 0);
+    | (s.ferramentas ? POSICAO_NO_SELO.reduce((a, x, i) => a | (s.ferramentas!.includes(x) ? 1 << (8 + i) : 0), 1 << 20) : 0);
   const claro = Buffer.from([mascara, s.custoUS ? `${s.versao}~${s.custoUS}~${s.margem ?? MARGEM_PADRAO}` : s.versao, s.senha, s.usuario, s.nome.slice(0, 40)].join('|'), 'utf8');
   const iv = createHmac('sha256', k).update(claro).digest().subarray(0, 12); // mesmo conteúdo = mesmo link
   const c = createCipheriv('aes-256-gcm', k, iv);
@@ -68,7 +69,7 @@ export function abrirSelo(token: string, id: string, selo: string): Selo | null 
     d.setAuthTag(raw.subarray(12, 28));
     const [m, versao, senha, usuario, ...nome] = Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8').split('|');
     const agentes = AGENTES.filter((_, i) => Number(m) & (1 << i));
-    const ferramentas = Number(m) & (1 << 20) ? FERRAMENTA_IDS.filter((_, i) => Number(m) & (1 << (8 + i))) : undefined;
+    const ferramentas = Number(m) & (1 << 20) ? lerFerramentas(POSICAO_NO_SELO.filter((_, i) => Number(m) & (1 << (8 + i)))) : undefined;
     const [v, custo, margem] = versao.split('~').map(Number);
     return agentes.length ? { agentes, versao: v || 1, senha, usuario, nome: nome.join('|'), ...(ferramentas ? { ferramentas } : {}), ...(custo > 0 ? { custoUS: custo, margem: Number.isFinite(margem) ? margem : MARGEM_PADRAO } : {}) } : null;
   } catch { return null; }
@@ -152,6 +153,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   };
   const validarCusto = (v: unknown) => { const x = Number(v); if (!Number.isFinite(x) || x < 0 || x > 5000) throw new HttpError(400, 'Valor inválido: use dólares por mês, de 0 (sem limite) a 5.000.'); return x ? Math.round(x * 100) / 100 : null; };
   const validarMargem = (v: unknown) => { const x = Number(v ?? MARGEM_PADRAO); if (!Number.isFinite(x) || x < 0 || x > 90) throw new HttpError(400, 'A sua folga vai de 0% a 90%.'); return x; };
+  const dominios = criarDominios(db, fetch, avisar, log);
   const tentativas = new Map<string, { n: number; desde: number }>();
   /** define usuário (se ainda não tem) e uma senha nova; guarda a senha cifrada para o painel poder mostrar de novo */
   function darAcesso(id: string, nome: string, escolhido?: string, senhaPronta?: string): void {
@@ -175,6 +177,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     if (cfg.dataDir !== ':memory:') mkdirSync(cfg.dataDir, { recursive: true });
     const cdb = openDb(cfg.dataDir);
     cfg.cliente!.creditos = () => creditosDaLinha(linha(l.id));
+    cfg.cliente!.site = dominios.para(l.id, () => linha(l.id)?.nome ?? 'Um cliente');
     cfg.cliente!.temIa = () => !!principal.anthropic.key;
     cfg.cliente!.pedirCreditos = (recado) => {
       const antes = linha(l.id)?.pedido;
@@ -241,7 +244,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const senhaClara = l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) : null;
     const selo = principal.demo && l.usuario && senhaClara ? `?a=${fazerSelo(principal.token, l.id, { nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ...(l.ferramentas ? { ferramentas: ferramentasDe(l) } : {}), usuario: l.usuario, senha: senhaClara, versao: l.versao, custoUS: l.custo_us, margem: l.margem })}` : '';
     return {
-      id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas, ferramentas: ferramentasDe(l), perfil,
+      id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas, ferramentas: ferramentasDe(l), perfil, site: { slug: dominios.slugDe(l.id), dominio: dominios.dominioDe(l.id) },
       // o que a revenda manda para o cliente: o link para baixar/abrir o app, o usuário e a senha
       instalar: `${base(req)}/c/${l.id}/${selo}`, telefone: l.telefone ?? '', versao: l.versao, revivido: !!l.revivido, custoUS: l.custo_us ?? 0, margem: l.margem ?? MARGEM_PADRAO, extraUS: l.extra_mes === mesAtual() ? l.extra_us ?? 0 : 0, extraMes: l.extra_mes ?? '', saldo: app ? saldo(app.config, app.db) : null, pedido: l.pedido ? JSON.parse(l.pedido) as { em: string; recado: string } : null, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
     };
@@ -282,11 +285,12 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   if (principal.demo) {
     const fixo = (k: string) => createHmac('sha256', principal.token).update(`demo|${k}`).digest();
     const senhaFixa = (k: string) => [...fixo(`senha|${k}`).subarray(0, 8)].map((b, i) => (i === 4 ? '-' : '') + ALFA[b % ALFA.length]).join('');
-    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) { const id = fixo(k).toString('hex').slice(0, 12); if (inserir(id, nome, ag, k, senhaFixa(k), 1, 0, FERRAMENTA_IDS)) db.prepare('UPDATE clientes SET custo_us = 20, margem = ? WHERE id = ?').run(MARGEM_PADRAO, id); }
+    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) { const id = fixo(k).toString('hex').slice(0, 12); if (inserir(id, nome, ag, k, senhaFixa(k), 1, 0, [...FERRAMENTA_IDS])) db.prepare('UPDATE clientes SET custo_us = 20, margem = ? WHERE id = ?').run(MARGEM_PADRAO, id); }
     // o painel guarda no aparelho da revenda o que foi criado e devolve aqui quando o servidor acorda vazio
     router.add('POST', '/api/clientes/restaurar', async ({ req, res }) => {
-      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; custoUS?: number; margem?: number; extraUS?: number; extraMes?: string; ferramentas?: unknown; perfil?: unknown }[] }>(req);
+      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; custoUS?: number; margem?: number; extraUS?: number; extraMes?: string; ferramentas?: unknown; perfil?: unknown; site?: { slug?: unknown; dominio?: unknown } }[]; venda?: Record<string, never> }>(req);
       let n = 0;
+      if (b.venda && !db.prepare("SELECT 1 FROM kv WHERE chave = 'venda-dominio'").get()) try { dominios.salvarVenda(b.venda); } catch { /* o que estava guardado não serve mais */ }
       for (const c of (Array.isArray(b.clientes) ? b.clientes : []).slice(0, 50)) {
         const id = String(c.id ?? ''), usuario = String(c.usuario ?? ''), senha = String(c.senha ?? '');
         if (!/^[0-9a-f]{12}$/.test(id) || !/^[a-z0-9][a-z0-9._-]{0,23}$/.test(usuario) || senha.length < 8) continue;
@@ -303,6 +307,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
         db.prepare('UPDATE clientes SET revivido = 0, ativo = ?, telefone = ?, custo_us = ?, margem = ?, extra_us = ?, extra_mes = ? WHERE id = ?').run(c.ativo === false ? 0 : 1, telefoneBR(c.telefone) || null, validarCusto(c.custoUS ?? 0), validarMargem(c.margem), Number(c.extraUS) > 0 ? Math.min(5000, Number(c.extraUS)) : null, String(c.extraMes ?? '').slice(0, 7) || null, id);
         if (Array.isArray(c.ferramentas)) db.prepare('UPDATE clientes SET ferramentas = ? WHERE id = ?').run(JSON.stringify(lerFerramentas(c.ferramentas)), id);
         if (c.perfil) db.prepare('UPDATE clientes SET perfil = ? WHERE id = ?').run(JSON.stringify(validarPerfil(c.perfil, true)), id);
+        if (c.site) dominios.restaurar(id, c.site.slug, c.site.dominio);
         atualizarAberto(linha(id)!);
         n++;
       }
@@ -319,7 +324,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('GET', '/api/clientes', ({ req, res }) => {
     for (const r of db.prepare('SELECT id, nome FROM clientes WHERE usuario IS NULL').all() as { id: string; nome: string }[]) darAcesso(r.id, r.nome); // clientes antigos ganham usuário e senha
     const rows = db.prepare('SELECT * FROM clientes ORDER BY criado_em DESC').all() as unknown as Linha[];
-    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo, ondeChave: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/env` : '' });
+    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo, venda: dominios.venda(), ondeSite: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/settings#custom-domains` : '', host: process.env.RENDER_EXTERNAL_HOSTNAME || String(req.headers.host ?? ''), ondeChave: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/env` : '' });
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {
@@ -336,6 +341,20 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     db.prepare('UPDATE clientes SET telefone = ?, custo_us = ?, margem = ?, ferramentas = ? WHERE id = ?').run(telefone || null, custo, margem, JSON.stringify(lerFerramentas(b.ferramentas)), id);
     log('clientes', `Cliente criado: ${nome} (${agentes.join(', ')}).`);
     send(res, 200, resumo(req, linha(id)!));
+  });
+
+  // endereço do site: o preço e o Pix da revenda, e o andamento do pedido de cada cliente
+  router.add('PUT', '/api/clientes/venda-dominio', async ({ req, res }) => send(res, 200, dominios.salvarVenda(await readJson(req))));
+  router.add('POST', '/api/clientes/:id/dominio', async ({ req, res, params }) => {
+    const l = linha(params.id);
+    if (!l) throw new HttpError(404, 'Cliente não encontrado.');
+    const acao = String((await readJson<{ acao?: string }>(req)).acao ?? ''), antes = dominios.dominioDe(l.id), r = await dominios.andar(l.id, acao), d = r.dominio;
+    if (d && antes?.estado !== d.estado) {
+      if (d.estado === 'pago') abrir(l).avisarDono?.('🌐 Pagamento recebido!', `Estamos ligando ${d.nome} no seu site.`);
+      if (d.estado === 'noar') abrir(l).avisarDono?.('🎉 Seu endereço está no ar!', `Seu site já abre em ${d.nome}.`);
+      log('site', `${l.nome}: ${d.nome} ${d.estado === 'noar' ? 'está no ar' : 'pagamento confirmado'}.`);
+    }
+    send(res, 200, { ...resumo(req, l), recado: r.recado ?? '' });
   });
 
   router.add('PUT', '/api/clientes/:id', async ({ req, res, params }) => {
@@ -447,8 +466,23 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     return true;
   }
 
+  /** /s/<nome> e o endereço próprio do cliente. Devolve false quando não é site de ninguém. */
+  function abrirSite(req: IncomingMessage, res: ServerResponse, pathname: string): boolean {
+    const host = String(req.headers.host ?? ''), dono = dominios.porHost(host), curto = dono ? null : pathname.match(/^\/s\/([a-z0-9-]{3,46})(?:\/(.*))?$/);
+    if (!dono && !curto) return false;
+    if (dono && pathname.startsWith('/fontes/')) return false; // as letras do site
+    const l = linha(dono ?? dominios.porSlug(curto![1]) ?? ''), resto = (dono ? pathname.slice(1) : curto![2] ?? '').replace(/\/$/, '');
+    const nada = (t: string) => { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' }); res.end(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${t}</title><body style="font-family:system-ui;padding:60px 24px;text-align:center"><h1 style="font-size:26px">${t}</h1></body></html>`); return true; };
+    if (dono && pathname === '/cvs-site') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(dono); return true; }
+    if (!l?.ativo) return nada('Site não encontrado');
+    if (req.method !== 'GET' && req.method !== 'HEAD') return nada('Página não encontrada');
+    try { abrir(l).site(req, res, resto, dono ? '' : `/s/${curto![1]}`, dono ? `https://${dominios.dominioDe(l.id)!.nome}/` : `${base(req)}/s/${curto![1]}`); }
+    catch (e) { if (res.headersSent) throw e; return nada('Página não encontrada'); }
+    return true;
+  }
+
   return {
-    encaminhar,
+    encaminhar, abrirSite,
     /** o espaço de um cliente (para anunciar por ele) */
     umCliente: (id: string) => { const l = linha(id); return l ? { id, nome: l.nome, ativo: !!l.ativo, perfil: lerPerfil(l), app: abrir(l) } : null; },
     /** tarefas de fundo (publicações agendadas, limpeza) de cada espaço aberto */

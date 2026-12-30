@@ -30,7 +30,7 @@ const useToasts = create<{ items: ToastItem[]; push: (t: string, k: ToastKind) =
   items: [],
   push: (text, kind) => {
     const id = uid();
-    set((s) => ({ items: [...s.items, { id, text: plural(text), kind }] }));
+    set((s) => ({ items: [...s.items.slice(-1), { id, text: plural(text), kind }] }));
     setTimeout(() => set((s) => ({ items: s.items.filter((x) => x.id !== id) })), kind === 'bad' ? 6000 : 3800);
   },
   drop: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),

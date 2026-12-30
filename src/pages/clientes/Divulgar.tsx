@@ -14,7 +14,7 @@ import { cls, money } from '../../lib/util';
 import { anunciar, ligarConta, paginasDaConta, pausarTodos, useAnuncios, type Escolha } from '../../services/anuncios';
 import { fazerCarrossel, type Pronto } from '../../services/carrossel';
 import { cApi } from '../../services/connector';
-import { EscolherVerba, LinhaAnuncio } from '../ferramentas/Anuncios';
+import { EscolherVerba, LinhaAnuncio } from '../../components/Anuncio';
 
 export interface PerfilResumo { faz: string; cidade: string; uf: string; pagina: string; whats: string; segmento: string; instagram: string; vende: string[]; cores: unknown; fechados: number }
 export interface Empresa { id: string; nome: string; empresa: string; ativo: boolean; perfil: PerfilResumo }

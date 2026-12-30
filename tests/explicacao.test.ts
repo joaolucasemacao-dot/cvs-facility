@@ -11,7 +11,7 @@ test('lembretes pulam o que já foi falado e mudam com o tempo', () => {
   const r = lembreteDaVez('No WhatsApp respondam rápido', 0);
   assert.ok(r.cobertos.includes('whatsapp'));
   assert.notEqual(r.lembrete?.id, 'whatsapp');
-  assert.equal(lembreteDaVez(FALA + ' Pago por pix e cartão. Tem contrato de aluguel. Compro luvas da Dental Sul. Emite a nota no dia. Ficamos em Santos.', 0).lembrete, null, 'falou de tudo: nada a lembrar');
+  assert.equal(lembreteDaVez(FALA + ' Pago por pix e cartão. Tem contrato de aluguel. Emite a nota no dia. Ficamos em Santos.', 0).lembrete, null, 'falou de tudo: nada a lembrar');
 });
 
 test('horário falado vira horário da empresa', () => {

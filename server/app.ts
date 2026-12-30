@@ -22,12 +22,11 @@ import { registerGoogle } from './google.ts';
 import { registerCreditos, saldo } from './creditos.ts';
 import { transcrever } from './transcricao.ts';
 import { registerAnuncios } from './anuncios.ts';
-import { registerCobrar } from './cobrar.ts';
 import { registerLoja } from './loja.ts';
 import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
 import { ferramentaDaRota } from '../src/lib/ferramentas.ts';
-import { agenteDaRota, registrarClientes } from './clientes.ts';
+import { agenteDaRota, registrarClientes, type AppCliente } from './clientes.ts';
 
 export type Fetch = typeof fetch;
 
@@ -152,18 +151,19 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   if (!config.cliente) registerGoogle(router, config, deps.fetch, deps.log);
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
-  registerLoja(router, deps);
-  const cobrar = registerCobrar(router, deps);
-  // a revenda anuncia também pelos clientes (com a Página de cada um)
-  registerAnuncios(router, deps, (id) => { const c = clientes?.umCliente(id); return c ? { nome: c.nome, pagina: c.perfil.pagina ?? '', ativo: c.ativo } : null; });
+  const loja = registerLoja(router, deps);
+  // tráfego pago: só no painel da revenda, com a Página de cada cliente
+  if (!config.cliente) registerAnuncios(router, deps, (id) => { const c = clientes?.umCliente(id); return c ? { nome: c.nome, pagina: c.perfil.pagina ?? '', ativo: c.ativo } : null; });
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
-  type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void; avisarDono: (t: string, c: string) => void };
+  type Espaco = { site: AppCliente['site']; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void; avisarDono: (t: string, c: string) => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
-    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, db: cdb, config: c, tarefas: a.tarefas, avisarDono: a.avisarDono }; }, deps.log,
+    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, site: a.site, db: cdb, config: c, tarefas: a.tarefas, avisarDono: a.avisarDono }; }, deps.log,
     (t, corpo) => { void notificar(deps, t, corpo, '#/clientes'); });
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    // site do cliente no endereço curto (/s/nome) ou no próprio (nome.com.br): por ali só abre o site, nunca o app
+    if (clientes && clientes.abrirSite(req, res, url.pathname)) return;
     if (clientes && url.pathname.startsWith('/c/')) {
       try { if (await clientes.encaminhar(req, res, url.pathname)) return; }
       catch (e) { deps.log('erro', `Espaço de cliente: ${(e as Error).message}`); if (!res.headersSent) send(res, 500, { erro: true, mensagem: 'Erro interno no espaço do cliente.' }); return; }
@@ -207,8 +207,8 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   const tarefas = () => {
     void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
     whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
-    void prospeccao.tique(); void cobrar.tique(); void atendimento.pedirAvaliacoes();
+    void prospeccao.tique(); void atendimento.pedirAvaliacoes();
     clientes?.tarefas();
   };
-  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas, tiqueProspeccao: prospeccao.tique, tiqueCobrar: cobrar.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
+  return { handle, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
 }

@@ -1,3 +1,4 @@
+import { copiarTexto } from '../../lib/copiar';
 import { n as nm } from '../../lib/nomes';
 import { useEffect, useState } from 'react';
 import { CalendarPlus, Copy, Download, Link2, Plus, Trash2, Sparkles, CheckCircle2, Clock, MessageCircle, ListTodo, Mic } from 'lucide-react';
@@ -232,7 +233,7 @@ export function OpPage() {
         <p className="small text2">{nm("Este link deixa a agenda da Lex (com as reuniões que o Joe marca) dentro do calendário do seu celular, atualizando sozinha. É um link secreto: não compartilhe.")}</p>
         <div className="row mt12" style={{ gap: 8 }}>
           <input className="input grow" readOnly value={calUrl ?? ''} onFocus={(e) => e.currentTarget.select()} />
-          <button className="btn agent" onClick={async () => { try { await navigator.clipboard.writeText(calUrl ?? ''); toast.ok('Link copiado.'); } catch { toast.err('Selecione o link e copie.'); } }}><Copy size={16} /> Copiar</button>
+          <button className="btn agent" onClick={async () => { try { await copiarTexto(calUrl ?? ''); toast.ok('Link copiado.'); } catch { toast.err('Selecione o link e copie.'); } }}><Copy size={16} /> Copiar</button>
         </div>
         <div className="grid g2 mt16" style={{ gap: 14 }}>
           <div><b className="small">Google Agenda (Android)</b><ol className="small text2" style={{ paddingLeft: 18, marginTop: 6, lineHeight: 1.7 }}><li>No computador, abra calendar.google.com.</li><li>Outras agendas › <b>+</b> › <b>Do URL</b>.</li><li>Cole o link e toque em Adicionar.</li></ol></div>

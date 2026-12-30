@@ -35,7 +35,7 @@ export function permitido(u: Usuario, method: string, path: string): boolean {
   if (u.papel === 'dono') return true;
   if (path.startsWith('/api/credenciais') || path.startsWith('/api/usuarios') || path.startsWith('/api/clientes')) return false;
   const leitura = method === 'GET' || method === 'HEAD';
-  if (!leitura && (path.startsWith('/api/anuncios') || path === '/api/cobrar/ligar')) return false; // gastar dinheiro e trocar a conta: só o dono
+  if (!leitura && path.startsWith('/api/anuncios')) return false; // gastar dinheiro e trocar a conta: só o dono
   if (u.papel === 'consulta') {
     if (leitura) return true;
     // conversar com os agentes e ouvir a voz não altera dados

@@ -215,7 +215,7 @@ export function criarAtendimento(deps: Deps) {
     return n;
   }
 
-  /** Pede a avaliação no Google logo depois do horário marcado: uma vez por pessoa, dentro das 24 h da Meta, em horário comercial. */
+  /** Pede a avaliação no Google logo depois do atendimento: uma vez por pessoa, dentro das 24 h da Meta, em horário comercial. */
   async function pedirAvaliacoes(agora = new Date()): Promise<number> {
     const d0 = (readState(db).data ?? {}) as { ferramentas?: AjustesFerramentas; company?: { tradeName?: string; name?: string } }, f = d0.ferramentas ?? {};
     if (!f.joePede || !f.linkGoogle || (config.ferramentas && !config.ferramentas.includes('avaliacoes'))) return 0;
@@ -230,7 +230,7 @@ export function criarAtendimento(deps: Deps) {
       const doCliente = [...conv.messages].reverse().find((m) => m.from === 'cliente');
       if (!doCliente || agora.getTime() - Date.parse(doCliente.at) > 23 * 3600_000) continue;
       const ev = events.filter((e) => e.conversationId === conv.id && e.status !== 'cancelado').map((e) => Date.parse(e.start) + e.durationMin * 60_000);
-      if (!ev.length || Math.max(...ev) + 30 * 60_000 > agora.getTime()) continue; // ainda não foi atendido
+      if (!ev.length || Math.max(...ev) + 30 * 60_000 > agora.getTime()) continue; // ainda não foi atendido (sem hora marcada, a pessoa pede com um toque)
       const texto = pedidoAvaliacao(conv.contactName, d0.company?.tradeName || d0.company?.name || '', f.linkGoogle);
       const r = await canal.enviarTexto(conv, texto);
       // marca mesmo se falhar: melhor não pedir do que pedir duas vezes

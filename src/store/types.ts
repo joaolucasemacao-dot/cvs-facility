@@ -265,26 +265,27 @@ export interface Charge {
   createdAt: string;
   /** quando cada lembrete foi mandado */
   lembretes?: string[];
-  /** link de pagamento do Mercado Pago (o servidor confirma sozinho) */
-  link?: string;
 }
 
 // ---------- Ferramentas ----------
 /** dinheiro que a pessoa confirmou que deixou de gastar */
-export interface Economia { id: ID; titulo: string; valor: number; mensal: boolean; de: 'gastos' | 'fornecedores'; at: string }
-export interface Fornecedor { id: ID; nome: string; contato: string; preco?: number; atual?: boolean; /** preço novo que o fornecedor atual aceitou */ novo?: number; pedidoEm?: string }
-/** algo que a empresa compra todo mês e quer pagar menos */
-export interface Compra { id: ID; item: string; opcoes: Fornecedor[]; fechada?: ID; createdAt: string }
+export interface Economia { id: ID; /** o achado de onde veio: se cobrar de novo, o app avisa */ chave?: string; titulo: string; valor: number; mensal: boolean; de: 'gastos' | 'fornecedores' /* antiga */; at: string }
 export interface AjustesFerramentas {
-  pix?: { chave: string; nome: string; cidade: string };
   linkGoogle?: string;
   /** a quem já pedimos avaliação (conversa ou nome → quando) */
   pedidos?: Record<string, string>;
   /** o Joe pede a avaliação sozinho depois do horário marcado */
   joePede?: boolean;
-  vitrine?: { ligada: boolean; frase: string };
+  /** o site da empresa: o que está na tela, as versões de antes (para desfazer) e se está no ar */
+  vitrine?: { ligada: boolean; frase?: string; site?: import('../lib/site').SiteSpec; antes?: import('../lib/site').SiteSpec[] };
+  /** avaliações reais que a pessoa escolheu mostrar no site */
+  dizem?: { nome: string; texto: string }[];
   /** gastos que o extrato mostrou e ainda não foram decididos */
-  achados?: { id: string; tipo: 'tarifa' | 'assinatura' | 'dobro' | 'subiu'; titulo: string; porque: string; fazer: string; valor: number; mensal: boolean; vezes: number }[];
+  achados?: import('../lib/cacaGastos').Achado[];
+  /** o último extrato lido */
+  lido?: { gastos: number; meses: number; em: string; maiores?: { quem: string; valor: number }[] };
+  /** avaliações lidas do print ou coladas, com a resposta pronta */
+  avaliacoes?: import('../lib/avaliacoes').Avaliacao[];
   ignorados?: string[];
 }
 

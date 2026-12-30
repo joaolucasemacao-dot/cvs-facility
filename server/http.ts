@@ -137,7 +137,7 @@ export function serveStatic(root: string, pathname: string, res: ServerResponse)
     try { statSync(file); } catch { return false; }
   }
   const ext = extname(file);
-  const immutable = file.includes(`${join(base, 'assets')}`);
+  const immutable = file.includes(`${join(base, 'assets')}`) || file.includes(join(base, 'fontes'));
   res.writeHead(200, {
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
     'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',

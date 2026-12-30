@@ -12,6 +12,8 @@
 - Prospecção: só e-mails publicados pela própria empresa ou uma lista de quem já conhece o cliente. Toda mensagem leva identificação e a saída ("sair"). Limite de 40 por dia. O e-mail é detalhado e profissional, montado com o que a empresa contou no começo (`src/lib/prospeccao.ts`).
 - Ferramentas do cliente (`src/lib/ferramentas.ts`): a revenda escolhe em Clientes. Tela nova só abre com `temFerramenta()`. Tudo funciona sem IA e melhora com ela.
 - O Joe só fala do serviço da empresa (`src/lib/escopo.ts`): conta, tradução, receita e afins não são resolvidos, nem "antes de marcar".
+- Site do cliente: `src/lib/site.ts` (molde e conferência), `src/lib/siteVisuais.ts` (8 visuais), `src/services/site.ts` (criar e mudar), `server/loja.ts` (serve em `/s/<nome>`), `server/dominios.ts` (pedido de .com.br: pedido → avisou → pago → noar; a revenda recebe e liga em Clientes). Número que não está nos dados da empresa nunca entra no site.
+- Extrato: OFX e CSV por regra; PDF e foto pela inteligência (`src/services/lerExtrato.ts`). A segunda olhada recebe só o total por empresa que cobra, sem Pix.
 - Um áudio configura todos os agentes e as ferramentas (`src/services/configAudio.ts`, `src/lib/falaDados.ts`). O que a empresa compra nunca vira produto à venda. O Hamilton guarda só o que o dono disse; imposto nunca sai do áudio.
 - Tráfego pago: gasta dinheiro de verdade. O total aparece antes, o servidor confere o valor confirmado, sempre tem teto e "pausar todos".
 - Créditos: 1 crédito = US$ 0,001 (`src/lib/creditos.ts`). Sem créditos, a inteligência do cliente para no servidor.

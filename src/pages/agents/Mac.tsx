@@ -1,3 +1,4 @@
+import { copiarTexto } from '../../lib/copiar';
 import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
@@ -467,7 +468,7 @@ export function MacPage() {
               {prompt && (
                 <div className="card soft col" style={{ gap: 10 }} data-prompt>
                   <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap', userSelect: 'text' }}>{prompt}</p>
-                  <button type="button" className="btn agent sm" onClick={() => navigator.clipboard.writeText(prompt).then(() => toast.ok('Prompt copiado.'), () => toast.err('Não consegui copiar. Segure o dedo no texto para selecionar.'))}>Copiar prompt</button>
+                  <button type="button" className="btn agent sm" onClick={() => copiarTexto(prompt).then(() => toast.ok('Prompt copiado.'), () => toast.err('Não consegui copiar. Segure o dedo no texto para selecionar.'))}>Copiar prompt</button>
                 </div>
               )}
               <p className="xsmall muted">Nada é publicado sem você aprovar.{!aiReady() && ' Modo básico: a inteligência ainda não foi ligada, então os textos são mais simples e as fotos não são analisadas.'}</p>

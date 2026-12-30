@@ -1,4 +1,5 @@
 // O carrossel pronto na tela: passa com o dedo, copia o texto e leva para o Instagram. E a conta de anúncios.
+import { copiarTexto } from '../lib/copiar';
 import { useState } from 'react';
 import { Copy, ExternalLink, Share2 } from 'lucide-react';
 import { ligarConta, type Escolha } from '../services/anuncios';
@@ -8,8 +9,8 @@ import { Field, Modal, toast } from './ui';
 export const Fita = ({ p }: { p: Pronto }) => <div className="fe-fita" tabIndex={0} aria-label="Imagens do carrossel">{p.urls.map((u, i) => <img key={u} src={u} alt={`${i + 1}: ${p.carrossel.laminas[i].titulo}`} />)}</div>;
 
 export function LevarCarrossel({ p, nome }: { p: Pronto; nome: string }) {
-  const copiar = async () => { try { await navigator.clipboard.writeText(p.legenda); toast.ok('Texto copiado. Cole na legenda.'); } catch { toast.err('Não consegui copiar.'); } };
-  const levar = async () => { try { await navigator.clipboard.writeText(p.legenda); } catch { /* o botão de copiar continua ali */ } const r = await levarImagens(p, nome); if (r === 'baixado') toast.ok('Imagens baixadas. O texto já está copiado.'); };
+  const copiar = async () => { try { await copiarTexto(p.legenda); toast.ok('Texto copiado. Cole na legenda.'); } catch { toast.err('Não consegui copiar.'); } };
+  const levar = async () => { try { await copiarTexto(p.legenda); } catch { /* o botão de copiar continua ali */ } const r = await levarImagens(p, nome); if (r === 'baixado') toast.ok('Imagens baixadas. O texto já está copiado.'); };
   return <div className="pr-decide"><button type="button" className="btn ghost grande" onClick={() => void copiar()}><Copy size={18} /> Texto</button><button type="button" className="btn primary verde grande" onClick={() => void levar()}><Share2 size={18} /> Postar</button></div>;
 }
 

@@ -15,8 +15,6 @@ export const LEMBRETES: Lembrete[] = [
   { id: 'equipe', para: 'sherlock', texto: 'Quem trabalha com você? Precisa contratar alguém?', cobre: /\b(funcion[aá]ri|equipe|secret[aá]ria|recepcionista|s[oó]cio|contratar|vaga|colaborador)\b/i },
   { id: 'cobranca', texto: 'Como os clientes pagam e como você cobra quem atrasa?', cobre: /\b(pix|cart[aã]o|boleto|parcel|dinheiro|cobrar|cobran[cç]a|atras)\b/i },
   { id: 'contato', texto: 'Em que cidade fica? Qual é o WhatsApp e o Instagram da empresa?', cobre: /\b(cidade|fica em|ficamos em|insta|instagram [eé]|telefone|n[uú]mero)\b/i },
-  { id: 'pix', para: 'cobrar', texto: 'Qual é a sua chave Pix, para mandar as cobranças?', cobre: /\bpix\b/i },
-  { id: 'compras', para: 'fornecedores', texto: 'O que você compra todo mês, de quem e quanto paga?', cobre: /\b(compro|compramos|fornecedor|gente compra)\b/i },
   { id: 'notas', para: 'hamilton', texto: 'Quando a nota fiscal deve ser emitida e o que vai escrito nela?', cobre: /\b(nota|notas|nf|imposto|contador)\b/i },
   { id: 'cuidados', para: 'harvey', texto: 'Tem contratos, documentos ou cuidados legais importantes?', cobre: /\b(contrato|documento|alvar[aá]|licen[cç]a|lgpd|jur[ií]dic|advogad|termo)\b/i },
 ];

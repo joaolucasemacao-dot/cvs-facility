@@ -1,11 +1,10 @@
-// Tira da fala os dados que ligam as ferramentas: cidade, WhatsApp, Instagram, chave Pix, produtos com preço e o que a empresa compra.
-// Puro. Só aceita o que foi dito e passa na conferência (telefone com DDD, chave Pix válida, estado que existe).
-import { lerChavePix } from './pix.ts';
+// Tira da fala os dados que ligam as ferramentas: cidade, WhatsApp, Instagram, produtos com preço e o que a empresa compra.
+// Puro. Só aceita o que foi dito e passa na conferência (telefone com DDD, estado que existe).
 import { UFS } from './anuncios.ts';
 
 export interface CompraFalada { item: string; fornecedor: string; valor: number }
-export interface DadosFalados { cidade: string; uf: string; telefone: string; instagram: string; pix: string; produtos: { nome: string; preco: number }[]; compras: CompraFalada[] }
-export const SEM_DADOS: DadosFalados = { cidade: '', uf: '', telefone: '', instagram: '', pix: '', produtos: [], compras: [] };
+export interface DadosFalados { cidade: string; uf: string; telefone: string; instagram: string; produtos: { nome: string; preco: number }[]; compras: CompraFalada[] }
+export const SEM_DADOS: DadosFalados = { cidade: '', uf: '', telefone: '', instagram: '', produtos: [], compras: [] };
 
 const liso = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const ESTADO: Record<string, string> = Object.fromEntries(Object.entries(UFS).map(([uf, n]) => [liso(n), uf]));
@@ -29,11 +28,6 @@ export function dadosDaFala(cru: string): DadosFalados {
   if (/^[1-9][1-9](?:9\d{8}|[2-5]\d{7})$/.test(tel)) r.telefone = tel;
   const ig = t.match(/\binsta(?:gram)?\b[^@.!?]{0,30}?(?:@|arroba\s+)([a-z0-9](?:[\w.]*\w)?)/i)?.[1];
   if (ig && ig.length <= 30) r.instagram = `@${ig.toLowerCase()}`;
-  for (const m of t.matchAll(/\bpix\b([^!?]{3,110})/gi)) {
-    const c = m[1].match(/[^\s@,;:]+@[^\s@,;]+\.[a-z]{2,}(?:\.[a-z]{2})?/i)?.[0].replace(/\.$/, '') ?? m[1].match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0] ?? m[1].match(/\+?\(?\d[\d\s().\/-]{9,20}\d/)?.[0];
-    const k = c ? lerChavePix(c) : null;
-    if (k) { r.pix = k.chave; break; }
-  }
   for (const m of t.matchAll(/\b(?:[Cc]ompr(?:o|amos)|[Aa] gente compra|[Gg]ast(?:o|amos) com)\s+(?:as |os |a |o )?([\p{L}\s]{3,40}?)(?:\s+(?:todo m[eê]s|por m[eê]s))?\s+(?:d[aoe]|n[ao]|com)\s+(?:(?:um |uma )?(?:fornecedor(?:a)?|empresa|loja)\s+(?:chamad[ao]\s+)?)?((?:\p{Lu}[\p{L}\d'’&]*)(?:\s+(?:d[aeo]s?\s+)?\p{Lu}[\p{L}\d'’&]*){0,3})(?:[^.!?\d]{0,30})(?:R\$\s?)?(\d[\d.]*(?:,\d{1,2})?)/gu)) {
     const valor = Number(m[3].replace(/\.(?=\d{3})/g, '').replace(',', '.'));
     if (valor > 0) r.compras.push({ item: m[1].trim().replace(/\s+todo m[eê]s$/i, '').replace(/^./, (c) => c.toUpperCase()), fornecedor: m[2].trim(), valor });

@@ -133,3 +133,11 @@ export function parseStatement(fileName: string, text: string): StatementLine[] 
   if (/\.ofx$/i.test(fileName) || /<OFX>|<STMTTRN>/i.test(text)) return parseOFX(text);
   return parseCSV(text);
 }
+
+/** "2026-11-03|45,90|NETFLIX": uma saída por linha. O que não fecha é descartado. */
+export function lerLinhas(l: string[]): { date: string; description: string; amount: number }[] {
+  return l.flatMap((x) => {
+    const [d, v, ...r] = x.split('|').map((y) => y.trim()), a = Math.abs(parseAmountBR(v ?? '')), n = r.join(' ').slice(0, 90);
+    return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d) && a > 0 && a < 1e7 && n ? [{ date: d, description: n, amount: a }] : [];
+  });
+}

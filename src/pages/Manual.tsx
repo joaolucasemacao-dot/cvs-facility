@@ -25,13 +25,10 @@ const Steps = ({ items, color = '#111318' }: { items: { t: string; ui?: string }
 
 const COMO: Record<FerramentaId, string> = {
   prospeccao: 'Diga quem você quer como cliente. O Sherlock procura, escreve e você aprova todas de uma vez.',
-  cobrar: 'Escreva o nome e o valor, e mande pelo WhatsApp. Marque "pagou" quando o dinheiro cair.',
-  gastos: 'Mande o extrato do banco ou fale o que paga todo mês. Aparece o que dá para cortar.',
-  fornecedores: 'Diga o que compra e quanto paga. O pedido de desconto sai pronto para enviar.',
-  avaliacoes: 'Cole o link do Google uma vez. Depois é só tocar em pedir ou em responder.',
-  vitrine: 'Ligue a página, confira os produtos e coloque o link na bio do Instagram.',
-  anuncios: 'Escolha o produto e quanto quer gastar por dia. O total aparece antes de começar.',
-  resultado: 'Veja quanto você já economizou e quantas horas ganhou.',
+  gastos: 'Mande o extrato do banco (PDF, foto, OFX ou CSV). Aparece o que dá para cortar, com o pedido pronto para copiar.',
+  avaliacoes: 'Cole o link do Google uma vez. Depois peça avaliações, mande o print para receber as respostas e imprima a plaquinha.',
+  vitrine: 'Toque em Criar meu site e veja como ficou. Peça mudanças falando, coloque no ar e, se quiser, peça um endereço .com.br.',
+  resultado: 'Veja quem fechou, as visitas no site, o que você cortou e as horas que ganhou no mês.',
 };
 
 export function Manual() {

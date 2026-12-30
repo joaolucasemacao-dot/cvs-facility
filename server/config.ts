@@ -33,7 +33,7 @@ export interface Config {
   agentes?: string[];
   /** ferramentas ligadas para este cliente (ausente = todas) */
   ferramentas?: string[];
-  cliente?: { id: string; nome: string; /** créditos do mês (null = sem limite) */ creditos?: () => { total: number; extra: number; pedido: string | null } | null; /** a revenda tem a inteligência ligada (mesmo que os créditos deste cliente tenham acabado) */ temIa?: () => boolean; pedirCreditos?: (recado: string) => void };
+  cliente?: { id: string; nome: string; /** endereço do site (curto e próprio), que fica no painel da revenda */ site?: ReturnType<import('./dominios.ts').Dominios['para']>; /** créditos do mês (null = sem limite) */ creditos?: () => { total: number; extra: number; pedido: string | null } | null; /** a revenda tem a inteligência ligada (mesmo que os créditos deste cliente tenham acabado) */ temIa?: () => boolean; pedirCreditos?: (recado: string) => void };
   /** segredo fixo do cofre de chaves (espaço de cliente): não muda quando a senha muda */
   cofre?: string;
 }

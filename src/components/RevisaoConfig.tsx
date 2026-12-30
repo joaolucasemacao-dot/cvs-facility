@@ -2,14 +2,13 @@
 import { n as nm } from '../lib/nomes';
 import { useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
-import { AGENTS, planoCliente, temFerramenta, temNoPlano } from '../agents/registry';
+import { AGENTS, planoCliente, temNoPlano } from '../agents/registry';
 import { AgentAvatar } from './AgentAvatar';
 import { Switch } from './ui';
 import { AGENTES_CONFIG, aplicarConfiguracao, type Escolhas, type PropostaConfig } from '../services/configAudio';
 import { FICHA } from '../lib/atendimento';
 import { money } from '../lib/util';
 import { UFS } from '../lib/anuncios';
-import { lerChavePix } from '../lib/pix';
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
@@ -42,14 +41,12 @@ export function RevisaoConfig({ proposta, segundos, onSalvo }: { proposta: Propo
         </div>
       </div> : null}
       <div className="card tight col" style={{ gap: 10 }}>
-        <b className="small">🧰 Para as ferramentas funcionarem</b>
+        <b className="small">🧰 Contato da empresa</b>
         <div className="fe-dois"><label className="field"><span>Cidade</span><input className="input" maxLength={60} value={p.dados.cidade} onChange={(x) => dado({ cidade: x.target.value })} placeholder="Ex.: Santos" /></label>
           <label className="field"><span>Estado</span><select className="select" value={p.dados.uf} onChange={(x) => dado({ uf: x.target.value })}><option value="">Escolher</option>{Object.keys(UFS).map((u) => <option key={u}>{u}</option>)}</select></label></div>
         <label className="field"><span>WhatsApp da empresa</span><input className="input" type="tel" inputMode="tel" maxLength={20} value={p.dados.telefone} onChange={(x) => dado({ telefone: x.target.value })} placeholder="DDD + número" /></label>
         <label className="field"><span>Instagram</span><input className="input" autoCapitalize="none" maxLength={31} value={p.dados.instagram} onChange={(x) => dado({ instagram: x.target.value.trim() })} placeholder="@suaempresa" /></label>
-        {temFerramenta('cobrar') && <label className="field"><span>Chave Pix</span><input className="input" autoCapitalize="none" maxLength={80} value={p.dados.pix} onChange={(x) => dado({ pix: x.target.value })} placeholder="CPF, CNPJ, celular ou e-mail" />{p.dados.pix && !lerChavePix(p.dados.pix) && <small className="falta">Não reconheci esta chave. Confira.</small>}</label>}
         {p.dados.produtos.length > 0 && <div className="field"><span>Vão para o catálogo</span><div className="row wrap" style={{ gap: 6 }}>{p.dados.produtos.map((x) => <button type="button" key={x.nome} className="chip" onClick={() => dado({ produtos: p.dados.produtos.filter((y) => y !== x) })}>{x.nome} · {money(x.preco)} ✕</button>)}</div></div>}
-        {p.dados.compras.length > 0 && <div className="field"><span>Compras do mês</span><div className="row wrap" style={{ gap: 6 }}>{p.dados.compras.map((x, i) => <button type="button" key={i} className="chip" onClick={() => dado({ compras: p.dados.compras.filter((y) => y !== x) })}>{x.item}{x.fornecedor && ` (${x.fornecedor})`} · {money(x.valor)} ✕</button>)}</div></div>}
       </div>
       <details className="rev-mais"><summary><span aria-hidden>📖</span><span className="grow"><b>O que a equipe vai falar da empresa</b><small>Resumo, preços e regras</small></span><ChevronDown size={19} /></summary><div className="col" style={{ gap: 12 }}>
       <label className="field"><span>Como a empresa funciona {planoCliente()?.length === 1 ? `(o ${AGENTS[planoCliente()![0]].name} lê)` : '(todos os agentes leem)'}</span>

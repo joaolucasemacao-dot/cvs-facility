@@ -9,7 +9,7 @@ const ASSUNTOS: [RegExp, string][] = [
   [/clareamento|dent[ae]|dental|sorriso|faceta|implante|aparelho|canal|odonto/, 'tooth'], [/coracao|cardio/, 'anatomical-heart'], [/remedio|farmacia|vitamina/, 'pill'], [/consulta|medic|exame|checkup|check-up/, 'stethoscope'],
   [/unha|manicure|pedicure|esmalt/, 'nail-polish'], [/batom|maquiagem|make\b/, 'lipstick'], [/creme|hidrat|pele|limpeza de pele|facial|skincare|massag|spa\b/, 'lotion-bottle'],
   [/barba|barbear/, 'razor'], [/corte|cabelo|escova|progressiva|mechas|luzes/, 'scissors'],
-  [/pizza/, 'pizza'], [/hamburgu|burger|lanche|x-/, 'hamburger'], [/batata/, 'french-fries'], [/hot ?dog|cachorro.quente/, 'hot-dog'], [/sushi|japones|temaki/, 'sushi'], [/taco|mexican|burrito/, 'taco'], [/churrasc|carne|picanha|espet|costela/, 'cut-of-meat'], [/frango|galeto|asinha/, 'poultry-leg'], [/croissant/, 'croissant'], [/pao\b|paes|padaria/, 'baguette-bread'], [/bolo|doce|brigadeiro|confeit|torta|sobremesa/, 'wrapped-gift'], [/sorvete|gelato|acai|picole/, 'ice-cream'], [/cafe\b|cafeteria|cappuc|cha\b/, 'hot-beverage'], [/cerveja|chopp?|happy hour/, 'beer-mug'], [/vinho/, 'wine-glass'], [/drink|caipirinha|suco|bebida/, 'tropical-drink'], [/salada|saudavel|fit\b|marmita/, 'green-salad'], [/almoco|jantar|prato|buffet|rodizio|restaurante|cardapio/, 'fork-and-knife-with-plate'],
+  [/pizza/, 'pizza'], [/hamburgu|burger|lanche|x-/, 'hamburger'], [/batata/, 'french-fries'], [/hot ?dog|cachorro.quente/, 'hot-dog'], [/sushi|japones|temaki/, 'sushi'], [/taco|mexican|burrito/, 'taco'], [/churrasc|carne|picanha|espet|costela/, 'cut-of-meat'], [/frango|galeto|asinha/, 'poultry-leg'], [/croissant/, 'croissant'], [/pao\b|paes|padaria/, 'baguette-bread'], [/bolo|doce|brigadeiro|confeit|torta|sobremesa/, 'wrapped-gift'], [/sorvete|gelato|acai|picole/, 'ice-cream'], [/cafe\b|cafeteria|cappuc|cha\b/, 'hot-beverage'], [/cerveja|chopp?|happy hour/, 'beer-mug'], [/vinho/, 'wine-glass'], [/drink|caipirinha|suco|bebida/, 'tropical-drink'], [/salada|saudavel|fit\b|marmita|hortifr|sacolao|verdura|fruta/, 'green-salad'], [/mercad|mercear|emporio/, 'shopping-bags'], [/almoco|jantar|prato|buffet|rodizio|restaurante|cardapio/, 'fork-and-knife-with-plate'],
   [/futebol|escolinha/, 'soccer-ball'], [/bike|bicicleta|pedal/, 'bicycle'], [/treino|academia|muscul|personal|crossfit|matricula na academia/, 'flexed-biceps'],
   [/chave|aluguel|alugar/, 'key'], [/casa|apartamento|imovel|terreno|condominio/, 'house-with-garden'], [/sofa|movel|moveis|decora/, 'couch-and-lamp'], [/planta|jardim|paisag/, 'potted-plant'], [/flor|buque/, 'tulip'],
   [/gato|gatinh|felin/, 'cat-face'], [/cachorr|dog|banho e tosa|canin/, 'dog-face'], [/\bpets?\b|racao|veterinar/, 'paw-prints'],
@@ -31,6 +31,11 @@ export function ilustraDoPedido(pedido: string, segmento: string | null, empresa
 }
 
 let todas: Promise<Record<string, string>> | null = null;
+/** o desenho como endereço de imagem (prévia do site) */
+export async function uriDaIlustra(nome?: string): Promise<string> {
+  if (!nome) return '';
+  try { todas ??= import('./ilustras.json').then((m) => (m.default ?? m) as Record<string, string>).catch((e) => { todas = null; throw e; }); const c = (await todas)[nome]; return c ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32">${c}</svg>`)}` : ''; } catch { return ''; }
+}
 /** devolve a imagem já no tamanho pedido (nítida); undefined se não deu para carregar */
 export async function carregarIlustra(nome: string | undefined, tam: number): Promise<HTMLImageElement | undefined> {
   if (!nome) return undefined;

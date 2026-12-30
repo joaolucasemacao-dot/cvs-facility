@@ -1,3 +1,4 @@
+import { copiarTexto } from '../lib/copiar';
 import { Espera } from './Espera';
 import { n } from '../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
@@ -11,7 +12,7 @@ import { VOZES_AGENTES } from '../lib/vozesAgentes';
 import { friendlyError } from '../lib/ai';
 import { cls } from '../lib/util';
 
-const copiar = async (t: string) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
+const copiar = async (t: string) => { try { await copiarTexto(t); return true; } catch { return false; } };
 import { MicButton } from './Voice';
 import { SpeakButton } from './SpeakButton';
 import { Modal, toast } from './ui';

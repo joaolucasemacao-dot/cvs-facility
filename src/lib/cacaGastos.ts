@@ -4,7 +4,7 @@ import { round2 } from './util.ts';
 
 export interface LinhaGasto { date: string; description: string; amount: number }
 export type TipoAchado = 'tarifa' | 'assinatura' | 'dobro' | 'subiu';
-export interface Achado { id: string; tipo: TipoAchado; titulo: string; porque: string; fazer: string; valor: number; mensal: boolean; vezes: number }
+export interface Achado { id: string; tipo: TipoAchado; titulo: string; porque: string; fazer: string; valor: number; mensal: boolean; vezes: number; /** pedido pronto para mandar a quem cobra */ mensagem?: string; /** já tinha sido cortado e cobrou de novo */ voltou?: boolean }
 
 const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** o mesmo lugar, mesmo com número de documento, parcela ou data no meio */
@@ -23,7 +23,7 @@ const dias = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) /
 /** gastos ditos em voz alta ("pago 60 de Netflix"): só entra o que dá para cortar ou negociar */
 export const achadosDaFala = (l: { descricao: string; valor: number }[], tudo = false): Achado[] => l.filter((x) => tudo || !ESSENCIAL.test(strip(x.descricao))).map((x) => ({ id: `fala:${x.descricao.toLowerCase()}`, tipo: 'assinatura', titulo: x.descricao, porque: 'Você paga isto todo mês.', fazer: 'Ainda usa? Peça desconto dizendo que vai cancelar, ou troque por um plano menor.', valor: x.valor, mensal: true, vezes: 1 }));
 
-export function cacarGastos(linhas: LinhaGasto[], ignorar: string[] = []): Achado[] {
+export function cacarGastos(linhas: LinhaGasto[], ignorar: string[] = [], cortados: { chave?: string; at: string }[] = []): Achado[] {
   const saidas = linhas.filter((l) => l.amount > 0 && l.date).sort((a, b) => a.date.localeCompare(b.date));
   const meses = [...new Set(saidas.map((l) => mesDe(l.date)))].length || 1;
   const achados: Achado[] = [];
@@ -66,6 +66,41 @@ export function cacarGastos(linhas: LinhaGasto[], ignorar: string[] = []): Achad
       achados.push({ id: `assinatura:${k}`, tipo: 'assinatura', titulo: bonito(k), porque: nMeses > 1 ? `Cobra todo mês, há ${nMeses} meses neste extrato.` : 'Parece uma assinatura mensal.', fazer: 'Ainda usa? Se não, cancele. Se sim, veja se tem um plano menor.', valor: ult.amount, mensal: true, vezes: l.length });
     }
   }
-  return achados.filter((a) => a.valor >= 1 && !ignorar.includes(a.id)).sort((a, b) => b.valor - a.valor);
+  // o que foi cortado e cobrou de novo vem primeiro
+  for (const a of achados) {
+    const c = a.mensal && cortados.find((x) => x.chave === a.id), depois = c && saidas.filter((l) => l.date > diaSeguinte(c.at) && chaveDaLinha(l) === a.id).pop();
+    if (depois) Object.assign(a, { voltou: true, porque: `Você cortou, mas cobrou de novo em ${depois.date.split('-').reverse().slice(0, 2).join('/')}.`, fazer: 'Mande o pedido de novo e peça o dinheiro de volta. Guarde a resposta.' });
+  }
+  return achados.filter((a) => a.valor >= 1 && (a.voltou || !ignorar.includes(a.id))).sort((a, b) => Number(!!b.voltou) - Number(!!a.voltou) || b.valor - a.valor);
+}
+const diaSeguinte = (iso: string) => { const d = new Date(iso); d.setDate(d.getDate() + 5); return d.toISOString().slice(0, 10); }; // 5 dias de folga: a última cobrança ainda pode cair
+const chaveDaLinha = (l: LinhaGasto) => { const d = strip(l.description); return TARIFA.test(d) ? (JUROS.test(d) ? 'tarifa:juros' : 'tarifa:banco') : `assinatura:${quemCobrou(l.description)}`; };
+/** o pedido pronto para o banco ou a empresa que cobra; a pessoa só copia e manda */
+export function pedidoDeCorte(a: Pick<Achado, 'tipo' | 'titulo' | 'valor' | 'voltou' | 'mensagem'>, empresa = ''): string {
+  if (a.mensagem?.trim()) return a.mensagem.trim();
+  const v = `R$ ${a.valor.toFixed(2).replace('.', ',')}`, eu = empresa ? ` Sou da ${empresa}.` : '';
+  if (a.voltou) return `Olá!${eu} Eu cancelei ${a.titulo}, mas a cobrança de ${v} veio de novo. Peço o cancelamento e o valor de volta. Pode me mandar o protocolo?`;
+  if (a.tipo === 'dobro') return `Olá!${eu} Vocês cobraram ${v} duas vezes no mesmo dia. Podem conferir e devolver uma delas? Tenho o comprovante. Preciso do protocolo, por favor.`;
+  if (a.tipo === 'subiu') return `Olá!${eu} A minha conta subiu ${v} e eu não pedi mudança. Qual foi o motivo? Quero voltar ao valor de antes ou conhecer um plano menor. Se não der, vou trocar de empresa.`;
+  if (a.tipo === 'tarifa') return `Olá!${eu} Quero tirar as tarifas da minha conta, que hoje dão cerca de ${v} por mês. Que pacote sem tarifa vocês têm? Se não houver, vou levar a conta para outro banco.`;
+  return `Olá!${eu} Quero cancelar ${a.titulo}, que hoje me custa ${v} por mês. Pode confirmar o cancelamento e me mandar o protocolo?`;
+}
+/** resumo por quem cobra, para a inteligência olhar sem ver o extrato inteiro */
+export function porCobrador(l: LinhaGasto[]): { quem: string; exemplo: string; vezes: number; meses: number; media: number; ultimo: number }[] {
+  const m = new Map<string, LinhaGasto[]>();
+  for (const x of l) { const k = quemCobrou(x.description); if (k && x.amount > 0) m.set(k, [...(m.get(k) ?? []), x]); }
+  return [...m].map(([quem, v]) => { const o = [...v].sort((a, b) => a.date.localeCompare(b.date)), meses = new Set(o.map((x) => mesDe(x.date))).size; return { quem, exemplo: o[0].description.slice(0, 60), vezes: o.length, meses, media: round2(o.reduce((s, x) => s + x.amount, 0) / meses), ultimo: o[o.length - 1].amount }; }).sort((a, b) => b.media - a.media).slice(0, 90);
+}
+/** junta o que a inteligência percebeu: só vale para quem está no extrato e nunca acima do que foi cobrado */
+export function juntarAchados(regra: Achado[], ia: { quem: string; tipo: string; titulo: string; porque: string; fazer: string; mensagem: string; economia_por_mes: number }[], cob: ReturnType<typeof porCobrador>, ignorar: string[] = []): Achado[] {
+  const r = regra.map((a) => ({ ...a }));
+  for (const x of ia.slice(0, 20)) {
+    const c = cob.find((y) => y.quem === x.quem), v = round2(Number(x.economia_por_mes)); if (!c || !(v >= 1) || !x.titulo?.trim()) continue;
+    const ja = r.find((a) => a.id.endsWith(`:${c.quem}`) || a.id.startsWith(`dobro:${c.quem}|`)), t = (s: string, n: number) => s.replace(/\s*[—–]\s*/g, ', ').trim().slice(0, n);
+    if (ja) { ja.titulo = t(x.titulo, 50); if (!ja.voltou && x.fazer?.trim()) ja.fazer = t(x.fazer, 200); if (!ja.voltou && x.mensagem?.trim()) ja.mensagem = t(x.mensagem, 500); continue; }
+    const id = `assinatura:${c.quem}`; if (ignorar.includes(id) || TARIFA.test(strip(c.exemplo))) continue;
+    r.push({ id, tipo: 'assinatura', titulo: t(x.titulo, 50), porque: t(x.porque || 'Dá para pagar menos.', 160), fazer: t(x.fazer || 'Peça desconto ou troque.', 200), mensagem: t(x.mensagem ?? '', 500) || undefined, valor: Math.min(v, c.media), mensal: true, vezes: c.vezes });
+  }
+  return r.sort((a, b) => Number(!!b.voltou) - Number(!!a.voltou) || b.valor - a.valor);
 }
 export const totalPorMes = (a: Pick<Achado, 'valor' | 'mensal'>[]) => round2(a.filter((x) => x.mensal).reduce((s, x) => s + x.valor, 0));

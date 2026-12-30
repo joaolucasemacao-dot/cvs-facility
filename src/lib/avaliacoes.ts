@@ -2,7 +2,8 @@
 // Regra do Google: não pode oferecer nada em troca nem pedir só para quem gostou. Por isso o pedido é igual para todos.
 export function lerLinkGoogle(cru: string): string | null {
   try {
-    const u = new URL(/^https?:\/\//i.test(cru.trim()) ? cru.trim() : `https://${cru.trim()}`);
+    // o "Compartilhar" do Google manda o nome junto com o link: pega só o link
+    const t = cru.match(/https?:\/\/\S+/i)?.[0] ?? cru.trim(), u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
     const h = u.hostname.toLowerCase();
     if (u.username || u.password || u.port) return null;
     return h === 'g.page' || h === 'maps.app.goo.gl' || h === 'goo.gl' || h === 'share.google' || /^(www|search|maps)?\.?google\.com(\.br)?$/.test(h) ? `https://${h}${u.pathname}${u.search}` : null;
@@ -13,6 +14,10 @@ export const pedidoAvaliacao = (cliente: string, empresa: string, link: string) 
 const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 export const RUIM = /\b(pessim\w*|horrivel|ruim|nao (gostei|recomendo|volto|foi bom)|demor\w*|atras\w*|mal (atendid\w*|educad\w*)|grosseir\w*|decepcion\w*|caro|sujo|frio|errad\w*|problema|reclam\w*|nunca mais|falta de)\b/;
 export type Nota = 'boa' | 'ruim';
+/** uma avaliação de verdade, lida do print ou colada */
+export interface Avaliacao { id: string; nome: string; nota: number; texto: string; resposta: string; feita?: boolean; noSite?: boolean }
+/** a mesma avaliação lida duas vezes não entra de novo */
+export const chaveAvaliacao = (a: Pick<Avaliacao, 'nome' | 'texto'>) => strip(`${a.nome}|${a.texto}`).replace(/[^a-z0-9|]+/g, '').slice(0, 90);
 export const notaDe = (t: string): Nota => (RUIM.test(strip(t)) && !/\b(nada a reclamar|sem (demora|problema|atraso)|nao (demorou|atrasou|tive problema))/.test(strip(t)) ? 'ruim' : 'boa');
 /** resposta pronta sem IA: agradece ou acolhe, nunca discute e nunca expõe o cliente */
 export function respostaAvaliacao(texto: string, nome: string, empresa: string, contato: string, nota: Nota = notaDe(texto)): string {

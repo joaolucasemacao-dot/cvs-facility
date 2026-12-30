@@ -1,5 +1,4 @@
 // O carrossel que vende: texto (com a IA quando houver, sempre conferido) + artes prontas em imagem.
-import { rostoDa } from '../agents/registry';
 import { comporArte, type Paleta } from '../jesse/compositor';
 import { gerarImagem, geradorPronto, numerosInventados, paletaViva } from '../jesse/estudio';
 import { ilustraDoPedido } from '../jesse/ilustras';
@@ -18,7 +17,7 @@ export async function textoDoCarrossel(d: DadosCarrossel): Promise<Carrossel> {
   const fontes = JSON.stringify(d);
   try {
     const r = await structured<{ laminas: { titulo: string; apoio: string }[]; legenda: string }>({
-      agent: rostoDa('anuncios'), ferramenta: 'anuncios', effort: 'low',
+      agent: 'mac', effort: 'low',
       schema: obj({ laminas: arr(obj({ titulo: str('Até 45 letras'), apoio: str('Até 80 letras') }), `Exatamente ${base.laminas.length} lâminas, na mesma ordem`), legenda: str('Até 5 linhas curtas, terminando com o convite para chamar no WhatsApp') }),
       master: 'Você escreve carrosséis de venda para pequenos negócios. Português simples, frases curtas, falando com "você". A primeira lâmina para o dedo de quem rola a tela: fala de um desejo ou problema do cliente. As do meio mostram o que a empresa vende. A última chama para o WhatsApp. Use SOMENTE os fatos dados: não invente preço, prazo, prêmio, número de clientes, desconto nem elogio à empresa.',
       content: `Dados da empresa: ${fontes}\nRascunho para melhorar: ${JSON.stringify(base.laminas.map((l) => ({ titulo: l.titulo, apoio: l.apoio })))}`,

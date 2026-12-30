@@ -33,8 +33,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js'],
-        navigateFallbackDenylist: [/\/api\//, /\/(loja|privacidade|termos|exclusao-de-dados)([/?#]|$)/], // a volta do "Entrar com o Google" é do servidor
+        globIgnores: ['**/node_modules/**/*', '**/ilustras-*.js', 'fontes/**'],
+        navigateFallbackDenylist: [/\/api\//, /\/s\//, /\/(loja|privacidade|termos|exclusao-de-dados)([/?#]|$)/], // a volta do "Entrar com o Google" é do servidor
         importScripts: ['push-sw.js'], // notificações do Joe (public/push-sw.js)
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }
