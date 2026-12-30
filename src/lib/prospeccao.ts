@@ -88,6 +88,16 @@ export function escolherEmail(emails: string[], site: string, tipo: TipoEmail): 
   const serve = emails.filter((e) => (tipo === 'gmail') === GRATIS.test(dominio(e)));
   return serve.sort((a, b) => nota(b) - nota(a))[0] ?? '';
 }
+/** pedaço do nome que entrega o ramo, para achar também quem foi colocado no mapa sem categoria */
+export const NOME_DIZ: Record<string, string> = { escritorios: 'consultoria|assessoria|engenharia|arquitetura|tecnologia', advogados: 'advoca|advogad', contadores: 'contab|contadores', imobiliarias: 'imobili|imóveis|imoveis', construtoras: 'construtora|materiais de constru', clinicas: 'cl[ií]nica|odonto', escolas: 'col[eé]gio|curso', academias: 'academia|pilates', saloes: 'barbearia|cabeleire|est[eé]tica', oficinas: 'auto ?pe[cç]as|auto center|mec[aâ]nica', pets: 'pet ?shop|veterin', eventos: 'buffet|eventos' };
+const LIGA = /^(de|da|do|das|dos|e|em|a|o|ltda|me|epp|eireli|sa|s|cia)$/;
+/** empresa sem site no mapa: endereços prováveis pelo nome. Só valem depois de abrir a página e ler nela a cidade. */
+export function sitesProvaveis(nome: string, alvo: string): string[] {
+  const w = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' e ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((x) => !/^(ltda|me|epp|eireli)$/.test(x)), forte = w.filter((x) => !LIGA.test(x));
+  if (!forte.length || forte.join('').length < 6) return [];
+  const bases = [...new Set([forte.join(''), w.join(''), ...(forte.length > 2 ? [forte.slice(0, 2).join('')] : [])])].filter((x) => x.length >= 6 && x.length <= 40);
+  return (alvo === 'advogados' ? bases.flatMap((x) => [`${x}.adv.br`, `${x}.com.br`]) : bases.map((x) => `${x}.com.br`)).slice(0, 4);
+}
 /** lista colada: "Ana <ana@x.com>", "Ana; ana@x.com", um por linha ou tudo junto */
 export function lerLista(t: string): { nome: string; email: string }[] {
   const vistos = new Set<string>(), out: { nome: string; email: string }[] = [];

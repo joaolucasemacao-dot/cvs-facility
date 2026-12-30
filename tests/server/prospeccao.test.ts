@@ -1,3 +1,4 @@
+import { sitesProvaveis } from '../../src/lib/prospeccao.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
@@ -70,7 +71,7 @@ test('prospecção completa: procura, peneira, escreve sem IA, envia pelo Gmail 
     await until(async () => (await ver(id)).etapa === 'prontos');
     let b = await ver(id);
     const por = Object.fromEntries(b.contatos.map((c) => [c.email, c.chance]));
-    assert.deepEqual(por, { 'contato@um.com.br': 'boa', 'vendas@dois.com.br': 'boa', 'contato@mapa.com.br': 'media', 'contato@duvida.com.br': 'media', 'contato@morto.com.br': 'fora' });
+    assert.deepEqual(por, { 'contato@um.com.br': 'boa', 'vendas@dois.com.br': 'boa', 'contato@mapa.com.br': 'media', 'so@gmail.com': 'media', 'contato@duvida.com.br': 'media', 'contato@morto.com.br': 'fora' });
     assert.ok(!visitados.some((u) => u.includes('interno')), 'não entra em endereço interno');
     assert.ok(!visitados.includes('https://fechado.com.br/'), 'respeita o site que não quer robô');
     assert.ok(!visitados.some((u) => u.includes('instagram')));
@@ -202,6 +203,24 @@ test('fica na cidade pedida, mesmo escrita errado; as vizinhas só entram quando
   } finally { rede.lidos.clear(); await s.close(); }
 });
 
+test('empresa sem site no mapa: descobre pelo nome e só aceita se a página falar da cidade', async () => {
+  assert.deepEqual(sitesProvaveis('Silva & Souza Advocacia Ltda', 'advogados').slice(0, 2), ['silvasouzaadvocacia.adv.br', 'silvasouzaadvocacia.com.br']);
+  assert.deepEqual(sitesProvaveis('Bar', 'restaurantes'), []);
+  const s = await start({}, (c) => {
+    if (c.url.includes('overpass')) return json({ elements: [el('Contábil Aurora'), el('Contábil Boreal')] });
+    if (c.url.includes('nominatim')) return json([]);
+    if (c.url === 'https://contabilaurora.com.br/') return html('Rua X, Santos/SP <a href="mailto:contato@contabilaurora.com.br">x</a>');
+    if (c.url === 'https://contabilboreal.com.br/') return html('Rua Y, Curitiba <a href="mailto:contato@contabilboreal.com.br">x</a>');
+    return new Response('', { status: 404 });
+  });
+  try {
+    rede.lidos.clear();
+    let b = await (await s.api('/api/prospeccao', { method: 'POST', body: JSON.stringify({ tipo: 'empresa', alvo: 'Contadores', cidade: 'Santos', quantos: 5 }) })).json();
+    for (let i = 0; i < 60 && !['prontos', 'erro'].includes(b.etapa); i++) { await new Promise((r) => setTimeout(r, 50)); b = await (await s.api(`/api/prospeccao/${b.id}`)).json(); }
+    assert.deepEqual(b.contatos.map((c: { email: string; chance: string }) => [c.email, c.chance]), [['contato@contabilaurora.com.br', 'boa']]);
+  } finally { rede.lidos.clear(); await s.close(); }
+});
+
 test('Entrar com o Google: aprova todas, liga a conta e as mensagens saem sozinhas', async () => {
   const visitados: string[] = [], base = mundo(visitados), cartas: string[] = [];
   let recusa: { s: number; j: unknown } | null = null, escopo = 'openid email https://www.googleapis.com/auth/gmail.send', renovou = 0, recusaChave = false;
@@ -230,6 +249,8 @@ test('Entrar com o Google: aprova todas, liga a conta e as mensagens saem sozinh
     const fora = (await ver(id)).contatos.find((c) => c.email === 'contato@duvida.com.br')!;
     assert.equal((await (await post(`/api/prospeccao/${id}/contato/${fora.id}`, { marcado: false }, 'PUT')).json() as Busca).etapa, 'escritos');
 
+    const doGmail = (await ver(id)).contatos.find((c) => c.email === 'so@gmail.com')!; assert.equal(doGmail.motivo, 'usa Gmail ou parecido', 'faltou gente: completa com quem usa Gmail');
+    await post(`/api/prospeccao/${id}/contato/${doGmail.id}`, { marcado: false }, 'PUT');
     const e1 = await entrar(id);
     assert.equal(e1.u.origin, 'https://accounts.google.com'); assert.equal(e1.u.searchParams.get('redirect_uri'), G.volta); assert.equal(e1.u.searchParams.get('access_type'), 'offline'); assert.ok(!e1.u.href.includes(G.secret));
     const st = e1.u.searchParams.get('state')!;
