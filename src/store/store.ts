@@ -2,10 +2,11 @@ import { ATENDIMENTO_PADRAO, lerAtendimento, type ConfigAtendimento } from '../l
 import { guardarNomes, type Nomes } from '../lib/nomes';
 import { chave } from '../lib/espaco';
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
+import { guardarSemTravar } from './guardar';
 import type { AgentId } from '../agents/registry';
 import type {
-  Activity, AdvisorMessage, Approval, Brand, CalendarEvent, Candidate, Charge, Company, Conversation, Employee,
+  Activity, AdvisorMessage, Approval, Brand, CalendarEvent, Candidate, Charge, AjustesFerramentas, Compra, Economia, Company, Conversation, Employee,
   FiscalCustomer, FiscalService, HamiltonConfig, IntegrationId, IntegrationState, Invoice, Job, LegalDoc,
   PendingSale, Post, Settings, Task, TrainingItem, Transaction, Produto, ComentarioIG, CanaisJoe,
 } from './types';
@@ -68,6 +69,10 @@ export interface AppState {
   transactions: Transaction[];
   charges: Charge[];
   openingBalance: number;
+  // Ferramentas
+  economias: Economia[];
+  compras: Compra[];
+  ferramentas: AjustesFerramentas;
   // Jesse
   posts: Post[];
   brand: Brand;
@@ -118,6 +123,8 @@ export interface AppState {
   updateTransaction: (id: string, p: Partial<Transaction>) => void;
   removeTransaction: (id: string) => void;
   addCharge: (c: Omit<Charge, 'id' | 'createdAt'>) => void;
+  setFerramentas: (p: Partial<AjustesFerramentas>) => void;
+  economizou: (e: Omit<Economia, 'id' | 'at'>) => void;
   updateCharge: (id: string, p: Partial<Charge>) => void;
   removeCharge: (id: string) => void;
   // Jesse
@@ -179,6 +186,9 @@ const initialData = () => ({
   tasks: [] as Task[],
   transactions: [] as Transaction[],
   charges: [] as Charge[],
+  economias: [] as Economia[],
+  compras: [] as Compra[],
+  ferramentas: {} as AjustesFerramentas,
   openingBalance: 0,
   posts: [] as Post[],
   brand: { handle: '', tone: 'Profissional, acolhedor e confiante', audience: '', avoid: '', defaultLook: 'cinema' as const },
@@ -283,6 +293,8 @@ export const useApp = create<AppState>()(
         set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...p } : t)) })),
       removeTransaction: (id) => set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) })),
       addCharge: (c) => set((s) => ({ charges: [{ ...c, id: uid('c_'), createdAt: nowISO() }, ...s.charges] })),
+      setFerramentas: (p) => set((s) => ({ ferramentas: { ...s.ferramentas, ...p } })),
+      economizou: (e) => set((s) => ({ economias: [{ ...e, id: uid('ec_'), at: nowISO() }, ...s.economias] })),
       updateCharge: (id, p) => set((s) => ({ charges: s.charges.map((c) => (c.id === id ? { ...c, ...p } : c)) })),
       removeCharge: (id) => set((s) => ({ charges: s.charges.filter((c) => c.id !== id) })),
 
@@ -349,7 +361,7 @@ export const useApp = create<AppState>()(
         if (version < 2 && p.settings) p.settings = { ...p.settings, model: DEFAULT_MODEL, modeloJoe: '' };
         return p as AppState;
       },
-      storage: createJSONStorage(() => localStorage),
+      storage: guardarSemTravar<AppState>(),
       partialize: (s) => {
         // funções não são persistidas
         const out: Record<string, unknown> = {};

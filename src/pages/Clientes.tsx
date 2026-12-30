@@ -1,5 +1,7 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { CarrosselDe, Divulgar, EditarResumo, EscolherFerramentas, ResumoEmpresa, type PerfilResumo } from './clientes/Divulgar';
+import { FERRAMENTAS, FERRAMENTA_IDS, type FerramentaId } from '../lib/ferramentas';
 import { Espera } from '../components/Espera';
 import { n as nm } from '../lib/nomes';
 import { useEffect, useState } from 'react';
@@ -18,6 +20,7 @@ import { creditosDe, creditosDoCliente, GASTO_MEDIO, MARGEM_PADRAO, nivelDe, num
 interface Cliente {
   id: string; nome: string; agentes: AgentId[]; ativo: boolean; criadoEm: string; link: string | null; empresa: string; conversas: number;
   instalar: string; usuario: string; senha: string; telefone: string; versao: number; revivido?: boolean; custoUS: number; margem: number; extraUS: number; extraMes: string; saldo: Saldo | null; pedido: { em: string; recado: string } | null;
+  ferramentas: FerramentaId[]; perfil: PerfilResumo;
   canais: { whatsapp: boolean; instagram: boolean };
   consumo: { chamadas: number; porModelo: { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number }[] };
 }
@@ -34,12 +37,12 @@ const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'),
 const sugerir = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20);
 // servidor de demonstração (plano grátis) esquece tudo quando dorme: este aparelho lembra e devolve
 const LEMBRA = 'cvs-demo-clientes';
-type Lembrado = Pick<Cliente, 'id' | 'nome' | 'agentes' | 'usuario' | 'senha' | 'telefone' | 'versao' | 'ativo' | 'custoUS' | 'margem' | 'extraUS' | 'extraMes'>;
+type Lembrado = Pick<Cliente, 'id' | 'nome' | 'agentes' | 'usuario' | 'senha' | 'telefone' | 'versao' | 'ativo' | 'custoUS' | 'margem' | 'extraUS' | 'extraMes' | 'ferramentas' | 'perfil'>;
 /** abre a conversa direto com o cliente quando o número foi informado; sem número, o WhatsApp pergunta para quem */
 const zap = (c: Cliente) => `https://wa.me/${c.telefone || ''}?text=${encodeURIComponent(mensagem(c))}`;
 const mostrarTel = (t: string) => t.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
 const lembrados = (): Lembrado[] => { try { return JSON.parse(localStorage.getItem(LEMBRA) || '[]') as Lembrado[]; } catch { return []; } };
-const lembrar = (l: Cliente[]) => { try { localStorage.setItem(LEMBRA, JSON.stringify(l.map(({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes }) => ({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes })))); } catch { /* sem espaço */ } };
+const lembrar = (l: Cliente[]) => { try { localStorage.setItem(LEMBRA, JSON.stringify(l.map(({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes, ferramentas, perfil }) => ({ id, nome, agentes, usuario, senha, telefone, versao, ativo, custoUS, margem, extraUS, extraMes, ferramentas, perfil })))); } catch { /* sem espaço */ } };
 
 function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: AgentId[]) => void }) {
   const igual = (x: AgentId[]) => x.length === valor.length && x.every((a) => valor.includes(a));
@@ -122,9 +125,8 @@ function LigarInteligencia({ demo, ondeChave, copiar, onLigada }: { demo: boolea
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
-    <div className="cerebro"><span aria-hidden>🧠</span><div className="grow">
-      <b>Falta ligar a inteligência</b>
-      <p>Hoje os agentes estão no <b>modo básico</b>: só respondem com o que está na ficha. Com a sua chave do Claude eles pensam de verdade. É uma vez só e vale para todos os clientes.</p>
+    <details className="cerebro muse" open={!!msg || undefined}><summary><span aria-hidden>🧠</span><span className="grow"><b>Falta ligar a inteligência</b><small>Toque para ver como. É uma vez só</small></span></summary><div>
+      <p>Hoje os agentes estão no <b>modo básico</b>: só respondem com o que está na ficha. Com a sua chave do Claude eles pensam de verdade, em todos os clientes.</p>
       <ol>
         <li>Entre em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>, coloque crédito em <b>Billing</b> e crie uma chave.</li>
         <li>Cole a chave aqui e toque em <b>Ligar</b>.</li>
@@ -136,7 +138,7 @@ function LigarInteligencia({ demo, ondeChave, copiar, onLigada }: { demo: boolea
       {msg && <p className="small" style={{ color: 'var(--bad)' }}>{msg}</p>}
       <details><summary className="small">O plano Pro ou Max do Claude serve?</summary><p className="small">Não para os apps dos clientes. A Anthropic só permite o plano para uso pessoal; produto vendido usa a chave, paga pelo que gastar.</p></details>
       {demo && <details><summary className="small">Deixar ligada para sempre, mesmo quando o servidor grátis dormir</summary><p className="small">{ondeChave ? <><a href={ondeChave} target="_blank" rel="noreferrer">Abra esta página do Render</a>, toque em <b>Add Environment Variable</b>, em Key escreva </> : <>Nas variáveis do servidor, crie </>}<button type="button" className="copiavel" onClick={() => copiar('ANTHROPIC_API_KEY', 'Nome copiado.')}>ANTHROPIC_API_KEY</button>, em Value cole a chave e salve.</p></details>}
-    </div></div>
+    </div></details>
   );
 }
 
@@ -235,6 +237,8 @@ export function ClientesPage() {
   const [demo, setDemo] = useState(false);
   const [abertos, setAbertos] = useState<string[]>([]);
   const [agentes, setAgentes] = useState<AgentId[]>(['joe']);
+  const [ferr, setFerr] = useState<FerramentaId[]>([...FERRAMENTA_IDS]);
+  const [resumo, setResumo] = useState<Cliente | null>(null), [carr, setCarr] = useState<Cliente | null>(null);
   const [us, setUs] = useState('20');
   const [margem, setMargem] = useState(MARGEM_PADRAO);
   const [usEd, setUsEd] = useState('');
@@ -280,14 +284,14 @@ export function ClientesPage() {
     if (!agentes.length) return toast.err('Escolha pelo menos um agente.');
     setBusy(true);
     try {
-      const c = await cApi<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), agentes, usuario: usuario.trim() || undefined, telefone: telefone.trim() || undefined, custoUS: lerUS(us), margem }) });
-      setNovo(false); setNome(''); setUsuario(''); setTelefone(''); setAgentes(['joe']); setUs('20'); setMargem(MARGEM_PADRAO);
+      const c = await cApi<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), agentes, ferramentas: ferr, usuario: usuario.trim() || undefined, telefone: telefone.trim() || undefined, custoUS: lerUS(us), margem }) });
+      setNovo(false); setNome(''); setUsuario(''); setTelefone(''); setAgentes(['joe']); setFerr([...FERRAMENTA_IDS]); setUs('20'); setMargem(MARGEM_PADRAO);
       await carregar();
       setQr(c);
       soltarConfete(80);
     } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
-  const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome' | 'telefone' | 'custoUS' | 'margem'>>): Promise<boolean> => {
+  const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome' | 'telefone' | 'custoUS' | 'margem' | 'ferramentas'>>): Promise<boolean> => {
     try {
       if (demo) await carregar(); // se o servidor grátis dormiu, os clientes voltam antes de mudar
       await cApi(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify(p) }); await carregar(); toast.ok('Salvo. Vale na hora no app do cliente.'); return true;
@@ -315,8 +319,7 @@ export function ClientesPage() {
       {info && (info.ia
         ? <div className="cerebro ligado"><span aria-hidden>🧠</span><div className="grow"><b>Inteligência ligada</b><p>Os agentes de todos os seus clientes já pensam e respondem com a sua conta do Claude.</p></div></div>
         : <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />)}
-      {info && <LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />}
-      {info && <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />}
+      {!!lista?.length && <Divulgar demo={demo} lista={lista} onMudou={() => void carregar()} />}
       {demo && <details className="pv-aviso"><summary>🧪 Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto e as conversas são apagadas. Os acessos deste painel voltam sozinhos quando você o abre. Para entregar a clientes de verdade, use o plano pago do Render.</p></details>}
       {info && !info.publico && <div className="banner mt8">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático; aqui o link usa o endereço que você está acessando.</div>}
       {erro && <div className="banner bad mt8">{erro}</div>}
@@ -326,23 +329,26 @@ export function ClientesPage() {
         <div className="col mt16" style={{ gap: 12 }}>
           {lista.map((c) => (
             <article key={c.id} className={cls('pv-cliente', !c.ativo && 'pausado')}>
-              <div className="row" style={{ gap: 12 }}>
+              <div className="row pv-cab" style={{ gap: 12 }}>
                 <div className="pilha">{AGENT_ORDER.filter((a) => c.agentes.includes(a)).slice(0, 4).map((a) => <span key={a} title={AGENTS[a].name}><AgentAvatar id={a} size={44} /></span>)}</div>
                 <div className="grow" style={{ minWidth: 0 }}><h2 className="ellipsis">{c.nome}</h2><span className="small text2">{nomeDe(c)}</span></div>
                 <span className={cls('chip', c.ativo ? 'good' : 'bad')}>{c.ativo ? 'ativo' : 'suspenso'}</span>
               </div>
+              <ResumoEmpresa c={c} onEditar={() => setResumo(c)} />
               {c.ativo && c.pedido && <div className="cr-pedido"><span aria-hidden>📨</span><span className="grow"><b>Pediu mais créditos</b>{c.pedido.recado && <small>“{c.pedido.recado}”</small>}</span><button className="btn primary verde sm" onClick={() => { setUsMais('5'); setMais(c); }}>Ver</button></div>}
               {c.ativo && c.saldo && <button type="button" className={cls('cr-mini', nivelDe(c.saldo))} onClick={() => { setUsMais('5'); setMais(c); }}><span className="cr-raio" aria-hidden>⚡</span><span className="grow"><b>{numero(c.saldo.restam)} de {numero(c.saldo.total)} créditos</b><span className="wa-medidor"><span style={{ width: `${Math.max(2, (c.saldo.restam / c.saldo.total) * 100)}%` }} /></span></span><em>Dar mais</em></button>}
               {c.ativo && <>
                 <div className="pv-botoes">
                   <a className="btn primary verde" href={zap(c)} target="_blank" rel="noreferrer"><MessageCircle size={17} /> Enviar acesso</a>
-                  <button className="btn soft" onClick={() => setQr(c)}><QrCode size={17} /> Link e senha</button>
+                  <button className="btn soft" onClick={() => setCarr(c)}>🎠 Carrossel</button>
                 </div>
               </>}
               <button type="button" className="pv-mais" aria-expanded={abertos.includes(c.id)} onClick={() => setAbertos((x) => (x.includes(c.id) ? x.filter((i) => i !== c.id) : [...x, c.id]))}><span>{c.canais.whatsapp ? '🟢 WhatsApp ligado' : c.agentes.includes('joe') ? '⚪ WhatsApp ainda não ligado' : `${c.consumo.chamadas} respostas no mês`} · {brl(gastoMes(c) * cotacao())} de IA</span><ChevronDown size={18} className={cls(abertos.includes(c.id) && 'virado')} /></button>
               {abertos.includes(c.id) && <div className="col" style={{ gap: 12 }}>
                 <p className="small text2">{c.consumo.chamadas} respostas e {c.conversas} conversas neste mês.{c.empresa && c.empresa !== c.nome ? ` No app: ${c.empresa}.` : ''}{c.agentes.includes('mac') ? ` Instagram ${c.canais.instagram ? 'ligado' : 'ainda não ligado'}.` : ''}{` Gasto real: ${brl(gastoMes(c) * cotacao())}.`}</p>
+                {c.ferramentas.length > 0 && <p className="small text2">Ferramentas: {FERRAMENTAS.filter((f) => c.ferramentas.includes(f.id)).map((f) => `${f.emoji} ${f.nome}`).join(', ')}.</p>}
                 <div className="row wrap" style={{ gap: 8 }}>
+                  {c.ativo && <button className="btn ghost sm" onClick={() => setQr(c)}><QrCode size={14} /> Link e senha</button>}
                   <button className="btn ghost sm" onClick={() => abrirEdicao(c)}><Users size={14} /> Editar cliente</button>
                   {c.ativo && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Gerar uma senha nova? A senha antiga para de funcionar e os aparelhos do cliente pedem para entrar de novo (os dados dele continuam).')) { try { if (demo) await carregar(); const novoAcesso = await cApi<Cliente>(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); setQr(novoAcesso); toast.ok('Senha nova gerada. Envie para o cliente.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } } }}><RefreshCw size={14} /> Senha nova</button>}
                   <button className="btn ghost sm" onClick={async () => { if (c.ativo ? await confirmDialog(`Suspender ${c.nome}? O app dele para de funcionar até você reativar (os dados ficam guardados).`) : true) await salvar(c, { ativo: !c.ativo }); }}><Power size={14} /> {c.ativo ? 'Suspender' : 'Reativar'}</button>
@@ -353,27 +359,37 @@ export function ClientesPage() {
         </div>
       )}
 
+      {info && <section className="col mt24" style={{ gap: 12 }}><h2 className="fe-titulo">Suas ligações</h2>
+        <LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
+        <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />
+      </section>}
+      {resumo && <EditarResumo c={resumo} onClose={() => setResumo(null)} onSalvo={() => { setResumo(null); void carregar(); }} />}
+      {carr && <CarrosselDe key={carr.id} c={carr} onClose={() => setCarr(null)} onEditar={() => { setResumo(carr); setCarr(null); }} />}
+
       <Modal open={novo} onClose={() => setNovo(false)} title="Criar app de um cliente"
         footer={<><button className="btn ghost" onClick={() => setNovo(false)}>Cancelar</button><button className="btn primary" disabled={busy} onClick={criar}>{busy ? <Espera id="gerar-link" segundos={3} texto="Gerando" curto /> : <><Link2 size={16} /> Gerar link e senha</>}</button></>}>
         <div className="pv-passo"><span>1</span><b>Quem é o cliente?</b></div>
         <input className="input" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Pizzaria do Zé" aria-label="Nome do cliente" autoFocus />
         <div className="pv-passo"><span>2</span><b>O que ele pagou?</b></div>
         <EscolherAgentes valor={agentes} onChange={setAgentes} />
-        <div className="pv-passo"><span>3</span><b>Quanto você vai pagar de créditos?</b></div>
+        <div className="pv-passo"><span>3</span><b>Quais ferramentas?</b></div>
+        <EscolherFerramentas valor={ferr} onChange={setFerr} />
+        <div className="pv-passo"><span>4</span><b>Quanto você vai pagar de créditos?</b></div>
         <EscolherCreditos us={us} margem={margem} onUs={setUs} onMargem={setMargem} />
-        <div className="pv-passo"><span>4</span><b>WhatsApp dele</b> <small className="muted">opcional</small></div>
+        <div className="pv-passo"><span>5</span><b>WhatsApp dele</b> <small className="muted">opcional</small></div>
         <input className="input" type="tel" inputMode="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(13) 99999-0000" aria-label="WhatsApp do cliente" />
         <p className="xsmall muted mt8">Com o número, o botão de enviar abre direto a conversa com ele.</p>
-        <div className="pv-passo"><span>5</span><b>Nome de usuário</b> <small className="muted">opcional</small></div>
+        <div className="pv-passo"><span>6</span><b>Nome de usuário</b> <small className="muted">opcional</small></div>
         <input className="input" value={usuario} onChange={(e) => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ''))} placeholder={sugerir(nome) || 'pizzariadoze'} aria-label="Nome de usuário" autoCapitalize="none" autoCorrect="off" />
         <p className="xsmall muted mt8">A senha é criada sozinha, fácil de ditar por telefone.</p>
       </Modal>
 
       <Modal open={!!editar} onClose={() => setEditar(null)} title="Editar cliente"
-        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.nome.trim()) return toast.err('Dê um nome ao cliente.'); if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); if (await salvar(editar, { nome: editar.nome.trim(), telefone: editar.telefone, agentes: editar.agentes, custoUS: lerUS(usEd), margem: editar.margem })) setEditar(null); }}>Salvar</button></>}>
+        footer={<><button className="btn ghost" onClick={() => setEditar(null)}>Cancelar</button><button className="btn primary" onClick={async () => { if (!editar) return; if (!editar.nome.trim()) return toast.err('Dê um nome ao cliente.'); if (!editar.agentes.length) return toast.err('Escolha pelo menos um agente.'); if (await salvar(editar, { nome: editar.nome.trim(), telefone: editar.telefone, ferramentas: editar.ferramentas, agentes: editar.agentes, custoUS: lerUS(usEd), margem: editar.margem })) setEditar(null); }}>Salvar</button></>}>
         {editar && <Field label="Nome do cliente"><input className="input" value={editar.nome} onChange={(e) => setEditar({ ...editar, nome: e.target.value })} /></Field>}
         {editar && <Field label="WhatsApp do cliente (opcional)"><input className="input" type="tel" inputMode="tel" value={mostrarTel(editar.telefone)} placeholder="(13) 99999-0000" onChange={(e) => setEditar({ ...editar, telefone: e.target.value })} /></Field>}
         {editar && <EscolherAgentes valor={editar.agentes} onChange={(v) => setEditar({ ...editar, agentes: v })} />}
+        {editar && <div className="field mt16"><span>Ferramentas</span><EscolherFerramentas valor={editar.ferramentas} onChange={(v) => setEditar({ ...editar, ferramentas: v })} /></div>}
         {editar && <Field label="Créditos por mês"><EscolherCreditos us={usEd} margem={editar.margem} onUs={setUsEd} onMargem={(m) => setEditar({ ...editar, margem: m })} /></Field>}
       </Modal>
 

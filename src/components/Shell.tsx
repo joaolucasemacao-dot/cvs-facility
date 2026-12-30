@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Home, Inbox, Search, Zap, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
-import { AGENTS, agentList, planoCliente, type AgentId, temNoPlano } from '../agents/registry';
+import { AGENTS, agentList, ferramentasLigadas, planoCliente, type AgentId, temNoPlano } from '../agents/registry';
 import { syncNow, useSync } from '../services/sync';
 import { setVoz, useVozConfig } from '../lib/voz';
 import { useAiOn } from '../lib/ai';
@@ -19,8 +19,9 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
   const pedido = route.startsWith('/agente/') ? (route.split('/')[2] as AgentId) : null;
   const agentRoute = pedido && AGENTS[pedido] && temNoPlano(pedido) ? pedido : null; // agente fora do plano (ou que não existe): vale o início
 
+  const atalho = ferramentasLigadas()[0];
   const navItem = (href: string, label: string, icon: ReactNode, extra?: ReactNode) => (
-    <a href={`#${href}`} className={cls('nav-item', (route === href || (href !== '/' && route.startsWith(href))) && 'active')}>
+    <a key={href} href={`#${href}`} className={cls('nav-item', (route === href || (href !== '/' && route.startsWith(href))) && 'active')}>
       {icon}
       <span>{label}</span>
       {extra}
@@ -35,7 +36,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           <div className="brand-sub">{company.tradeName || company.name || 'Sua empresa no automático'}</div>
         </div>
         {navItem('/', 'Início', <Home size={18} />)}
-        {navItem('/prospeccao', 'Prospecção', <Search size={18} />)}
+        {ferramentasLigadas().map((f) => navItem(f.rota, f.nome, <span className="emo" aria-hidden>{f.emoji}</span>))}
         {!planoCliente() && navItem('/aprovacoes', 'Aprovações', <Inbox size={18} />, pending ? <span className="count">{pending}</span> : null)}
         <div className="nav-label">Sua equipe</div>
         {agentList().map((a) => (
@@ -87,7 +88,9 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           : <a href="#/agentes" className={cls((route === '/agentes' || !!agentRoute) && 'active')}><Users size={21} />Equipe</a>}
         <button className="fab" onClick={onVoice} aria-label="Falar com a equipe"><Mic size={24} /></button>
         {planoCliente()
-          ? <a href="#/prospeccao" className={cls(route === '/prospeccao' && 'active')}><Search size={21} />Prospecção</a>
+          ? atalho
+            ? <a href={`#${atalho.rota}`} className={cls(route === atalho.rota && 'active')}>{atalho.id === 'prospeccao' ? <Search size={21} /> : <span className="emo" aria-hidden>{atalho.emoji}</span>}{atalho.curto ?? atalho.nome}</a>
+            : <a href="#/ajustes" className={cls(route === '/ajustes' && 'active')}><Settings size={21} />Ajustes</a>
           : <a href="#/aprovacoes" className={cls(route === '/aprovacoes' && 'active')}><Inbox size={21} />Aprovar{pending ? <span className="badge-dot" /> : null}</a>}
         <a href="#/integracoes" className={cls(route === '/integracoes' && 'active')}><Plug size={21} />Conectar</a>
       </nav>

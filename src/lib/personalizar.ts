@@ -1,9 +1,9 @@
 // Personalização de cada agente por áudio: perguntas que aparecem enquanto o dono fala.
 // As perguntas padrão servem sem IA; com IA, elas são refeitas para o tipo de negócio (ver services/personalizar.ts).
-// Puro, para testar. Hamilton fica de fora (o dono vai definir as regras dele).
+// Puro, para testar. O Hamilton guarda só o que o dono disser; imposto vem do cadastro da empresa.
 
-export type AgentePersonalizavel = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock';
-export const ORDEM: AgentePersonalizavel[] = ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'];
+export type AgentePersonalizavel = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
+export const ORDEM: AgentePersonalizavel[] = ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton'];
 
 export interface Pergunta { texto: string; palavras: string[] }
 
@@ -48,10 +48,15 @@ export const PERGUNTAS_PADRAO: Record<AgentePersonalizavel, Pergunta[]> = {
     p('Precisa contratar alguém agora? Para qual função?', 'contratar|vaga|preciso de'),
     p('Que perfil de pessoa combina com a sua empresa?', 'perfil|pontual|simpat|experien|comprometid'),
   ],
+  hamilton: [
+    p('Quando a nota deve ser emitida: na hora, no dia ou só quando o cliente pede?', 'na hora|no dia|quando pede|emit|sempre'),
+    p('O que escrever na descrição da nota?', 'descri|escrev|servico|nota de'),
+    p('Para onde vai a nota: e-mail ou WhatsApp do cliente? Tem contador?', 'email|e-mail|whats|contador|mandar|enviar'),
+  ],
 };
 
 /** O Joe precisa estar 100% contextualizado: todas as perguntas dele têm resposta ou "não se aplica". */
-export const EXIGE_TODAS: Record<AgentePersonalizavel, boolean> = { joe: true, mac: false, finn: false, op: false, harvey: false, sherlock: false };
+export const EXIGE_TODAS: Record<AgentePersonalizavel, boolean> = { joe: true, mac: false, finn: false, op: false, harvey: false, sherlock: false, hamilton: false };
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 

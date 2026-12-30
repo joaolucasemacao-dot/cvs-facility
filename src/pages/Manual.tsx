@@ -1,6 +1,7 @@
 import { n } from '../lib/nomes';
-import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2, Sparkles } from 'lucide-react';
-import { agentList, planoCliente, type AgentId } from '../agents/registry';
+import { Smartphone, Laptop, Mic, Inbox, ShieldCheck, Plug, PlayCircle, MessagesSquare, Volume2, Sparkles, Wrench } from 'lucide-react';
+import { FERRAMENTAS, type FerramentaId } from '../lib/ferramentas';
+import { agentList, planoCliente, temFerramenta, type AgentId } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { MapaDasChaves, StepIllustration } from './Integrations';
 
@@ -22,7 +23,19 @@ const Steps = ({ items, color = '#111318' }: { items: { t: string; ui?: string }
   </div>
 );
 
+const COMO: Record<FerramentaId, string> = {
+  prospeccao: 'Diga quem você quer como cliente. O Sherlock procura, escreve e você aprova todas de uma vez.',
+  cobrar: 'Escreva o nome e o valor, e mande pelo WhatsApp. Marque "pagou" quando o dinheiro cair.',
+  gastos: 'Mande o extrato do banco ou fale o que paga todo mês. Aparece o que dá para cortar.',
+  fornecedores: 'Diga o que compra e quanto paga. O pedido de desconto sai pronto para enviar.',
+  avaliacoes: 'Cole o link do Google uma vez. Depois é só tocar em pedir ou em responder.',
+  vitrine: 'Ligue a página, confira os produtos e coloque o link na bio do Instagram.',
+  anuncios: 'Escolha o produto e quanto quer gastar por dia. O total aparece antes de começar.',
+  resultado: 'Veja quanto você já economizou e quantas horas ganhou.',
+};
+
 export function Manual() {
+  const ferramentas = FERRAMENTAS.filter((f) => temFerramenta(f.id));
   const plano = planoCliente();
   const tem = (...ids: AgentId[]) => !plano || ids.some((i) => plano.includes(i)); // cliente: só o que ele contratou
   return (
@@ -83,6 +96,9 @@ export function Manual() {
             { t: '"Aprovar arte" não publica. Para publicar, toque em "Publicar no Instagram" e confirme. Sem Instagram conectado, use "Salvar imagem" no formato que quiser (PNG ou JPEG).' },
             { t: n('Em Marca › Memória visual: logo, cores, fontes, estilo e referências. A Jesse consulta tudo antes de criar.') },
           ]} color="#8B5CF6" />
+        </Section>}
+        {ferramentas.length > 0 && <Section icon={<Wrench size={18} />} title="Suas ferramentas">
+          <div className="fe-lista">{ferramentas.map((f) => <a key={f.id} href={`#${f.rota}`} className="fe-linha" style={{ textDecoration: 'none', color: 'inherit' }}><span className="fe-mini" aria-hidden style={{ background: `${f.cor}16` }}>{f.emoji}</span><span className="grow" style={{ minWidth: 0 }}><b>{f.nome}</b><small>{COMO[f.id]}</small></span></a>)}</div>
         </Section>}
         <Section icon={<Volume2 size={18} />} title="Vozes dos agentes">
           <p className="small text2">{n("Cada agente tem a sua voz. No computador, na primeira vez o app baixa cerca de 110 MB e depois fala sem custo. No celular, usa a voz do próprio celular, quando você toca em ouvir.")}</p>

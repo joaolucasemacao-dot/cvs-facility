@@ -11,7 +11,7 @@ test('lembretes pulam o que já foi falado e mudam com o tempo', () => {
   const r = lembreteDaVez('No WhatsApp respondam rápido', 0);
   assert.ok(r.cobertos.includes('whatsapp'));
   assert.notEqual(r.lembrete?.id, 'whatsapp');
-  assert.equal(lembreteDaVez(FALA + ' Pago por pix e cartão. Tem contrato de aluguel.', 0).lembrete, null, 'falou de tudo: nada a lembrar');
+  assert.equal(lembreteDaVez(FALA + ' Pago por pix e cartão. Tem contrato de aluguel. Compro luvas da Dental Sul. Emite a nota no dia. Ficamos em Santos.', 0).lembrete, null, 'falou de tudo: nada a lembrar');
 });
 
 test('horário falado vira horário da empresa', () => {
@@ -20,7 +20,7 @@ test('horário falado vira horário da empresa', () => {
   assert.deepEqual(horarioFalado('sem horário'), {});
 });
 
-test('cada agente recebe a parte que é dele (Hamilton fica de fora)', () => {
+test('cada agente recebe a parte que é dele (Hamilton só com o que foi dito sobre notas)', () => {
   const r = separarPorAgente(FALA);
   assert.match(r.joe!, /WhatsApp/);
   assert.match(r.joe!, /desconto passa pra mim/);
@@ -28,5 +28,6 @@ test('cada agente recebe a parte que é dele (Hamilton fica de fora)', () => {
   assert.match(r.mac!, /Instagram nunca mostrar rosto/);
   assert.match(r.op!, /segunda a sábado/);
   assert.match(r.sherlock!, /recepcionista/);
-  assert.ok(!('hamilton' in r));
+  assert.ok(!('hamilton' in r), 'não falou de nota: nada para ele');
+  assert.match(separarPorAgente('A nota fiscal sai no mesmo dia, com o nome do tratamento.').hamilton!, /mesmo dia/);
 });

@@ -10,6 +10,10 @@
 - Sherlock da Prospecção: em 3D (`public/sherlock`, tocado por `src/components/SherlockVivo.tsx`). Durante a busca ele anda sem parar; só para um instante para comemorar quando acha.
 - Envio da prospecção: "Entrar com o Google" (`server/google.ts`, só a permissão de enviar) e um botão que aprova e envia todas. Ver uma por uma é opcional. A senha de app (SMTP) é o segundo caminho, porque servidor grátis bloqueia.
 - Prospecção: só e-mails publicados pela própria empresa ou uma lista de quem já conhece o cliente. Toda mensagem leva identificação e a saída ("sair"). Limite de 40 por dia. O e-mail é detalhado e profissional, montado com o que a empresa contou no começo (`src/lib/prospeccao.ts`).
+- Ferramentas do cliente (`src/lib/ferramentas.ts`): a revenda escolhe em Clientes. Tela nova só abre com `temFerramenta()`. Tudo funciona sem IA e melhora com ela.
+- O Joe só fala do serviço da empresa (`src/lib/escopo.ts`): conta, tradução, receita e afins não são resolvidos, nem "antes de marcar".
+- Um áudio configura todos os agentes e as ferramentas (`src/services/configAudio.ts`, `src/lib/falaDados.ts`). O que a empresa compra nunca vira produto à venda. O Hamilton guarda só o que o dono disse; imposto nunca sai do áudio.
+- Tráfego pago: gasta dinheiro de verdade. O total aparece antes, o servidor confere o valor confirmado, sempre tem teto e "pausar todos".
 - Créditos: 1 crédito = US$ 0,001 (`src/lib/creditos.ts`). Sem créditos, a inteligência do cliente para no servidor.
 - Repositório público: nunca grave chaves, senhas ou dados pessoais.
 

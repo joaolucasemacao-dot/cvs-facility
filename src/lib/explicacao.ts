@@ -1,26 +1,30 @@
 // "Explique como é a sua empresa": lembretes durante a gravação e leitura básica (sem IA) do que foi dito.
-// Puro, para testar. O Hamilton fica de fora de propósito (o dono vai definir as regras dele).
+// Puro, para testar. O Hamilton recebe só o que o dono disser: nenhuma regra de imposto sai daqui.
 
 export const MINIMO_SEGUNDOS = 180;
 
-export interface Lembrete { id: string; texto: string; cobre: RegExp }
+export interface Lembrete { id: string; texto: string; cobre: RegExp; /** só interessa para quem contratou (agente ou ferramenta) */ para?: string }
 
 export const LEMBRETES: Lembrete[] = [
   { id: 'negocio', texto: 'Conte o que a sua empresa faz e para quem.', cobre: /\b(a gente faz|n[oó]s fazemos|somos|trabalhamos com|atendemos|minha empresa|nossa empresa|cl[ií]nica|loja|academia|restaurante|escrit[oó]rio)\b/i },
   { id: 'servicos', texto: 'Quais são os serviços ou produtos, e quanto custa cada um?', cobre: /\b(r\$|reais|pre[cç]o|custa|valor|servi[cç]o|produto|pacote|consulta|sess[aã]o)\b/i },
   { id: 'whatsapp', texto: 'Explique como o WhatsApp deve funcionar: como atender, o que responder e quando passar para você.', cobre: /\b(whats|whatsapp|mensagem|responder|atendimento|atender|cliente pergunta|me chama|passar pra mim|passa pra mim)\b/i },
-  { id: 'gastos', texto: 'Quais são os gastos fixos do mês? Aluguel, salários, contas, fornecedores…', cobre: /\b(aluguel|sal[aá]rio|conta de luz|[aá]gua|internet|fornecedor|gasto|despesa|pago por m[eê]s|todo m[eê]s)\b/i },
+  { id: 'gastos', para: 'finn|gastos', texto: 'Quais são os gastos fixos do mês? Aluguel, salários, contas, fornecedores…', cobre: /\b(aluguel|sal[aá]rio|conta de luz|[aá]gua|internet|fornecedor|gasto|despesa|pago por m[eê]s|todo m[eê]s)\b/i },
   { id: 'horario', texto: 'Qual é o horário de funcionamento e como funciona a agenda?', cobre: /\b(hor[aá]rio|abre|abrimos|fecha|fechamos|segunda|s[aá]bado|domingo|agenda|marcar|agendamento)\b/i },
-  { id: 'instagram', texto: 'Como deve ser o Instagram: estilo, cores e o que nunca mostrar?', cobre: /\b(instagram|post|story|stories|rede social|redes sociais|foto|cores|minha marca)\b/i },
-  { id: 'equipe', texto: 'Quem trabalha com você? Precisa contratar alguém?', cobre: /\b(funcion[aá]ri|equipe|secret[aá]ria|recepcionista|s[oó]cio|contratar|vaga|colaborador)\b/i },
+  { id: 'instagram', para: 'mac', texto: 'Como deve ser o Instagram: estilo, cores e o que nunca mostrar?', cobre: /\b(instagram|post|story|stories|rede social|redes sociais|foto|cores|minha marca)\b/i },
+  { id: 'equipe', para: 'sherlock', texto: 'Quem trabalha com você? Precisa contratar alguém?', cobre: /\b(funcion[aá]ri|equipe|secret[aá]ria|recepcionista|s[oó]cio|contratar|vaga|colaborador)\b/i },
   { id: 'cobranca', texto: 'Como os clientes pagam e como você cobra quem atrasa?', cobre: /\b(pix|cart[aã]o|boleto|parcel|dinheiro|cobrar|cobran[cç]a|atras)\b/i },
-  { id: 'cuidados', texto: 'Tem contratos, documentos ou cuidados legais importantes?', cobre: /\b(contrato|documento|alvar[aá]|licen[cç]a|lgpd|jur[ií]dic|advogad|termo)\b/i },
+  { id: 'contato', texto: 'Em que cidade fica? Qual é o WhatsApp e o Instagram da empresa?', cobre: /\b(cidade|fica em|ficamos em|insta|instagram [eé]|telefone|n[uú]mero)\b/i },
+  { id: 'pix', para: 'cobrar', texto: 'Qual é a sua chave Pix, para mandar as cobranças?', cobre: /\bpix\b/i },
+  { id: 'compras', para: 'fornecedores', texto: 'O que você compra todo mês, de quem e quanto paga?', cobre: /\b(compro|compramos|fornecedor|gente compra)\b/i },
+  { id: 'notas', para: 'hamilton', texto: 'Quando a nota fiscal deve ser emitida e o que vai escrito nela?', cobre: /\b(nota|notas|nf|imposto|contador)\b/i },
+  { id: 'cuidados', para: 'harvey', texto: 'Tem contratos, documentos ou cuidados legais importantes?', cobre: /\b(contrato|documento|alvar[aá]|licen[cç]a|lgpd|jur[ií]dic|advogad|termo)\b/i },
 ];
 
 /** Próximo lembrete: pula o que a pessoa já falou; troca a cada ~20 s. */
-export function lembreteDaVez(transcricao: string, segundos: number): { lembrete: Lembrete | null; cobertos: string[] } {
-  const cobertos = LEMBRETES.filter((l) => l.cobre.test(transcricao)).map((l) => l.id);
-  const faltam = LEMBRETES.filter((l) => !cobertos.includes(l.id));
+export function lembreteDaVez(transcricao: string, segundos: number, lista = LEMBRETES): { lembrete: Lembrete | null; cobertos: string[] } {
+  const cobertos = lista.filter((l) => l.cobre.test(transcricao)).map((l) => l.id);
+  const faltam = lista.filter((l) => !cobertos.includes(l.id));
   if (!faltam.length) return { lembrete: null, cobertos };
   return { lembrete: faltam[Math.floor(segundos / 20) % faltam.length], cobertos };
 }
@@ -47,13 +51,14 @@ export function horarioFalado(t: string): { abre?: string; fecha?: string; dias?
   return r;
 }
 
-export type AgenteConfig = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock';
+export type AgenteConfig = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
 const ASSUNTOS: Record<AgenteConfig, RegExp> = {
   joe: /\b(whats|whatsapp|cliente|atend|respond|mensagem|pre[cç]o|valor|or[cç]amento|venda|vender|desconto|promo[cç])/i,
   mac: /\b(instagram|post|story|stories|rede social|redes sociais|foto|marca|cores|propaganda|divulga)/i,
   finn: /\b(gasto|aluguel|conta|pagamento|pago|pagar|sal[aá]rio|despesa|fornecedor|cobr|pix|cart[aã]o|boleto|caixa|lucro|faturamento)/i,
   op: /\b(hor[aá]rio|agenda|reuni[aã]o|marcar|abre|abrimos|fecha|fechamos|segunda|s[aá]bado|domingo|tarefa|organiza)/i,
   harvey: /\b(contrato|documento|alvar[aá]|licen[cç]a|lgpd|jur[ií]dic|advogad|termo|processo)/i,
+  hamilton: /\b(nota fiscal|notas fiscais|notas?|nfs?-?e|imposto|simples nacional|mei|contador|cnpj)\b/i,
   sherlock: /\b(funcion[aá]ri|equipe|contrat|vaga|curr[ií]culo|entrevista|colaborador|recepcionista|secret[aá]ria)/i,
 };
 

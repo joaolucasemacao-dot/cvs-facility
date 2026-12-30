@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, Pause, Check, PenLine, Sparkles } from 'lucide-react';
 import { useRecorder, falaServe, fmtDuration } from '../lib/speech';
 import { useHost } from '../lib/host';
+import { temFerramenta, temNoPlano, type AgentId } from '../agents/registry';
+import type { FerramentaId } from '../lib/ferramentas';
 import { LEMBRETES, MINIMO_SEGUNDOS, lembreteDaVez } from '../lib/explicacao';
 import { cls } from '../lib/util';
 import { toast } from './ui';
@@ -22,7 +24,8 @@ export function ExplicarEmpresa({ onConcluir, onDepois }: { onConcluir: (transcr
   const falado = [...partes, rec.recording ? rec.live : ''].join(' ').replace(/\s+/g, ' ').trim();
   const total = segAnteriores + (rec.recording ? rec.elapsed : 0);
   const falta = Math.max(0, MINIMO_SEGUNDOS - total);
-  const { lembrete, cobertos } = lembreteDaVez(falado, total);
+  const [lista] = useState(() => LEMBRETES.filter((l) => !l.para || l.para.split('|').some((x) => temNoPlano(x as AgentId) || temFerramenta(x as FerramentaId))));
+  const { lembrete, cobertos } = lembreteDaVez(falado, total, lista);
   const semTranscricao = rec.recording && rec.mudo && !rec.live.trim();
   const progresso = Math.min(1, total / MINIMO_SEGUNDOS);
 
@@ -78,8 +81,8 @@ export function ExplicarEmpresa({ onConcluir, onDepois }: { onConcluir: (transcr
       <div className="lembrete" key={lembrete?.id ?? 'fim'}>
         {!rec.recording && total === 0 ? 'Toque no microfone e fale à vontade, como se explicasse para um funcionário novo.' : lembrete ? lembrete.texto : 'Muito bom! Conte exceções, dúvidas comuns dos clientes e o que você nunca quer que aconteça.'}
       </div>
-      <div className="row" style={{ gap: 4 }} aria-label={`${cobertos.length} de ${LEMBRETES.length} assuntos falados`}>
-        {LEMBRETES.map((l) => <span key={l.id} title={l.texto} className={cls('pontinho', cobertos.includes(l.id) && 'on')} />)}
+      <div className="row" style={{ gap: 4 }} aria-label={`${cobertos.length} de ${lista.length} assuntos falados`}>
+        {lista.map((l) => <span key={l.id} title={l.texto} className={cls('pontinho', cobertos.includes(l.id) && 'on')} />)}
       </div>
       {falado && <p className="xsmall muted ao-vivo">…{falado.slice(-160)}</p>}
       {rec.error && <p className="xsmall" style={{ color: 'var(--bad)' }}>{rec.error}</p>}

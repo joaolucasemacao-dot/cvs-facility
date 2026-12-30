@@ -96,8 +96,9 @@ export function demoExtract(text: string): ExtractedTx[] {
     .filter((s) => s.length > 3)
     // "Paguei 3.200 de aluguel, todo mês": o pedaço sem valor complementa o anterior
     .reduce<string[]>((acc, cl) => {
-      if (acc.length && !/\d/.test(cl)) acc[acc.length - 1] += ` ${cl}`;
-      else acc.push(cl);
+      if (!acc.length || /\d/.test(cl)) acc.push(cl);
+      // só completa se for curtinho ou disser quando; outro assunto não entra no nome do gasto
+      else if (cl.split(/\s+/).length <= 4 || (cl.split(/\s+/).length <= 9 && /todo m|todos os m|mensal|por m[eê]s|semana|por ano|venc|fixo|ontem|hoje|amanh/i.test(cl))) acc[acc.length - 1] += ` ${cl}`;
       return acc;
     }, []);
   const hoje = new Date().getDate();

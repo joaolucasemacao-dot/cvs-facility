@@ -111,6 +111,8 @@ export function horarioDaFala(t: string): { abre?: string; fecha?: string; dias?
 
 // ---------------- preços ----------------
 const GASTO = /\b(aluguel|salarios?|ganha|recebe|conta|luz|internet|fornecedor|gast\w*|despesas?|pago|faturamento|faturo|taxa|frete|entrega|acima|abaixo|mais de|menos de|desconto|numero|sinal|multa)\b/;
+/** "compro luvas", "a gente paga 100 de internet": gasto do dono (e não "quem compra 2 paga…") */
+export const COMPRA = /^(?:(?:e|mas|tambem|ai|entao|todo mes|por mes|eu|nos|a gente(?! (?:compra|gasta|paga|assina)))\s+)*(?:compr(?:o|amos|a)|gast(?:o|amos|a)|pag(?:o|amos)|assin(?:o|amos)|a gente (?:compra|gasta|paga|assina))\b/;
 const reais = (v: string) => { const n = Number(v.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); return `R$ ${n.toLocaleString('pt-BR', Number.isInteger(n) ? {} : { minimumFractionDigits: 2 })}`; };
 const UNIDADE = 'litros?|ml|kg|quilos?|gramas?|g|pecas|pedacos|pessoas|fatias|sabores|unidades|metros|cm|min\\w*|horas?|h|x|vezes|%|por cento|anos?|dias|km|meses|sessoes|aulas';
 const VERBO = '(?:custa|custam|e|esta|ta|fica|ficam|fica em|sai|saem|sai por|saem por|por|cobro|cobramos|vale|comeca em|comecam em|a partir de|em torno de|:|=)';
@@ -124,6 +126,8 @@ export function precosDaFala(t: string): string[] {
   };
   for (const f of lista(t)) {
     if (!tem(/r\$|\breais\b|\breal\b|\bcusta|\bsai por|\bcobr/, f)) continue;
+    // o que a empresa COMPRA nunca é preço de venda
+    if (tem(COMPRA, f)) continue;
     let inicio = 0, aoContrario = false; // "45 reais no corte e 30 na barba"
     for (const m of casar(new RegExp(`(?:(?<!\\p{L})(${VERBO})\\s+)?(?:(a partir de|de)\\s+)?(r\\$\\s*)?(?<![\\d:])\\b(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?|\\d+(?:,\\d{1,2})?)\\b(?!:)(?:\\s*(reais|real)\\b)?(?!\\s*(?:${UNIDADE})\\b)(?!h)`), f)) {
       if (!m[1] && !m[3] && !m[5] && !m[2] && !(aoContrario && tem(/^\s+(?:n|pel)[oa]s?\s/, f.slice(m.fim)))) { if (!tem(new RegExp(`^\\s*(?:${UNIDADE})\\b`), f.slice(m.fim))) inicio = m.fim; continue; }

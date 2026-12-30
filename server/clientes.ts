@@ -13,11 +13,16 @@ import { openDb, type DB } from './db.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 import { readState } from './state.ts';
 import type { Fetch } from './app.ts';
+import { FERRAMENTA_IDS, FERRAMENTAS_ANTES, lerFerramentas } from '../src/lib/ferramentas.ts';
 
 export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
 
-interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null; telefone: string | null; custo_us: number | null; margem: number | null; extra_us: number | null; extra_mes: string | null; pedido: string | null; revivido: number | null }
+interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null; telefone: string | null; custo_us: number | null; margem: number | null; extra_us: number | null; extra_mes: string | null; pedido: string | null; revivido: number | null; ferramentas: string | null; perfil: string | null }
+/** o que a revenda anota do cliente (o app do cliente completa o resto) e os dados para anunciar por ele */
+export interface PerfilCliente { faz?: string; cidade?: string; uf?: string; pagina?: string; whats?: string }
+const lerPerfil = (l: { perfil: string | null }): PerfilCliente => { try { return JSON.parse(l.perfil ?? '{}') as PerfilCliente; } catch { return {}; } };
+const ferramentasDe = (l: { ferramentas: string | null }) => { try { return lerFerramentas(l.ferramentas ? JSON.parse(l.ferramentas) : null); } catch { return FERRAMENTAS_ANTES; } };
 
 // senha fácil de ditar por telefone: sem letras/números que confundem (0/O, 1/l/I)
 const ALFA = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -43,11 +48,13 @@ export function telefoneBR(v: unknown): string | null {
 
 // ---- selo do link (só na demonstração): o plano grátis esquece os clientes quando dorme. O link leva, cifrado,
 // o necessário para o servidor recriar o acesso sozinho, sem ninguém precisar abrir o painel.
-interface Selo { nome: string; agentes: string[]; usuario: string; senha: string; versao: number; custoUS?: number | null; margem?: number | null }
+interface Selo { nome: string; agentes: string[]; ferramentas?: string[]; usuario: string; senha: string; versao: number; custoUS?: number | null; margem?: number | null }
 const chaveSelo = (token: string, id: string) => createHmac('sha256', token).update(`selo|${id}`).digest();
 export function fazerSelo(token: string, id: string, s: Selo): string {
   const k = chaveSelo(token, id);
-  const mascara = AGENTES.reduce((a, x, i) => a | (s.agentes.includes(x) ? 1 << i : 0), 0);
+  // agentes nos primeiros números; ferramentas a partir do 8; o 20 diz que as ferramentas foram escolhidas (link antigo não tem)
+  const mascara = AGENTES.reduce((a, x, i) => a | (s.agentes.includes(x) ? 1 << i : 0), 0)
+    | (s.ferramentas ? FERRAMENTA_IDS.reduce((a, x, i) => a | (s.ferramentas!.includes(x) ? 1 << (8 + i) : 0), 1 << 20) : 0);
   const claro = Buffer.from([mascara, s.custoUS ? `${s.versao}~${s.custoUS}~${s.margem ?? MARGEM_PADRAO}` : s.versao, s.senha, s.usuario, s.nome.slice(0, 40)].join('|'), 'utf8');
   const iv = createHmac('sha256', k).update(claro).digest().subarray(0, 12); // mesmo conteúdo = mesmo link
   const c = createCipheriv('aes-256-gcm', k, iv);
@@ -61,8 +68,9 @@ export function abrirSelo(token: string, id: string, selo: string): Selo | null 
     d.setAuthTag(raw.subarray(12, 28));
     const [m, versao, senha, usuario, ...nome] = Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8').split('|');
     const agentes = AGENTES.filter((_, i) => Number(m) & (1 << i));
+    const ferramentas = Number(m) & (1 << 20) ? FERRAMENTA_IDS.filter((_, i) => Number(m) & (1 << (8 + i))) : undefined;
     const [v, custo, margem] = versao.split('~').map(Number);
-    return agentes.length ? { agentes, versao: v || 1, senha, usuario, nome: nome.join('|'), ...(custo > 0 ? { custoUS: custo, margem: Number.isFinite(margem) ? margem : MARGEM_PADRAO } : {}) } : null;
+    return agentes.length ? { agentes, versao: v || 1, senha, usuario, nome: nome.join('|'), ...(ferramentas ? { ferramentas } : {}), ...(custo > 0 ? { custoUS: custo, margem: Number.isFinite(margem) ? margem : MARGEM_PADRAO } : {}) } : null;
   } catch { return null; }
 }
 
@@ -109,6 +117,7 @@ export function configDoCliente(principal: Config, l: Linha): Config {
     },
     timezone: principal.timezone,
     agentes,
+    ferramentas: ferramentasDe(l),
     cliente: { id: l.id, nome: l.nome },
   };
 }
@@ -130,6 +139,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS clientes_usuario ON clientes (usuario)');
   if (!cols.includes('limite_reais')) db.exec('ALTER TABLE clientes ADD COLUMN limite_reais REAL; ALTER TABLE clientes ADD COLUMN cotacao REAL; ALTER TABLE clientes ADD COLUMN alerta TEXT;');
   if (!cols.includes('telefone')) db.exec('ALTER TABLE clientes ADD COLUMN telefone TEXT; ALTER TABLE clientes ADD COLUMN revivido INTEGER;');
+  if (!cols.includes('ferramentas')) db.exec('ALTER TABLE clientes ADD COLUMN ferramentas TEXT; ALTER TABLE clientes ADD COLUMN perfil TEXT;');
   if (!cols.includes('custo_us')) {
     db.exec('ALTER TABLE clientes ADD COLUMN custo_us REAL; ALTER TABLE clientes ADD COLUMN margem REAL; ALTER TABLE clientes ADD COLUMN extra_us REAL; ALTER TABLE clientes ADD COLUMN extra_mes TEXT; ALTER TABLE clientes ADD COLUMN pedido TEXT;');
     db.exec('UPDATE clientes SET custo_us = ROUND(limite_reais / COALESCE(cotacao, 5.5), 2) WHERE limite_reais > 0'); // o limite antigo, em reais, vira créditos
@@ -185,6 +195,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     if (!app) return;
     const novo = configDoCliente(principal, l);
     app.config.agentes = novo.agentes;
+    app.config.ferramentas = novo.ferramentas;
     app.config.cliente = { ...app.config.cliente, ...novo.cliente! };
     app.config.token = novo.token;
   }
@@ -202,6 +213,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     let canais = { whatsapp: false, instagram: false };
     let empresa = '';
     let conversas = 0;
+    const nota = lerPerfil(l);
+    const perfil = { faz: nota.faz ?? '', cidade: nota.cidade ?? '', uf: nota.uf ?? '', pagina: nota.pagina ?? '', whats: nota.whats ?? '', segmento: '', instagram: '', vende: [] as string[], cores: null as unknown, fechados: 0 };
     if (app) {
       const mes = new Date().toISOString().slice(0, 7);
       try {
@@ -212,19 +225,36 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
         };
       } catch { /* sem consumo ainda */ }
       canais = { whatsapp: !!(app.config.whatsapp.token && app.config.whatsapp.phoneId), instagram: !!(app.config.instagram.token && app.config.instagram.userId) };
-      const d = readState(app.db).data as { company?: { tradeName?: string; name?: string }; conversations?: unknown[] } | null;
+      const d = readState(app.db).data as { company?: { tradeName?: string; name?: string; segment?: string; city?: string; uf?: string; sobre?: string; instagram?: string; phone?: string }; conversations?: { stage?: string }[]; produtos?: { nome?: string; preco?: number; ativo?: boolean }[]; brand?: { cores?: unknown } } | null;
       empresa = d?.company?.tradeName || d?.company?.name || '';
       conversas = d?.conversations?.length ?? 0;
+      const e = d?.company ?? {};
+      // o que o próprio cliente contou no app; a anotação da revenda só completa o que falta
+      Object.assign(perfil, {
+        faz: perfil.faz || String(e.sobre ?? '').split(/(?<=[.!?])\s/)[0].slice(0, 160), segmento: String(e.segment ?? '').slice(0, 60),
+        cidade: perfil.cidade || String(e.city ?? '').slice(0, 60), uf: perfil.uf || String(e.uf ?? '').slice(0, 2), whats: perfil.whats || telefoneBR(e.phone) || l.telefone || '',
+        instagram: String(e.instagram ?? '').slice(0, 40), cores: d?.brand?.cores ?? null,
+        vende: (d?.produtos ?? []).filter((x) => x.ativo !== false && x.nome).slice(0, 6).map((x) => String(x.nome).slice(0, 60) + (x.preco ? ` · R$ ${Number(x.preco).toFixed(2).replace('.', ',')}` : '')),
+        fechados: (d?.conversations ?? []).filter((c) => c.stage === 'fechado').length,
+      });
     }
     const senhaClara = l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) : null;
-    const selo = principal.demo && l.usuario && senhaClara ? `?a=${fazerSelo(principal.token, l.id, { nome: l.nome, agentes: JSON.parse(l.agentes) as string[], usuario: l.usuario, senha: senhaClara, versao: l.versao, custoUS: l.custo_us, margem: l.margem })}` : '';
+    const selo = principal.demo && l.usuario && senhaClara ? `?a=${fazerSelo(principal.token, l.id, { nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ...(l.ferramentas ? { ferramentas: ferramentasDe(l) } : {}), usuario: l.usuario, senha: senhaClara, versao: l.versao, custoUS: l.custo_us, margem: l.margem })}` : '';
     return {
-      id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas,
+      id: l.id, nome: l.nome, agentes: JSON.parse(l.agentes) as string[], ativo: !!l.ativo, criadoEm: l.criado_em, link: l.ativo ? link(req, l) : null, consumo, canais, empresa, conversas, ferramentas: ferramentasDe(l), perfil,
       // o que a revenda manda para o cliente: o link para baixar/abrir o app, o usuário e a senha
       instalar: `${base(req)}/c/${l.id}/${selo}`, telefone: l.telefone ?? '', versao: l.versao, revivido: !!l.revivido, custoUS: l.custo_us ?? 0, margem: l.margem ?? MARGEM_PADRAO, extraUS: l.extra_mes === mesAtual() ? l.extra_us ?? 0 : 0, extraMes: l.extra_mes ?? '', saldo: app ? saldo(app.config, app.db) : null, pedido: l.pedido ? JSON.parse(l.pedido) as { em: string; recado: string } : null, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
     };
   }
 
+  const validarPerfil = (v: unknown, calado = false): PerfilCliente => {
+    const p = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    const t = (k: string, n: number) => String(p[k] ?? '').trim().slice(0, n);
+    const pagina = t('pagina', 40), whats = telefoneBR(p.whats);
+    if (!calado && pagina && !/^\d{5,25}$/.test(pagina)) throw new HttpError(400, 'O número da Página do Facebook tem só números.');
+    if (!calado && whats === null) throw new HttpError(400, 'Confira o WhatsApp do anúncio: DDD + número.');
+    return { faz: t('faz', 200), cidade: t('cidade', 60), uf: t('uf', 2).toUpperCase(), pagina: /^\d{5,25}$/.test(pagina) ? pagina : '', whats: whats ?? '' };
+  };
   const validarTelefone = (v: unknown): string => {
     const t = telefoneBR(v);
     if (t === null) throw new HttpError(400, 'Confira o WhatsApp do cliente: DDD + número, ex.: (13) 99999-0000.');
@@ -241,9 +271,10 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   };
 
   // demonstração: o plano grátis apaga tudo quando o servidor dorme. Os exemplos voltam sempre com o mesmo link, usuário e senha.
-  const inserir = (id: string, nome: string, agentes: string[], usuario: string, senha: string, versao = 1, revivido = 0) => {
+  const inserir = (id: string, nome: string, agentes: string[], usuario: string, senha: string, versao = 1, revivido = 0, ferramentas?: string[]) => {
     if (linha(id) || db.prepare('SELECT 1 FROM clientes WHERE usuario = ?').get(usuario)) return false;
     db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, ?, 1, ?)').run(id, nome, JSON.stringify(agentes), versao, new Date().toISOString());
+    if (ferramentas) db.prepare('UPDATE clientes SET ferramentas = ? WHERE id = ?').run(JSON.stringify(ferramentas), id);
     if (revivido) db.prepare('UPDATE clientes SET revivido = 1 WHERE id = ?').run(id);
     darAcesso(id, nome, usuario, senha);
     return true;
@@ -251,10 +282,10 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   if (principal.demo) {
     const fixo = (k: string) => createHmac('sha256', principal.token).update(`demo|${k}`).digest();
     const senhaFixa = (k: string) => [...fixo(`senha|${k}`).subarray(0, 8)].map((b, i) => (i === 4 ? '-' : '') + ALFA[b % ALFA.length]).join('');
-    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) { const id = fixo(k).toString('hex').slice(0, 12); if (inserir(id, nome, ag, k, senhaFixa(k))) db.prepare('UPDATE clientes SET custo_us = 20, margem = ? WHERE id = ?').run(MARGEM_PADRAO, id); }
+    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) { const id = fixo(k).toString('hex').slice(0, 12); if (inserir(id, nome, ag, k, senhaFixa(k), 1, 0, FERRAMENTA_IDS)) db.prepare('UPDATE clientes SET custo_us = 20, margem = ? WHERE id = ?').run(MARGEM_PADRAO, id); }
     // o painel guarda no aparelho da revenda o que foi criado e devolve aqui quando o servidor acorda vazio
     router.add('POST', '/api/clientes/restaurar', async ({ req, res }) => {
-      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; custoUS?: number; margem?: number; extraUS?: number; extraMes?: string }[] }>(req);
+      const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; custoUS?: number; margem?: number; extraUS?: number; extraMes?: string; ferramentas?: unknown; perfil?: unknown }[] }>(req);
       let n = 0;
       for (const c of (Array.isArray(b.clientes) ? b.clientes : []).slice(0, 50)) {
         const id = String(c.id ?? ''), usuario = String(c.usuario ?? ''), senha = String(c.senha ?? '');
@@ -270,6 +301,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
           darAcesso(id, nome, undefined, senha);
         } else if (ja || !inserir(id, nome, agentes, usuario, senha, versao)) continue;
         db.prepare('UPDATE clientes SET revivido = 0, ativo = ?, telefone = ?, custo_us = ?, margem = ?, extra_us = ?, extra_mes = ? WHERE id = ?').run(c.ativo === false ? 0 : 1, telefoneBR(c.telefone) || null, validarCusto(c.custoUS ?? 0), validarMargem(c.margem), Number(c.extraUS) > 0 ? Math.min(5000, Number(c.extraUS)) : null, String(c.extraMes ?? '').slice(0, 7) || null, id);
+        if (Array.isArray(c.ferramentas)) db.prepare('UPDATE clientes SET ferramentas = ? WHERE id = ?').run(JSON.stringify(lerFerramentas(c.ferramentas)), id);
+        if (c.perfil) db.prepare('UPDATE clientes SET perfil = ? WHERE id = ?').run(JSON.stringify(validarPerfil(c.perfil, true)), id);
         atualizarAberto(linha(id)!);
         n++;
       }
@@ -290,7 +323,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {
-    const b = await readJson<{ nome?: string; agentes?: unknown; usuario?: string; telefone?: string; custoUS?: number; margem?: number }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; usuario?: string; telefone?: string; custoUS?: number; margem?: number; ferramentas?: unknown }>(req);
     const custo = validarCusto(b.custoUS ?? 0), margem = validarMargem(b.margem);
     const nome = String(b.nome ?? '').trim().slice(0, 80);
     if (!nome) throw new HttpError(400, 'Dê um nome ao cliente.');
@@ -300,7 +333,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const id = randomBytes(6).toString('hex'); // 12 caracteres: o endereço do cliente
     db.prepare('INSERT INTO clientes (id, nome, agentes, versao, ativo, criado_em) VALUES (?, ?, ?, 1, 1, ?)').run(id, nome, JSON.stringify(agentes), new Date().toISOString());
     darAcesso(id, nome, usuario);
-    db.prepare('UPDATE clientes SET telefone = ?, custo_us = ?, margem = ? WHERE id = ?').run(telefone || null, custo, margem, id);
+    db.prepare('UPDATE clientes SET telefone = ?, custo_us = ?, margem = ?, ferramentas = ? WHERE id = ?').run(telefone || null, custo, margem, JSON.stringify(lerFerramentas(b.ferramentas)), id);
     log('clientes', `Cliente criado: ${nome} (${agentes.join(', ')}).`);
     send(res, 200, resumo(req, linha(id)!));
   });
@@ -308,7 +341,9 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('PUT', '/api/clientes/:id', async ({ req, res, params }) => {
     const l = linha(params.id);
     if (!l) throw new HttpError(404, 'Cliente não encontrado.');
-    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean; custoUS?: number; margem?: number; telefone?: string }>(req);
+    const b = await readJson<{ nome?: string; agentes?: unknown; ativo?: boolean; custoUS?: number; margem?: number; telefone?: string; ferramentas?: unknown; perfil?: unknown }>(req);
+    if (Array.isArray(b.ferramentas)) db.prepare('UPDATE clientes SET ferramentas = ? WHERE id = ?').run(JSON.stringify(lerFerramentas(b.ferramentas)), l.id);
+    if (b.perfil) db.prepare('UPDATE clientes SET perfil = ? WHERE id = ?').run(JSON.stringify(validarPerfil({ ...lerPerfil(l), ...(b.perfil as object) })), l.id);
     if (b.telefone !== undefined) db.prepare('UPDATE clientes SET telefone = ? WHERE id = ?').run(validarTelefone(b.telefone) || null, l.id);
     if (b.custoUS !== undefined) db.prepare('UPDATE clientes SET custo_us = ?, margem = ?, alerta = NULL WHERE id = ?').run(validarCusto(b.custoUS), validarMargem(b.margem ?? l.margem), l.id);
     const nome = b.nome !== undefined ? String(b.nome).trim().slice(0, 80) || l.nome : l.nome;
@@ -366,7 +401,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       const noLink = url.searchParams.get('a') ?? '';
       const selo = noLink || (String(req.headers.cookie ?? '').match(/(?:^|;\s*)cvs_a=([\w-]+)/)?.[1] ?? '');
       const s = selo && selo.length < 600 ? abrirSelo(principal.token, m[1], selo) : null;
-      if (s && !l) { inserir(m[1], s.nome, s.agentes, s.usuario, s.senha, s.versao, 1); if (s.custoUS) db.prepare('UPDATE clientes SET custo_us = ?, margem = ? WHERE id = ?').run(s.custoUS, s.margem ?? MARGEM_PADRAO, m[1]); l = linha(m[1]); }
+      if (s && !l) { inserir(m[1], s.nome, s.agentes, s.usuario, s.senha, s.versao, 1, s.ferramentas); if (s.custoUS) db.prepare('UPDATE clientes SET custo_us = ?, margem = ? WHERE id = ?').run(s.custoUS, s.margem ?? MARGEM_PADRAO, m[1]); l = linha(m[1]); }
       if (s && noLink) res.setHeader('Set-Cookie', `cvs_a=${noLink}; Path=/c/${m[1]}/; Max-Age=34560000; SameSite=Lax${/^https/.test(base(req)) ? '; Secure' : ''}`);
       // o app instalado abre sempre com o selo (no iPhone ele não enxerga o que o Safari guardou)
       if (s && noLink && l?.ativo && m[2] === '/manifest.webmanifest' && principal.staticDir) {
@@ -414,6 +449,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
 
   return {
     encaminhar,
+    /** o espaço de um cliente (para anunciar por ele) */
+    umCliente: (id: string) => { const l = linha(id); return l ? { id, nome: l.nome, ativo: !!l.ativo, perfil: lerPerfil(l), app: abrir(l) } : null; },
     /** tarefas de fundo (publicações agendadas, limpeza) de cada espaço aberto */
     tarefas: () => {
       for (const [id, a] of abertos) {

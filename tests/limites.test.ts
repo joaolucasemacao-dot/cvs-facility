@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { enxugar, pedePostEStory, pedeSoPrompt, promptBasico, quantasPediu, semMarkdown } from '../src/lib/limites.ts';
 import { assuntoDoPedido } from '../src/jesse/regras.ts';
 import * as P from '../src/agents/prompts.ts';
+import { LIMITE_DO_JOE } from '../src/lib/escopo.ts';
 
 test('uma coisa por pedido; mais só quando a pessoa diz a quantidade (até 3)', () => {
   for (const [t, n] of [['cria um post do vestido novo', 1], ['faz uma arte de natal', 1], ['quero 3 posts', 3], ['me dá duas opções', 2], ['duas novas artes', 2], ['cria 10 posts', 3], ['vestido por 120 reais até sábado', 1], ['post com 3 dias de promoção', 1]] as const)
@@ -48,5 +49,5 @@ test('instruções: limites em todos; Jesse só monta a peça completa no estúd
   for (const p of [P.JOE_PROMPT, P.JOE_EQUIPE_PROMPT, P.MAC_PROMPT, P.FINN_PROMPT, P.OP_PROMPT, P.HARVEY_PROMPT, P.SHERLOCK_PROMPT, P.HAMILTON_PROMPT]) assert.match(p, /Entregue SOMENTE o que foi pedido/);
   assert.doesNotMatch(P.MAC_PROMPT, /preencha os campos/); assert.match(P.MAC_PECA_PROMPT, /preencha os campos/);
   assert.match(P.MAC_PROMPT, /Regras|Conselho|conselho/); assert.doesNotMatch(P.HARVEY_PROMPT, /1\. Resposta direta/);
-  assert.match(P.JOE_PROMPT, /Só assuntos da empresa/);
+  assert.match(P.JOE_PROMPT, new RegExp(LIMITE_DO_JOE.trim().split('\n')[0].slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });

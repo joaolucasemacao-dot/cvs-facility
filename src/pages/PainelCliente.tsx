@@ -6,7 +6,7 @@ import { nowISO } from '../lib/util';
 import { useWhats } from '../components/useWhats';
 import { MessageCircle, PartyPopper } from 'lucide-react';
 import { useApp } from '../store/store';
-import { AGENTS, AGENT_ORDER, nomesCom, planoCliente } from '../agents/registry';
+import { AGENTS, AGENT_ORDER, nomesCom, planoCliente, temFerramenta } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
 import { InstalarApp } from '../components/InstalarApp';
@@ -18,6 +18,8 @@ import { timeAgo } from '../lib/dates';
 import { MedidorCreditos, useSaldo } from './Creditos';
 import { nivelDe } from '../lib/creditos';
 import { ChamadaProspeccao } from '../components/ChamadaProspeccao';
+import { GradeFerramentas } from '../components/Ferramentas';
+import { JaRendeu } from '../components/JaRendeu';
 import { soltarConfete } from '../components/Confete';
 
 const VISTO = chave('cvs-visto-fechamentos');
@@ -86,7 +88,9 @@ export function PainelCliente() {
         <a className="pc-alerta" href="#/agente/joe"><MessageCircle size={18} /> <span className="grow">{pedem.length === 1 ? `${pedem[0].contactName} precisa de você` : `${pedem.length} conversas precisam de você`}</span><b>Ver</b></a>
       )}
 
-      <ChamadaProspeccao />
+      {temFerramenta('prospeccao') && <ChamadaProspeccao />}
+      <GradeFerramentas />
+      <JaRendeu />
 
       {saldo && nivelDe(saldo) !== 'ok' && <MedidorCreditos />}
 

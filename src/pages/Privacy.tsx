@@ -28,6 +28,10 @@ export function Privacy() {
           <p><b>Anthropic (Claude):</b> recebe o texto, as fotos e os documentos que um agente precisa analisar naquele momento. Pela política comercial da Anthropic, dados enviados pela API não são usados para treinar modelos.</p>
           <p><b>Meta (WhatsApp e Instagram):</b> mensagens e publicações passam pela Meta, conforme os termos do WhatsApp Business e do Instagram.</p>
           <p><b>Prospecção (Google e OpenStreetMap):</b> a busca usa só e-mails que as próprias empresas divulgam no site ou no mapa público. Se você entrar com o Google, o app recebe só a permissão de enviar e-mails e de saber o seu endereço: não lê a sua caixa de entrada, não usa esses dados para mais nada e apaga a permissão quando você desliga. As mensagens saem pelo seu Gmail, com a opção de não receber mais. O banner que você escolher fica guardado no servidor até você tirar. A senha de app fica protegida no servidor e você pode apagar quando quiser.</p>
+          <p><b>Imagens da Jesse (Muse, da Meta):</b> recebe só a descrição da arte que você pediu. Nenhuma conversa e nenhum dado de cliente.</p>
+          <p><b>Cobrar no Pix:</b> o código Pix é feito no próprio app, com a sua chave. Se você ligar o Mercado Pago, ele recebe o valor e a descrição da cobrança, e o dinheiro cai direto na sua conta. A chave fica cifrada no servidor.</p>
+          <p><b>Minha página:</b> é pública. Mostra só o nome, a cidade, o contato, os horários e os produtos que você escolheu. Você tira do ar quando quiser.</p>
+          <p><b>Anúncios (Meta):</b> recebem a imagem, o texto, a cidade e o valor do anúncio. Nenhuma lista de clientes é enviada.</p>
           <p><b>Focus NFe:</b> recebe os dados necessários para emitir as notas fiscais (prestador, tomador, serviço e valores) e guarda o certificado digital.</p>
           <p>Alguns desses serviços podem processar dados fora do Brasil (transferência internacional, art. 33 da LGPD).</p>
         </Block>

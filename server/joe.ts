@@ -6,6 +6,7 @@ import { registrarConsumo, type Uso } from './consumo.ts';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { CalendarEvent, Conversation, LeadStage, Produto } from '../src/store/types';
 import { JOE_PROMPT } from '../src/agents/prompts.ts';
+import { avisoDeEscopo } from '../src/lib/escopo.ts';
 import { companyContextOf, marcadosDoCliente, trainingContextOf } from '../src/lib/context.ts';
 import { fmtDate, nowContext, proximosDias, toYMD } from '../src/lib/dates.ts';
 import { instrucoesDoAtendimento } from '../src/lib/atendimento.ts';
@@ -248,7 +249,8 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
         '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
         `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(v.events, convId, toYMD(new Date()))}`,
         CANAL[conv.channel] ?? CANAL.whatsapp,
-      ].join('\n\n'),
+        avisoDeEscopo(conv.messages, ((st.data.produtos ?? []) as Produto[]).map((p) => p.nome)),
+      ].filter(Boolean).join('\n\n'),
     },
   ];
   const history: BetaMessageParam[] = [...messages];
@@ -338,6 +340,7 @@ export async function joeComentario(deps: Deps, c: { username: string; texto: st
           '- Elogio: agradeça com carinho. Pergunta simples: responda. Preço, compra, horário, dados pessoais ou reclamação: responda de forma breve em público e convide para o Direct; nunca exponha dados pessoais em público.',
           '- Nunca invente preço, prazo ou promessa: só o que está no catálogo e nas instruções.',
           '- Reclamação séria, assunto delicado, ofensa ou ameaça: precisa_responsavel = true; em ofensa/spam, acao = ignorar.',
+          '- Pedido que não é do serviço da empresa (conta, piada, texto, opinião): não faça; acao = ignorar, ou uma frase dizendo que ali você cuida só do atendimento.',
           '- Spam, propaganda de terceiros, só marcação de amigos sem pergunta, ou comentário sem sentido: acao = ignorar.',
           c.privadaPermitida
             ? '- mensagem_privada: se a pessoa perguntou preço, quer comprar, agendar ou tirar dúvida, escreva a primeira mensagem do Direct (curta, se apresentando pelo seu nome e pela empresa, e respondendo a pergunta). Senão, deixe vazio.'

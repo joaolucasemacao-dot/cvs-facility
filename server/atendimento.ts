@@ -1,7 +1,8 @@
 // Atendimento automático do Joe, igual para todos os canais (WhatsApp e Direct do Instagram):
 // espera o cliente terminar de digitar, gera a resposta, envia as fotos pedidas e depois o texto.
 // O Joe nunca fica mudo: se a IA falhar, tenta de novo e, no fim, manda uma resposta educada e avisa a equipe.
-import type { ChatMessage, Conversation } from '../src/store/types';
+import type { AjustesFerramentas, ChatMessage, Conversation } from '../src/store/types';
+import { pedidoAvaliacao } from '../src/lib/avaliacoes.ts';
 import { notificar } from './push.ts';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
@@ -214,7 +215,33 @@ export function criarAtendimento(deps: Deps) {
     return n;
   }
 
+  /** Pede a avaliação no Google logo depois do horário marcado: uma vez por pessoa, dentro das 24 h da Meta, em horário comercial. */
+  async function pedirAvaliacoes(agora = new Date()): Promise<number> {
+    const d0 = (readState(db).data ?? {}) as { ferramentas?: AjustesFerramentas; company?: { tradeName?: string; name?: string } }, f = d0.ferramentas ?? {};
+    if (!f.joePede || !f.linkGoogle || (config.ferramentas && !config.ferramentas.includes('avaliacoes'))) return 0;
+    if (agora.getHours() < 9 || agora.getHours() >= 20) return 0;
+    const canal = canais.get('whatsapp');
+    if (!canal?.pronto() || canal.cautela?.()) return 0;
+    const { conversations, events } = view(d0 as never);
+    let n = 0;
+    for (const conv of conversations) {
+      if (conv.channel !== 'whatsapp' || conv.stage !== 'fechado' || conv.needsHuman || conv.parouEm || f.pedidos?.[conv.id]) continue;
+      if (running.has(conv.id) || timers.has(conv.id)) continue;
+      const doCliente = [...conv.messages].reverse().find((m) => m.from === 'cliente');
+      if (!doCliente || agora.getTime() - Date.parse(doCliente.at) > 23 * 3600_000) continue;
+      const ev = events.filter((e) => e.conversationId === conv.id && e.status !== 'cancelado').map((e) => Date.parse(e.start) + e.durationMin * 60_000);
+      if (!ev.length || Math.max(...ev) + 30 * 60_000 > agora.getTime()) continue; // ainda não foi atendido
+      const texto = pedidoAvaliacao(conv.contactName, d0.company?.tradeName || d0.company?.name || '', f.linkGoogle);
+      const r = await canal.enviarTexto(conv, texto);
+      // marca mesmo se falhar: melhor não pedir do que pedir duas vezes
+      mutateState(db, (d) => { const x = (d.ferramentas ?? {}) as AjustesFerramentas; d.ferramentas = { ...x, pedidos: { ...x.pedidos, [conv.id]: nowISO(agora) } }; });
+      if (r.ok) { gravar(conv.id, [{ id: uid('m_'), from: 'agente', text: texto, at: nowISO(agora) }]); n++; } else log('avaliacoes', `Pedido não enviado para ${conv.contactName}: ${r.message}`);
+    }
+    return n;
+  }
+
   return {
+    pedirAvaliacoes,
     retomarParados,
     retomarPendentes,
     registrarCanal: (nome: Conversation['channel'], canal: Canal) => { canais.set(nome, canal); },

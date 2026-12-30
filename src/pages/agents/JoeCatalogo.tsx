@@ -31,7 +31,7 @@ export function Foto({ k, alt, className, style }: { k: string; alt: string; cla
 }
 
 // ------------------------------------------------------------------ catálogo
-function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose: () => void }) {
+export function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose: () => void }) {
   const upsert = useApp((s) => s.upsertProduto);
   const [p, setP] = useState<Produto>(inicial);
   const [preco, setPreco] = useState(typeof inicial.preco === 'number' && inicial.preco > 0 ? String(inicial.preco).replace('.', ',') : '');

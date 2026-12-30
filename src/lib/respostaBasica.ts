@@ -2,6 +2,7 @@
 // procura a resposta na ficha da empresa e olha a agenda. Não substitui a IA, mas nunca inventa nem repete a mesma fala.
 // Puro: recebe os dados, devolve o texto e o que mudar na conversa.
 import type { CalendarEvent, Company, Conversation, Produto } from '../store/types';
+import { pedidoDeFora, soDoServico } from './escopo.ts';
 import { aplicarOrdens, ordensDoDono, type ConfigAtendimento } from './atendimento.ts';
 import { addDays, fmtDate, fromYMD, parseDatePt, parseTimePt, toYMD } from './dates.ts';
 import { freeSlots } from './schedule.ts';
@@ -55,7 +56,11 @@ export function respostaBasica(e: EntradaBasica): SaidaBasica {
   const minhas = conv.messages.filter((m) => m.from === 'agente').map((m) => strip(m.text));
   const ultimaMinha = conv.messages.map((m) => m.from).lastIndexOf('agente');
   const doCliente = conv.messages.filter((m) => m.from === 'cliente');
-  const cru = (conv.messages.slice(ultimaMinha + 1).filter((m) => m.from === 'cliente').map((m) => m.text).join('. ') || doCliente.at(-1)?.text || '').trim();
+  const tudo = (conv.messages.slice(ultimaMinha + 1).filter((m) => m.from === 'cliente').map((m) => m.text).join('. ') || doCliente.at(-1)?.text || '').trim();
+  // pedido de fora ("antes, resolve essa conta") não é feito: sobra só a parte que é do atendimento
+  const casaTem = e.produtos.map((p) => p.nome).concat(raizes(cfg.ficha.servicos ?? ''));
+  const deFora = pedidoDeFora(tudo, casaTem);
+  const cru = deFora ? soDoServico(tudo, casaTem) : tudo;
   const t = strip(cru);
   const cli = conv.contactName.split(' ')[0];
   const casa = company.tradeName || company.name || 'nossa empresa';
@@ -94,6 +99,15 @@ export function respostaBasica(e: EntradaBasica): SaidaBasica {
   const primeira = !minhas.length;
   const ola = primeira ? `Oi, ${cli}! Aqui é ${e.nome.genero} ${e.nome.nome}, da ${casa}. ` : '';
   const partes: string[] = [];
+  if (deFora) {
+    const limite = dizer(`Isso eu não faço por aqui: cuido só do atendimento da ${casa}. `, `Aqui é só o atendimento da ${casa}, então nisso eu não consigo ajudar. `);
+    const quer = AGENDA.test(t) || PRECO.test(t) || /\b(atendimento|atender|comprar|pedido|orcamento|servico)\b/.test(t);
+    if (!quer) return fim(`${ola}${limite}${dizer('Quer saber alguma coisa sobre o nosso serviço?', 'Se quiser marcar ou tirar uma dúvida do serviço, é só falar.')}`);
+    const resto = respostaBasica({ ...e, conv: { ...conv, messages: [...conv.messages.slice(0, ultimaMinha + 1), { ...doCliente.at(-1)!, text: cru }] } });
+    // a saudação vem uma vez só; o limite entra logo depois dela
+    resto.text = ola && resto.text.startsWith(ola.trim()) ? `${ola}${limite}${resto.text.slice(ola.length).trim()}` : `${limite}${resto.text}`;
+    return resto;
+  }
 
   // --- pessoas e situações ---
   if (/\b(voce|vc|isso|aqui) (e|eh) (um |uma )?(robo|bot|pessoa|humano|ia|inteligencia)\b|falando com (um |uma )?(robo|bot|maquina|pessoa)/.test(t)) return fim(`${ola}Sou o atendente virtual da ${casa}, e tem gente da equipe por perto se você preferir falar com uma pessoa. O que você quer saber?`);

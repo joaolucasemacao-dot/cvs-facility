@@ -1,3 +1,4 @@
+import { FERRAMENTAS, type FerramentaId } from '../lib/ferramentas';
 import { nomeDe, nomesAtuais, trocouGenero } from '../lib/nomes';
 export type AgentId = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
 
@@ -176,7 +177,9 @@ export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', '
 
 /** Plano do cliente da revenda (null = todos os agentes). */
 let liberados: AgentId[] | null = null;
-export const definirPlano = (a: string[] | null | undefined) => {
+let ligadas: string[] | null = null;
+export const definirPlano = (a: string[] | null | undefined, f?: string[] | null) => {
+  ligadas = f ?? null;
   liberados = a?.length ? AGENT_ORDER.filter((id) => a.includes(id)) : null;
   if (liberados) {
     // cliente da revenda: o Joe atende só no WhatsApp
@@ -188,6 +191,11 @@ export const definirPlano = (a: string[] | null | undefined) => {
   }
 };
 export const planoCliente = () => liberados;
+/** no app do cliente: a revenda ligou esta ferramenta? (fora dele, sempre tem) */
+export const temFerramenta = (f: FerramentaId) => !ligadas || ligadas.includes(f);
+export const ferramentasLigadas = () => FERRAMENTAS.filter((f) => temFerramenta(f.id));
+/** quem apresenta a ferramenta: o dono do assunto, ou quem o cliente contratou (o Sherlock é sempre a cara de achar clientes) */
+export const rostoDa = (f: FerramentaId): AgentId => (f === 'prospeccao' ? 'sherlock' : agenteDoPlano(FERRAMENTAS.find((x) => x.id === f)!.agente));
 /** Agente que assina um pedido à IA: o preferido, ou um que o cliente contratou (o servidor bloqueia os outros). */
 export const agenteDoPlano = (pref: AgentId): AgentId => (!liberados || liberados.includes(pref) ? pref : liberados[0]);
 export const agentList = () => (liberados ?? AGENT_ORDER).map((id) => AGENTS[id]);

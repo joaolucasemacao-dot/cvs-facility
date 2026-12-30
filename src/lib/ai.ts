@@ -1,7 +1,7 @@
 // Cérebro dos agentes — Claude (Anthropic API).
 // O app roda no aparelho do dono da empresa, então a chave fica guardada só no aparelho.
 // Cada agente tem um prompt mestre + contexto da empresa + os treinamentos gravados em áudio.
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import type {
   BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTextBlockParam, BetaTool,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
@@ -10,6 +10,7 @@ import { getApp, useApp, DEFAULT_MODEL } from '../store/store';
 import { nowContext } from './dates';
 import { fichaTexto, instrucoesDoAtendimento, lerAtendimento } from './atendimento';
 import { n } from './nomes';
+import type { FerramentaId } from './ferramentas';
 import { companyContextOf, trainingContextOf } from './context';
 import { connectorConf } from '../services/connector';
 import { hostSample, useHost } from './host';
@@ -36,12 +37,15 @@ function brainSource(): { apiKey: string; baseURL?: string } | null {
   return null;
 }
 
-export function getClient(): Anthropic {
+// a biblioteca do Claude é grande: só vem quando um agente vai pensar (o app abre rápido no celular)
+const biblioteca = async () => (await import('@anthropic-ai/sdk')).default;
+
+export async function getClient(): Promise<Anthropic> {
   const src = brainSource();
   if (!src) throw new AIUnavailableError();
   const id = `${src.baseURL ?? ''}|${src.apiKey}`;
   if (cached?.key === id) return cached.client;
-  const client = new Anthropic({ apiKey: src.apiKey, baseURL: src.baseURL, dangerouslyAllowBrowser: true, maxRetries: 3 });
+  const client = new (await biblioteca())({ apiKey: src.apiKey, baseURL: src.baseURL, dangerouslyAllowBrowser: true, maxRetries: 3 });
   cached = { key: id, client };
   return client;
 }
@@ -108,6 +112,8 @@ function model() {
 
 async function create(params: {
   agent?: AgentId;
+  /** pedido feito por uma ferramenta (vale o plano dela, não o do agente) */
+  ferramenta?: FerramentaId;
   system: BetaTextBlockParam[];
   messages: BetaMessageParam[];
   tools?: BetaTool[];
@@ -115,7 +121,7 @@ async function create(params: {
   maxTokens?: number;
   format?: Record<string, unknown>;
 }) {
-  const client = getClient();
+  const client = await getClient();
   const res = await client.beta.messages.create({
     model: model(),
     max_tokens: params.maxTokens ?? 16000,
@@ -128,7 +134,7 @@ async function create(params: {
       effort: params.effort ?? 'medium',
       ...(params.format ? { format: { type: 'json_schema' as const, schema: params.format } } : {}),
     },
-  }, params.agent && brainSource()?.baseURL ? { headers: { 'x-cvs-agente': params.agent } } : undefined);
+  }, params.agent && brainSource()?.baseURL ? { headers: { 'x-cvs-agente': params.ferramenta ? `ferramenta:${params.ferramenta}` : params.agent } } : undefined);
   // chamada direta deste aparelho: anota o consumo (as que passam pelo servidor ele mesmo anota)
   if (!brainSource()?.baseURL) registrarConsumoLocal(params.agent ? `app:${params.agent}` : 'app', res.model, res.usage as Uso);
   if (res.stop_reason === 'refusal') {
@@ -294,6 +300,7 @@ export async function structured<T>(opts: {
   content: BetaContentBlockParam[] | string;
   schema: Record<string, unknown>;
   effort?: Effort;
+  ferramenta?: FerramentaId;
 }): Promise<T> {
   if (usePlan()) {
     const content: BetaContentBlockParam[] = typeof opts.content === 'string' ? [{ type: 'text', text: opts.content }] : [...opts.content];
@@ -302,6 +309,7 @@ export async function structured<T>(opts: {
   }
   const res = await create({
     agent: opts.agent,
+    ferramenta: opts.ferramenta,
     system: buildSystem(opts.agent, opts.master, opts.extra),
     messages: [{ role: 'user', content: opts.content }],
     format: opts.schema,
@@ -319,7 +327,7 @@ export async function structured<T>(opts: {
 /** Testa a chave fazendo uma chamada mínima. */
 export async function testKey(key: string): Promise<{ ok: boolean; message: string }> {
   try {
-    const client = new Anthropic({ apiKey: key.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 });
+    const client = new (await biblioteca())({ apiKey: key.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 });
     const res = await client.messages.create({
       model: model(),
       max_tokens: 64,
@@ -328,22 +336,25 @@ export async function testKey(key: string): Promise<{ ok: boolean; message: stri
     });
     return { ok: true, message: `Conectado ao modelo ${res.model}.` };
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return { ok: false, message: 'Chave inválida. Confira se copiou a chave inteira (começa com sk-ant-).' };
-    if (e instanceof Anthropic.PermissionDeniedError) return { ok: false, message: 'Essa chave não tem permissão para esse modelo.' };
-    if (e instanceof Anthropic.RateLimitError) return { ok: false, message: 'Limite de uso atingido. Verifique os créditos da sua conta Anthropic.' };
-    if (e instanceof Anthropic.APIConnectionError) return { ok: false, message: 'Sem conexão com a internet ou bloqueio de rede.' };
-    if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) return { ok: false, message: 'A chave está certa, mas a conta está sem crédito. Coloque crédito em Billing, no site da Anthropic, e tente de novo.' };
-    if (e instanceof Anthropic.APIError) return { ok: false, message: `Erro da API (${e.status}): ${e.message}` };
+    if (codigo(e) === 401) return { ok: false, message: 'Chave inválida. Confira se copiou a chave inteira (começa com sk-ant-).' };
+    if (codigo(e) === 403) return { ok: false, message: 'Essa chave não tem permissão para esse modelo.' };
+    if (codigo(e) === 429) return { ok: false, message: 'Limite de uso atingido. Verifique os créditos da sua conta Anthropic.' };
+    if (codigo(e) === 0) return { ok: false, message: 'Sem conexão com a internet ou bloqueio de rede.' };
+    if (codigo(e) !== null && /credit balance/i.test((e as Error).message)) return { ok: false, message: 'A chave está certa, mas a conta está sem crédito. Coloque crédito em Billing, no site da Anthropic, e tente de novo.' };
+    if (codigo(e) !== null) return { ok: false, message: `Erro da API (${codigo(e)}): ${(e as Error).message}` };
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }
 }
 
+/** erros da API pelo código HTTP (0 = sem conexão), sem precisar carregar a biblioteca */
+const codigo = (e: unknown): number | null => { const x = e as { status?: unknown; constructor?: { name?: string } }; if (typeof x?.status === 'number') return x.status; return e instanceof Error && /^Connection error|timed out/i.test(e.message) ? 0 : null; };
+
 export function friendlyError(e: unknown): string {
   if (e instanceof AIUnavailableError || e instanceof AIRefusalError) return e.message;
-  if (e instanceof Anthropic.AuthenticationError) return 'A chave da Anthropic é inválida. Atualize em Conexões.';
-  if (e instanceof Anthropic.RateLimitError) return 'Muitos pedidos ao mesmo tempo ou créditos esgotados. Aguarde um pouco.';
-  if (e instanceof Anthropic.APIConnectionError) return 'Sem conexão com a internet. Tente de novo.';
-  if (e instanceof Anthropic.APIError) return `Erro ao falar com o cérebro dos agentes (${e.status}).`;
+  if (codigo(e) === 401) return 'A chave da Anthropic é inválida. Atualize em Conexões.';
+  if (codigo(e) === 429) return 'Muitos pedidos ao mesmo tempo ou créditos esgotados. Aguarde um pouco.';
+  if (codigo(e) === 0) return 'Sem conexão com a internet. Tente de novo.';
+  if (codigo(e) !== null) return `Erro ao falar com o cérebro dos agentes (${codigo(e)}).`;
   return e instanceof Error ? e.message : 'Algo deu errado.';
 }
 

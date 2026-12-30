@@ -21,8 +21,12 @@ import { registerProspeccao } from './prospeccao.ts';
 import { registerGoogle } from './google.ts';
 import { registerCreditos, saldo } from './creditos.ts';
 import { transcrever } from './transcricao.ts';
+import { registerAnuncios } from './anuncios.ts';
+import { registerCobrar } from './cobrar.ts';
+import { registerLoja } from './loja.ts';
 import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
+import { ferramentaDaRota } from '../src/lib/ferramentas.ts';
 import { agenteDaRota, registrarClientes } from './clientes.ts';
 
 export type Fetch = typeof fetch;
@@ -63,7 +67,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
       eu: user ? { nome: user.nome, papel: user.papel } : null,
       features: { ...features(config), ia: features(config).ia || !!config.cliente?.temIa?.() },
       // espaço de um cliente da revenda: só estes agentes aparecem e funcionam
-      plano: config.agentes ? { agentes: config.agentes, cliente: config.cliente?.nome ?? '', ...(config.cliente?.creditos?.() ? { creditos: saldo(config, db)! } : {}) } : null,
+      plano: config.agentes ? { agentes: config.agentes, ferramentas: config.ferramentas ?? null, cliente: config.cliente?.nome ?? '', ...(config.cliente?.creditos?.() ? { creditos: saldo(config, db)! } : {}) } : null,
       calendarUrl: config.publicUrl ? `${config.publicUrl}/cal/${calendarSecret(config)}.ics` : null,
     });
   });
@@ -148,6 +152,10 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   if (!config.cliente) registerGoogle(router, config, deps.fetch, deps.log);
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
+  registerLoja(router, deps);
+  const cobrar = registerCobrar(router, deps);
+  // a revenda anuncia também pelos clientes (com a Página de cada um)
+  registerAnuncios(router, deps, (id) => { const c = clientes?.umCliente(id); return c ? { nome: c.nome, pagina: c.perfil.pagina ?? '', ativo: c.ativo } : null; });
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
   type Espaco = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void; avisarDono: (t: string, c: string) => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
@@ -176,6 +184,10 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
             const ag = agenteDaRota(url.pathname, String(req.headers['x-cvs-agente'] ?? '').toLowerCase());
             if (ag && !config.agentes.includes(ag)) throw new HttpError(403, 'Este agente não faz parte do seu plano. Fale com quem te vendeu o sistema.');
           }
+          if (config.ferramentas) {
+            const f = ferramentaDaRota(url.pathname, String(req.headers['x-cvs-agente'] ?? '').toLowerCase());
+            if (f && !config.ferramentas.includes(f)) throw new HttpError(403, 'Esta ferramenta não faz parte do seu plano. Fale com quem te vendeu o sistema.');
+          }
         }
         const ctx: Ctx = { req, res, url, params: m.params, user: user ?? undefined };
         await m.route.handler(ctx);
@@ -195,8 +207,8 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   const tarefas = () => {
     void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
     whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
-    void prospeccao.tique();
+    void prospeccao.tique(); void cobrar.tique(); void atendimento.pedirAvaliacoes();
     clientes?.tarefas();
   };
-  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
+  return { handle, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas, tiqueProspeccao: prospeccao.tique, tiqueCobrar: cobrar.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
 }

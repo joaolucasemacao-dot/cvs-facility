@@ -11,6 +11,7 @@ import { CELULAR } from '../lib/aparelho';
 import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMotor, setVoz, useVozConfig, useVozInfo, type ClaudeVoice } from '../lib/voz';
 import { VOZES_AGENTES } from '../lib/vozesAgentes';
 import { prepararVozesNavegador, useVozNavegador, vozesNoNavegadorInstaladas } from '../lib/vozNavegador';
+import { guardarAgora } from '../store/guardar';
 import { useApp, DEFAULT_MODEL } from '../store/store';
 import { ExplicarEmpresa } from '../components/ExplicarEmpresa';
 import { PersonalizarAgentes } from '../components/PersonalizarAgentes';
@@ -310,6 +311,7 @@ export function SettingsPage() {
   const file = useRef<HTMLInputElement>(null);
 
   const exportData = () => {
+    guardarAgora();
     const raw = localStorage.getItem(chave('cvs-facility-v1')) ?? '{}';
     const data = JSON.parse(raw);
     if (data.state?.settings) data.state.settings.anthropicKey = '';
@@ -322,6 +324,7 @@ export function SettingsPage() {
       const data = JSON.parse(await f.text());
       if (!data.state) throw new Error();
       const key = settings.anthropicKey;
+      guardarAgora();
       localStorage.setItem(chave('cvs-facility-v1'), JSON.stringify(data));
       await useApp.persist.rehydrate();
       if (key) setSettings({ anthropicKey: key });

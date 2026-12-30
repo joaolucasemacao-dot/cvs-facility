@@ -73,7 +73,7 @@ const VIVAS: Record<string, PlanoArte['paleta']> = {
   juridico: { fundo: '#1B2A41', texto: '#FFFFFF', acento: '#E0B95C' }, ecommerce: { fundo: '#5B2BE0', texto: '#FFFFFF', acento: '#FFE14D' }, hotel: { fundo: '#0E6480', texto: '#FFFFFF', acento: '#FFD27D' },
   pet: { fundo: '#BF4408', texto: '#FFFFFF', acento: '#FFE08A' }, educacao: { fundo: '#2746D8', texto: '#FFFFFF', acento: '#FFD43B' }, tecnologia: { fundo: '#2A1FA8', texto: '#FFFFFF', acento: '#4DE1C1' },
 };
-function paletaViva(brand: Brand, segmento: string | null, pedido: string, variacao: number): PlanoArte['paleta'] {
+export function paletaViva(brand: Brand, segmento: string | null, pedido: string, variacao: number): PlanoArte['paleta'] {
   if (paletaOk(brand.cores)) return brand.cores;
   if (/natal/i.test(pedido)) return { fundo: variacao % 2 ? '#B3121D' : '#0F5132', texto: '#FFFFFF', acento: '#FFC93C' };
   if (/black ?friday/i.test(pedido)) return { fundo: '#0B0B0B', texto: '#FFFFFF', acento: '#FFD400' };
@@ -82,7 +82,7 @@ function paletaViva(brand: Brand, segmento: string | null, pedido: string, varia
   return variacao % 3 === 2 && lumHex(p.acento) > 0.45 ? { fundo: p.acento, texto: '#141414', acento: p.fundo } : p;
 }
 const HEX = /^#[0-9a-f]{6}$/i;
-const paletaOk = (p: unknown): p is PlanoArte['paleta'] => !!p && typeof p === 'object' && ['fundo', 'texto', 'acento'].every((k) => HEX.test(String((p as Record<string, unknown>)[k])));
+export const paletaOk = (p: unknown): p is PlanoArte['paleta'] => !!p && typeof p === 'object' && ['fundo', 'texto', 'acento'].every((k) => HEX.test(String((p as Record<string, unknown>)[k])));
 
 export function paletaDaMarca(brand: Brand, segmento: string | null): PlanoArte['paleta'] {
   if (paletaOk(brand.cores)) return brand.cores;

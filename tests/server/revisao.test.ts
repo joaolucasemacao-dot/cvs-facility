@@ -282,3 +282,27 @@ test('créditos do cliente: 80% e 100% avisam uma vez, a IA para no fim, o clien
     assert.equal((await st()).plano.creditos, undefined, 'zero = sem limite');
   } finally { await s.close(); }
 });
+
+test('Avaliação no Google: pede uma vez, só para quem fechou e já foi atendido, em horário de gente acordada', async () => {
+  const enviados: string[] = [];
+  const s = await start(cfg(), (c) => {
+    if (digitando(c)) return json({ success: true });
+    if (c.url === `${GRAPH}/1111/messages`) { enviados.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'x' }] }); }
+  });
+  try {
+    const hoje = new Date(); hoje.setHours(15, 0, 0, 0);
+    const t = (h: number) => { const d = new Date(hoje.getTime() - h * 3600_000), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`; };
+    const conv = (id: string, stage: string, hCli: number, extra = {}) => ({ id, contactName: 'Ana Lima', phone: `55119${id.length}1112222`, stage, summary: '', interest: '', autopilot: true, unread: 0, updatedAt: t(hCli), needsHuman: false, channel: 'whatsapp', messages: [{ id: id + 'c', from: 'cliente', text: 'Combinado', at: t(hCli) }], ...extra });
+    const ev = (conversationId: string, h: number, status = 'confirmado') => ({ id: 'e' + conversationId, title: 'x', start: t(h), durationMin: 60, conversationId, status });
+    const data = { company: { tradeName: 'Clínica' }, settings: {}, training: {}, activity: [], ferramentas: { joePede: true, linkGoogle: 'https://g.page/r/abc/review' },
+      conversations: [conv('ok', 'fechado', 5), conv('futuro', 'fechado', 5), conv('aberto', 'reuniao', 5), conv('antigo', 'fechado', 30), conv('humano', 'fechado', 5, { needsHuman: true }), conv('cancelou', 'fechado', 5)],
+      events: [ev('ok', 3), ev('futuro', -2), ev('aberto', 3), ev('antigo', 3), ev('humano', 3), ev('cancelou', 3, 'cancelado')] };
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data }) });
+    const pedir = (d: Date) => s.app.atendimento.pedirAvaliacoes(d);
+    assert.equal(await pedir(new Date(hoje.getTime() + 7 * 3600_000)), 0, '22h: não manda');
+    assert.equal(await pedir(hoje), 1);
+    assert.match(enviados[0], /Ana/); assert.match(enviados[0], /https:\/\/g\.page\/r\/abc\/review/);
+    assert.equal(await pedir(new Date(hoje.getTime() + 60_000)), 0, 'uma vez só');
+    assert.equal(enviados.length, 1);
+  } finally { await s.close(); }
+});

@@ -8,7 +8,7 @@ import { ORDEM, PERGUNTAS_PADRAO, respondida, validarPerguntas, type AgentePerso
 
 const MASTER = `Você é a responsável pela implantação da CVS Facility. Cada agente da equipe precisa ficar 100% contextualizado sobre a empresa para não errar com os clientes.
 Agentes: Joe (vendas e WhatsApp — o mais importante), Jesse (Instagram e artes), Milton (finanças), Lex (agenda e operação), Harvey (jurídico, perguntas simples), Sherlock (RH).
-Não envolva o Hamilton (notas fiscais).`;
+Hamilton (notas fiscais): guarde só o que o dono disser. Nunca escreva alíquota, código de serviço ou regra de imposto que ele não falou.`;
 
 const PAPEL: Record<AgentePersonalizavel, string> = {
   joe: 'atende clientes no WhatsApp, passa preços, tira dúvidas e marca horários',
@@ -17,6 +17,7 @@ const PAPEL: Record<AgentePersonalizavel, string> = {
   op: 'cuida da agenda, horários e tarefas',
   harvey: 'cuida de contratos e documentos (perguntas simples)',
   sherlock: 'cuida da equipe e das contratações',
+  hamilton: 'emite as notas fiscais (o imposto vem do cadastro, nunca daqui)',
 };
 
 /** Perguntas feitas sob medida para o negócio (com IA); sem IA, as perguntas padrão. */

@@ -25,8 +25,8 @@ export function extractDoc(): Rec {
   const s = useApp.getState() as unknown as Rec;
   const out: Rec = {};
   for (const [k, v] of Object.entries(s)) if (typeof v !== 'function' && !LOCAL_ONLY.has(k)) out[k] = v;
-  const settings = s.settings as { model?: string; effort?: string; modeloJoe?: string };
-  out.settings = { model: settings.model, effort: settings.effort, modeloJoe: settings.modeloJoe ?? '' }; // o Joe do servidor usa estas escolhas
+  const settings = s.settings as { model?: string; effort?: string; modeloJoe?: string; onboarded?: boolean };
+  out.settings = { model: settings.model, effort: settings.effort, modeloJoe: settings.modeloJoe ?? '', ...(settings.onboarded && (s.company as { sobre?: string })?.sobre ? { onboarded: true } : {}) }; // o Joe do servidor usa estas escolhas
   return JSON.parse(JSON.stringify(out)) as Rec;
 }
 
@@ -34,9 +34,10 @@ let applying = false;
 function applyDoc(doc: Rec) {
   const patch: Rec = {};
   for (const [k, v] of Object.entries(doc)) if (!LOCAL_ONLY.has(k)) patch[k] = v;
-  const remoteSettings = (doc.settings ?? {}) as { model?: string; effort?: 'low' | 'medium' | 'high'; modeloJoe?: string };
+  const remoteSettings = (doc.settings ?? {}) as { model?: string; effort?: 'low' | 'medium' | 'high'; modeloJoe?: string; onboarded?: boolean };
   const cur = useApp.getState().settings;
-  patch.settings = { ...cur, ...(remoteSettings.model ? { model: remoteSettings.model } : {}), ...(remoteSettings.effort ? { effort: remoteSettings.effort } : {}), ...(remoteSettings.modeloJoe !== undefined ? { modeloJoe: remoteSettings.modeloJoe } : {}) };
+  patch.settings = { ...cur, ...(remoteSettings.onboarded ? { onboarded: true } : {}), // já configurou em outro aparelho: não repete a entrada
+     ...(remoteSettings.model ? { model: remoteSettings.model } : {}), ...(remoteSettings.effort ? { effort: remoteSettings.effort } : {}), ...(remoteSettings.modeloJoe !== undefined ? { modeloJoe: remoteSettings.modeloJoe } : {}) };
   applying = true;
   try { useApp.setState(patch as never); } finally { applying = false; }
 }
@@ -104,7 +105,7 @@ export function startSync() {
   useApp.subscribe((s, prev) => {
     if (applying || !connectorConf()) return;
     const changed = Object.keys(s).some((k) => !LOCAL_ONLY.has(k) && typeof (s as unknown as Rec)[k] !== 'function' && (s as unknown as Rec)[k] !== (prev as unknown as Rec)[k]);
-    const modelChanged = s.settings.model !== prev.settings.model;
+    const modelChanged = s.settings.model !== prev.settings.model || s.settings.onboarded !== prev.settings.onboarded;
     if (!changed && !modelChanged) return;
     dirty = true;
     clearTimeout(pushTimer);

@@ -4,6 +4,7 @@ import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages
 import { getApp } from '../store/store';
 import type { ChatMessage, Conversation, LeadStage } from '../store/types';
 import { JOE_PROMPT } from '../agents/prompts';
+import { avisoDeEscopo } from '../lib/escopo';
 import { aiReady, enm, int, obj, runAgent, str, type ToolHandler } from '../lib/ai';
 import { fmtDate, proximosDias, toYMD } from '../lib/dates';
 import { marcadosDoCliente } from '../lib/context';
@@ -203,7 +204,8 @@ export async function joeRespond(convId: string): Promise<{ text: string; sent: 
       '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Nunca afirme que tem um produto que não está no catálogo. Preço: só o do catálogo ou das instruções do dono.',
       `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
       `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(getApp().events, convId, toYMD(new Date()))}`,
-    ].join('\n\n');
+      avisoDeEscopo(conv.messages, getApp().produtos.map((p) => p.nome)),
+    ].filter(Boolean).join('\n\n');
     const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'medium' });
     text = r.text;
   } else {

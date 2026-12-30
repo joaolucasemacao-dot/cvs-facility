@@ -263,6 +263,29 @@ export interface Charge {
   due: string;
   status: 'aberta' | 'paga' | 'atrasada';
   createdAt: string;
+  /** quando cada lembrete foi mandado */
+  lembretes?: string[];
+  /** link de pagamento do Mercado Pago (o servidor confirma sozinho) */
+  link?: string;
+}
+
+// ---------- Ferramentas ----------
+/** dinheiro que a pessoa confirmou que deixou de gastar */
+export interface Economia { id: ID; titulo: string; valor: number; mensal: boolean; de: 'gastos' | 'fornecedores'; at: string }
+export interface Fornecedor { id: ID; nome: string; contato: string; preco?: number; atual?: boolean; /** preço novo que o fornecedor atual aceitou */ novo?: number; pedidoEm?: string }
+/** algo que a empresa compra todo mês e quer pagar menos */
+export interface Compra { id: ID; item: string; opcoes: Fornecedor[]; fechada?: ID; createdAt: string }
+export interface AjustesFerramentas {
+  pix?: { chave: string; nome: string; cidade: string };
+  linkGoogle?: string;
+  /** a quem já pedimos avaliação (conversa ou nome → quando) */
+  pedidos?: Record<string, string>;
+  /** o Joe pede a avaliação sozinho depois do horário marcado */
+  joePede?: boolean;
+  vitrine?: { ligada: boolean; frase: string };
+  /** gastos que o extrato mostrou e ainda não foram decididos */
+  achados?: { id: string; tipo: 'tarifa' | 'assinatura' | 'dobro' | 'subiu'; titulo: string; porque: string; fazer: string; valor: number; mensal: boolean; vezes: number }[];
+  ignorados?: string[];
 }
 
 // ---------- Jesse ----------
@@ -566,7 +589,7 @@ export interface ConnectorInfo {
   calendarUrl: string | null;
   checkedAt: string;
   /** espaço de cliente da revenda: agentes contratados */
-  plano?: { agentes: string[]; cliente: string; /** créditos do mês (ausente = sem limite) */ creditos?: Saldo } | null;
+  plano?: { agentes: string[]; ferramentas?: string[] | null; cliente: string; /** créditos do mês (ausente = sem limite) */ creditos?: Saldo } | null;
   /** quem está usando este aparelho no servidor (dono ou pessoa com acesso próprio) */
   eu?: { nome: string; papel: 'dono' | 'fiscal' | 'equipe' | 'consulta' } | null;
 }

@@ -1,4 +1,6 @@
 import { ChamadaProspeccao } from '../components/ChamadaProspeccao';
+import { GradeFerramentas } from '../components/Ferramentas';
+import { JaRendeu } from '../components/JaRendeu';
 import { n } from '../lib/nomes';
 import { PainelCliente } from './PainelCliente';
 import { PrimeirosPassos } from '../components/PrimeirosPassos';
@@ -111,7 +113,7 @@ function HomeRevenda() {
         </div>
       )}
 
-      <div className="mt16"><ChamadaProspeccao /></div>
+      <div className="mt16 col" style={{ gap: 14 }}><ChamadaProspeccao /><GradeFerramentas /><JaRendeu /></div>
       <h3 className="mt24" style={{ fontSize: 17 }}>Sua equipe</h3>
       <div className="grid g4 mt12">
         {agentList().map((a) => (

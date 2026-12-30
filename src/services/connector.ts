@@ -79,7 +79,7 @@ export async function refreshConnector() {
   // cliente da revenda com senha trocada ou acesso suspenso: volta para a tela de entrar
   if (!r.ok && ESPACO && /inválido|suspenso/i.test(r.message)) { getApp().setIntegration('connector', { status: 'desconectado', fields: {}, lastError: r.message }); return; }
   if (r.ok && r.info) {
-    definirPlano(r.info.plano?.agentes);
+    definirPlano(r.info.plano?.agentes, r.info.plano?.ferramentas);
     getApp().setIntegration('connector', { info: r.info, lastError: undefined });
     // o Hamilton passa a usar o emissor real quando o servidor tem um configurado
     const h = getApp().hamilton;

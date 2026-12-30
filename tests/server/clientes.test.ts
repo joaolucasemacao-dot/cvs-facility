@@ -43,7 +43,7 @@ test('revenda cria cliente só com o Joe: link de instalação, plano e chave do
     assert.match(c.link, new RegExp(`^https://cvs\\.example\\.com/c/${c.id}/#/entrar/cvsc_[0-9a-f]{48}$`));
     assert.deepEqual(c.agentes, ['joe']);
     const st = await (await c.api('/api/status')).json() as { plano: { agentes: string[]; cliente: string }; features: { ia: boolean; whatsapp: boolean }; eu: { papel: string } };
-    assert.deepEqual(st.plano, { agentes: ['joe'], cliente: 'Pizzaria do Zé' });
+    assert.deepEqual(st.plano, { agentes: ['joe'], ferramentas: ['prospeccao'], cliente: 'Pizzaria do Zé' });
     assert.equal(st.features.ia, true, 'usa a chave do Claude da revenda');
     assert.equal(st.features.whatsapp, false, 'canais do cliente começam vazios (nada da revenda vaza)');
     assert.equal(st.eu.papel, 'dono', 'o cliente é dono do espaço dele');

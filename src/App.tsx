@@ -1,7 +1,8 @@
 import { Espera } from './components/Espera';
 import { Suspense, lazy, useState } from 'react';
 import { useApp } from './store/store';
-import { planoCliente, temNoPlano, type AgentId } from './agents/registry';
+import { planoCliente, temFerramenta, temNoPlano, type AgentId } from './agents/registry';
+import { FERRAMENTAS } from './lib/ferramentas';
 import { useHashRoute } from './components/router';
 import { Shell } from './components/Shell';
 import { ConfirmHost, Toasts } from './components/ui';
@@ -20,6 +21,13 @@ import { CreditosPage } from './pages/Creditos';
 const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
 const Ensinar = lazy(() => import('./pages/Ensinar').then((m) => ({ default: m.Ensinar })));
 const ProspeccaoPage = lazy(() => import('./pages/Prospeccao').then((m) => ({ default: m.ProspeccaoPage })));
+const CobrarPage = lazy(() => import('./pages/ferramentas/Cobrar').then((m) => ({ default: m.CobrarPage })));
+const GastosPage = lazy(() => import('./pages/ferramentas/Gastos').then((m) => ({ default: m.GastosPage })));
+const FornecedoresPage = lazy(() => import('./pages/ferramentas/Fornecedores').then((m) => ({ default: m.FornecedoresPage })));
+const AvaliacoesPage = lazy(() => import('./pages/ferramentas/Avaliacoes').then((m) => ({ default: m.AvaliacoesPage })));
+const VitrinePage = lazy(() => import('./pages/ferramentas/Vitrine').then((m) => ({ default: m.VitrinePage })));
+const AnunciosPage = lazy(() => import('./pages/ferramentas/Anuncios').then((m) => ({ default: m.AnunciosPage })));
+const ResultadoPage = lazy(() => import('./pages/ferramentas/Resultado').then((m) => ({ default: m.ResultadoPage })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
 const ClientesPage = lazy(() => import('./pages/Clientes').then((m) => ({ default: m.ClientesPage })));
@@ -46,10 +54,23 @@ function Page({ route }: { route: string }) {
       case 'hamilton': return <HamiltonPage />;
     }
   }
+  const fe = FERRAMENTAS.find((f) => f.rota === route);
+  if (fe) {
+    if (!temFerramenta(fe.id)) return <Home />; // só abre o que a revenda ligou para este cliente
+    switch (fe.id) {
+      case 'prospeccao': return <ProspeccaoPage />;
+      case 'cobrar': return <CobrarPage />;
+      case 'gastos': return <GastosPage />;
+      case 'fornecedores': return <FornecedoresPage />;
+      case 'avaliacoes': return <AvaliacoesPage />;
+      case 'vitrine': return <VitrinePage />;
+      case 'anuncios': return <AnunciosPage />;
+      case 'resultado': return <ResultadoPage />;
+    }
+  }
   switch (route) {
     case '/agentes': return <Team />;
     case '/aprovacoes': return <Approvals />;
-    case '/prospeccao': return <ProspeccaoPage />;
     case '/creditos': return <CreditosPage />;
     case '/integracoes': return <Integrations />;
     case '/ensinar': return <Ensinar />;
