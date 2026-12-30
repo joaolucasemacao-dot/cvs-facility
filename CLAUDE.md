@@ -10,6 +10,7 @@
 - Sherlock da Prospecção: desenho 2D andando em uma linha só, com a lupa (`src/components/SherlockAnda.tsx`). Sem cenário e sem 3D. Anda sem parar durante a busca.
 - Joe: profissional, no máximo 2 frases por mensagem, responde só o que perguntaram (`respostaCurta` em `src/lib/limites.ts` garante). Rápido: junta as mensagens por 1,2 s.
 - Prospecção: no máximo 2 contatos por empresa, alternando (`src/lib/umaPorEmpresa.ts`); a cidade é entendida mesmo com erro (`server/cidades.ts`).
+- Prospecção acha empresas no mapa aberto e no cadastro aberto do CNPJ (`noCadastro`, só ativas e sem MEI). O e-mail vem sempre do site da própria empresa, nunca de lista.
 - Cibersegurança: site dos outros recebe só a verificação do que é público. `/admin`, `/.env` e parecidos só depois da prova de dono (código no site). Só leitura, nunca explora falha, nunca guarda nem mostra o segredo achado.
 - Desativar uma empresa no painel para tudo: app, API, Joe, IA e site.
 - Envio da prospecção: "Entrar com o Google" (`server/google.ts`, só a permissão de enviar) e um botão que aprova e envia todas. Ver uma por uma é opcional. A senha de app (SMTP) é o segundo caminho, porque servidor grátis bloqueia.
