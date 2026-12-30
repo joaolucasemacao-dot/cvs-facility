@@ -208,6 +208,9 @@ test('empresa sem site no mapa: descobre pelo nome e só aceita se a página fal
   assert.deepEqual(sitesProvaveis('Bar', 'restaurantes'), []);
   const s = await start({}, (c) => {
     if (c.url.includes('overpass')) return json({ elements: [el('Contábil Aurora'), el('Contábil Boreal')] });
+    if (c.url.startsWith('https://minhareceita.org/')) { assert.match(c.url, /municipio=3548500&cnae_fiscal=6920601/); const f = (razao_social: string, x = {}) => ({ cnpj: '11222333000144', razao_social, nome_fantasia: '', descricao_situacao_cadastral: 'ATIVA', opcao_pelo_mei: false, ...x }); return json({ data: [f('CONTAS DO PORTO LTDA'), f('PARADA CONTABIL LTDA', { descricao_situacao_cadastral: 'BAIXADA' }), f('MARIA CONTABIL 123', { opcao_pelo_mei: true })] }); }
+    if (c.url === 'https://contasdoporto.com.br/') return html('CNPJ 11.222.333/0001-44 <a href="mailto:oi@contasdoporto.com.br">x</a>');
+    assert.ok(!/parada|maria/.test(c.url), 'empresa fechada e MEI ficam fora');
     if (c.url.includes('nominatim')) return json([]);
     if (c.url === 'https://contabilaurora.com.br/') return html('Rua X, Santos/SP <a href="mailto:contato@contabilaurora.com.br">x</a>');
     if (c.url === 'https://contabilboreal.com.br/') return html('Rua Y, Curitiba <a href="mailto:contato@contabilboreal.com.br">x</a>');
@@ -217,7 +220,7 @@ test('empresa sem site no mapa: descobre pelo nome e só aceita se a página fal
     rede.lidos.clear();
     let b = await (await s.api('/api/prospeccao', { method: 'POST', body: JSON.stringify({ tipo: 'empresa', alvo: 'Contadores', cidade: 'Santos', quantos: 5 }) })).json();
     for (let i = 0; i < 60 && !['prontos', 'erro'].includes(b.etapa); i++) { await new Promise((r) => setTimeout(r, 50)); b = await (await s.api(`/api/prospeccao/${b.id}`)).json(); }
-    assert.deepEqual(b.contatos.map((c: { email: string; chance: string }) => [c.email, c.chance]), [['contato@contabilaurora.com.br', 'boa']]);
+    assert.deepEqual(b.contatos.map((c: { email: string; chance: string }) => [c.email, c.chance]).sort().reverse(), [['oi@contasdoporto.com.br', 'boa'], ['contato@contabilaurora.com.br', 'boa']]); assert.ok(b.contatos.some((c: { nome: string }) => c.nome === 'Contas do Porto'));
   } finally { rede.lidos.clear(); await s.close(); }
 });
 

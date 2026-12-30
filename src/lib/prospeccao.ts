@@ -90,6 +90,8 @@ export function escolherEmail(emails: string[], site: string, tipo: TipoEmail): 
 }
 /** pedaço do nome que entrega o ramo, para achar também quem foi colocado no mapa sem categoria */
 export const NOME_DIZ: Record<string, string> = { escritorios: 'consultoria|assessoria|engenharia|arquitetura|tecnologia', advogados: 'advoca|advogad', contadores: 'contab|contadores', imobiliarias: 'imobili|imóveis|imoveis', construtoras: 'construtora|materiais de constru', clinicas: 'cl[ií]nica|odonto', escolas: 'col[eé]gio|curso', academias: 'academia|pilates', saloes: 'barbearia|cabeleire|est[eé]tica', oficinas: 'auto ?pe[cç]as|auto center|mec[aâ]nica', pets: 'pet ?shop|veterin', eventos: 'buffet|eventos' };
+/** código do ramo no cadastro aberto do CNPJ (atividade principal) */
+export const CNAES: Record<string, string> = { escritorios: '7020400,6204000,6201501,7112000,7111100,8211300,6622300', advogados: '6911701', contadores: '6920601,6920602', imobiliarias: '6821801,6822600', construtoras: '4120400,4744099,4744005', clinicas: '8630503,8630504,8630502,8650004', escolas: '8513900,8512100,8520100,8593700,8599604', hoteis: '5510801,5510802', restaurantes: '5611201,5611204', padarias: '1091102,4711302,4712100', academias: '9313100', saloes: '9602501,9602502', lojas: '4781400,4782201,4754701', oficinas: '4520001,4530703', pets: '4789004,7500100', farmacias: '4771701', industrias: '1412601,2542000,2599399,3101200,1099699', eventos: '8230001,8230002' };
 const LIGA = /^(de|da|do|das|dos|e|em|a|o|ltda|me|epp|eireli|sa|s|cia)$/;
 /** empresa sem site no mapa: endereços prováveis pelo nome. Só valem depois de abrir a página e ler nela a cidade. */
 export function sitesProvaveis(nome: string, alvo: string): string[] {

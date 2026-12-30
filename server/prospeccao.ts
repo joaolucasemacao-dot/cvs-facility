@@ -5,7 +5,7 @@ import { promises as dns } from 'node:dns';
 import { connect, isIP } from 'node:net';
 import Anthropic from '@anthropic-ai/sdk';
 import nodemailer from 'nodemailer';
-import { alvoDe, ALVOS, bannerValido, dominio, emailHtml, emailsDoTexto, emailValido, escolherEmail, NOME_DIZ, sitesProvaveis, GRATIS, ideiaPadrao, lerLista, mensagemPadrao, POR_DIA, quemDe, raizDominio, regrasDaMensagem, rodape, TRABALHANDO, type Banner, type Busca, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../src/lib/prospeccao.ts';
+import { alvoDe, ALVOS, bannerValido, dominio, emailHtml, emailsDoTexto, emailValido, escolherEmail, CNAES, NOME_DIZ, sitesProvaveis, GRATIS, ideiaPadrao, lerLista, mensagemPadrao, POR_DIA, quemDe, raizDominio, regrasDaMensagem, rodape, TRABALHANDO, type Banner, type Busca, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../src/lib/prospeccao.ts';
 import { alternar, contador } from '../src/lib/umaPorEmpresa.ts';
 import { dentroDe, entenderCidade, kmEntre, limpar, nomeCidade, vizinhas, type Cidade } from './cidades.ts';
 import { companyContextOf } from '../src/lib/context.ts';
@@ -30,6 +30,7 @@ export const rede = {
   /** o servidor consegue falar com o Gmail pela porta de e-mail? (servidor grátis costuma bloquear) */
   portaAberta: () => new Promise<boolean>((ok) => { const s = connect({ host: 'smtp.gmail.com', port: 465, timeout: 5000 }); const fim = (v: boolean) => { s.destroy(); ok(v); }; s.once('connect', () => fim(true)); s.once('timeout', () => fim(false)); s.once('error', () => fim(false)); }),
   mapas: ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
+  cadastro: new Map<string, { nome: string; razao: string; porte: string; sinais: string[] }[]>(),
   lidos: new Map<string, { tags?: Record<string, string>; lat?: number; lon?: number; center?: { lat: number; lon: number } }[]>(),
 };
 const DEFAULT_MODEL = 'claude-haiku-5-5';
@@ -44,6 +45,9 @@ export const ipInterno = (ip: string): boolean => {
   const [a, b] = ip.split('.').map(Number);
   return !isIP(ip) || a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || b === 0)) || (a === 198 && (b === 18 || b === 19));
 };
+
+/** o cadastro vem todo em maiúsculas: "CLINICA SAO JOSE LTDA" vira "Clinica Sao Jose" */
+const arrumarNome = (n: string) => { const x = n.replace(/\s+(ltda|me|epp|eireli|s\/?s|s\/?a)\.?(?=\s|$)/gi, '').replace(/\s*[-–]\s*$/, '').trim(); return x === x.toUpperCase() ? x.toLowerCase().replace(/(^|[\s.&/-])(\p{L})/gu, (_, a: string, l: string) => a + l.toUpperCase()).replace(/ (De|Da|Do|Das|Dos|E) /g, (m) => m.toLowerCase()) : x; };
 
 export function registerProspeccao(router: Router, deps: Deps) {
   const { db, config, fetch, log } = deps;
@@ -133,7 +137,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
 
   // ---------------- onde procurar ----------------
   const PERTO_KM = 15;
-  interface Achado { nome: string; site: string; emails: string[]; ramo: string; km?: number; marca?: string; /** veio da internet: falta confirmar a cidade */ conferir?: boolean; /** sem site no mapa: endereços prováveis pelo nome */ provaveis?: string[] }
+  interface Achado { nome: string; site: string; emails: string[]; ramo: string; km?: number; marca?: string; /** veio da internet: falta confirmar a cidade */ conferir?: boolean; /** sem site no mapa: endereços prováveis pelo nome */ provaveis?: string[]; /** CNPJ e telefone do cadastro: se aparecem na página, o site é mesmo dela */ sinais?: string[] }
   type Lugar = { boundingbox?: string[]; geojson?: { type?: string; coordinates?: unknown }; address?: Record<string, string> };
   const nominatim = async (caminho: string, p: Record<string, string>): Promise<Lugar[]> => { const r = await fetch(`https://nominatim.openstreetmap.org/${caminho}?${new URLSearchParams({ ...p, format: 'json' })}`, { headers: { 'User-Agent': AGENTE, 'Accept-Language': 'pt-BR' }, signal: AbortSignal.timeout(12_000) }); return r.ok ? ((await r.json()) as Lugar[]) : []; };
   const contornos = new Map<string, Lugar>();
@@ -200,6 +204,33 @@ export function registerProspeccao(router: Router, deps: Deps) {
       return { nome: (t.name || t.brand || '').slice(0, 80), site: site && !/(facebook|instagram|wa\.me|whatsapp|linktr)/i.test(site) ? (/^https?:/i.test(site) ? site : `http://${site}`) : '', emails: emailsDoTexto(`${t.email ?? ''} ${t['contact:email'] ?? ''}`), ramo: alvo?.nome ?? b.alvo, km: aqui(p) ? 0 : Math.max(1, km(p)), marca: (t.brand ?? '').slice(0, 60) };
     }).map((x): Achado => (x.site || x.emails.length ? x : { ...x, provaveis: sitesProvaveis(x.nome, alvo?.id ?? '') })).filter((x) => x.nome && (x.site || x.emails.length || x.provaveis?.length));
   }
+  /** cadastro aberto do CNPJ (Receita Federal, pelo projeto Minha Receita): só empresas ativas, sem MEI. Ele não traz e-mail; o e-mail é lido no site da própria empresa. */
+  async function noCadastro(b: Busca, cid: Cidade): Promise<Achado[]> {
+    const alvo = alvoDe(b.alvo), cnae = alvo && CNAES[alvo.id];
+    if (!cnae || !cid.ibge) return [];
+    const lugares = [cid, ...(b.vizinhas ? vizinhas(cid).slice(0, 4) : [])], saida: Achado[] = [];
+    for (const c of lugares) {
+      const q = new URLSearchParams({ municipio: c.ibge, cnae_fiscal: cnae, limit: '500' }).toString();
+      let lista = rede.cadastro.get(q);
+      if (!lista) {
+        const r = await fetch(`https://minhareceita.org/?${q}`, { headers: { 'User-Agent': AGENTE, Accept: 'application/json' }, signal: AbortSignal.timeout(40_000) });
+        if (!r.ok) throw new Error(`cadastro respondeu ${r.status}`);
+        type Ficha = { cnpj?: string; razao_social?: string; nome_fantasia?: string; descricao_situacao_cadastral?: string; opcao_pelo_mei?: boolean | null; ddd_telefone_1?: string; porte?: string };
+        lista = ((await r.json()) as { data?: Ficha[] }).data?.filter((x) => x.descricao_situacao_cadastral === 'ATIVA' && !x.opcao_pelo_mei).map((x) => ({
+          nome: (x.nome_fantasia || x.razao_social || '').slice(0, 80), razao: (x.razao_social ?? '').slice(0, 120), porte: x.porte ?? '', sinais: [String(x.cnpj ?? ''), String(x.ddd_telefone_1 ?? '').replace(/\D/g, '').slice(-8)].filter((s) => s.length >= 8),
+        })) ?? [];
+        if (rede.cadastro.size > 30) rede.cadastro.clear();
+        rede.cadastro.set(q, lista);
+      }
+      // quem tem nome de fantasia e não é das menores costuma ter site: vai na frente
+      const peso = (x: { nome: string; razao: string; porte: string }) => (x.nome !== x.razao ? 2 : 0) + (/DEMAIS|PEQUENO/.test(x.porte) ? 1 : 0);
+      for (const x of [...lista].sort((a, z) => peso(z) - peso(a))) {
+        const provaveis = [...new Set([...sitesProvaveis(x.nome, alvo.id).slice(0, 3), ...sitesProvaveis(x.razao, alvo.id).slice(0, 2)])];
+        if (provaveis.length) saida.push({ nome: arrumarNome(x.nome), site: '', emails: [], ramo: alvo.nome, provaveis, sinais: x.sinais, km: c === cid ? 0 : Math.max(1, Math.round(kmEntre(cid, c))) });
+      }
+    }
+    return saida;
+  }
   /** a busca na internet do Claude só traz nomes e sites; o e-mail é lido no site da própria empresa */
   async function naInternet(b: Busca, cid: Cidade): Promise<Achado[]> {
     if (!config.anthropic.key) return [];
@@ -218,12 +249,13 @@ export function registerProspeccao(router: Router, deps: Deps) {
 
   /** abre os endereços prováveis e só aceita o que fala da cidade pedida */
   async function descobrirSite(x: Achado, cidades: string[]): Promise<{ site: string; lido: NonNullable<Awaited<ReturnType<typeof lerSite>>> } | null> {
-    for (const d of x.provaveis ?? []) {
-      if (!(await rede.enderecos(d).catch(() => [])).length) continue;
+    const vivos = await Promise.all((x.provaveis ?? []).map(async (d) => ((await rede.enderecos(d).catch(() => [])).length ? d : '')));
+    for (const d of vivos.filter(Boolean).slice(0, 3)) {
       const lido = await lerSite(`https://${d}`).catch(() => null) ?? await lerSite(`http://${d}`).catch(() => null);
       if (!lido) continue;
       const dito = ` ${limpar(lido.texto.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^<>]+>/g, ' '))} `;
-      if (cidades.some((c) => dito.includes(c))) return { site: `https://${d}`, lido };
+      const numeros = lido.texto.replace(/[\s().\/-]/g, '');
+      if (cidades.some((c) => dito.includes(c)) || x.sinais?.some((n) => numeros.includes(n))) return { site: `https://${d}`, lido };
     }
     return null;
   }
@@ -268,18 +300,19 @@ export function registerProspeccao(router: Router, deps: Deps) {
         let mapaFora = false;
         const partes = await Promise.all([
           noMapa(b, cid).catch((e) => { if (e instanceof HttpError) throw e; mapaFora = true; log('prospeccao', `Mapa: ${(e as Error).message}`); return [] as Achado[]; }),
+          noCadastro(b, cid).catch((e) => { log('prospeccao', `Cadastro: ${(e as Error).message}`); return [] as Achado[]; }),
           naInternet(b, cid).catch((e) => { log('prospeccao', `Busca na internet: ${(e as Error).message}`); return [] as Achado[]; }),
         ]);
         const faixa = (x: Achado) => Math.floor((x.km ?? 0) / PERTO_KM); // primeiro a cidade pedida, depois as vizinhas, da mais perto para a mais longe
         const unicos = new Set<string>(), juntos: Achado[] = [];
-        for (const x of [...partes[1], ...partes[0].sort((a, c) => faixa(a) - faixa(c) || Number(!!a.provaveis) - Number(!!c.provaveis) || c.emails.length - a.emails.length)]) {
+        for (const x of [...partes[2], ...[...partes[0], ...partes[1]].sort((a, c) => faixa(a) - faixa(c) || Number(!!a.provaveis) - Number(!!c.provaveis) || c.emails.length - a.emails.length)]) {
           let k = ''; try { if (x.site) k = new URL(x.site).hostname.replace(/^www\./, ''); } catch { x.site = ''; }
           k = `${k}|${limpar(x.nome)}`; if (unicos.has(k)) continue; unicos.add(k); juntos.push(x);
         }
         const achados = alternar(juntos, nomes); // uma de cada empresa primeiro; a segunda unidade só depois de todas
         if (!achados.length) return passo(b, { etapa: 'erro', recado: mapaFora ? 'O mapa de empresas está cheio agora. Espere um minuto e toque em Procurar de novo.' : `Não achei ${b.alvo.toLowerCase()} com e-mail público em ${b.cidade}. ${b.vizinhas ? 'Tente outro público ou uma cidade maior por perto.' : 'Quer que eu olhe também as cidades vizinhas?'}`, poucos: !mapaFora && !b.vizinhas, restaS: 0 });
         passo(b, { etapa: 'lendo', progresso: 30, vistos: 0 });
-        const fila = achados.slice(0, Math.max(150, b.quantos * 10)), outroTipo: { x: Achado; email: string; sobre: string; noSite: boolean }[] = [];
+        const fila = achados.slice(0, 500), outroTipo: { x: Achado; email: string; sobre: string; noSite: boolean }[] = [];
         const bons = () => contatos.filter((c) => c.chance !== 'fora').length;
         let feitos = 0;
         const ler1 = async () => {

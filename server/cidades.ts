@@ -1,7 +1,7 @@
 // As 5.570 cidades do Brasil, para entender o nome mesmo escrito errado ("sao jose dos canpos", "bh", "Copacabana, Rio").
 import { readFileSync } from 'node:fs';
 
-export interface Cidade { nome: string; uf: string; pop: number; osm: string; lat: number; lon: number }
+export interface Cidade { nome: string; uf: string; pop: number; osm: string; lat: number; lon: number; ibge: string }
 type Guardada = Cidade & { limpo: string; som: string };
 
 export const limpar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’`´]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -12,8 +12,8 @@ const somDe = (t: string) => limpar(t).replace(/\bst[ao]?\b/g, 'santo').replace(
 
 let todas: Guardada[] | null = null;
 const cidades = () => (todas ??= readFileSync(new URL('./dados/municipios.txt', import.meta.url), 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => {
-  const [nome, uf, pop, osm, lat, lon] = l.split('|');
-  return { nome, uf, pop: Number(pop), osm, lat: Number(lat), lon: Number(lon), limpo: limpar(nome), som: somDe(nome) };
+  const [nome, uf, pop, osm, lat, lon, ibge] = l.split('|');
+  return { nome, uf, pop: Number(pop), osm, lat: Number(lat), lon: Number(lon), ibge, limpo: limpar(nome), som: somDe(nome) };
 }));
 
 const ESTADOS: Record<string, string> = { acre: 'AC', alagoas: 'AL', amapa: 'AP', amazonas: 'AM', bahia: 'BA', ceara: 'CE', 'distrito federal': 'DF', 'espirito santo': 'ES', goias: 'GO', maranhao: 'MA', 'mato grosso': 'MT', 'mato grosso do sul': 'MS', 'minas gerais': 'MG', minas: 'MG', para: 'PA', paraiba: 'PB', parana: 'PR', pernambuco: 'PE', piaui: 'PI', 'rio de janeiro': 'RJ', 'rio grande do norte': 'RN', 'rio grande do sul': 'RS', rondonia: 'RO', roraima: 'RR', 'santa catarina': 'SC', 'sao paulo': 'SP', sergipe: 'SE', tocantins: 'TO' };
@@ -38,7 +38,7 @@ function erros(a: string, b: string, max: number): number {
   return p1[b.length];
 }
 const siglaDe = (t: string) => { const x = limpar(t); return x.length === 2 && SIGLAS.has(x.toUpperCase()) ? x.toUpperCase() : ESTADOS[x] ?? ''; };
-const publica = ({ nome, uf, pop, osm, lat, lon }: Guardada): Cidade => ({ nome, uf, pop, osm, lat, lon });
+const publica = ({ nome, uf, pop, osm, lat, lon, ibge }: Guardada): Cidade => ({ nome, uf, pop, osm, lat, lon, ibge });
 
 export interface Entendi { /** certa = pode usar direto; duvida = melhor confirmar com a pessoa */ certeza: 'certa' | 'duvida' | 'nenhuma'; lista: Cidade[] }
 
