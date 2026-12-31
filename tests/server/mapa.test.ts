@@ -56,3 +56,18 @@ test('mapa e modelos: cliente usa a chave da revenda sem enxergar; sem o Joe no 
     assert.equal((await (await criar(['finn']))('/api/mapa')).status, 403);
   } finally { await s.close(); }
 });
+
+test('avaliações: acha a empresa, traz as últimas e não guarda nada do que foi escrito', async () => {
+  const s = await start({ mapa: { key: KEY } }, (c) => { if (c.url === G) return json({ places: [lugar('lugarDaClinica', 'Clínica Boa')] });
+    if (c.url.startsWith('https://places.googleapis.com/v1/places/lugarDaClinica')) { assert.equal(c.headers['x-goog-fieldmask'], 'rating,userRatingCount,reviews'); return json({ rating: 4.7, userRatingCount: 88, reviews: [{ rating: 5, originalText: { text: 'Atendimento maravilhoso' }, relativePublishTimeDescription: 'há 2 dias', authorAttribution: { displayName: 'Paula Reis' }, googleMapsUri: 'javascript:alert(1)' }, { rating: 2 }] }); } });
+  try {
+    const e = await (await s.api('/api/avaliacoes/empresa', { method: 'POST', body: JSON.stringify({ nome: 'Clínica Boa', cidade: 'Santos' }) })).json() as { lugares: { id: string }[] }; assert.equal(e.lugares[0].id, 'lugarDaClinica');
+    const u = await (await s.api('/api/avaliacoes/ultimas/lugarDaClinica')).json() as { total: number; ultimas: { nome: string; texto: string; link: string }[] }; assert.equal(u.total, 88); assert.deepEqual([u.ultimas[0].nome, u.ultimas[0].link, u.ultimas[1].texto], ['Paula Reis', '', '']);
+    assert.equal((await s.api('/api/avaliacoes/ultimas/..%2Fx')).status, 400); assert.equal((await s.api('/api/avaliacoes/empresa', { method: 'POST', body: '{}' })).status, 400);
+    const tudo = (s.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => JSON.stringify(s.db.prepare(`SELECT * FROM "${t.name}"`).all())).join(''); assert.ok(!/Paula|maravilhoso/.test(tudo));
+    const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'A', agentes: ['joe'], ferramentas: ['prospeccao'] }) })).json() as { id: string; usuario: string; senha: string };
+    const t = await (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ usuario: c.usuario, senha: c.senha }) })).json() as { token: string };
+    assert.equal((await fetch(`${s.url}/c/${c.id}/api/avaliacoes`, { headers: { authorization: `Bearer ${t.token}` } })).status, 403, 'só com a ferramenta contratada');
+  } finally { await s.close(); }
+  const sem = await start({ mapa: { key: '' } }, () => undefined); try { assert.equal((await sem.api('/api/avaliacoes/ultimas/lugarDaClinica')).status, 503); } finally { await sem.close(); }
+});

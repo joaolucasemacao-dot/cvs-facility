@@ -2,20 +2,20 @@
 import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Copy, Download, ExternalLink, Send, Sparkles, X } from 'lucide-react';
+import { Camera, Check, ChevronRight, Copy, Download, ExternalLink, Send, Sparkles, X } from 'lucide-react';
 import { HeroiFerramenta } from '../../components/Ferramentas';
 import { Espera } from '../../components/Espera';
 import { AGENTS, temFerramenta, temNoPlano } from '../../agents/registry';
 import { Field, Modal, Switch, toast } from '../../components/ui';
 import { aiReady, friendlyError } from '../../lib/ai';
-import { lerLinkGoogle, notaDe, pedidoAvaliacao, type Avaliacao } from '../../lib/avaliacoes';
+import { lerLinkGoogle, linkParaAvaliar, notaDe, pedidoAvaliacao, type Avaliacao } from '../../lib/avaliacoes';
 import { fazerPlaquinha } from '../../lib/plaquinha';
-import { lerPrints, responderTexto } from '../../services/avaliacoes';
+import { acharEmpresa, buscaNoGoogle, lerPrints, responderTexto, ultimasDoGoogle, type DoGoogle, type EmpresaNoGoogle } from '../../services/avaliacoes';
 import { cls, nowISO, waLink } from '../../lib/util';
 import { useApp } from '../../store/store';
 
 export function AvaliacoesPage() {
-  const { linkGoogle, pedidos = {}, joePede, avaliacoes = [] } = useApp((s) => s.ferramentas), conversas = useApp((s) => s.conversations), empresa = useApp((s) => s.company.tradeName || s.company.name);
+  const { linkGoogle, lugarGoogle, pedidos = {}, joePede, avaliacoes = [] } = useApp((s) => s.ferramentas), conversas = useApp((s) => s.conversations), empresa = useApp((s) => s.company.tradeName || s.company.name);
   const [link, setLink] = useState(false), [outro, setOutro] = useState(false), [ler, setLer] = useState(false), [placa, setPlaca] = useState(false);
   const { setFerramentas } = useApp.getState();
   const pessoas = useMemo(() => conversas.filter((c) => c.stage === 'fechado' && c.channel === 'whatsapp' && c.phone), [conversas]);
@@ -26,7 +26,8 @@ export function AvaliacoesPage() {
     <div className="page fe">
       <HeroiFerramenta id="avaliacoes" titulo={faltam.length ? `${faltam.length} para pedir` : 'Peça para quem comprou'} texto={faltam.length ? 'Um toque e a mensagem já vai pronta.' : 'Quem fechar com você aparece aqui.'} />
       {faltam.length > 0 && <div className="fe-lista">{faltam.slice(0, 30).map((c) => <div key={c.id} className="fe-linha"><span className="grow"><b>{c.contactName}</b><small>{c.interest || 'cliente'}</small></span><a className="btn primary verde" href={waLink(c.phone, pedidoAvaliacao(c.contactName, empresa, linkGoogle))} target="_blank" rel="noreferrer" onClick={() => pedi(c.id)}><Send size={16} /> Pedir</a></div>)}</div>}
-      <button type="button" className="fe-opcao" onClick={() => setLer(true)}><span aria-hidden><Ic e="💬" /></span><span className="grow"><b>Responder avaliações</b><small>{aiReady() ? 'Mande o print e eu respondo todas' : 'Boa ou ruim, eu escrevo'}</small></span></button>
+      {lugarGoogle && <DiretoDoGoogle lugar={lugarGoogle} />}
+      <button type="button" className="fe-opcao" onClick={() => setLer(true)}><span aria-hidden><Ic e="💬" /></span><span className="grow"><b>{lugarGoogle ? 'Responder outra' : 'Responder avaliações'}</b><small>{aiReady() ? 'Mande o print e eu respondo todas' : 'Boa ou ruim, eu escrevo'}</small></span></button>
       {avaliacoes.map((a) => <Cartao key={a.id} a={a} />)}
       <button type="button" className="fe-opcao" onClick={() => setPlaca(true)}><span aria-hidden><Ic e="🪧" /></span><span className="grow"><b>Plaquinha do balcão</b><small>Com QR code, pronta para imprimir</small></span></button>
       <button type="button" className="fe-opcao" onClick={() => setOutro(true)}><span aria-hidden><Ic e="👤" /></span><span className="grow"><b>Pedir para outra pessoa</b><small>É só o nome e o WhatsApp</small></span></button>
@@ -40,9 +41,56 @@ export function AvaliacoesPage() {
   );
 }
 
+/** o agente procura a empresa no Google sozinho; a pessoa só confirma. Sem a busca ligada, cola o link. */
 function LinkGoogle({ onPronto }: { onPronto?: () => void }) {
+  const c = useApp.getState().company, [modo, setModo] = useState<'vendo' | 'achar' | 'colar'>('vendo'), [nome, setNome] = useState(c.tradeName || c.name), [l, setL] = useState<EmpresaNoGoogle[] | null>(null), [busy, setBusy] = useState(false);
+  const procurar = async (n: string) => { setBusy(true); try { setL(await acharEmpresa(n, c.city ?? '')); } catch (e) { toast.err(friendlyError(e)); setModo('colar'); } finally { setBusy(false); } };
+  useEffect(() => { let on = true; void buscaNoGoogle().then((ok) => { if (!on) return; if (!ok) return setModo('colar'); setModo('achar'); if (nome.trim()) void procurar(nome); }); return () => { on = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (modo === 'vendo') return <Espera id="google-ligado" segundos={2} texto="Abrindo" />;
+  if (modo === 'colar') return <ColarLink onPronto={onPronto} />;
+  if (busy) return <Espera id="google-empresa" segundos={3} texto="Procurando a sua empresa no Google" />;
+  return (
+    <section className="fe-cartao">
+      <h2 className="fe-titulo" style={{ margin: 0 }}>{l?.length ? 'Qual é a sua?' : l ? 'Não achei com este nome' : 'Como a empresa aparece no Google?'}</h2>
+      {!!l?.length && <div className="fe-lista">{l.map((x) => <button type="button" key={x.id} className="fe-linha" onClick={() => { useApp.getState().setFerramentas({ lugarGoogle: x.id, linkGoogle: linkParaAvaliar(x.id) }); toast.ok('Pronto! Já fiz o seu link.'); onPronto?.(); }}><span className="grow"><b>{x.nome}</b><small>{x.endereco}{x.avaliacoes ? ` · nota ${x.nota.toLocaleString('pt-BR')}` : ''}</small></span><ChevronRight size={18} aria-hidden /></button>)}</div>}
+      <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); void procurar(nome); }}><Field label={l?.length ? 'Não é nenhuma? Procure por outro nome' : 'Nome da empresa'}><input className="input grande" value={nome} maxLength={80} onChange={(e) => setNome(e.target.value)} /></Field><button className={cls('btn grande', l?.length ? 'soft' : 'primary verde')} disabled={nome.trim().length < 2}>Procurar</button></form>
+      <button type="button" className="pr-link" onClick={() => setModo('colar')}>Prefiro colar o link</button>
+    </section>
+  );
+}
+
+/** as últimas avaliações, trazidas na hora, com a resposta já escrita */
+function DiretoDoGoogle({ lugar }: { lugar: string }) {
+  const [r, setR] = useState<{ nota: number; total: number; lista: DoGoogle[] } | null>(null), [erro, setErro] = useState('');
+  const feitas = useApp((s) => s.ferramentas.respondidas) ?? [];
+  useEffect(() => { let on = true; void ultimasDoGoogle(lugar).then((x) => on && setR(x)).catch((e) => on && setErro(friendlyError(e))); return () => { on = false; }; }, [lugar]);
+  const feita = (m: string) => { const f = useApp.getState().ferramentas.respondidas ?? []; if (!f.includes(m)) useApp.getState().setFerramentas({ respondidas: [m, ...f].slice(0, 200) }); };
+  if (erro) return <p className="fe-erro">{erro}</p>;
+  if (!r) return <Espera id="google-ultimas" segundos={aiReady() ? 9 : 2} texto="Buscando as suas avaliações no Google" />;
+  const l = r.lista.filter((a) => !feitas.includes(a.marca));
+  return (
+    <section className="col" style={{ gap: 12 }}>
+      <h2 className="fe-titulo" style={{ margin: 0 }}>{l.length ? `${l.length} ${l.length === 1 ? 'resposta pronta' : 'respostas prontas'}` : 'Tudo respondido'}</h2>
+      <p className="fe-nota" style={{ marginTop: -6 }}>{r.total ? `Nota ${r.nota.toLocaleString('pt-BR')} em ${r.total.toLocaleString('pt-BR')} avaliações. ` : 'Ainda sem avaliações. '}O Google me mostra até 5 por vez.</p>
+      {l.map((a) => <DoGoogleCartao key={a.marca} a={a} onFeita={() => feita(a.marca)} />)}
+    </section>
+  );
+}
+function DoGoogleCartao({ a, onFeita }: { a: DoGoogle; onFeita: () => void }) {
+  const [t, setT] = useState(a.resposta), [copiou, setCopiou] = useState(false);
+  const responder = async () => { try { await copiarTexto(t); setCopiou(true); toast.ok('Resposta copiada. No Google, toque em Responder e cole.'); } catch { toast.err('Não consegui copiar. Segure o dedo no texto.'); } };
+  return (
+    <article className="fe-cartao av-carta">
+      <div className="row" style={{ gap: 8 }}><span className="grow"><b>{a.nome || 'Cliente'}</b>{a.quando && <small className="muted" style={{ display: 'block' }}>{a.quando}, no Google</small>}</span>{a.nota > 0 && <span className="av-estrelas" role="img" aria-label={`${a.nota} de 5 estrelas`}>{'★'.repeat(a.nota)}<i>{'★'.repeat(5 - a.nota)}</i></span>}</div>
+      {a.texto && <p>“{a.texto}”</p>}
+      <textarea className="textarea" aria-label="Resposta" value={t} onChange={(e) => setT(e.target.value)} />
+      <div className="fe-dois av-dois"><a className={cls('btn grande', copiou ? 'soft' : 'primary verde')} href="https://business.google.com/reviews" target="_blank" rel="noreferrer" onClick={() => void responder()}><Copy size={17} /> Copiar e abrir</a><button type="button" className={cls('btn grande', copiou ? 'primary verde' : 'ghost')} onClick={onFeita}><Check size={17} /> Já respondi</button></div>
+    </article>
+  );
+}
+function ColarLink({ onPronto }: { onPronto?: () => void }) {
   const [v, setV] = useState(useApp.getState().ferramentas.linkGoogle ?? ''), [erro, setErro] = useState('');
-  const salvar = () => { const l = lerLinkGoogle(v); if (!l) return setErro('Não achei um link do Google aqui. Ele começa com g.page ou maps.app.goo.gl.'); useApp.getState().setFerramentas({ linkGoogle: l }); toast.ok('Link guardado.'); onPronto?.(); };
+  const salvar = () => { const l = lerLinkGoogle(v); if (!l) return setErro('Não achei um link do Google aqui. Ele começa com g.page ou maps.app.goo.gl.'); useApp.getState().setFerramentas({ linkGoogle: l, lugarGoogle: undefined }); toast.ok('Link guardado.'); onPronto?.(); };
   return (
     <form className="fe-cartao" onSubmit={(e) => { e.preventDefault(); salvar(); }}>
       <ol className="pr-guia"><li><span>1</span><div>Abra o <a href="https://business.google.com/reviews" target="_blank" rel="noreferrer">Perfil da Empresa no Google <ExternalLink size={13} /></a>.</div></li><li><span>2</span><div>Toque em <b>Receber mais avaliações</b> e copie o link.</div></li><li><span>3</span><div>Cole aqui.</div></li></ol>

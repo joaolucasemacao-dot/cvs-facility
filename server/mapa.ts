@@ -21,14 +21,13 @@ export function registerMapa(router: Router, deps: Deps, salvar: (p: [Chave, str
   const limpo = (v: unknown, n = 60) => String(v ?? '').replace(/[\p{Cc}<>"{}[\]\\]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   const chamado = (id: string) => !!db.prepare('SELECT 1 FROM mapa_chamados WHERE id = ?').get(id);
 
-  async function noGoogle(chave: string, texto: string, pagina?: string): Promise<{ lugares: Lugar[]; proxima?: string }> {
+  async function pedir<T>(chave: string, caminho: string, campos: string, corpo?: unknown): Promise<T> {
     let r: Response;
     try {
-      r = await fetch('https://places.googleapis.com/v1/places:searchText', { method: 'POST', signal: AbortSignal.timeout(20_000),
-        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': chave, 'X-Goog-FieldMask': CAMPOS },
-        body: JSON.stringify({ textQuery: texto, languageCode: 'pt-BR', regionCode: 'BR', pageSize: 20, includePureServiceAreaBusinesses: true, ...(pagina ? { pageToken: pagina } : {}) }) });
+      r = await fetch(`https://places.googleapis.com/v1/${caminho}`, { method: corpo ? 'POST' : 'GET', signal: AbortSignal.timeout(20_000),
+        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': chave, 'X-Goog-FieldMask': campos }, ...(corpo ? { body: JSON.stringify(corpo) } : {}) });
     } catch { throw new HttpError(502, 'O Google Maps não respondeu agora. Tente de novo em instantes.'); }
-    const d = await r.json().catch(() => ({})) as { places?: PlaceG[]; nextPageToken?: string; error?: { status?: string; message?: string } };
+    const d = await r.json().catch(() => ({})) as T & { error?: { status?: string; message?: string } };
     if (!r.ok) {
       const m = d.error?.message ?? '', dono = !config.cliente;
       log('mapa', `Google Maps: ${r.status} ${d.error?.status ?? ''} ${m.slice(0, 160)}`);
@@ -38,6 +37,10 @@ export function registerMapa(router: Router, deps: Deps, salvar: (p: [Chave, str
       if (r.status === 403) throw new HttpError(503, dono ? 'Falta ativar a "Places API (New)" no projeto do Google, ou a chave está travada para outro serviço.' : 'A busca no Google Maps ainda não foi liberada.');
       throw new HttpError(502, 'O Google Maps não aceitou esta busca. Mude as palavras e tente de novo.');
     }
+    return d;
+  }
+  async function noGoogle(chave: string, texto: string, pagina?: string): Promise<{ lugares: Lugar[]; proxima?: string }> {
+    const d = await pedir<{ places?: PlaceG[]; nextPageToken?: string }>(chave, 'places:searchText', CAMPOS, { textQuery: texto, languageCode: 'pt-BR', regionCode: 'BR', pageSize: 20, includePureServiceAreaBusinesses: true, ...(pagina ? { pageToken: pagina } : {}) });
     return { proxima: d.nextPageToken, lugares: (d.places ?? []).filter((p) => p.displayName?.text && !/CLOSED/.test(p.businessStatus ?? '')).map((p) => { const tel = p.nationalPhoneNumber || p.internationalPhoneNumber || ''; return {
       id: p.id, nome: p.displayName!.text!.slice(0, 90), endereco: p.shortFormattedAddress || p.formattedAddress || '', telefone: tel, zap: zapDe(tel), site: p.websiteUri ?? '', nota: p.rating ?? 0, avaliacoes: p.userRatingCount ?? 0, mapa: p.googleMapsUri ?? '', tipo: p.primaryTypeDisplayName?.text ?? '' }; }) };
   }
@@ -70,6 +73,22 @@ export function registerMapa(router: Router, deps: Deps, salvar: (p: [Chave, str
     const r = g ? await noGoogle(config.mapa!.key, `${quem} em ${cidade}`, b.proxima ? String(b.proxima).slice(0, 3000) : undefined) : { lugares: await noAberto(quem, c!) };
     log('mapa', `Busca no ${g ? 'Google Maps' : 'mapa aberto'}: ${r.lugares.length} lugares.`);
     send(res, 200, { quem, cidade, fonte: g ? 'google' : 'aberto', ...r, lugares: ordenar(r.lugares.map((l) => ({ ...l, chamado: chamado(l.id) }))) } satisfies BuscaMapa);
+  });
+  // Avaliações: acha a própria empresa e traz as últimas avaliações. O Google entrega no máximo 5, e elas só passam: guardamos só o código do lugar.
+  const contarUso = () => { const dia = new Date().toISOString().slice(0, 10), usou = (db.prepare('SELECT n FROM mapa_uso WHERE dia = ?').get(dia) as { n: number } | undefined)?.n ?? 0; if (usou >= POR_DIA) throw new HttpError(429, 'Por hoje já são muitas buscas. Amanhã tem mais.'); db.prepare('INSERT INTO mapa_uso (dia, n) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET n = n + 1').run(dia); };
+  const chaveG = () => { if (!config.mapa?.key) throw new HttpError(503, 'A busca no Google ainda não foi ligada.'); return config.mapa.key; };
+  router.add('GET', '/api/avaliacoes', ({ res }) => send(res, 200, { ligado: !!config.mapa?.key }));
+  router.add('POST', '/api/avaliacoes/empresa', async ({ req, res }) => {
+    const b = await readJson<{ nome?: string; cidade?: string }>(req), nome = limpo(b.nome, 80), k = chaveG();
+    if (nome.length < 2) throw new HttpError(400, 'Escreva o nome da empresa.');
+    contarUso(); const r = await noGoogle(k, [nome, limpo(b.cidade)].filter(Boolean).join(', '));
+    send(res, 200, { lugares: r.lugares.slice(0, 4).map((l) => ({ id: l.id, nome: l.nome, endereco: l.endereco, nota: l.nota, avaliacoes: l.avaliacoes })) });
+  });
+  router.add('GET', '/api/avaliacoes/ultimas/:id', async ({ res, params }) => {
+    if (!/^[\w-]{10,300}$/.test(params.id)) throw new HttpError(400, 'Lugar inválido.');
+    const k = chaveG(); contarUso();
+    const d = await pedir<{ rating?: number; userRatingCount?: number; reviews?: { rating?: number; text?: { text?: string }; originalText?: { text?: string }; relativePublishTimeDescription?: string; googleMapsUri?: string; authorAttribution?: { displayName?: string } }[] }>(k, `places/${params.id}?languageCode=pt-BR&regionCode=BR`, 'rating,userRatingCount,reviews');
+    send(res, 200, { nota: d.rating ?? 0, total: d.userRatingCount ?? 0, ultimas: (d.reviews ?? []).slice(0, 5).map((x) => ({ nome: (x.authorAttribution?.displayName ?? '').slice(0, 60), nota: Math.round(x.rating ?? 0), texto: (x.originalText?.text || x.text?.text || '').slice(0, 1500), quando: x.relativePublishTimeDescription ?? '', link: /^https:\/\/(www\.|maps\.)?google\.com\//.test(x.googleMapsUri ?? '') ? x.googleMapsUri : '' })) });
   });
   router.add('POST', '/api/mapa/chamado', async ({ req, res }) => {
     const b = await readJson<{ id?: string; desfazer?: boolean }>(req), id = String(b.id ?? '');

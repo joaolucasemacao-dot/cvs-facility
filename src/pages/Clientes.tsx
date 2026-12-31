@@ -1,6 +1,7 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
 import { LigarMapa } from './clientes/LigarMapa';
+import { FaltaLigar, LigarAnuncios, quantasFaltam, type Ligacoes } from './clientes/LigarAnuncios';
 import { LigarMeta } from './clientes/LigarMeta';
 import { Ic } from '../components/Ic';
 import { copiarTexto } from '../lib/copiar';
@@ -233,7 +234,7 @@ function LigarGoogle({ demo, ondeChave, copiar }: { demo: boolean; ondeChave?: s
 export type AbaPainel = 'inicio' | 'divulgar' | 'ligacoes';
 export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel; nova?: boolean }) {
   const [lista, setLista] = useState<Cliente[] | null>(null);
-  const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite; servidor?: Servidor | null } | null>(null);
+  const [info, setInfo] = useState<{ ligacoes?: Ligacoes; ia: boolean; publico: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite; servidor?: Servidor | null } | null>(null);
   const [erro, setErro] = useState('');
   const [novo, setNovo] = useState(false);
   const [nome, setNome] = useState('');
@@ -263,7 +264,7 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
 
   const carregar = async () => {
     try {
-      let r = await cApi<{ clientes: Cliente[]; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite; servidor?: Servidor | null }>('/api/clientes');
+      let r = await cApi<{ clientes: Cliente[]; ligacoes?: Ligacoes; ia: boolean; publico: boolean; demo?: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite; servidor?: Servidor | null }>('/api/clientes');
       if (r.demo) {
         const sumiram = lembrados().filter((x) => x.senha && !r.clientes.some((c) => c.id === x.id && !c.revivido));
         const k = localStorage.getItem(CHAVE);
@@ -273,7 +274,7 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
         lembrar(r.clientes);
       }
       setDemo(!!r.demo);
-      setLista(r.clientes); setInfo({ ia: r.ia, publico: r.publico, ondeChave: r.ondeChave, ondeSite: r.ondeSite, host: r.host, venda: r.venda, servidor: r.servidor }); setErro('');
+      setLista(r.clientes); setInfo({ ligacoes: r.ligacoes, ia: r.ia, publico: r.publico, ondeChave: r.ondeChave, ondeSite: r.ondeSite, host: r.host, venda: r.venda, servidor: r.servidor }); setErro('');
       const t0 = performance.now(); void cApi('/api/health').then(() => setViagem(performance.now() - t0)).catch(() => undefined); }
     catch (e) { setErro(e instanceof Error ? e.message : String(e)); setLista([]); }
   };
@@ -330,7 +331,9 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
     <div className="page painel-vendas">
       {aba !== 'inicio' ? <header className="pe-topo"><div className="grow"><h1>{aba === 'divulgar' ? 'Divulgar' : 'Suas ligações'}</h1><p>{aba === 'divulgar' ? 'Artes e anúncios para as suas empresas.' : 'Você liga uma vez e vale para todas as empresas.'}</p></div></header> : <header className="pe-topo"><div className="grow"><h1>Suas empresas</h1><p>{lista?.length ? `${ativos.length} ${ativos.length === 1 ? 'ativa' : 'ativas'} · ${brl(gastoTotal)} de custo no mês` : 'Escolha o que cada uma pagou e o acesso sai na hora.'}</p></div><button className="btn primary verde" onClick={() => setNovo(true)}><Plus size={18} /> Nova</button></header>}
       {erro && <div className="banner bad">{erro}</div>}
-      {info && !info.ia && aba !== 'divulgar' && <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />}
+      {info?.ligacoes && aba === 'ligacoes' && <FaltaLigar l={info.ligacoes} />}
+      {info && !info.ia && aba !== 'divulgar' && <div id="lig-ia"><LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} /></div>}
+      {info?.ligacoes && info.ia && aba === 'inicio' && quantasFaltam(info.ligacoes) > 0 && <a className="pc-alerta" href="#/ligacoes"><span className="grow">{quantasFaltam(info.ligacoes) === 1 ? 'Falta 1 ligação' : `Faltam ${quantasFaltam(info.ligacoes)} ligações`} para tudo funcionar</span><b>Ver</b></a>}
       {lista === null ? <div className="col mt24" style={{ alignItems: 'center', gap: 10 }}><Espera key={String(demora)} id={demora ? 'acordar' : 'clientes'} segundos={demora ? 50 : 3} texto={demora ? 'Acordando o servidor' : 'Abrindo as suas empresas'} />{demora && <p className="small text2" style={{ textAlign: 'center' }}>Isso só acontece na primeira vez do dia.</p>}</div> : aba === 'ligacoes' ? null : !lista.length ? (
         !erro && <Empty icon={<Users size={24} />} title="Nenhuma empresa ainda" text="Crie a primeira: escolha o que ela pagou e o link sai na hora." action={<button className="btn primary verde" onClick={() => setNovo(true)}>Criar empresa</button>} />
       ) : aba === 'divulgar' ? (ativos.length ? <Divulgar demo={demo} lista={lista} onMudou={() => void carregar()} /> : <p className="fe-nota">Ligue uma empresa para divulgar.</p>) : <>
@@ -346,13 +349,14 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
       {comDominio?.site?.dominio && info && <Andamento key={comDominio.id} c={comDominio} onde={info.ondeSite ?? ''} host={info.host ?? ''} copiar={(t, ok) => void copiar(t, ok)} onMudou={carregar} onClose={() => setDominio('')} />}
 
       {info && aba === 'ligacoes' && <section className="col" style={{ gap: 12 }}>
-        {demo && <details className="pv-aviso"><summary>Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto, as conversas são apagadas e uma empresa desativada só volta a ficar bloqueada quando você abre este painel. Para clientes de verdade, use o plano pago do Render.</p></details>}
+        {demo && <div id="lig-servidor"><details className="pv-aviso"><summary>Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto, as conversas são apagadas e uma empresa desativada só volta a ficar bloqueada quando você abre este painel. Para clientes de verdade, use o plano pago do Render.</p></details></div>}
         {!info.publico && <div className="banner">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático.</div>}
         {info.venda && <VenderEndereco key={info.venda.pix + info.venda.preco} venda={info.venda} demo={demo} onMudou={carregar} />}
-        <LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
-        <LigarMapa demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
+        <div id="lig-anuncios"><LigarAnuncios demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onMudou={() => void carregar()} /></div>
+        <div id="lig-imagens"><LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} /></div>
+        <div id="lig-mapa"><LigarMapa demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} /></div>
+        <div id="lig-gmail"><LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} /></div>
         <LigarMeta demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
-        <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />
       </section>}
       {resumo && <EditarResumo c={resumo} onClose={() => setResumo(null)} onSalvo={() => { setResumo(null); void carregar(); }} />}
       {carr && <CarrosselDe key={carr.id} c={carr} onClose={() => setCarr(null)} onEditar={() => { setResumo(carr); setCarr(null); }} />}

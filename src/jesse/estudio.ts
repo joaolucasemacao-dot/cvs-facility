@@ -17,6 +17,7 @@ import { addDays, toLocalISO } from '../lib/dates';
 import { cApi, connectorFeatures } from '../services/connector';
 import { cartao, porId } from './biblioteca';
 import { produtoCitado } from '../services/catalogo';
+import { textoPedido } from './texto';
 import { seloDoPedido } from './regras';
 import { VITRINES } from './vitrine';
 import { ILUSTRAS, ilustraDoPedido } from './ilustras';
@@ -235,9 +236,9 @@ function planoDemo(rot: Roteamento, formato: FormatoId, pedido: string, variacao
   const ehVitrine = VITRINES.includes(layout);
   const nome = company.tradeName || company.name || 'nossa equipe';
   const c = copiaBasica(pedido || '', rot.segmento?.id ?? null, rot.objetivo, nome, variacao);
-  const titulo = c.titulo;
+  const dito = textoPedido(pedido), titulo = dito.frase || c.titulo;
   const recado = /\b(feliz|boas festas|obrigad)/i.test(c.titulo);
-  const apoio = recado ? (/natal|ano novo|festas/i.test(c.titulo) ? 'Boas festas para você' : 'De coração, para você') : c.apoio;
+  const apoio = recado ? (/natal|ano novo|festas/i.test(c.titulo) ? 'Boas festas para você' : 'De coração, para você') : dito.frase ? '' : c.apoio;
   const chamada = rot.objetivo === 'institucional' || rot.objetivo === 'conteudo' ? '' : rot.segmento?.id === 'odonto' || rot.segmento?.id === 'saude' ? 'Agende sua avaliação' : /matr[ií]cul|aula|curso/i.test(pedido) ? 'Garanta a sua vaga' : rot.segmento?.id === 'restaurante' ? 'Peça o seu agora' : ['beleza', 'barbearia'].includes(rot.segmento?.id ?? '') ? 'Agende o seu horário' : temOferta ? 'Garanta o seu' : 'Fale com a gente';
   const tags = [rot.segmento?.nome, company.segment, company.city].filter(Boolean).map((t) => `#${String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`);
   return {
@@ -249,7 +250,7 @@ function planoDemo(rot: Roteamento, formato: FormatoId, pedido: string, variacao
       conceito: `${rot.direcao.nome} para ${rot.segmento?.nome ?? 'a marca'}: ${titulo}`, direcao: rot.direcao.id,
     },
     textos: {
-legenda: legendaBasica({ titulo, apoio, selo: c.selo, segmento: rot.segmento?.id ?? null, empresa: nome, endereco: company.address ?? '', variacao, objetivo: rot.objetivo, chamada }),
+legenda: dito.legenda || legendaBasica({ titulo, apoio, selo: c.selo, segmento: rot.segmento?.id ?? null, empresa: nome, endereco: company.address ?? '', variacao, objetivo: rot.objetivo, chamada }),
       hashtags: [...new Set(tags)].slice(0, 5), alt: `Arte da ${nome}: ${titulo}.`, story: titulo.split(' ').slice(0, 6).join(' '),
       horario: ['12:00', '18:30', '19:30'][variacao % 3], resumo: `Fiz a arte de "${titulo}"${c.selo ? ` com o selo ${c.selo}` : ''} para ${FORMATOS[formato].nome}.`, promptImagem: '',
     },

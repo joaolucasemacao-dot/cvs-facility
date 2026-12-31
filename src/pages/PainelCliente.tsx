@@ -70,16 +70,16 @@ export function PainelCliente() {
       <section className="pc-heroi" style={{ ['--cor' as string]: AGENTS[lider].tom ?? AGENTS[lider].color }}>
         <div className="pc-heroi-fala">
           <small>{joe ? (alerta ? alerta.titulo : whats ? <><i className="pc-ponto" /> Atendendo o seu WhatsApp</> : AGENTS.joe.name) : nomesCom(plano, false)}</small>
-          <h2>{!joe ? (paraAprovar ? (paraAprovar === 1 ? '1 arte espera a sua aprovação' : `${paraAprovar} artes esperam a sua aprovação`) : lider === 'espiao' ? 'O que está vendendo no seu ramo?' : 'O que vamos criar hoje?')
+          <h2>{!joe ? (paraAprovar ? (paraAprovar === 1 ? '1 arte espera a sua aprovação' : `${paraAprovar} artes esperam a sua aprovação`) : lider === 'espiao' ? 'O que você quer vender mais?' : 'O que vamos criar hoje?')
             : novos.length ? `Fechei ${novos.length} cliente${novos.length > 1 ? 's' : ''} enquanto você estava fora!`
             : fechadosHoje ? `Hoje já fechei ${fechadosHoje} cliente${fechadosHoje > 1 ? 's' : ''}!`
             : whats ? 'Tudo certo por aqui' : `Estou ${gen('joe', 'pronto', 'pronta')} para começar`}</h2>
-          <p>{!joe ? (paraAprovar ? 'Toque para ver como ficaram.' : lider === 'espiao' ? 'Escreva o ramo e veja os anúncios que dão certo.' : 'Peça uma arte e eu faço.')
+          <p>{!joe ? (paraAprovar ? 'Toque para ver como ficaram.' : lider === 'espiao' ? 'Eu procuro os anúncios mais vistos e te digo o que fazer.' : 'Peça uma arte e eu faço.')
             : novos.length ? `${nomes(novos.slice(0, 3).map((a) => a.nome || 'um cliente'))}${novos.length > 3 ? ` e mais ${novos.length - 3}` : ''}.`
             : alerta ? 'Preciso da sua ajuda para voltar a atender.' : whats ? 'Aviso você quando fechar com alguém.' : comChaves ? 'Falta só mandar um "oi" para testar.' : 'Falta só conectar o seu WhatsApp.'}</p>
           {joe && (alerta || !whats)
             ? <button className="btn white" onClick={() => irParaConexao('whatsapp')}>{alerta ? 'Resolver agora' : comChaves ? 'Fazer o teste' : 'Conectar WhatsApp'}</button>
-            : <a className="btn white" href={`#/agente/${lider}`}>{joe ? 'Ver conversas' : paraAprovar ? 'Ver artes' : lider === 'espiao' ? 'Procurar anúncios' : 'Criar agora'}</a>}
+            : <a className="btn white" href={`#/agente/${lider}`}>{joe ? 'Ver conversas' : paraAprovar ? 'Ver artes' : lider === 'espiao' ? 'Começar' : 'Criar agora'}</a>}
         </div>
         <img src={`./agents/${lider}-corpo.webp`} alt="" />
       </section>

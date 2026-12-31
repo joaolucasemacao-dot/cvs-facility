@@ -184,7 +184,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     onColor: '#FFFFFF',
     tagline: 'Descobre os anúncios que mais dão certo no seu ramo.',
     description:
-      'Procura na Biblioteca de Anúncios da Meta quem está anunciando no seu ramo, mostra o que está dando certo, analisa a imagem e o vídeo e entrega ideias prontas para a sua empresa.',
+      'Você diz o que vende, do seu jeito. Ele busca sozinho os anúncios mais vistos do Brasil, descobre o que eles têm em comum e entrega ideias prontas para a sua empresa.',
     channels: ['Facebook', 'Instagram'],
     get image() { return retrato('espiao', ''); },
     get body() { return retrato('espiao', '-corpo'); },

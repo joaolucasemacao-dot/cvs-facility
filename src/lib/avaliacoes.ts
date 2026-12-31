@@ -9,6 +9,8 @@ export function lerLinkGoogle(cru: string): string | null {
     return h === 'g.page' || h === 'maps.app.goo.gl' || h === 'goo.gl' || h === 'share.google' || /^(www|search|maps)?\.?google\.com(\.br)?$/.test(h) ? `https://${h}${u.pathname}${u.search}` : null;
   } catch { return null; }
 }
+/** o link que abre direto as estrelas, feito com o código do lugar no Google */
+export const linkParaAvaliar = (lugar: string) => `https://search.google.com/local/writereview?placeid=${encodeURIComponent(lugar)}`;
 export const pedidoAvaliacao = (cliente: string, empresa: string, link: string) => `Oi, ${cliente.split(' ')[0]}! Obrigado por escolher ${empresa ? `a ${empresa}` : 'a gente'}. Pode contar no Google como foi? Leva 1 minuto e ajuda muito:\n${link}`;
 
 const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

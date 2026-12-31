@@ -25,6 +25,7 @@ export const CHAVES = [
   'GEMINI_API_KEY',
   'MUSE_API_KEY',
   'META_BIBLIOTECA_TOKEN',
+  'ANUNCIOS_BRASIL_KEY',
   'GOOGLE_MAPS_KEY',
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
@@ -55,6 +56,7 @@ function ler(c: Config, k: Chave): string {
     case 'MUSE_API_KEY': return c.muse?.key ?? '';
     case 'GOOGLE_MAPS_KEY': return c.mapa?.key ?? '';
     case 'META_BIBLIOTECA_TOKEN': return c.espiao?.token ?? '';
+    case 'ANUNCIOS_BRASIL_KEY': return c.espiao?.br ?? '';
     case 'GOOGLE_CLIENT_ID': return c.google?.id ?? '';
     case 'GOOGLE_CLIENT_SECRET': return c.google?.secret ?? '';
     case 'FOCUS_CAMPOS_EXTRAS': return Object.keys(c.focus.extra).length ? JSON.stringify(c.focus.extra) : '';
@@ -80,6 +82,7 @@ function gravar(c: Config, k: Chave, v: string) {
     case 'GEMINI_API_KEY': c.gemini.key = v; break;
     case 'MUSE_API_KEY': if (c.muse) { if (c.muse.key !== v) museEstado.parado = 0; c.muse.key = v; } else c.muse = { key: v, base: 'https://api.meta.ai/v1', modelo: 'muse-image-2.0' }; museEstado.parado = 0; break;
     case 'GOOGLE_MAPS_KEY': if (c.mapa) c.mapa.key = v; break;
+    case 'ANUNCIOS_BRASIL_KEY': if (c.espiao) { if (c.espiao.br !== v) c.espiao.brProblema = ''; c.espiao.br = v; } break;
     case 'META_BIBLIOTECA_TOKEN': if (c.espiao) { if (c.espiao.token !== v) c.espiao.venceu = false; c.espiao.token = v; } break;
     case 'GOOGLE_CLIENT_ID': if (c.google) c.google.id = v; break;
     case 'GOOGLE_CLIENT_SECRET': if (c.google) c.google.secret = v; break;
@@ -109,6 +112,7 @@ function validar(k: Chave, v: string): string | null {
   }
   if (k === 'GEMINI_API_KEY' && !/^[A-Za-z0-9_-]{20,200}$/.test(v)) return 'a chave do Google tem só letras, números, - e _ (copie de novo)';
   if (k === 'MUSE_API_KEY' && !/^\S{20,600}$/.test(v)) return 'a chave do Muse começa com LLM e não tem espaços (copie de novo)';
+  if (k === 'ANUNCIOS_BRASIL_KEY' && !/^[\w.-]{12,300}$/.test(v)) return 'a chave da busca de anúncios não tem espaços (copie de novo)';
   if (k === 'META_BIBLIOTECA_TOKEN' && !/^[\w|.-]{30,1000}$/.test(v)) return 'a chave da Meta é comprida e não tem espaços (copie de novo)';
   if (k === 'GOOGLE_CLIENT_ID' && !/^[\w-]{10,120}\.apps\.googleusercontent\.com$/.test(v)) return 'o ID do cliente do Google termina com .apps.googleusercontent.com (copie de novo)';
   if (k === 'GOOGLE_CLIENT_SECRET' && !/^[\w-]{20,120}$/.test(v)) return 'a chave secreta do Google começa com GOCSPX- (copie de novo, sem espaços)';

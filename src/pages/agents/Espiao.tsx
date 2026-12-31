@@ -1,36 +1,39 @@
-// Espião: escreve o ramo, vê os anúncios que estão dando certo, manda um print ou vídeo e recebe ideias prontas.
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, ChevronRight, Clapperboard, Copy, ExternalLink, GalleryHorizontal, Image as Foto, Layers, Lightbulb, Quote, Search, ShieldAlert, Tag, Trash2, Type, Users, Clock, Wand2 } from 'lucide-react';
+// Espião: a pessoa só diz o que vende. Ele resume, busca, escolhe os mais fortes, recomenda e a Jesse já deixa a arte pronta.
+// Mandar um print ou um vídeo continua existindo, como segundo caminho.
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowLeft, Camera, Check, ChevronRight, Clapperboard, Clock, Copy, ExternalLink, GalleryHorizontal, Image as Foto, Layers, Lightbulb, Quote, Search, ShieldAlert, Tag, Trash2, TrendingUp, Type, Users, Wand2 } from 'lucide-react';
 import { AGENTS, temNoPlano } from '../../agents/registry';
 import { AgentScope, confirmDialog, toast } from '../../components/ui';
 import { Espera } from '../../components/Espera';
 import { MicButton } from '../../components/Voice';
 import { go } from '../../components/router';
 import { aiReady, friendlyError, useAiOn } from '../../lib/ai';
+import { blobUrl } from '../../lib/blobs';
 import { copiarTexto } from '../../lib/copiar';
 import { timeAgo } from '../../lib/dates';
-import { FORMATO, gente, ideiaEmTexto, limparNicho, linkDaBiblioteca, motivo, NOME_SINAL, pedidoParaArte, tempoNoAr, type Analise, type AnuncioVisto, type FormatoIdeia, type Ideia, type Vistoria } from '../../lib/espiao';
+import { FORMATO, gente, ideiaDaArte, ideiaEmTexto, juntar, motivo, NOME_SINAL, pedidoParaArte, seuNegocio, tempoNoAr, type Analise, type AnuncioVisto, type FormatoIdeia, type Ideia } from '../../lib/espiao';
 import { cls } from '../../lib/util';
 import { setPendingCommand, takePendingCommand } from '../../services/command';
-import { analisar, apagarAnalise, eVideo, procurar, ramoDaEmpresa, situacao, type Material, type Passo, type Situacao } from '../../services/espiao';
+import { analisar, apagarAnalise, espiar, eVideo, fotoDoAnuncio, pedidoDaVez, ramoDaEmpresa, situacao, trabalho, type Etapa, type Material, type Passo, type Situacao } from '../../services/espiao';
+import { useApp } from '../../store/store';
 
 const copiar = async (t: string) => { try { await copiarTexto(t); toast.ok('Copiado.'); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
 const PASSO: Record<Passo, [string, number]> = { video: ['Olhando o vídeo, cena por cena', 8], som: ['Ouvindo o que é falado', 15], pensando: ['Descobrindo por que funciona', 14] };
 const topo = () => window.scrollTo(0, 0);
+const MODELO = 'Ex.: clareamento dental na minha clínica';
 
 export function EspiaoPage() {
-  const [s, setS] = useState<Situacao | null>(null), [nicho, setNicho] = useState(ramoDaEmpresa), [v, setV] = useState<Vistoria | null>(null), [erro, setErro] = useState('');
-  const [buscando, setBuscando] = useState(false), [passo, setPasso] = useState<[Passo, number | undefined] | null>(null), [aberta, setAberta] = useState<Analise | null>(null), [figura, setFigura] = useState('');
-  const ia = useAiOn(), caixa = useRef<HTMLInputElement>(null);
-  useEffect(() => { const c = limparNicho(takePendingCommand('espiao')?.replace(/^.*?\b(anúncios?|concorrentes?)\s+(de|do|da|dos|das|para)\s+/i, '')); if (c && c.length < 40) setNicho(c); void situacao().then((x) => { setS(x); setV((a) => a ?? x.ultima); if (x.ultima) setNicho((n) => n || x.ultima!.nicho); }).catch((e) => { setS({ ligado: false, ultima: null, analises: [] }); setErro(friendlyError(e)); }); }, []);
+  const t = useSyncExternalStore(trabalho.ouvir, trabalho.ver), ia = useAiOn();
+  const [s, setS] = useState<Situacao | null>(null), [pedido, setPedido] = useState(''), [erro, setErro] = useState(''), [nova, setNova] = useState(false);
+  const [passo, setPasso] = useState<[Passo, number | undefined] | null>(null), [aberta, setAberta] = useState<Analise | null>(null), [figura, setFigura] = useState('');
+  useEffect(() => { let on = true; const chat = takePendingCommand('espiao');
+    void situacao().then((x) => { if (!on) return; setS(x); const p = chat && x.ligado ? chat : pedidoDaVez(x); if (p) void espiar(p); else if (chat) setPedido(chat); }).catch((e) => { if (on) { setS({ ligado: false, ultima: null, analises: [] }); setErro(friendlyError(e)); } }); return () => { on = false; }; }, []);
   useEffect(() => () => { if (figura) URL.revokeObjectURL(figura); }, [figura]);
+  // terminou: mostra a recomendação e guarda na lista
+  useEffect(() => { const f = t.feita; if (!f) return; setS((x) => x && { ...x, analises: [f, ...x.analises.filter((a) => a.id !== f.id)].slice(0, 20) }); }, [t.feita]);
+  const pronta = t.feita?.id; useEffect(() => { if (pronta) { setNova(false); setAberta(null); topo(); } }, [pronta]);
 
-  const buscar = async () => {
-    if (limparNicho(nicho).length < 3) { setErro('Escreva o ramo. Ex.: clínica odontológica.'); caixa.current?.focus(); return; }
-    setErro(''); setBuscando(true);
-    try { setV(await procurar(nicho)); }
-    catch (e) { setErro(friendlyError(e)); void situacao().then(setS).catch(() => undefined); } finally { setBuscando(false); }
-  };
+  const buscar = (texto: string) => { setErro(''); setPedido(texto); setNova(false); setAberta(null); topo(); void espiar(texto); };
   const olhar = async (m: Material) => {
     setErro(''); setPasso(['pensando', undefined]); topo();
     const img = m.tipo === 'arquivos' ? m.arquivos.find((f) => !eVideo(f)) : undefined;
@@ -39,75 +42,101 @@ export function EspiaoPage() {
     catch (e) { setErro(friendlyError(e)); } finally { setPasso(null); topo(); }
   };
   const fechar = () => { setAberta(null); setFigura(''); topo(); };
+  const apagar = async (a: Analise) => { if (!(await confirmDialog(a.achado ? 'Apagar esta recomendação?' : 'Apagar esta análise?', { danger: true, okLabel: 'Apagar' }))) return; try { const l = await apagarAnalise(a.id); trabalho.limpar(); setS((x) => x && { ...x, analises: l }); fechar(); setNova(true); } catch (e) { toast.err(friendlyError(e)); } };
+  const casca = (c: React.ReactNode) => <AgentScope agent="espiao" className="page es">{c}</AgentScope>;
 
-  if (passo) return <AgentScope agent="espiao" className="page es"><section className="es-olhando"><img src="./agents/espiao-tablet.webp" alt="" /><h1>Analisando</h1></section><Espera key={passo[0]} id={`espiao-${passo[0]}`} segundos={PASSO[passo[0]][1]} texto={PASSO[passo[0]][0]} progresso={passo[1]} /></AgentScope>;
-  if (aberta) return <AgentScope agent="espiao" className="page es"><Resultado a={aberta} figura={figura} voltar={fechar} apagar={async () => { if (!(await confirmDialog('Apagar esta análise?', { danger: true, okLabel: 'Apagar' }))) return; try { const l = await apagarAnalise(aberta.id); setS((x) => x && { ...x, analises: l }); fechar(); } catch (e) { toast.err(friendlyError(e)); } }} /></AgentScope>;
+  if (passo) return casca(<><section className="es-olhando"><img src="./agents/espiao-tablet.webp" alt="" /><h1>Analisando</h1></section><Espera key={passo[0]} id={`espiao-${passo[0]}`} segundos={PASSO[passo[0]][1]} texto={PASSO[passo[0]][0]} progresso={passo[1]} /></>);
+  if (t.etapa) return casca(<Trabalhando etapa={t.etapa} termos={t.termos} lidos={t.lidos} ia={ia} />);
+  if (aberta && !aberta.achado) return casca(<Resultado a={aberta} figura={figura} voltar={fechar} apagar={() => void apagar(aberta)} />);
+  const achada = aberta ?? (!nova && !t.nada && !t.erro ? t.feita ?? s?.analises.find((a) => a.achado) : undefined);
+  if (achada?.achado) return casca(<Recomendacao key={achada.id} a={achada.id === t.feita?.id ? t.feita : achada} vistos={achada.id === t.feita?.id ? t.vistos : []} desenhando={t.desenhando === achada.id} outra={() => { setNova(true); setAberta(null); setPedido(''); topo(); }} apagar={() => void apagar(achada)} onIdeias={(a) => void olhar({ tipo: 'anuncio', a })} />);
 
-  const n = limparNicho(nicho), nome = AGENTS.espiao.name;
+  const ramo = ramoDaEmpresa(), problema = erro || t.erro, guardadas = s?.analises ?? [];
+  return casca(<>
+    <section className="es-heroi">
+      <div className="es-topo"><div><small>{AGENTS.espiao.name}</small><h1>O que você quer vender mais?</h1></div><img src="./agents/espiao-espreita.webp" alt="" /></div>
+      <form onSubmit={(e) => { e.preventDefault(); if (s?.ligado) buscar(pedido || ramo); }}>
+        <div className="es-campo alto"><textarea value={pedido} rows={2} maxLength={500} enterKeyHint="search" onChange={(e) => { setPedido(e.target.value); setErro(''); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder={ramo ? `Ex.: ${ramo}` : MODELO} aria-label="O que você quer vender mais?" /><MicButton size="sm" onResult={(r) => { if (r.transcript.trim()) { if (s?.ligado) buscar(r.transcript); else setPedido(r.transcript); } }} /></div>
+        <button className="es-botao" disabled={!s?.ligado || (!pedido.trim() && !ramo)}><Search size={19} aria-hidden /> Procurar para mim</button>
+        <p>Fale do seu jeito. Eu escolho as palavras, procuro e te digo o que fazer.</p>
+      </form>
+    </section>
+    {s && !s.ligado && !problema && <p className="es-motivo">{s.venceu ? 'A busca parou de funcionar.' : 'A busca ainda não foi ligada.'} Quem te vendeu o sistema liga isso para você.</p>}
+    {problema && <p className="fe-erro" role="alert" style={{ marginTop: 0 }}>{problema}</p>}
+    {t.nada && !problema && <section className="fe-cartao centro"><img className="es-vazio" src="./agents/espiao-tablet.webp" alt="" /><b className="fe-titulo" style={{ margin: 0 }}>Ninguém está anunciando isso agora</b><p className="fe-nota">Procurei por {juntar(t.termos)}. Tente dizer de um jeito mais comum.</p></section>}
+    {!!guardadas.length && <section><h2 className="fe-titulo">O que eu já achei</h2><div className="fe-lista">{guardadas.map((a) => <button type="button" key={a.id} className="fe-linha" onClick={() => { setAberta(a); topo(); }}><span className="fe-mini">{a.achado ? <TrendingUp size={20} aria-hidden /> : <Lightbulb size={20} aria-hidden />}</span><span className="grow"><b>{a.achado ? a.achado.termos.join(', ') : a.de}</b><small>{a.achado ? 'Recomendação' : 'Anúncio que você mandou'} · {timeAgo(a.quando)}</small></span><ChevronRight size={18} aria-hidden /></button>)}</div></section>}
+    <Mandar ia={ia} onMandar={(m) => void olhar(m)} />
+    <p className="fe-nota">Os anúncios são públicos. A Meta não mostra quanto cada empresa gastou ou vendeu.</p>
+  </>);
+}
+
+const ETAPAS: [Etapa, string][] = [['resumo', 'Entendendo o que você quer'], ['busca', 'Procurando os anúncios mais vistos'], ['olhar', 'Separando os que mais crescem'], ['ideias', 'Montando a sua recomendação']];
+function Trabalhando({ etapa, termos, lidos, ia }: { etapa: Etapa; termos: string[]; lidos: number; ia: boolean }) {
+  const n = ETAPAS.findIndex(([e]) => e === etapa);
+  const feito = (e: Etapa) => (e === 'resumo' ? termos.join(' · ') : e === 'busca' ? `${lidos} ${lidos === 1 ? 'anúncio lido' : 'anúncios lidos'}` : '');
   return (
-    <AgentScope agent="espiao" className="page es">
-      <section className="es-heroi">
-        <div className="es-topo"><div><small>{nome}</small><h1>O que está vendendo no seu ramo?</h1></div><img src="./agents/espiao-espreita.webp" alt="" /></div>
-        <form onSubmit={(e) => { e.preventDefault(); if (s?.ligado) void buscar(); }}>
-          <label className="es-campo"><Search size={20} aria-hidden /><input ref={caixa} value={nicho} maxLength={60} enterKeyHint="search" onChange={(e) => { setNicho(e.target.value); setErro(''); }} placeholder="Ex.: clínica odontológica" aria-label="Qual é o ramo?" /><MicButton size="sm" onResult={(r) => { const t = limparNicho(r.transcript); if (t) setNicho(t); }} /></label>
-          {!s || s.ligado ? <button className="es-botao" disabled={!s || buscando}>{buscando ? 'Procurando' : 'Procurar anúncios'}</button>
-            : <a className={cls('es-botao', n.length < 3 && 'off')} href={n.length < 3 ? undefined : linkDaBiblioteca(n, 30)} target="_blank" rel="noreferrer" onClick={(e) => { if (n.length < 3) { e.preventDefault(); setErro('Escreva o ramo. Ex.: clínica odontológica.'); caixa.current?.focus(); } }}>Ver anúncios do Brasil <ExternalLink size={17} /></a>}
-        </form>
-      </section>
-      {erro && <p className="fe-erro" role="alert" style={{ marginTop: 0 }}>{erro}</p>}
-
-      {buscando ? <section className="es-corre"><div className="es-pista"><i /><img src="./agents/espiao-correndo.webp" alt="" /></div><Espera id="espiao-busca" segundos={ia ? 9 : 6} texto="Procurando anúncios no ar" className="colada" /></section>
-        : v && s?.ligado && <Lista v={v} onIdeias={(a) => void olhar({ tipo: 'anuncio', a })} />}
-
-      <Mandar ia={ia} comBotao={!!s?.ligado} nicho={n} onMandar={(m) => void olhar(m)} />
-
-      {!!s?.analises.length && !buscando && <section><h2 className="fe-titulo">Já analisados</h2><div className="fe-lista">{s.analises.map((a) => <button type="button" key={a.id} className="fe-linha" onClick={() => { setAberta(a); topo(); }}><span className="fe-mini"><Lightbulb size={20} aria-hidden /></span><span className="grow"><b>{a.de}</b><small>{a.ideias.length} {a.ideias.length === 1 ? 'ideia' : 'ideias'} · {timeAgo(a.quando)}</small></span><ChevronRight size={18} aria-hidden /></button>)}</div></section>}
-      <p className="fe-nota">Os anúncios são públicos, da Biblioteca de Anúncios da Meta. Ela não mostra quanto cada empresa gastou ou vendeu.</p>
-    </AgentScope>
+    <section className="es-corre"><div className="es-pista"><i /><img src="./agents/espiao-correndo.webp" alt="" /></div>
+      <Espera id={ia ? 'espiao-tudo-ia' : 'espiao-tudo'} segundos={ia ? 32 : 9} texto="Pode deixar comigo" className="colada" />
+      <ol className="es-etapas">{ETAPAS.map(([e, nome], i) => <li key={e} className={cls(i < n && 'ok', i === n && 'agora')}><span aria-hidden>{i < n ? <Check size={15} /> : i + 1}</span><div><b>{nome}</b>{i < n && feito(e) && <small>{feito(e)}</small>}</div></li>)}</ol>
+    </section>
   );
 }
 
-function Lista({ v, onIdeias }: { v: Vistoria; onIdeias: (a: AnuncioVisto) => void }) {
-  const [todos, setTodos] = useState(false), l = todos ? v.anuncios : v.anuncios.slice(0, 5);
-  if (!v.anuncios.length) return <section className="fe-cartao centro"><img className="es-vazio" src="./agents/espiao-tablet.webp" alt="" /><b className="fe-titulo" style={{ margin: 0 }}>Nenhum anúncio de “{v.nicho}” agora</b><p className="fe-nota">Tente uma palavra mais comum, como “dentista” no lugar de “odontologia especializada”. Ou veja os do Brasil logo abaixo.</p></section>;
-  const fortes = v.anuncios.filter((a) => a.sinal === 'forte').length;
+/** "Achei legal para a sua clínica": o tipo de anúncio, a arte pronta, as ideias e de onde veio */
+function Recomendacao({ a, vistos, desenhando, outra, apagar, onIdeias }: { a: Analise; vistos: AnuncioVisto[]; desenhando: boolean; outra: () => void; apagar: () => void; onIdeias: (a: AnuncioVisto) => void }) {
+  const [todos, setTodos] = useState(false), c = a.achado!, jesse = temNoPlano('mac'), daArte = ideiaDaArte(a.ideias), resto = vistos.filter((v) => !c.base.some((b) => b.id === v.id));
+  const post = useApp((x) => (c.arte ? x.posts.find((p) => p.id === c.arte) : undefined));
   return (
-    <section className="es-lista">
-      <h2 className="fe-titulo">{fortes ? `${fortes} ${fortes === 1 ? 'anúncio dando' : 'anúncios dando'} muito certo` : `${v.anuncios.length} ${v.anuncios.length === 1 ? 'anúncio' : 'anúncios'} no ar`}</h2>
-      <p className="fe-nota">{v.exemplo ? 'Aqui na demonstração os anúncios são de exemplo.' : `Li ${v.lidos} anúncios em português, de Portugal e do resto da Europa. Busca feita ${timeAgo(v.quando)}.`}</p>
-      {l.map((a) => <Cartao key={a.id} a={a} exemplo={v.exemplo} onIdeias={() => onIdeias(a)} />)}
-      {v.anuncios.length > 5 && !todos && <button type="button" className="btn ghost grande" onClick={() => setTodos(true)}>Ver mais {v.anuncios.length - 5}</button>}
-    </section>
+    <>
+      <div className="es-volta"><button type="button" className="btn soft sm" onClick={outra}><Search size={17} /> Procurar outra coisa</button><button type="button" className="icon-btn plain" aria-label="Apagar esta recomendação" onClick={apagar}><Trash2 size={19} /></button></div>
+      <section className="es-heroi curto"><div className="es-topo"><div><small>Achei legal para {seuNegocio(`${ramoDaEmpresa()} ${ramoDaEmpresa() ? '' : c.pedido}`)}</small><h1>{c.frase}</h1></div><img src="./agents/espiao-joinha.webp" alt="" /></div></section>
+      {c.exemplo && <p className="es-motivo"><b>Isto é um exemplo.</b> Os anúncios de verdade aparecem quando a busca for ligada.</p>}
+      <p className="fe-nota">Procurei por <b>{juntar(c.termos)}</b>{c.exemplo ? '' : ` e li ${c.lidos} anúncios`}{c.exemplo ? '' : c.fonte === 'europa' ? ' em português, de Portugal e da Europa' : c.fonte === 'brasil' ? ' que estão no ar no Brasil' : ''}. {timeAgo(a.quando)[0].toUpperCase()}{timeAgo(a.quando).slice(1)}.</p>
+      {(desenhando || post) && <section className="es-ideia"><header><b>{post ? 'A arte já está pronta' : `${AGENTS.mac.name} está fazendo a arte`}</b></header>{post ? <Arte chave={post.renderKey} abrir={() => go(`/agente/mac?post=${post.id}`)} /> : <Espera id="espiao-arte" segundos={aiReady() ? 45 : 6} texto="Desenhando a primeira ideia" className="colada" />}</section>}
+      <h2 className="fe-titulo">{a.ideias.length === 1 ? 'A ideia pronta' : `${a.ideias.length} ideias prontas`}</h2>
+      {a.ideias.map((i) => <CartaoIdeia key={i.titulo + i.frase} i={i} jesse={jesse && !(i === daArte && (desenhando || !!post))} />)}
+      {a.porque.length > 0 && <section className="fe-lista es-leitura"><div><Lightbulb size={19} aria-hidden /><span><small>Por que este tipo</small><ul>{a.porque.map((p) => <li key={p}>{p}</li>)}</ul></span></div>{a.cuidado && <div><ShieldAlert size={19} aria-hidden /><span><small>Cuidado</small><p>{a.cuidado}</p></span></div>}</section>}
+      {c.base.length > 0 && <section className="es-lista"><h2 className="fe-titulo">De onde eu tirei isso</h2>{(todos ? [...c.base, ...resto] : c.base).map((x) => <Cartao key={x.id} a={x} exemplo={c.exemplo} onIdeias={() => onIdeias(x)} />)}
+        {!todos && resto.length > 0 && <button type="button" className="btn ghost grande" onClick={() => setTodos(true)}>Ver os outros {resto.length}</button>}</section>}
+      {!a.ia && !aiReady() && <p className="fe-nota">Recomendação básica. Com a inteligência ligada, eu olho as imagens e as ideias saem sob medida.</p>}
+    </>
   );
+}
+function Arte({ chave, abrir }: { chave?: string; abrir: () => void }) {
+  const [u, setU] = useState('');
+  useEffect(() => { let on = true; void blobUrl(chave).then((x) => { if (on && x) setU(x); }); return () => { on = false; }; }, [chave]);
+  return <>{u && <button type="button" className="es-arte" onClick={abrir} aria-label="Abrir a arte"><img src={u} alt="Arte pronta para o seu anúncio" /></button>}<button type="button" className="btn agent grande" onClick={abrir}><Check size={18} /> Ver e aprovar</button></>;
+}
+function FotoAnuncio({ a }: { a: AnuncioVisto }) {
+  const [u, setU] = useState('');
+  useEffect(() => { let on = true, f = ''; void fotoDoAnuncio(a.id).then((b) => { if (on && b) { f = URL.createObjectURL(b); setU(f); } }); return () => { on = false; if (f) URL.revokeObjectURL(f); }; }, [a.id]);
+  return u ? <span className="es-foto"><img src={u} alt={`Anúncio de ${a.pagina}`} onError={() => setU('')} />{a.midia === 'video' && <i><Clapperboard size={15} aria-hidden /> Vídeo</i>}</span> : null;
 }
 function Cartao({ a, exemplo, onIdeias }: { a: AnuncioVisto; exemplo?: boolean; onIdeias: () => void }) {
   const [tudo, setTudo] = useState(false), t = a.texto || a.titulo, longo = t.length > 150;
   return (
     <article className="es-cartao">
       <header><b>{a.pagina}</b><span className={cls('es-selo', a.sinal)}>{NOME_SINAL[a.sinal]}</span></header>
+      {a.foto && <FotoAnuncio a={a} />}
       <p className={cls('es-texto', !tudo && 'corta')}>{t}</p>
       {longo && <button type="button" className="es-mais" onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar menos' : 'Ler tudo'}</button>}
-      <ul className="es-dados"><li><Clock size={16} aria-hidden /><b>{tempoNoAr(a.dias)}</b> no ar</li>{a.alcance > 0 && <li><Users size={16} aria-hidden /><b>{gente(a.alcance)}</b> {/ mi$/.test(gente(a.alcance)) ? 'de pessoas' : 'pessoas'}</li>}{a.versoes > 1 && <li><Layers size={16} aria-hidden /><b>{a.versoes}</b> versões</li>}</ul>
+      <ul className="es-dados">{!!a.lugar && <li><TrendingUp size={16} aria-hidden /><b>{a.lugar}º</b> mais visto</li>}<li><Clock size={16} aria-hidden /><b>{tempoNoAr(a.dias)}</b> no ar</li>{a.alcance > 0 && <li><Users size={16} aria-hidden /><b>{gente(a.alcance)}</b> {/ mi$/.test(gente(a.alcance)) ? 'de pessoas' : 'pessoas'}</li>}{a.versoes > 1 && <li><Layers size={16} aria-hidden /><b>{a.versoes}</b> versões</li>}</ul>
       <p className="es-motivo">{motivo(a)}</p>
       <div className="fe-dois">{exemplo ? <button type="button" className="btn ghost" disabled>Ver anúncio</button> : <a className="btn ghost" href={a.link} target="_blank" rel="noreferrer"><ExternalLink size={17} /> Ver anúncio</a>}<button type="button" className="btn agent" onClick={onIdeias}><Lightbulb size={17} /> Quero ideias</button></div>
     </article>
   );
 }
 
-/** o caminho dos anúncios do Brasil: abre a biblioteca, tira o print e manda aqui */
-function Mandar({ ia, comBotao, nicho, onMandar }: { ia: boolean; comBotao: boolean; nicho: string; onMandar: (m: Material) => void }) {
-  const [texto, setTexto] = useState(''), [abre, setAbre] = useState(!ia), arq = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (!ia) setAbre(true); }, [ia]);
+/** segundo caminho: a pessoa viu um anúncio e quer saber por que ele funciona */
+function Mandar({ ia, onMandar }: { ia: boolean; onMandar: (m: Material) => void }) {
+  const [texto, setTexto] = useState(''), [abre, setAbre] = useState(false), arq = useRef<HTMLInputElement>(null);
   return (
     <section className="fe-cartao">
-      <div className="es-mandar"><span aria-hidden><Camera size={22} /></span><div><h2 className="fe-titulo" style={{ margin: 0 }}>Viu um anúncio bom?</h2><p className="fe-nota">{ia ? 'Mande o print ou o vídeo. Eu digo por que funciona e dou 3 ideias para você.' : 'Cole o texto dele. Eu digo por que funciona e dou 3 ideias para você.'}</p></div></div>
+      <div className="es-mandar"><span aria-hidden><Camera size={22} /></span><div><h2 className="fe-titulo" style={{ margin: 0 }}>Viu um anúncio bom?</h2><p className="fe-nota">{ia ? 'Mande o print ou o vídeo. Eu digo por que funciona.' : 'Cole o texto dele. Eu digo por que funciona.'}</p></div></div>
       <input ref={arq} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { const l = [...(e.target.files ?? [])].slice(0, 4); e.target.value = ''; if (l.length) onMandar({ tipo: 'arquivos', arquivos: l, texto }); }} />
-      {ia && <button type="button" className="btn agent grande" onClick={() => arq.current?.click()}><Foto size={19} /> Mandar print ou vídeo</button>}
-      {comBotao && <a className={cls('btn ghost grande', nicho.length < 3 && 'off')} href={linkDaBiblioteca(nicho || 'promoção', 30)} target="_blank" rel="noreferrer"><ExternalLink size={18} /> Ver anúncios do Brasil</a>}
-      {abre ? <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); onMandar({ tipo: 'texto', texto }); }}><textarea className="textarea" rows={4} maxLength={3000} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Cole aqui o texto do anúncio" aria-label="Texto do anúncio" /><button className={cls('btn grande', ia ? 'soft' : 'agent')} disabled={texto.trim().length < 12}>Analisar o texto</button></form>
-        : <button type="button" className="es-mais centro" onClick={() => setAbre(true)}><Type size={16} aria-hidden /> Prefiro colar o texto</button>}
-      {!ia && <p className="fe-nota">Para eu enxergar foto e vídeo, a inteligência precisa estar ligada.</p>}
-      <details className="pr-ajuda"><summary>Como mandar um anúncio do Brasil</summary><ol className="es-passos"><li>Toque em <b>Ver anúncios do Brasil</b>. A biblioteca da Meta abre no seu ramo, só com os que estão no ar há mais de um mês.</li><li>Achou um bom? Tire um print, ou grave a tela se for vídeo.</li><li>Volte aqui e mande.</li></ol></details>
+      {ia && <button type="button" className="btn soft grande" onClick={() => arq.current?.click()}><Foto size={19} /> Mandar print ou vídeo</button>}
+      {abre ? <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); onMandar({ tipo: 'texto', texto }); }}><textarea className="textarea" rows={4} maxLength={3000} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Cole aqui o texto do anúncio" aria-label="Texto do anúncio" /><button className="btn soft grande" disabled={texto.trim().length < 12}>Analisar o texto</button></form>
+        : <button type="button" className="es-mais centro" onClick={() => setAbre(true)}><Type size={16} aria-hidden /> {ia ? 'Prefiro colar o texto' : 'Colar o texto'}</button>}
     </section>
   );
 }

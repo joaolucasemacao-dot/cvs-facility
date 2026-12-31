@@ -14,7 +14,7 @@ export function LigarMeta({ demo, ondeChave, copiar }: { demo: boolean; ondeChav
   const mandar = (b: unknown) => cApi<Ligou>('/api/espiao/ligar', { method: 'POST', body: JSON.stringify(b) });
   useEffect(() => { void (async () => {
     let x = await cApi<Situacao>('/api/espiao'); const k = localStorage.getItem(GUARDA);
-    if (!x.ligado && !x.venceu && k) try { x = await mandar({ token: k }); } catch { localStorage.removeItem(GUARDA); } // o servidor grátis esquece quando dorme
+    if (!x.meta && !x.venceu && k) try { x = await mandar({ token: k }); } catch { localStorage.removeItem(GUARDA); } // o servidor grátis esquece quando dorme
     setS(x);
   })().catch(() => undefined); }, []);
   const ligar = async () => {
@@ -28,10 +28,10 @@ export function LigarMeta({ demo, ondeChave, copiar }: { demo: boolean; ondeChav
   if (!s) return null;
   const abrir = (href: string, t: string) => <a href={href} target="_blank" rel="noreferrer">{t}</a>;
   return (
-    <details className={cls('cerebro muse', s.ligado && 'ligado')} open={!!msg || s.venceu || undefined}><summary><span aria-hidden><Ic e="🔎" /></span><span className="grow"><b>Anúncios do Espião (Meta)</b><small>{s.ligado ? 'Buscando sozinho para todos os clientes' : s.venceu ? 'A chave venceu: gere outra' : 'Falta ligar a busca automática. É grátis'}</small></span></summary>
+    <details className={cls('cerebro muse', s.meta && 'ligado')} open={!!msg || s.venceu || undefined}><summary><span aria-hidden><Ic e="🔎" /></span><span className="grow"><b>Anúncios da Europa (opcional)</b><small>{s.meta ? 'Ligado. Entra quando a do Brasil não responde' : s.venceu ? 'A chave venceu: gere outra' : 'A busca oficial da Meta, grátis. Não traz os do Brasil'}</small></span></summary>
       <div className="col" style={{ gap: 12 }}>
-        <p>Com isto, o Espião busca sozinho os anúncios em português que estão no ar em Portugal e no resto da Europa. A Meta não entrega por aqui os que rodam só no Brasil: para esses, o cliente abre a biblioteca com um toque e manda o print.</p>
-        {(!s.ligado || trocar) ? <><ol>
+        <p>É a busca oficial da Meta. Ela só entrega anúncios que chegaram à Europa, por isso serve como reserva da busca do Brasil.</p>
+        {(!s.meta || trocar) ? <><ol>
           <li>{abrir('https://www.facebook.com/ID', 'Confirme a sua identidade na Meta')} com um documento. É a sua conta pessoal do Facebook. Costuma levar de 1 a 3 dias.</li>
           <li>{abrir('https://www.facebook.com/ads/library/api', 'Abra a página da API da Biblioteca de Anúncios')} e aceite os termos.</li>
           <li>{abrir('https://developers.facebook.com/apps/', 'Crie um app na Meta')} com o nome <b>CVS Facility</b>. Se já tem um, use o mesmo.</li>

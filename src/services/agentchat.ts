@@ -12,6 +12,7 @@ import { addDays, fmtDate, toYMD } from '../lib/dates';
 import { money, nowISO, uid } from '../lib/util';
 import { LIMITE_CONVERSA, LIMITE_ENTREGA, enxugar, pedeSoPrompt, pedeTextoPronto, quantasPediu, semMarkdown } from '../lib/limites';
 import { cashBalance, chargesSummary, monthTotals, ym } from './finn';
+import { fraseDoAchado } from './espiao';
 import { fiscalSummary, salesForPeriod } from './hamilton';
 
 const MASTER: Record<AgentId, string> = {
@@ -108,7 +109,7 @@ export function agentBrief(agent: AgentId): string[] {
         vencendo.length ? `${plural(vencendo.length, 'vence', 'vencem')} nos próximos 30 dias: ${vencendo.slice(0, 3).map((x) => x.name).join(', ')}.` : 'Nenhum documento vence nos próximos 30 dias.',
       ];
     }
-    case 'espiao': return ['Eu procuro os anúncios que estão dando certo no seu ramo. Abra a minha tela, escreva o ramo ou mande o print de um anúncio.'];
+    case 'espiao': return [fraseDoAchado() || 'Diga o que você vende e eu procuro os anúncios mais vistos do Brasil. Depois te digo qual vale a pena fazer.'];
     case 'sherlock': {
       const abertas = s.jobs.filter((j) => j.status === 'aberta');
       return [

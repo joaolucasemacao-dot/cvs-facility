@@ -26,7 +26,8 @@ export interface Config {
   // (a cobrança do Muse é da conta da Meta: museEstado.parado guarda quando ela recusou)
   /** "Entrar com o Google": envia pelo Gmail de cada empresa. volta = endereço cadastrado no Google Cloud (um só, no servidor principal) */
   /** chave da Biblioteca de Anúncios da Meta (Espião): uma só, da revenda */
-  espiao?: { token: string; venceu?: boolean };
+  /** token = Biblioteca de Anúncios da Meta (Europa); br = busca de anúncios do Brasil (ScrapeCreators) */
+  espiao?: { token: string; venceu?: boolean; br?: string; brProblema?: '' | 'chave' | 'credito'; brSaldo?: number };
   /** Google Maps (Places API): uma chave só, da revenda */
   mapa?: { key: string };
   google?: { id: string; secret: string; readonly volta: string };
@@ -91,7 +92,7 @@ export function loadConfig(): Config {
     timezone: env('TZ', 'America/Sao_Paulo'),
     demo: env('DEMO') === '1',
   };
-  c.espiao = { token: env('META_BIBLIOTECA_TOKEN') };
+  c.espiao = { token: env('META_BIBLIOTECA_TOKEN'), br: env('ANUNCIOS_BRASIL_KEY') };
   c.mapa = { key: env('GOOGLE_MAPS_KEY') };
   c.google = { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), get volta() { return c.publicUrl ? `${c.publicUrl}/api/google/volta` : ''; } };
   return c;
@@ -126,7 +127,7 @@ export const igWebhook = (c: Config) => ({
 });
 
 /** a Meta recusou por falta de cartão: por 30 minutos a Jesse nem tenta (faz a arte sem imagem nova) e depois tenta de novo sozinha */
-export const museEstado = { parado: 0, link: '' };
+export const museEstado = { parado: 0, link: '', /** já criou uma imagem de verdade */ ok: false };
 export const museParado = () => Date.now() - museEstado.parado < 30 * 60_000;
 
 /** O que está ligado — mostrado ao app em /api/status (nunca os segredos). */
@@ -145,9 +146,9 @@ export function features(c: Config) {
     imagem: Boolean(c.gemini.key || (c.muse?.key && !museParado())),
     audio: Boolean(c.gemini.key), // o servidor transcreve o que o dono fala
     /** a Jesse cria as imagens com o Muse (Meta) */
-    /** o Espião busca sozinho na Biblioteca de Anúncios da Meta */
+    /** o Espião busca anúncios sozinho */
     mapa: Boolean(c.mapa?.key),
-    espiao: Boolean(c.espiao?.token && !c.espiao.venceu),
+    espiao: Boolean((c.espiao?.br && c.espiao.brProblema !== 'chave') || (c.espiao?.token && !c.espiao.venceu)),
     muse: Boolean(c.muse?.key && !museParado()),
   };
 }

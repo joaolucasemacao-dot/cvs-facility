@@ -64,7 +64,7 @@ export function registerImagem(router: Router, { config, fetch, log, db }: Deps)
     const data = d.data?.[0]?.b64_json;
     if (!data) throw new MuseFora('respondeu sem imagem');
     const fmt = d.output_format === 'jpeg' || d.output_format === 'webp' ? d.output_format : 'png';
-    museEstado.parado = 0;
+    museEstado.parado = 0; museEstado.ok = true;
     registrarConsumo(db, 'jesse-imagem', m.modelo, { input_tokens: 0, output_tokens: 1 });
     return { mime: `image/${fmt}`, data };
   }

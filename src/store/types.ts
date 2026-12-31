@@ -299,6 +299,10 @@ export interface Charge {
 export interface Economia { id: ID; /** o achado de onde veio: se cobrar de novo, o app avisa */ chave?: string; titulo: string; valor: number; mensal: boolean; de: 'gastos' | 'fornecedores' /* antiga */; at: string }
 export interface AjustesFerramentas {
   linkGoogle?: string;
+  /** o código da empresa no Google: o Lex busca as avaliações com ele */
+  lugarGoogle?: string;
+  /** avaliações do Google já respondidas (só uma marca, sem o texto) */
+  respondidas?: string[];
   /** a quem já pedimos avaliação (conversa ou nome → quando) */
   pedidos?: Record<string, string>;
   /** o Joe pede a avaliação sozinho depois do horário marcado */

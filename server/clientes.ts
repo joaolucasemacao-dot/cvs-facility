@@ -8,7 +8,7 @@ import { cifrar, decifrar } from './credenciais.ts';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Config } from './config.ts';
+import { museEstado, type Config } from './config.ts';
 import { openDb, type DB } from './db.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 import { readState } from './state.ts';
@@ -111,8 +111,10 @@ export function configDoCliente(principal: Config, l: Linha): Config {
       get key() { return principal.muse?.key ?? ''; }, set key(_v: string) { /* revenda */ },
       base: principal.muse?.base ?? 'https://api.meta.ai/v1', modelo: principal.muse?.modelo ?? 'muse-image-2.0',
     },
+    demo: principal.demo,
     mapa: { get key() { return principal.mapa?.key ?? ''; }, set key(_v: string) { /* revenda */ } },
-    espiao: { get token() { return principal.espiao?.token ?? ''; }, set token(_v: string) { /* revenda */ }, get venceu() { return principal.espiao?.venceu; }, set venceu(v: boolean | undefined) { if (v && principal.espiao) principal.espiao.venceu = true; } },
+    espiao: { get token() { return principal.espiao?.token ?? ''; }, set token(_v: string) { /* revenda */ }, get venceu() { return principal.espiao?.venceu; }, set venceu(v: boolean | undefined) { if (v && principal.espiao) principal.espiao.venceu = true; },
+      get br() { return principal.espiao?.br ?? ''; }, set br(_v: string) { /* revenda */ }, get brProblema() { return principal.espiao?.brProblema ?? ''; }, set brProblema(v: '' | 'chave' | 'credito') { if (principal.espiao) principal.espiao.brProblema = v; }, get brSaldo() { return principal.espiao?.brSaldo; }, set brSaldo(v: number | undefined) { if (principal.espiao) principal.espiao.brSaldo = v; } },
     google: {
       get id() { return principal.google?.id ?? ''; }, set id(_v: string) { /* revenda */ },
       get secret() { return principal.google?.secret ?? ''; }, set secret(_v: string) { /* revenda */ },
@@ -343,7 +345,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   router.add('GET', '/api/clientes', ({ req, res }) => {
     for (const r of db.prepare('SELECT id, nome FROM clientes WHERE usuario IS NULL').all() as { id: string; nome: string }[]) darAcesso(r.id, r.nome); // clientes antigos ganham usuário e senha
     const rows = db.prepare('SELECT * FROM clientes ORDER BY criado_em DESC').all() as unknown as Linha[];
-    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), servidor: medidas(), ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo, venda: dominios.venda(), ondeSite: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/settings#custom-domains` : '', host: process.env.RENDER_EXTERNAL_HOSTNAME || String(req.headers.host ?? ''), ondeChave: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/env` : '' });
+    send(res, 200, { clientes: rows.map((l) => resumo(req, l)), servidor: medidas(), ligacoes: { ia: !!principal.anthropic.key, servidor: !principal.demo, anuncios: !!principal.espiao?.br && !principal.espiao.brProblema, mapa: !!principal.mapa?.key, imagens: !!principal.gemini.key || (!!principal.muse?.key && museEstado.ok && !museEstado.parado), gmail: !!(principal.google?.id && principal.google?.secret) }, ia: !!principal.anthropic.key, publico: !!principal.publicUrl, demo: !!principal.demo, venda: dominios.venda(), ondeSite: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/settings#custom-domains` : '', host: process.env.RENDER_EXTERNAL_HOSTNAME || String(req.headers.host ?? ''), ondeChave: process.env.RENDER_SERVICE_ID ? `https://dashboard.render.com/web/${process.env.RENDER_SERVICE_ID}/env` : '' });
   });
 
   router.add('POST', '/api/clientes', async ({ req, res }) => {
