@@ -9,7 +9,8 @@ import { ConfirmHost, Toasts } from './components/ui';
 import { JanelaOuvido } from './components/JanelaOuvido';
 import { VoicePlayer } from './components/VoicePlayer';
 import { VoiceCenter } from './pages/VoiceCenter';
-import { Home } from './pages/Home';
+import { Home as InicioDoApp, HomeRevenda } from './pages/Home';
+import { ehRevenda } from './services/connector';
 import { Team } from './pages/Team';
 import { Approvals } from './pages/Approvals';
 import { Onboarding } from './pages/Onboarding';
@@ -30,6 +31,7 @@ const ResultadoPage = lazy(() => import('./pages/ferramentas/Resultado').then((m
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
 const ClientesPage = lazy(() => import('./pages/Clientes').then((m) => ({ default: m.ClientesPage })));
+const AjustesRevenda = lazy(() => import('./pages/clientes/Ajustes').then((m) => ({ default: m.AjustesRevenda })));
 const DonoPage = lazy(() => import('./pages/Dono').then((m) => ({ default: m.DonoPage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 const JoePage = lazy(() => import('./pages/agents/Joe').then((m) => ({ default: m.JoePage })));
@@ -40,7 +42,19 @@ const HarveyPage = lazy(() => import('./pages/agents/Harvey').then((m) => ({ def
 const SherlockPage = lazy(() => import('./pages/agents/Sherlock').then((m) => ({ default: m.SherlockPage })));
 const HamiltonPage = lazy(() => import('./pages/agents/Hamilton').then((m) => ({ default: m.HamiltonPage })));
 
+/** na revenda, o início é sempre o painel das empresas; no cliente, o app dele */
+const Home = () => (ehRevenda() ? <ClientesPage /> : <InicioDoApp />);
+
 function Page({ route }: { route: string }) {
+  if (ehRevenda()) switch (route) {
+    case '/': case '/painel': case '/clientes': return <ClientesPage />;
+    case '/nova': return <ClientesPage nova />;
+    case '/divulgar': return <ClientesPage aba="divulgar" />;
+    case '/ligacoes': return <ClientesPage aba="ligacoes" />;
+    case '/ajustes': return <AjustesRevenda />;
+    case '/ajustes-avancados': return <SettingsPage />;
+    case '/meus-agentes': return <HomeRevenda />;
+  }
   if (route.startsWith('/agente/')) {
     if (!temNoPlano(route.split('/')[2] as AgentId)) return <Home />; // o cliente só abre o que contratou
     switch (route.split('/')[2]) {
@@ -96,7 +110,7 @@ export default function App() {
   // painel da revenda aberto no endereço do próprio servidor: #/painel (pede a senha) ou #/painel/<chave> (entra direto)
   const painel = route.match(/^\/painel(?:\/([\w-]{24,128}))?$/);
   if (!ESPACO && painel && (!conectado || painel[1])) return (<><EntrarPainel key={painel[1] ?? 'senha'} chave={painel[1]} /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
-  if (!onboarded) return (<><Onboarding /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
+  if (!onboarded && !ehRevenda()) return (<><Onboarding /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
   return (
     <>
       <Shell route={route} onVoice={() => setVoice(true)}>

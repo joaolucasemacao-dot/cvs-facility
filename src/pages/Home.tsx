@@ -40,7 +40,8 @@ export function Home() {
   return <HomeRevenda />;
 }
 
-function HomeRevenda() {
+/** o app dos agentes da própria revenda (Ajustes, Meus agentes) */
+export function HomeRevenda() {
   const plano = planoCliente();
   const tem = (a: string) => !plano || plano.includes(a as never); // cliente da revenda: só o que ele contratou
   const conversas = useApp((s) => s.conversations);

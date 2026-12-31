@@ -228,7 +228,8 @@ function LigarGoogle({ demo, ondeChave, copiar }: { demo: boolean; ondeChave?: s
   );
 }
 
-export function ClientesPage() {
+export type AbaPainel = 'inicio' | 'divulgar' | 'ligacoes';
+export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel; nova?: boolean }) {
   const [lista, setLista] = useState<Cliente[] | null>(null);
   const [info, setInfo] = useState<{ ia: boolean; publico: boolean; ondeChave?: string; ondeSite?: string; host?: string; venda?: VendaSite; servidor?: Servidor | null } | null>(null);
   const [erro, setErro] = useState('');
@@ -254,6 +255,9 @@ export function ClientesPage() {
   const [editar, setEditar] = useState<Cliente | null>(null);
   const [qr, setQr] = useState<Cliente | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // o botão + do menu abre a janela em qualquer tela do painel
+  useEffect(() => { if (nova) { setNovo(true); window.location.replace('#/'); } }, [nova]);
 
   const carregar = async () => {
     try {
@@ -322,12 +326,12 @@ export function ClientesPage() {
   const gastoTotal = (lista ?? []).reduce((t, c) => t + gastoMes(c) * cotacao(), 0);
   return (
     <div className="page painel-vendas">
-      <header className="pe-topo"><div className="grow"><h1>Suas empresas</h1><p>{lista?.length ? `${ativos.length} ${ativos.length === 1 ? 'ativa' : 'ativas'} · ${brl(gastoTotal)} de custo no mês` : 'Escolha o que cada uma pagou e o acesso sai na hora.'}</p></div><button className="btn primary verde" onClick={() => setNovo(true)}><Plus size={18} /> Nova</button></header>
+      {aba !== 'inicio' ? <header className="pe-topo"><div className="grow"><h1>{aba === 'divulgar' ? 'Divulgar' : 'Suas ligações'}</h1><p>{aba === 'divulgar' ? 'Artes e anúncios para as suas empresas.' : 'Você liga uma vez e vale para todas as empresas.'}</p></div></header> : <header className="pe-topo"><div className="grow"><h1>Suas empresas</h1><p>{lista?.length ? `${ativos.length} ${ativos.length === 1 ? 'ativa' : 'ativas'} · ${brl(gastoTotal)} de custo no mês` : 'Escolha o que cada uma pagou e o acesso sai na hora.'}</p></div><button className="btn primary verde" onClick={() => setNovo(true)}><Plus size={18} /> Nova</button></header>}
       {erro && <div className="banner bad">{erro}</div>}
-      {info && !info.ia && <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />}
-      {lista === null ? <div className="col mt24" style={{ alignItems: 'center', gap: 10 }}><Espera key={String(demora)} id={demora ? 'acordar' : 'clientes'} segundos={demora ? 50 : 3} texto={demora ? 'Acordando o servidor' : 'Abrindo as suas empresas'} />{demora && <p className="small text2" style={{ textAlign: 'center' }}>Isso só acontece na primeira vez do dia.</p>}</div> : !lista.length ? (
+      {info && !info.ia && aba !== 'divulgar' && <LigarInteligencia demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} onLigada={() => void carregar()} />}
+      {lista === null ? <div className="col mt24" style={{ alignItems: 'center', gap: 10 }}><Espera key={String(demora)} id={demora ? 'acordar' : 'clientes'} segundos={demora ? 50 : 3} texto={demora ? 'Acordando o servidor' : 'Abrindo as suas empresas'} />{demora && <p className="small text2" style={{ textAlign: 'center' }}>Isso só acontece na primeira vez do dia.</p>}</div> : aba === 'ligacoes' ? null : !lista.length ? (
         !erro && <Empty icon={<Users size={24} />} title="Nenhuma empresa ainda" text="Crie a primeira: escolha o que ela pagou e o link sai na hora." action={<button className="btn primary verde" onClick={() => setNovo(true)}>Criar empresa</button>} />
-      ) : <>
+      ) : aba === 'divulgar' ? (ativos.length ? <Divulgar demo={demo} lista={lista} onMudou={() => void carregar()} /> : <p className="fe-nota">Ligue uma empresa para divulgar.</p>) : <>
         <EsperandoVoce lista={lista} onAbrir={(id, acao) => { const c = lista.find((x) => x.id === id)!; if (acao === 'creditos') { setUsMais('5'); setMais(c); } else if (acao === 'dominio') setDominio(id); else setFicha(id); }} />
         {info && <SaudeServidor s={info.servidor} ia={info.ia} lista={ativos} viagem={viagem} />}
         <section aria-label="Empresas"><h2 className="fe-titulo">Empresas</h2>
@@ -335,12 +339,11 @@ export function ClientesPage() {
           <div className="ce-lista">{mostradas.map((c) => <CartaoEmpresa key={c.id} c={c} onAbrir={() => setFicha(c.id)} onLigar={(v) => void ligar(c, v)} />)}</div>
           {!mostradas.length && <p className="fe-nota">Nenhuma empresa com esse nome.</p>}
         </section>
-        <Divulgar demo={demo} lista={lista} onMudou={() => void carregar()} />
       </>}
       {aberta && !resumo && !carr && !editar && !mais && !qr && !dominio && <FichaEmpresa c={aberta} gasto={brl(gastoMes(aberta) * cotacao())} zap={zap(aberta)} onClose={() => setFicha('')} on={{ creditos: () => { if (!aberta.saldo) return abrirEdicao(aberta); setUsMais('5'); setMais(aberta); }, carrossel: () => setCarr(aberta), editar: () => abrirEdicao(aberta), resumo: () => setResumo(aberta), acesso: () => setQr(aberta), dominio: () => setDominio(aberta.id), ligar: (v) => void ligar(aberta, v) }} />}
       {comDominio?.site?.dominio && info && <Andamento key={comDominio.id} c={comDominio} onde={info.ondeSite ?? ''} host={info.host ?? ''} copiar={(t, ok) => void copiar(t, ok)} onMudou={carregar} onClose={() => setDominio('')} />}
 
-      {info && <section className="col mt24" style={{ gap: 12 }}><h2 className="fe-titulo">Suas ligações</h2>
+      {info && aba === 'ligacoes' && <section className="col" style={{ gap: 12 }}>
         {demo && <details className="pv-aviso"><summary>Este é o servidor de demonstração (grátis)</summary><p>Os links abrem e instalam de verdade. Quando ninguém usa, ele dorme: a primeira abertura pode levar cerca de um minuto, as conversas são apagadas e uma empresa desativada só volta a ficar bloqueada quando você abre este painel. Para clientes de verdade, use o plano pago do Render.</p></details>}
         {!info.publico && <div className="banner">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático.</div>}
         {info.venda && <VenderEndereco key={info.venda.pix + info.venda.preco} venda={info.venda} demo={demo} onMudou={carregar} />}

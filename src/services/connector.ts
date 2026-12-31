@@ -1,5 +1,5 @@
 import { ESPACO } from '../lib/espaco';
-import { definirPlano } from '../agents/registry';
+import { definirPlano, planoCliente } from '../agents/registry';
 // Conversa do app com o CVS Connector (o servidor da empresa).
 import { getApp } from '../store/store';
 import type { ConnectorInfo } from '../store/types';
@@ -14,6 +14,14 @@ export function connectorConf(): ConnectorConf | null {
   const c = getApp().integrations.connector;
   if (!c || c.status !== 'conectado' || !c.fields.url || !c.fields.token) return null;
   return { url: cleanUrl(c.fields.url), token: c.fields.token };
+}
+
+/** quem está no endereço do próprio servidor, com a senha do painel, é a revenda: o app dela é o painel das empresas, não o app dos agentes */
+export function ehRevenda(): boolean {
+  const c = connectorConf(), aqui = cleanUrl((window.location.origin + window.location.pathname).replace(/index\.html$/, ''));
+  if (!c || ESPACO || planoCliente() || cleanUrl(c.url) !== aqui) return false;
+  const eu = getApp().integrations.connector.info?.eu;
+  return !eu || eu.papel === 'dono';
 }
 
 export function connectorFeatures(): ConnectorInfo['features'] | null {

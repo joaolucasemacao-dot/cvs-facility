@@ -1239,3 +1239,7 @@ h1,h2,h3{letter-spacing:-.015em}
 .bottom-nav .fab{background:#0f1b2d;box-shadow:0 4px 12px #0f1b2d2e}
 .cr-mini .wa-medidor span,.cr-cartao .wa-medidor span{background:var(--verde)}.wa-escolha>span svg,.fe-opcao svg,.pr-ic svg{flex:none}.wa-escolha>span{flex:none}
 .missoes-topo .pilha,.sidebar .nav-item svg{flex:none}.wa-emo svg{display:block}
+/* menu e ajustes do painel da revenda */
+.bottom-nav a.fab{display:inline-flex;align-items:center;justify-content:center;color:#fff;border-radius:50%}.bottom-nav a.fab svg{width:26px;height:26px}
+.aj-lista{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}.aj-linha{display:flex;align-items:center;gap:14px;width:100%;min-height:66px;padding:12px 16px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;text-decoration:none;cursor:pointer}.aj-linha:first-child{border-top:0}.aj-linha>svg{flex:none;color:#5b6675}.aj-linha>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.aj-linha b{font-size:16px;font-weight:600}.aj-linha small{font-size:13.5px;color:var(--text-2,#5b6675)}
+@media(max-width:920px){.pe-topo>.btn{display:none}}

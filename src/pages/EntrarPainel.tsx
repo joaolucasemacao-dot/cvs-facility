@@ -21,7 +21,7 @@ export function EntrarPainel({ chave }: { chave?: string }) {
       const s = useApp.getState();
       s.setIntegration('connector', { status: 'conectado', fields: { url: base(), token: token.trim() }, connectedAt: nowISO(), lastError: undefined, ...(r.info ? { info: r.info } : {}) });
       s.setSettings({ onboarded: true });
-      window.location.hash = '#/clientes';
+      window.location.hash = '#/';
       void onConnectorConnected();
     } else toast.err(/inválido/i.test(r.message) ? 'Senha do painel incorreta.' : r.message);
     setBusy(false);

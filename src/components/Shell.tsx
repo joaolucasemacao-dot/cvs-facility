@@ -1,9 +1,10 @@
 import { Ic } from './Ic';
 import type { ReactNode } from 'react';
-import { Home, Inbox, Search, Zap, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
+import { Building2, Megaphone, Plus, Wallet, Home, Inbox, Search, Zap, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
 import { AGENTS, agentList, ferramentasLigadas, planoCliente, type AgentId, temNoPlano } from '../agents/registry';
 import { syncNow, useSync } from '../services/sync';
 import { setVoz, useVozConfig } from '../lib/voz';
+import { ehRevenda } from '../services/connector';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
 import { cls } from '../lib/util';
@@ -20,6 +21,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
   const pedido = route.startsWith('/agente/') ? (route.split('/')[2] as AgentId) : null;
   const agentRoute = pedido && AGENTS[pedido] && temNoPlano(pedido) ? pedido : null; // agente fora do plano (ou que não existe): vale o início
 
+  const revenda = ehRevenda();
   const atalho = ferramentasLigadas()[0];
   const navItem = (href: string, label: string, icon: ReactNode, extra?: ReactNode) => (
     <a key={href} href={`#${href}`} className={cls('nav-item', (route === href || (href !== '/' && route.startsWith(href))) && 'active')}>
@@ -36,6 +38,16 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           <Logo altura={78} />
           <div className="brand-sub">{company.tradeName || company.name || 'Sua empresa no automático'}</div>
         </div>
+        {revenda ? <>
+          {navItem('/', 'Suas empresas', <Building2 size={18} />)}
+          {navItem('/divulgar', 'Divulgar', <Megaphone size={18} />)}
+          {navItem('/ligacoes', 'Ligações', <Plug size={18} />)}
+          {navItem('/dono', 'Custos e lucro', <Wallet size={18} />)}
+          {navItem('/meus-agentes', 'Meus agentes', <Users size={18} />)}
+          {navItem('/manual', 'Manual', <BookOpen size={18} />)}
+          {navItem('/ajustes', 'Ajustes', <Settings size={18} />)}
+          <div className="sidebar-foot"><a className="btn primary verde block" href="#/nova"><Plus size={18} /> Nova empresa</a></div>
+        </> : <>
         {navItem('/', 'Início', <Home size={18} />)}
         {ferramentasLigadas().map((f) => navItem(f.rota, f.nome, <span className="emo" aria-hidden><Ic e={f.emoji} /></span>))}
         {!planoCliente() && navItem('/aprovacoes', 'Aprovações', <Inbox size={18} />, pending ? <span className="count">{pending}</span> : null)}
@@ -66,6 +78,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           <MuteToggle />
           <SyncBadge />
         </div>
+        </>}
       </aside>
 
       <main className="main">
@@ -75,14 +88,20 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
           </a>
           <div className="row" style={{ gap: 2 }}>
             <RaioCreditos />
-            <MuteIcon />
-            <a href="#/ajustes" className="icon-btn plain" aria-label="Ajustes"><Settings size={20} /></a>
+            {!(revenda && !agentRoute) && <MuteIcon />}
+            {!revenda && <a href="#/ajustes" className="icon-btn plain" aria-label="Ajustes"><Settings size={20} /></a>}
           </div>
         </div>
         {children}
       </main>
 
-      <nav className="bottom-nav">
+      {revenda ? <nav className="bottom-nav" aria-label="Menu do painel">
+        <a href="#/" className={cls(['/', '/clientes', '/painel', '/nova'].includes(route) && 'active')}><Building2 size={21} />Empresas</a>
+        <a href="#/divulgar" className={cls(route === '/divulgar' && 'active')}><Megaphone size={21} />Divulgar</a>
+        <a href="#/nova" className="fab" aria-label="Nova empresa"><Plus size={26} /></a>
+        <a href="#/ligacoes" className={cls(route === '/ligacoes' && 'active')}><Plug size={21} />Ligações</a>
+        <a href="#/ajustes" className={cls(route.startsWith('/ajustes') && 'active')}><Settings size={21} />Ajustes</a>
+      </nav> : <nav className="bottom-nav">
         <a href="#/" className={cls(route === '/' && 'active')}><Home size={21} />Início</a>
         {planoCliente()?.length === 1
           ? <a href={`#/agente/${planoCliente()![0]}`} className={cls(!!agentRoute && 'active')}><Users size={21} />{AGENTS[planoCliente()![0]].name}</a>
@@ -94,7 +113,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
             : <a href="#/ajustes" className={cls(route === '/ajustes' && 'active')}><Settings size={21} />Ajustes</a>
           : <a href="#/aprovacoes" className={cls(route === '/aprovacoes' && 'active')}><Inbox size={21} />Aprovar{pending ? <span className="badge-dot" /> : null}</a>}
         <a href="#/integracoes" className={cls(route === '/integracoes' && 'active')}><Plug size={21} />Conectar</a>
-      </nav>
+      </nav>}
     </div>
   );
 }

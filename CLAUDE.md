@@ -13,6 +13,7 @@
 - Prospecção acha empresas no mapa aberto e no cadastro aberto do CNPJ (`noCadastro`, só ativas e sem MEI). O e-mail vem sempre do site da própria empresa, nunca de lista.
 - Cibersegurança: site dos outros recebe só a verificação do que é público. `/admin`, `/.env` e parecidos só depois da prova de dono (código no site). Só leitura, nunca explora falha, nunca guarda nem mostra o segredo achado.
 - Desativar uma empresa no painel para tudo: app, API, Joe, IA e site.
+- Quem entra pelo painel (`ehRevenda()`) tem app próprio: Início = Suas empresas, com menu Empresas, Divulgar, +, Ligações e Ajustes. O app dos agentes fica só em Ajustes › Meus agentes. Nunca misturar com a tela do cliente.
 - Envio da prospecção: "Entrar com o Google" (`server/google.ts`, só a permissão de enviar) e um botão que aprova e envia todas. Ver uma por uma é opcional. A senha de app (SMTP) é o segundo caminho, porque servidor grátis bloqueia.
 - Prospecção: só e-mails publicados pela própria empresa ou uma lista de quem já conhece o cliente. Toda mensagem leva identificação e a saída ("sair"). Limite de 40 por dia. O e-mail é detalhado e profissional, montado com o que a empresa contou no começo (`src/lib/prospeccao.ts`).
 - Ferramentas do cliente (`src/lib/ferramentas.ts`): a revenda escolhe em Clientes. Tela nova só abre com `temFerramenta()`. Tudo funciona sem IA e melhora com ela.
