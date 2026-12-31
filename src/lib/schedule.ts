@@ -3,7 +3,7 @@
 import type { CalendarEvent, Company } from '../store/types';
 import { addDays, fmtDate, fromLocalISO, fromYMD, toLocalISO, toYMD } from './dates.ts';
 
-type Hours = Pick<Company, 'openHour' | 'closeHour' | 'workDays'>;
+type Hours = Pick<Company, 'openHour' | 'closeHour' | 'workDays' | 'intervaloMin' | 'pausaDe' | 'pausaAte'>;
 
 export const toMinutes = (s: string) => {
   const [h, m] = s.split(':').map(Number);
@@ -17,9 +17,11 @@ export function freeSlots(company: Hours, events: CalendarEvent[], ymd: string, 
   if (Number.isNaN(day.getTime()) || !company.workDays.includes(day.getDay())) return [];
   const open = toMinutes(company.openHour || '08:00');
   const close = toMinutes(company.closeHour || '18:00');
+  const folga = Math.min(120, Math.max(0, company.intervaloMin || 0));
   const busy = events
     .filter((e) => e.status !== 'cancelado' && e.start.slice(0, 10) === ymd)
-    .map((e) => [toMinutes(e.start.slice(11, 16)), toMinutes(e.start.slice(11, 16)) + e.durationMin] as const);
+    .map((e) => [toMinutes(e.start.slice(11, 16)) - folga, toMinutes(e.start.slice(11, 16)) + e.durationMin + folga] as [number, number]);
+  if (company.pausaDe && company.pausaAte && company.pausaAte > company.pausaDe) busy.push([toMinutes(company.pausaDe), toMinutes(company.pausaAte)]);
   const slots: string[] = [];
   for (let t = open; t + durationMin <= close; t += 30) {
     const startDate = fromLocalISO(`${ymd}T${fromMinutes(t)}`);
@@ -48,20 +50,34 @@ export function checkBooking(company: Hours, events: CalendarEvent[], date: stri
   }
   const outOfHours = toMinutes(time) < toMinutes(company.openHour) || toMinutes(time) + durationMin > toMinutes(company.closeHour);
   const closedDay = !company.workDays.includes(fromYMD(date).getDay());
+  const naPausa = !!company.pausaDe && !!company.pausaAte && toMinutes(time) < toMinutes(company.pausaAte) && toMinutes(time) + durationMin > toMinutes(company.pausaDe);
   const reason = start < now
     ? 'Esse horário já passou.'
     : closedDay
       ? 'A empresa não atende nesse dia da semana.'
+      : naPausa ? `É a pausa da empresa (${company.pausaDe}–${company.pausaAte}).`
       : outOfHours
         ? `Fora do horário de atendimento (${company.openHour}–${company.closeHour}).`
         : 'Já existe um compromisso nesse horário.';
   return { ok: false, reason, alternatives };
 }
 
-export interface DiaLivre { data: string; dia: string; aberto: boolean; horarios_livres: string[] }
+/** os horários que mais ajudam a empresa: colados aos que já existem, para não deixar buraco. Dia vazio: um de manhã e um à tarde. */
+export function melhoresHorarios(company: Hours, events: CalendarEvent[], ymd: string, livres: string[], durationMin: number): string[] {
+  if (livres.length < 3) return livres;
+  const folga = Math.max(0, company.intervaloMin || 0), dia = events.filter((e) => e.status !== 'cancelado' && e.start.slice(0, 10) === ymd).map((e) => { const a = toMinutes(e.start.slice(11, 16)); return [a, a + e.durationMin] as const; });
+  const buraco = (h: string) => { const t = toMinutes(h); return Math.min(...dia.map(([a, b]) => (t >= b ? t - b - folga : a - folga - t - durationMin))); };
+  if (dia.length) return livres.map((h) => [h, buraco(h)] as const).filter(([, b]) => b < 60).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([h]) => h).sort();
+  return [livres.find((h) => h >= '09:00' && h < '12:00'), livres.find((h) => h >= '14:00')].filter((h): h is string => !!h);
+}
+
+export interface DiaLivre { data: string; dia: string; aberto: boolean; horarios_livres: string[]; /** ofereça estes primeiro */ melhores?: string[] }
 /** Agenda de vários dias seguidos: o atendente enxerga a semana inteira e consegue oferecer "outro dia" de verdade. */
 export function agendaDeDias(company: Hours, events: CalendarEvent[], inicio: string, dias: number, durationMin = 60, now = new Date()): { dias: DiaLivre[]; proximos_com_vaga: DiaLivre[] } {
-  const um = (d: string): DiaLivre => ({ data: d, dia: fmtDate(d, { weekday: true }), aberto: company.workDays.includes(fromYMD(d).getDay()), horarios_livres: freeSlots(company, events, d, durationMin, now) });
+  const um = (d: string): DiaLivre => {
+    const livres = freeSlots(company, events, d, durationMin, now), m = melhoresHorarios(company, events, d, livres, durationMin);
+    return { data: d, dia: fmtDate(d, { weekday: true }), aberto: company.workDays.includes(fromYMD(d).getDay()), horarios_livres: livres, ...(m.length && m.length < livres.length ? { melhores: m } : {}) };
+  };
   const total = Math.min(10, Math.max(1, Math.round(dias) || 1));
   const lista = Array.from({ length: total }, (_, k) => um(toYMD(addDays(fromYMD(inicio), k))));
   const prox: DiaLivre[] = [];

@@ -359,6 +359,8 @@ export function registerConexao(router: Router, deps: Deps, salvarChaves: (pares
     /** Chegou aviso assinado com outra chave: a chave secreta guardada está errada (ou não é do mesmo app). */
     chaveErrada: () => alertar('segredo', 'A chave secreta não confere', 'As mensagens estão chegando, mas a chave secreta guardada é de outro app da Meta. Conecte de novo com a chave certa.'),
     alertar, erroDeEnvio, cautela, registrarEnvio, statusDeEnvio, avisoDaMeta, situacao,
+    /** a conta do WhatsApp (WABA), onde ficam os modelos */
+    conta: () => ler('waba'),
     recebeu: () => por('recebida', new Date().toISOString()),
     respondeu: () => por('respondida', new Date().toISOString()),
     /** Uma vez por dia: avisa se o token está para vencer. */

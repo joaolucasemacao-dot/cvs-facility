@@ -1,5 +1,7 @@
 // WhatsApp Business (API oficial da Meta): recebe mensagens por webhook e responde pelo servidor.
 // Assim o Joe atende mesmo com o app fechado.
+import { registerModelos } from './wamodelos.ts';
+import type { ModeloId } from '../src/lib/rotinaJoe.ts';
 import { createHmac } from 'node:crypto';
 import { AVISO_SEM_AUDIO, transcrever } from './transcricao.ts';
 import type { Conversation } from '../src/store/types';
@@ -93,6 +95,7 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
   // mensagens que chegaram antes de o app mandar os dados da empresa: ficam guardadas e são atendidas depois
   db.exec('CREATE TABLE IF NOT EXISTS wa_fila (wamid TEXT PRIMARY KEY, dados TEXT NOT NULL, at TEXT NOT NULL)');
   const conexao = registerConexao(router, deps, salvarChaves);
+  let ouvinte: (convId: string, texto: string) => void = () => undefined;
   const pronto = () => !!(config.whatsapp.token && config.whatsapp.phoneId);
   const auth = () => ({ Authorization: `Bearer ${config.whatsapp.token}` });
 
@@ -122,6 +125,10 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
     }
     return r;
   }
+
+  const modelos = registerModelos(router, deps, conexao.conta, pronto);
+  /** mensagem que segue um modelo aprovado: a única que a Meta entrega depois de 24 horas de silêncio */
+  const enviarModelo = (c: Destino, id: ModeloId, campos: string[]) => postMessage(c, { type: 'template', template: { name: id, language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: campos.map((text) => ({ type: 'text', text })) }] } });
 
   /** Marca como lida e mostra "digitando…" para o cliente enquanto o Joe pensa. É só um capricho: se falhar, segue. */
   function digitando(conv: Conversation) {
@@ -238,6 +245,7 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
     });
     if (!st) return null;
     const id = convId as string | null;
+    if (id && !parar) try { ouvinte(id, m.text); } catch (e) { log('erro', (e as Error).message); }
     if (parar && id) {
       const conv = findConversation(readState(db).data ?? {}, id);
       if (conv?.autopilot) void (async () => {
@@ -371,5 +379,5 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
     send(res, 200, { ok: true, numero: data.display_phone_number, nome: data.verified_name });
   });
 
-  return { ingest, receber, respond: atendimento.respond, sendImage, esvaziarFila, conexao };
+  return { ingest, receber, respond: atendimento.respond, sendImage, esvaziarFila, conexao, modelos, enviarModelo, aoReceber: (fn: typeof ouvinte) => { ouvinte = fn; } };
 }

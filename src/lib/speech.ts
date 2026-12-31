@@ -36,6 +36,17 @@ const servidorOuve = () => !!connectorFeatures()?.audio;
 /** Existe algum jeito de transformar a fala em texto neste aparelho? (se não, o app oferece escrever ou o 🎤 do teclado) */
 export const falaServe = () => !!hostDictation() || (canRecord && (servidorOuve() || ditadoServe() || podeOuvir()));
 export const FALE_PELO_TECLADO = 'Toque no campo de texto e use o 🎤 do teclado do celular para falar.';
+/** o que é falado num som que já existe (vídeo de um anúncio). Vazio se não deu para entender. */
+export async function ouvirSom(pcm: Float32Array): Promise<string> {
+  if (!pcm.length) return '';
+  if (servidorOuve()) return noServidor(pcm);
+  if (!podeOuvir()) return '';
+  const partes: Float32Array[] = [], c = new Cortador((x) => partes.push(x)), out: string[] = [];
+  for (let i = 0; i < pcm.length; i += 1600) c.receber(pcm.slice(i, i + 1600));
+  c.cortar();
+  for (const x of partes.slice(0, 4)) out.push(await entenderPedaco(x));
+  return out.join(' ').trim();
+}
 /** Chame ao abrir uma tela de voz: se este navegador não tem ditado, já baixa o que falta. No celular espera a pessoa terminar de falar, para não pesar. */
 export function prepararFala() { if (!CELULAR && !hostDictation() && !ditadoServe() && !servidorOuve()) prepararOuvido(); }
 

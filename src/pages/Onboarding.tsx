@@ -34,7 +34,7 @@ const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** o que cada um faz, em meia frase, para as boas-vindas de quem contratou mais de um */
 const FAZ: Record<AgentId, string> = {
   joe: 'atende o seu WhatsApp dia e noite.', mac: 'cria as artes e os posts do Instagram.', hamilton: 'emite as notas fiscais.', finn: 'cuida das contas e do dinheiro.',
-  op: 'organiza a agenda e as tarefas.', harvey: 'escreve e confere contratos.', sherlock: 'ajuda a contratar pessoas.',
+  op: 'organiza a agenda e as tarefas.', harvey: 'escreve e confere contratos.', sherlock: 'ajuda a contratar pessoas.', espiao: 'descobre os anúncios que dão certo no seu ramo.',
 };
 
 export function Onboarding() {

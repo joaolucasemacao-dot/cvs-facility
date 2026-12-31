@@ -8,7 +8,7 @@ export type Nomes = Partial<Record<string, NomeAgente>>;
 
 export const NOMES_PADRAO: Record<string, NomeAgente> = {
   hamilton: { nome: 'Hamilton', genero: 'o' }, joe: { nome: 'Joe', genero: 'o' }, mac: { nome: 'Jesse', genero: 'a' }, finn: { nome: 'Milton', genero: 'o' },
-  op: { nome: 'Lex', genero: 'a' }, harvey: { nome: 'Harvey', genero: 'o' }, sherlock: { nome: 'Sherlock', genero: 'o' },
+  op: { nome: 'Lex', genero: 'a' }, harvey: { nome: 'Harvey', genero: 'o' }, sherlock: { nome: 'Sherlock', genero: 'o' }, espiao: { nome: 'Espião', genero: 'o' },
 };
 
 /** "  ana  paula " → "Ana Paula" (só letras, espaço, ponto e hífen; até 24). Vazio se não servir. */

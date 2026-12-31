@@ -31,6 +31,7 @@ function useAgentMetrics(): Record<AgentId, string> {
     finn: plural(`${s.charges.filter((c) => c.status !== 'paga' && c.due < today).length} cobrança(s) atrasada(s)`),
     op: plural(`${s.events.filter((e) => e.status === 'confirmado' && e.start.slice(0, 10) >= today && e.start.slice(0, 10) <= week).length} compromisso(s) em 7 dias`),
     harvey: plural(`${s.documents.length} documento(s) no cofre`),
+    espiao: 'Anúncios do seu ramo',
     sherlock: plural(`${s.jobs.filter((j) => j.status === 'aberta').length} vaga(s) aberta(s) · ${s.employees.filter((e) => e.active).length} na equipe`),
   };
 }

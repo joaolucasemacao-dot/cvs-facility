@@ -189,7 +189,7 @@ export function CanaisDoJoe() {
       {!planoCliente() && linha(canais.instagramDm, (v) => set({ instagramDm: v }), 'Direct do Instagram', 'Responde as mensagens do Direct do mesmo jeito que no WhatsApp (inclusive com fotos).', !!f?.instagramDm, 'instagram')}
       {!planoCliente() && linha(canais.comentarios, (v) => set({ comentarios: v }), 'Comentários dos posts', 'Responde em público, curto e simpático. Ignora spam e avisa você se for reclamação.', !!f?.instagramDm, 'instagram')}
       {!planoCliente() && linha(canais.respostaPrivada, (v) => set({ respostaPrivada: v }), 'Chamar no Direct quem pergunta preço', 'Quem comenta "quanto custa?" recebe a resposta no Direct (a Meta permite uma mensagem por comentário, até 7 dias).', !!f?.instagramDm, 'instagram')}
-      {linha(canais.retomar !== false, (v) => set({ retomar: v }), 'Retomar quem parou de responder', n('Se o cliente some no meio da conversa, o Joe manda UMA mensagem gentil algumas horas depois (só em horário comercial).'), !!f?.whatsapp, 'whatsapp', false)}
+      {linha(canais.retomar !== false, (v) => set({ retomar: v }), 'Retomar quem parou de responder', n('Se o cliente some no meio da conversa, o Joe volta a falar com ele. Quantas vezes, você escolhe na aba Sozinho.'), !!f?.whatsapp, 'whatsapp', false)}
       <p className="xsmall muted">{n("Em cada conversa você ainda pode desligar o \"Joe responde sozinho\" e assumir.")}</p>
     </div>
   );

@@ -1,5 +1,7 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { LigarMapa } from './clientes/LigarMapa';
+import { LigarMeta } from './clientes/LigarMeta';
 import { Ic } from '../components/Ic';
 import { copiarTexto } from '../lib/copiar';
 import { CarrosselDe, Divulgar, EditarResumo, EscolherFerramentas, type PerfilResumo } from './clientes/Divulgar';
@@ -35,7 +37,7 @@ const nomeDe = (c: Pick<Cliente, 'agentes'>) => nomesCom(AGENT_ORDER.filter((a) 
 const conta = (c: Cliente) => [c.agentes.includes('joe') && 'WhatsApp', c.agentes.includes('mac') && 'Instagram'].filter(Boolean).join(' e ');
 const mensagem = (c: Cliente) => `Olá! O seu aplicativo com ${nomesCom(AGENT_ORDER.filter((a) => c.agentes.includes(a)))} está pronto.\n\n1) Abra este link no celular:\n${c.instalar}\n\n2) Toque em "Instalar" (no iPhone: abra no Safari › Compartilhar › Adicionar à Tela de Início).\n\n3) Abra o app instalado e entre com:\nUsuário: ${c.usuario}\nSenha: ${c.senha}\n\n4) Conte por áudio como a sua empresa funciona${conta(c) ? ` e conecte o seu ${conta(c)}` : ''}. O app mostra o caminho.`;
 /** o que cada agente faz, em poucas palavras, para escolher rápido */
-const FAZ: Record<AgentId, string> = { joe: 'Atende e vende no WhatsApp', mac: 'Cria artes e posts', hamilton: 'Emite notas fiscais', finn: 'Cuida do dinheiro', op: 'Agenda e tarefas', harvey: 'Contratos', sherlock: 'Contratação e equipe' };
+const FAZ: Record<AgentId, string> = { joe: 'Atende e vende no WhatsApp', mac: 'Cria artes e posts', hamilton: 'Emite notas fiscais', finn: 'Cuida do dinheiro', op: 'Agenda e tarefas', harvey: 'Contratos', sherlock: 'Contratação e equipe', espiao: 'Mostra os anúncios que dão certo' };
 const COMBOS: { nome: string; agentes: AgentId[] }[] = [{ nome: nm('Só o Joe'), agentes: ['joe'] }, { nome: nm('Joe + Jesse'), agentes: ['joe', 'mac'] }, { nome: 'Todos', agentes: [...AGENT_ORDER] }];
 const sugerir = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20);
 // servidor de demonstração (plano grátis) esquece tudo quando dorme: este aparelho lembra e devolve
@@ -348,6 +350,8 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
         {!info.publico && <div className="banner">O servidor não sabe o próprio endereço público (PUBLIC_URL). No Render isso é automático.</div>}
         {info.venda && <VenderEndereco key={info.venda.pix + info.venda.preco} venda={info.venda} demo={demo} onMudou={carregar} />}
         <LigarGoogle demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
+        <LigarMapa demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
+        <LigarMeta demo={demo} ondeChave={info.ondeChave} copiar={(t, ok) => void copiar(t, ok)} />
         <LigarMuse onLigado={() => void refreshConnector().catch(() => undefined)} />
       </section>}
       {resumo && <EditarResumo c={resumo} onClose={() => setResumo(null)} onSalvo={() => { setResumo(null); void carregar(); }} />}

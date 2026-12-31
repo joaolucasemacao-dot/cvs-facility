@@ -16,7 +16,7 @@ import type { Fetch } from './app.ts';
 import { criarDominios } from './dominios.ts';
 import { FERRAMENTA_IDS, POSICAO_NO_SELO, FERRAMENTAS_ANTES, lerFerramentas } from '../src/lib/ferramentas.ts';
 
-export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'] as const;
+export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'espiao'] as const;
 const ID = /^[a-z0-9]{8,32}$/;
 
 interface Linha { id: string; nome: string; agentes: string; versao: number; ativo: number; criado_em: string; usuario: string | null; senha_hash: string | null; senha_cifrada: string | null; limite_reais: number | null; cotacao: number | null; alerta: string | null; telefone: string | null; custo_us: number | null; margem: number | null; extra_us: number | null; extra_mes: string | null; pedido: string | null; revivido: number | null; ferramentas: string | null; perfil: string | null }
@@ -111,6 +111,8 @@ export function configDoCliente(principal: Config, l: Linha): Config {
       get key() { return principal.muse?.key ?? ''; }, set key(_v: string) { /* revenda */ },
       base: principal.muse?.base ?? 'https://api.meta.ai/v1', modelo: principal.muse?.modelo ?? 'muse-image-2.0',
     },
+    mapa: { get key() { return principal.mapa?.key ?? ''; }, set key(_v: string) { /* revenda */ } },
+    espiao: { get token() { return principal.espiao?.token ?? ''; }, set token(_v: string) { /* revenda */ }, get venceu() { return principal.espiao?.venceu; }, set venceu(v: boolean | undefined) { if (v && principal.espiao) principal.espiao.venceu = true; } },
     google: {
       get id() { return principal.google?.id ?? ''; }, set id(_v: string) { /* revenda */ },
       get secret() { return principal.google?.secret ?? ''; }, set secret(_v: string) { /* revenda */ },
@@ -138,6 +140,8 @@ function saudeDe(db: DB): Saude {
 /** Qual agente uma rota usa (para bloquear o que não está no plano do cliente). */
 export function agenteDaRota(path: string, agenteIa: string): string | null {
   if (path.startsWith('/api/nfse')) return 'hamilton';
+  if (/^\/api\/espiao(\/|$)/.test(path)) return 'espiao';
+  if (/^\/api\/mapa(\/|$)/.test(path)) return 'joe';
   if (path.startsWith('/api/instagram/agendar') || path.startsWith('/api/instagram/agendados') || path.startsWith('/api/imagem')) return 'mac';
   if (path.startsWith('/api/ai/') && (AGENTES as readonly string[]).includes(agenteIa)) return agenteIa;
   return null;
@@ -300,7 +304,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   if (principal.demo) {
     const fixo = (k: string) => createHmac('sha256', principal.token).update(`demo|${k}`).digest();
     const senhaFixa = (k: string) => [...fixo(`senha|${k}`).subarray(0, 8)].map((b, i) => (i === 4 ? '-' : '') + ALFA[b % ALFA.length]).join('');
-    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']]] as [string, string, string[]][]) { const id = fixo(k).toString('hex').slice(0, 12); if (inserir(id, nome, ag, k, senhaFixa(k), 1, 0, [...FERRAMENTA_IDS])) db.prepare('UPDATE clientes SET custo_us = 20, margem = ? WHERE id = ?').run(MARGEM_PADRAO, id); }
+    for (const [k, nome, ag] of [['joe', 'Exemplo só Joe', ['joe']], ['joejesse', 'Exemplo Joe e Jesse', ['joe', 'mac']], ['espiao', 'Exemplo com o Espião', ['joe', 'mac', 'espiao']]] as [string, string, string[]][]) { const id = fixo(k).toString('hex').slice(0, 12); if (inserir(id, nome, ag, k, senhaFixa(k), 1, 0, [...FERRAMENTA_IDS])) db.prepare('UPDATE clientes SET custo_us = 20, margem = ? WHERE id = ?').run(MARGEM_PADRAO, id); }
     // o painel guarda no aparelho da revenda o que foi criado e devolve aqui quando o servidor acorda vazio
     router.add('POST', '/api/clientes/restaurar', async ({ req, res }) => {
       const b = await readJson<{ clientes?: { id?: string; nome?: string; agentes?: unknown; usuario?: string; senha?: string; versao?: number; ativo?: boolean; telefone?: string; custoUS?: number; margem?: number; extraUS?: number; extraMes?: string; ferramentas?: unknown; perfil?: unknown; site?: { slug?: unknown; dominio?: unknown } }[]; venda?: Record<string, never> }>(req);

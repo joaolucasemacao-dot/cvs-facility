@@ -93,7 +93,7 @@ function AudioPlayer({ audioKey }: { audioKey?: string }) {
 /** Painel de treinamento por áudio de um agente. */
 export function AudioTrainer({ agent }: { agent: AgentId }) {
   const a = AGENTS[agent];
-  const items = useApp((s) => s.training[agent]);
+  const items = useApp((s) => s.training[agent]) ?? [];
   useHost((h) => h.dictation);
   const art = artigo(agent);
   const { addTraining, updateTraining, removeTraining, log } = useApp.getState();

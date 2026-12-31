@@ -85,7 +85,7 @@ function contextoDaCasa(agent: AgentId): string {
 
 /** Instruções gravadas pelo dono (áudios transcritos) — têm prioridade sobre o comportamento padrão. */
 export function trainingContext(agent: AgentId): string {
-  return trainingContextOf(getApp().training[agent]);
+  return trainingContextOf(getApp().training[agent] ?? []);
 }
 
 export function buildSystem(agent: AgentId, master: string, extra = ''): BetaTextBlockParam[] {

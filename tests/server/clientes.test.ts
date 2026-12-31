@@ -211,7 +211,7 @@ test('demonstração: exemplos com link e senha que não mudam, e o painel recri
   const b = await abrir(); // disco novo, como no plano grátis depois de dormir
   try {
     const zerado = await (await b.api('/api/clientes')).json() as L;
-    assert.equal(zerado.clientes.length, 2);
+    assert.equal(zerado.clientes.length, 3);
     for (const c of zerado.clientes) { const x = antes.clientes.find((y) => y.id === c.id)!; assert.deepEqual([c.usuario, c.senha], [x.usuario, x.senha]); assert.match(c.senha, /^[a-z2-9]{4}-[a-z2-9]{4}$/); }
     const r = await (await b.api('/api/clientes/restaurar', { method: 'POST', body: JSON.stringify({ clientes: [...antes.clientes, { id: '../x', usuario: 'x', senha: '12345678' }] }) })).json() as { restaurados: number };
     assert.equal(r.restaurados, 1);

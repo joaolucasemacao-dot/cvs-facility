@@ -1,4 +1,4 @@
-import { CalendarCheck, Camera, Coins, MessageCircle, Receipt, Scale, Search, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, Camera, Coins, Eye, MessageCircle, Receipt, Scale, Search, type LucideIcon } from 'lucide-react';
 import { AGENTS, type AgentId } from '../agents/registry';
 
 export const AGENT_ICONS: Record<AgentId, LucideIcon> = {
@@ -9,6 +9,7 @@ export const AGENT_ICONS: Record<AgentId, LucideIcon> = {
   op: CalendarCheck,
   harvey: Scale,
   sherlock: Search,
+  espiao: Eye,
 };
 
 /** Avatar do agente. Quando a arte do personagem existir (registry.image), ela substitui o monograma. */

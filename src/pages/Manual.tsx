@@ -105,7 +105,7 @@ export function Manual() {
         </Section>
         {!planoCliente() && <div className="card span2">
           <div className="card-title"><h3 className="row" style={{ gap: 8 }}><Plug size={18} />Chaves das APIs — onde conseguir e onde colar</h3></div>
-          <p className="small text2" style={{ marginBottom: 12 }}>Comece pela <b>chave API do cérebro</b> (os 7 agentes passam a pensar). Depois, se quiser o WhatsApp, o Instagram e as notas funcionando sozinhos 24 h, crie o <b>servidor</b> e cole as outras chaves. Em Conexões, cada agente mostra o que falta ("Falta: chave API") e cada campo diz exatamente onde achar a chave.</p>
+          <p className="small text2" style={{ marginBottom: 12 }}>Comece pela <b>chave API do cérebro</b> (os agentes passam a pensar). Depois, se quiser o WhatsApp, o Instagram e as notas funcionando sozinhos 24 h, crie o <b>servidor</b> e cole as outras chaves. Em Conexões, cada agente mostra o que falta ("Falta: chave API") e cada campo diz exatamente onde achar a chave.</p>
           <MapaDasChaves />
         </div>}
         <Section icon={<ShieldCheck size={18} />} title="Seus dados">

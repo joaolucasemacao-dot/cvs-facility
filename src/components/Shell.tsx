@@ -109,7 +109,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
         <button className="fab" onClick={onVoice} aria-label="Falar com a equipe"><Mic size={24} /></button>
         {planoCliente()
           ? atalho
-            ? <a href={`#${atalho.rota}`} className={cls(route === atalho.rota && 'active')}>{atalho.id === 'prospeccao' ? <Search size={21} /> : <span className="emo" aria-hidden><Ic e={atalho.emoji} s={21} /></span>}{atalho.curto ?? atalho.nome}</a>
+            ? <a href={`#${atalho.rota}`} className={cls((route === atalho.rota || (route === '/mapa' && atalho.id === 'prospeccao')) && 'active')}>{atalho.id === 'prospeccao' ? <Search size={21} /> : <span className="emo" aria-hidden><Ic e={atalho.emoji} s={21} /></span>}{atalho.curto ?? atalho.nome}</a>
             : <a href="#/ajustes" className={cls(route === '/ajustes' && 'active')}><Settings size={21} />Ajustes</a>
           : <a href="#/aprovacoes" className={cls(route === '/aprovacoes' && 'active')}><Inbox size={21} />Aprovar{pending ? <span className="badge-dot" /> : null}</a>}
         <a href="#/integracoes" className={cls(route === '/integracoes' && 'active')}><Plug size={21} />Conectar</a>

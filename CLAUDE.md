@@ -23,6 +23,9 @@
 - Um áudio configura todos os agentes e as ferramentas (`src/services/configAudio.ts`, `src/lib/falaDados.ts`). O que a empresa compra nunca vira produto à venda. O Hamilton guarda só o que o dono disse; imposto nunca sai do áudio.
 - Tráfego pago: gasta dinheiro de verdade. O total aparece antes, o servidor confere o valor confirmado, sempre tem teto e "pausar todos".
 - Créditos: 1 crédito = US$ 0,001 (`src/lib/creditos.ts`). Sem créditos, a inteligência do cliente para no servidor.
+- **Espião** (`espiao`, tema preto-marrom): agente pago à parte. Usa só a API oficial da Biblioteca de Anúncios da Meta (`server/espiao.ts`), que não traz os anúncios comerciais só do Brasil: para esses, link da biblioteca pública e análise de print ou vídeo. Nunca devolver `ad_snapshot_url`, que leva a chave. Inspira, nunca copia texto ou marca.
+- **Joe sozinho** (`src/lib/rotinaJoe.ts` puro, `server/rotinas.ts` de minuto em minuto): follow-up, lembrete de horário, lista de espera e cobrança. Horário comercial, uma mensagem por assunto (o id do aviso garante), limite por dia, nada para quem pediu para parar. Fora de 24 h só com modelo aprovado (`server/wamodelos.ts`); senão a mensagem fica pronta para um toque. Cobrança sem ameaça, e o Joe nunca dá baixa: quem confirma o dinheiro é o dono.
+- **Google Maps** (`server/mapa.ts`, tela `/mapa`): API oficial (Places). Não guardar nome, telefone nem endereço, só o código de quem já foi chamado. Primeira mensagem para desconhecido sai do WhatsApp da pessoa, uma por vez: nunca disparo automático.
 - Repositório público: nunca grave chaves, senhas ou dados pessoais.
 
 Testes: `npm test`, `npx tsc -b`, `npx tsc -p tsconfig.server.json`, `npm run build`. Logo: `node scripts/logo.mjs`.

@@ -1,6 +1,6 @@
 import { FERRAMENTAS, type FerramentaId } from '../lib/ferramentas';
 import { nomeDe, nomesAtuais, trocouGenero } from '../lib/nomes';
-export type AgentId = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
+export type AgentId = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton' | 'espiao';
 
 export interface AgentDef {
   id: AgentId;
@@ -10,6 +10,8 @@ export interface AgentDef {
   color: string;
   /** cor suave (fundo de chips, cartões) */
   soft: string;
+  /** cor do cabeçalho e dos botões, quando não é a cor principal escurecida */
+  tom?: string;
   /** cor do texto sobre a cor principal */
   onColor: string;
   tagline: string;
@@ -171,9 +173,31 @@ export const AGENTS: Record<AgentId, AgentDef> = {
       'Como você gosta que a equipe seja cobrada',
     ],
   },
+  espiao: {
+    id: 'espiao',
+    get name() { return nomeDe(nomesAtuais(), 'espiao').nome; },
+    role: 'Investigador de anúncios',
+    area: 'Tráfego pago',
+    color: '#7A5236',
+    soft: '#F4ECE4',
+    tom: '#2B1D15',
+    onColor: '#FFFFFF',
+    tagline: 'Descobre os anúncios que mais dão certo no seu ramo.',
+    description:
+      'Procura na Biblioteca de Anúncios da Meta quem está anunciando no seu ramo, mostra o que está dando certo, analisa a imagem e o vídeo e entrega ideias prontas para a sua empresa.',
+    channels: ['Facebook', 'Instagram'],
+    get image() { return retrato('espiao', ''); },
+    get body() { return retrato('espiao', '-corpo'); },
+    trainingHints: [
+      'O que você quer vender mais',
+      'Quem é o seu cliente ideal',
+      'Concorrentes que você admira',
+      'O que nunca pode aparecer num anúncio seu',
+    ],
+  },
 };
 
-export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'];
+export const AGENT_ORDER: AgentId[] = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'espiao'];
 
 /** Plano do cliente da revenda (null = todos os agentes). */
 let liberados: AgentId[] | null = null;

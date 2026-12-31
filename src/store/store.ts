@@ -9,8 +9,9 @@ import type {
   Activity, AdvisorMessage, Approval, Brand, CalendarEvent, Candidate, Charge, AjustesFerramentas, Economia, Company, Conversation, Employee,
   FiscalCustomer, FiscalService, HamiltonConfig, IntegrationId, IntegrationState, Invoice, Job, LegalDoc,
   PendingSale, Post, Settings, Task, TrainingItem, Transaction, Produto, ComentarioIG, CanaisJoe,
-} from './types';
+  AvisoJoe, EsperaAgenda, RotinaJoe } from './types';
 import { nowISO, uid, plural } from '../lib/util';
+import { lerRotina, ROTINA_PADRAO } from '../lib/rotinaJoe';
 import { checkBooking, freeSlots as freeSlotsOf } from '../lib/schedule';
 
 /** Todos os agentes no Haiku 5.5 por padrão (o mais econômico). Dá para trocar em Ajustes. */
@@ -37,7 +38,7 @@ const emptyIntegrations = (): Record<IntegrationId, IntegrationState> => ({
 });
 
 const emptyTraining = (): Record<AgentId, TrainingItem[]> => ({
-  joe: [], mac: [], finn: [], op: [], harvey: [], sherlock: [], hamilton: [],
+  joe: [], mac: [], finn: [], op: [], harvey: [], sherlock: [], hamilton: [], espiao: [],
 });
 
 export const defaultHamilton: HamiltonConfig = {
@@ -163,6 +164,9 @@ export interface AppState {
   produtos: Produto[];
   comentarios: ComentarioIG[];
   canaisJoe: CanaisJoe;
+  rotinaJoe: RotinaJoe;
+  esperaAgenda: EsperaAgenda[];
+  avisosJoe: AvisoJoe[];
   /** nomes que o dono deu para os agentes */
   nomes: Nomes;
   /** ficha da empresa e o jeito de atender */
@@ -204,6 +208,9 @@ const initialData = () => ({
   produtos: [] as Produto[],
   comentarios: [] as ComentarioIG[],
   canaisJoe: { whatsapp: true, instagramDm: true, comentarios: true, respostaPrivada: true, retomar: true } as CanaisJoe,
+  rotinaJoe: ROTINA_PADRAO as RotinaJoe,
+  esperaAgenda: [] as EsperaAgenda[],
+  avisosJoe: [] as AvisoJoe[],
   nomes: {} as Nomes,
   atendimento: { ...ATENDIMENTO_PADRAO } as ConfigAtendimento,
 });
@@ -224,12 +231,12 @@ export const useApp = create<AppState>()(
 
       addTraining: (agent, item) =>
         set((s) => ({
-          training: { ...s.training, [agent]: [{ ...item, id: uid('t_'), createdAt: nowISO() }, ...s.training[agent]] },
+          training: { ...s.training, [agent]: [{ ...item, id: uid('t_'), createdAt: nowISO() }, ...(s.training[agent] ?? [])] },
         })),
       updateTraining: (agent, id, p) =>
-        set((s) => ({ training: { ...s.training, [agent]: s.training[agent].map((t) => (t.id === id ? { ...t, ...p } : t)) } })),
+        set((s) => ({ training: { ...s.training, [agent]: (s.training[agent] ?? []).map((t) => (t.id === id ? { ...t, ...p } : t)) } })),
       removeTraining: (agent, id) =>
-        set((s) => ({ training: { ...s.training, [agent]: s.training[agent].filter((t) => t.id !== id) } })),
+        set((s) => ({ training: { ...s.training, [agent]: (s.training[agent] ?? []).filter((t) => t.id !== id) } })),
 
       addApproval: (a) => {
         const id = uid('ap_');
@@ -376,6 +383,7 @@ export const useApp = create<AppState>()(
           integrations: { ...current.integrations, ...(p.integrations || {}) },
           training: { ...current.training, ...(p.training || {}) },
           canaisJoe: { ...current.canaisJoe, ...(p.canaisJoe || {}) },
+          rotinaJoe: lerRotina(p.rotinaJoe),
           atendimento: lerAtendimento(p.atendimento),
           hamilton: { ...current.hamilton, ...(p.hamilton || {}) },
           brand: { ...current.brand, ...(p.brand || {}) },

@@ -49,6 +49,7 @@ const SUGESTOES: Record<AgentId, string[]> = {
   op: [n('Lex, marca reunião com o contador amanhã às 10h'), 'O que tenho hoje?'],
   harvey: [n('Harvey, posso demitir no período de experiência?'), 'Algum documento vencendo?'],
   sherlock: [n('Sherlock, abre uma vaga de recepcionista'), 'Como está o processo seletivo?'],
+  espiao: ['Que tipo de anúncio funciona no meu ramo?', 'Me dá uma ideia de anúncio'],
   hamilton: [n('Hamilton, quantas notas emitimos este mês?'), 'Tem nota com erro?'],
 };
 

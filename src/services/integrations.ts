@@ -96,8 +96,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     id: 'claude',
     name: 'Chave API do cérebro (Claude)',
-    short: n('Uma chave só liga a inteligência dos 7 agentes: o Joe conversa, o Milton analisa, o Harvey revisa contratos…'),
-    agents: ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'],
+    short: n('Uma chave só liga a inteligência dos agentes: o Joe conversa, o Milton analisa, o Harvey revisa contratos…'),
+    agents: ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'espiao'],
     grupo: 'essencial',
     worksWithout: 'Sem a chave, os agentes funcionam em modo demonstração (respostas simples por regras). Dentro do Claude, eles já usam o seu plano do Claude — não precisa de chave.',
     manual: 'Como conseguir sua chave API',
@@ -107,7 +107,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { title: 'Coloque créditos', text: 'Abra Billing (Faturamento) e toque em Add credits. Comece com pouco (ex.: US$ 5): você só gasta quando os agentes trabalham, e pode ver o gasto ali mesmo.', ui: 'Add credits', url: 'https://platform.claude.com/settings/billing' },
       { title: 'Crie a chave', text: 'Abra API Keys e toque em Create Key. Dê o nome "CVS Facility" e toque em criar.', ui: 'Create Key', url: 'https://platform.claude.com/settings/keys' },
       { title: 'Copie a chave inteira', text: 'Ela começa com sk-ant- e só aparece UMA vez. Toque em Copy. Se perder, é só criar outra.', ui: 'Copy' },
-      { title: 'Cole no campo acima e toque em Enviar e ativar', text: 'O app testa na hora. Deu certo, os 7 agentes saem do modo demonstração e passam a pensar de verdade.', ui: 'Enviar e ativar' },
+      { title: 'Cole no campo acima e toque em Enviar e ativar', text: 'O app testa na hora. Deu certo, os agentes saem do modo demonstração e passam a pensar de verdade.', ui: 'Enviar e ativar' },
     ],
     requisitos: (s) => [{ label: s.emClaude && !s.servidor ? 'Cérebro ligado (pelo seu plano do Claude)' : 'Chave API do cérebro', ok: s.cerebro }],
     test: async (f) => {
@@ -116,14 +116,14 @@ export const INTEGRATIONS: IntegrationDef[] = [
       if (!conf) return { ok: false, message: 'Cole a chave API no campo.' };
       const st = await checkConnector(conf.url, conf.token);
       if (!st.ok) return st;
-      return st.info?.features.ia ? { ok: true, message: 'O servidor tem a chave. Os 7 agentes estão com inteligência completa.', info: st.info } : { ok: false, message: 'Falta a chave API: cole no campo acima.' };
+      return st.info?.features.ia ? { ok: true, message: 'O servidor tem a chave. Os agentes estão com inteligência completa.', info: st.info } : { ok: false, message: 'Falta a chave API: cole no campo acima.' };
     },
   },
   {
     id: 'connector',
     name: 'Servidor da empresa (CVS Connector)',
     short: 'Fica ligado 24 h: sincroniza celular e computador e é por onde passam WhatsApp, Instagram, notas fiscais e agenda.',
-    agents: ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock'],
+    agents: ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'espiao'],
     grupo: 'essencial',
     worksWithout: 'Sem o servidor, o app funciona só neste aparelho: simulador de notas, links do WhatsApp e arquivos de agenda.',
     manual: 'Como criar o seu servidor',
@@ -315,7 +315,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     id: 'voz',
     name: 'Voz dos agentes',
     short: 'Os agentes falam as respostas com vozes naturais em português.',
-    agents: ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton'],
+    agents: ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton', 'espiao'],
     grupo: 'extra',
     worksWithout: 'Já funciona: no computador as vozes rodam no próprio aparelho (baixa cerca de 110 MB uma vez); no celular, usa a voz do celular. O serviço de voz no servidor é opcional, para aparelhos mais fracos.',
     manual: 'Vozes: como funcionam e o serviço opcional',
@@ -382,6 +382,7 @@ export const PRECISA: Record<AgentId, IntegrationId[]> = {
   op: ['claude', 'calendar'],
   harvey: ['claude'],
   sherlock: ['claude'],
+  espiao: ['claude'],
 };
 
 /** Itens que ainda faltam numa conexão. */

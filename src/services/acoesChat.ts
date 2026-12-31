@@ -275,7 +275,7 @@ export function ferramentasDo(agent: AgentId, feitas: AcaoChat[], maxPecas = 1):
 
 /** Sem IA (modo demonstração): faz o pedido quando dá para entender sozinho. Devolve a frase da resposta, ou null. */
 export async function acaoDemo(agent: AgentId, texto: string, feitas: AcaoChat[]): Promise<string | null> {
-  const t = texto.replace(/^\s*(ei,?\s*)?(joe|jesse|lex|milton|harvey|sherlock|hamilton)[,:\s]+/i, '').trim();
+  const t = texto.replace(/^\s*(ei,?\s*)?(joe|jesse|lex|milton|harvey|sherlock|hamilton|espi[aã]o)[,:\s]+/i, '').trim();
   if (agent === 'finn') {
     const itens = demoExtract(t);
     if (!itens.length) return null;

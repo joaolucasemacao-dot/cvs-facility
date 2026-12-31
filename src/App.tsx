@@ -40,6 +40,8 @@ const FinnPage = lazy(() => import('./pages/agents/Finn').then((m) => ({ default
 const OpPage = lazy(() => import('./pages/agents/Op').then((m) => ({ default: m.OpPage })));
 const HarveyPage = lazy(() => import('./pages/agents/Harvey').then((m) => ({ default: m.HarveyPage })));
 const SherlockPage = lazy(() => import('./pages/agents/Sherlock').then((m) => ({ default: m.SherlockPage })));
+const EspiaoPage = lazy(() => import('./pages/agents/Espiao').then((m) => ({ default: m.EspiaoPage })));
+const MapaPage = lazy(() => import('./pages/Mapa').then((m) => ({ default: m.MapaPage })));
 const HamiltonPage = lazy(() => import('./pages/agents/Hamilton').then((m) => ({ default: m.HamiltonPage })));
 
 /** na revenda, o início é sempre o painel das empresas; no cliente, o app dele */
@@ -64,6 +66,7 @@ function Page({ route }: { route: string }) {
       case 'op': return <OpPage />;
       case 'harvey': return <HarveyPage />;
       case 'sherlock': return <SherlockPage />;
+      case 'espiao': return <EspiaoPage />;
       case 'hamilton': return <HamiltonPage />;
     }
   }
@@ -81,6 +84,7 @@ function Page({ route }: { route: string }) {
   }
   switch (route) {
     case '/agentes': return <Team />;
+    case '/mapa': return temNoPlano('joe') ? <MapaPage /> : <Home />;
     case '/aprovacoes': return <Approvals />;
     case '/creditos': return <CreditosPage />;
     case '/integracoes': return <Integrations />;

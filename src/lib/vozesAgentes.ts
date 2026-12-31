@@ -15,6 +15,8 @@ export const VOZES_AGENTES: Record<AgentId, VozAgente> = {
   op: { voz: 'pf_dora*0.75+af_nicole*0.25', ritmo: 0.98, tom: 1, perfil: 'feminina, objetiva e tranquila', claude: 'rounded', genero: 'feminina' },
   harvey: { voz: 'pm_alex*0.6+am_onyx*0.4', ritmo: 0.92, tom: 0.95, perfil: 'masculina, grave e elegante', claude: 'glassy', genero: 'masculina' },
   sherlock: { voz: 'pm_alex', ritmo: 1.03, tom: 1.02, perfil: 'masculina, leve e curiosa', claude: 'glassy', genero: 'masculina' },
+  // a mesma mistura do Harvey, mais ágil: usa o arquivo de voz que já existe
+  espiao: { voz: 'pm_alex*0.6+am_onyx*0.4', ritmo: 1, tom: 0.97, perfil: 'masculina, baixa e discreta', claude: 'rounded', genero: 'masculina' },
 };
 
 /** 'pm_alex*0.6+am_onyx*0.4' → [['pm_alex', 0.6], ['am_onyx', 0.4]] */

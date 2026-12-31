@@ -11,6 +11,7 @@ const RULES: [RegExp, AgentId][] = [
   [/\blex\b|\blequis\b|\bop\b|agenda|tarefa|reuniao|prazo|lembr|processo/, 'op'],
   [/\bharvey\b|contrato|juridic|lei|processo trabalhista|advogad|documento/, 'harvey'],
   [/\bsherlock\b|vaga|curriculo|candidat|funcionari|contrat(ar|acao)|equipe|rh\b/, 'sherlock'],
+  [/\bespiao\b|concorrent|\bespia/, 'espiao'],
 ];
 
 export function routeCommand(text: string): AgentId | null {

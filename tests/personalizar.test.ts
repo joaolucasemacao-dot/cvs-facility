@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EXIGE_TODAS, ORDEM, PERGUNTAS_PADRAO, perguntaDaVez, respondida, validarPerguntas } from '../src/lib/personalizar.ts';
 
 test('cada agente tem perguntas; o Joe pergunta sobre desconto, preço e quando chamar alguém', () => {
-  assert.deepEqual(ORDEM, ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton']);
+  assert.deepEqual(ORDEM, ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton', 'espiao']);
   const joe = PERGUNTAS_PADRAO.joe.map((p) => p.texto).join(' ');
   assert.match(joe, /desconto/); assert.match(joe, /preço/); assert.match(joe, /chamar você ou uma funcionária/);
   assert.equal(EXIGE_TODAS.joe, true);

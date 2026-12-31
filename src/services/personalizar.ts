@@ -17,6 +17,7 @@ const PAPEL: Record<AgentePersonalizavel, string> = {
   op: 'cuida da agenda, horários e tarefas',
   harvey: 'cuida de contratos e documentos (perguntas simples)',
   sherlock: 'cuida da equipe e das contratações',
+  espiao: 'descobre os anúncios que dão certo no ramo e dá ideias',
   hamilton: 'emite as notas fiscais (o imposto vem do cadastro, nunca daqui)',
 };
 

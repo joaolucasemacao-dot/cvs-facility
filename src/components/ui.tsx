@@ -9,7 +9,7 @@ import { cls, uid, plural } from '../lib/util';
 export function agentVars(id?: AgentId | null): CSSProperties {
   if (!id) return {};
   const a = AGENTS[id];
-  return { ['--agent' as string]: `color-mix(in srgb, ${a.color} 64%, #0b1524)`, ['--agent-soft' as string]: a.soft } as CSSProperties;
+  return { ['--agent' as string]: a.tom ?? `color-mix(in srgb, ${a.color} 64%, #0b1524)`, ['--agent-soft' as string]: a.soft } as CSSProperties;
 }
 
 export function AgentScope({ agent, children, className }: { agent?: AgentId | null; children: ReactNode; className?: string }) {

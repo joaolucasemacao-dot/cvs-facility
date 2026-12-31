@@ -23,6 +23,10 @@ export interface Company {
   openHour: string; // "08:00"
   closeHour: string; // "18:00"
   workDays: number[]; // 0=domingo ... 6=sábado
+  /** respiro entre um atendimento e outro, e a pausa do almoço (o Joe não marca nela) */
+  intervaloMin?: number;
+  pausaDe?: string;
+  pausaAte?: string;
   /** até 3 fotos do negócio (chaves dos arquivos guardados) */
   fotos?: string[];
   /** a foto escolhida como capa do painel */
@@ -145,6 +149,12 @@ export interface Conversation {
   parouEm?: string;
   /** quando o Joe retomou a conversa de quem parou de responder (uma vez por silêncio) */
   retomadaEm?: string;
+  /** quantas vezes o Joe já voltou nesta conversa desde a última fala do cliente */
+  retomadas?: number;
+  /** o cliente pediu para ser chamado neste dia */
+  retorno?: { data: string; motivo: string };
+  /** o que o Joe perguntou por conta própria e ainda espera resposta (ref = horário) */
+  pergunta?: { tipo: 'presenca' | 'vaga'; ref: string };
 }
 
 // ---------- Catálogo (o Joe mostra e envia as fotos) ----------
@@ -207,7 +217,16 @@ export interface CalendarEvent {
   conversationId?: ID;
   status: 'confirmado' | 'cancelado' | 'concluido';
   createdAt: string;
+  /** quando o Joe mandou o lembrete, e se a pessoa confirmou que vem */
+  lembradoEm?: string;
+  presenca?: 'confirmada';
 }
+/** quem quer um horário que ainda não tem: o Joe avisa quando abrir */
+export interface EsperaAgenda { id: ID; convId: ID; nome: string; phone: string; /** vazio = o mais cedo possível */ data: string; periodo: 'manha' | 'tarde' | 'qualquer'; assunto: string; duracaoMin: number; criadoEm: string; avisadoEm?: string }
+/** o que o Joe faz sozinho (retomar conversa liga e desliga em canaisJoe.retomar) */
+export interface RotinaJoe { vezes: 1 | 2 | 3; lembrar: boolean; cobrar: boolean; avisarAntes: boolean; pix: string; favorecido: string }
+/** mensagem que o Joe mandou por conta própria, ou deixou pronta para o dono mandar com um toque */
+export interface AvisoJoe { id: ID; tipo: 'horario' | 'vaga' | 'cobranca' | 'retorno'; nome: string; phone: string; texto: string; em: string; estado: 'enviando' | 'enviado' | 'toque' | 'feito' | 'falhou'; motivo?: string; ref: ID }
 
 export interface Task {
   id: ID;
@@ -265,6 +284,14 @@ export interface Charge {
   createdAt: string;
   /** quando cada lembrete foi mandado */
   lembretes?: string[];
+  /** passos da régua que já saíram */
+  etapas?: number[];
+  /** dia em que a pessoa combinou de pagar */
+  prometeu?: string;
+  /** a pessoa disse que pagou: falta o dono conferir */
+  dizPagou?: string;
+  /** o Joe parou de cobrar (contestou, ou o dono pediu) */
+  pausada?: boolean;
 }
 
 // ---------- Ferramentas ----------
@@ -586,7 +613,7 @@ export interface IntegrationState {
 }
 
 export interface ConnectorInfo {
-  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; instagramDm?: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; audio?: boolean; voz?: boolean; imagem?: boolean; muse?: boolean };
+  features: { ia: boolean; whatsapp: boolean; whatsappWebhook: boolean; instagram: boolean; instagramDm?: boolean; nfse: boolean; nfseAmbiente: 'homologacao' | 'producao'; agenda: boolean; audio?: boolean; voz?: boolean; imagem?: boolean; muse?: boolean; espiao?: boolean; mapa?: boolean };
   calendarUrl: string | null;
   checkedAt: string;
   /** espaço de cliente da revenda: agentes contratados */

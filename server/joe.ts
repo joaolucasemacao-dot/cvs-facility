@@ -4,19 +4,20 @@ import Anthropic from '@anthropic-ai/sdk';
 import { notificar } from './push.ts';
 import { registrarConsumo, type Uso } from './consumo.ts';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import type { CalendarEvent, Conversation, LeadStage, Produto } from '../src/store/types';
+import type { CalendarEvent, Charge, Conversation, EsperaAgenda, LeadStage, Produto } from '../src/store/types';
 import { JOE_PROMPT } from '../src/agents/prompts.ts';
 import { avisoDeEscopo } from '../src/lib/escopo.ts';
-import { companyContextOf, marcadosDoCliente, trainingContextOf } from '../src/lib/context.ts';
-import { fmtDate, nowContext, proximosDias, toYMD } from '../src/lib/dates.ts';
+import { companyContextOf, trainingContextOf } from '../src/lib/context.ts';
+import { fmtDate, nowContext, proximosDias } from '../src/lib/dates.ts';
 import { instrucoesDoAtendimento, ordensDoDono } from '../src/lib/atendimento.ts';
 import { respostaCurta } from '../src/lib/limites.ts';
 import { trocarNomes } from '../src/lib/nomes.ts';
 import { agendaDeDias, checkBooking } from '../src/lib/schedule.ts';
+import { contextoRotina, ehDaRotina, FERRAMENTAS_ROTINA, lerRotina, rodarRotina, type Mundo } from '../src/lib/rotinaJoe.ts';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
 import { addActivity, findConversation, upsertConversation, view } from './docops.ts';
-import { mutateState, readState } from './state.ts';
+import { mutateState, readState, type Doc } from './state.ts';
 
 const DEFAULT_MODEL = 'claude-haiku-5-5';
 const hm = (t: string) => t.replace(/^0(\d)/, '$1').replace(':00', 'h').replace(':', 'h');
@@ -68,6 +69,9 @@ const TOOLS: BetaTool[] = [
     strict: true,
   },
 ];
+
+TOOLS.push(...FERRAMENTAS_ROTINA.map((f) => ({ name: f.name, description: f.description, input_schema: obj(f.campos), strict: true }) as BetaTool));
+const mundoDe = (d: Doc, conv: Conversation): Mundo => { const v = view(d); return { company: v.company, events: v.events, charges: (d.charges ?? []) as Charge[], espera: (d.esperaAgenda ?? []) as EsperaAgenda[], conv, rotina: lerRotina(d.rotinaJoe), agora: new Date() }; };
 
 const MIMES_IA = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
@@ -171,7 +175,8 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
         status: 'confirmado', createdAt: nowISO(),
       };
       d.events = [...v.events, event].sort((a, b) => a.start.localeCompare(b.start));
-      if (conv) upsertConversation(d, { ...conv, stage: 'reuniao', contactName: nome, pendingSlot: undefined, updatedAt: nowISO() });
+      if (conv) upsertConversation(d, { ...conv, stage: 'reuniao', contactName: nome, pendingSlot: undefined, pergunta: undefined, updatedAt: nowISO() });
+      if (d.esperaAgenda) d.esperaAgenda = (d.esperaAgenda as EsperaAgenda[]).filter((x) => x.convId !== convId);
       addActivity(d, 'joe', `Fechei com ${nome}: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/joe', { tipo: 'fechamento', nome });
       if (!deps.config.agentes?.length || deps.config.agentes.includes('op')) addActivity(d, 'op', `Lex colocou na agenda: ${event.title} — ${fmtWhen(date, hora)}.`, '#/agente/op');
       result = { agendado: true, evento: { titulo: event.title, inicio: event.start, duracao_min: dur }, endereco: v.company.address || null };
@@ -204,6 +209,23 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
     });
     return { ok: true, aviso: 'Responsável avisado. O piloto automático continua ligado: diga ao cliente, com simpatia, que você vai ver isso com um responsável e já retorna, e continue ajudando no que puder.' };
   }
+  if (ehDaRotina(name)) {
+    let out: Record<string, unknown> | null = null;
+    mutateState(db, (d) => {
+      const conv = findConversation(d, convId); if (!conv) return false;
+      const f = rodarRotina(name, i, mundoDe(d, conv), () => uid('es_'));
+      out = f.resultado;
+      if (f.events) d.events = f.events;
+      if (f.charges) d.charges = f.charges;
+      if (f.espera) d.esperaAgenda = f.espera;
+      if (f.conv) upsertConversation(d, { ...conv, ...f.conv, updatedAt: nowISO() });
+      if (f.recado) addActivity(d, 'joe', f.recado, '#/agente/joe');
+      if (f.recado && f.titulo) void notificar(deps, f.titulo, f.recado, '#/agente/joe');
+      if (!f.recado) return false;
+    });
+    if (!out) throw new Error('Os dados da empresa ainda não foram sincronizados.');
+    return out;
+  }
   throw new Error(`Ferramenta desconhecida: ${name}`);
 }
 
@@ -219,7 +241,7 @@ export function lerFotoDb(deps: Deps) {
 }
 
 /** Gera a resposta do Joe para a conversa (texto vazio = nada a dizer) e as fotos a enviar antes dela. */
-export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boolean } = {}): Promise<RespostaJoe> {
+export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boolean | string } = {}): Promise<RespostaJoe> {
   const { config } = deps;
   const vazio: RespostaJoe = { text: '', imagens: [] };
   const st = readState(deps.db);
@@ -228,7 +250,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
   const conv = v.conversations.find((c) => c.id === convId);
   if (!conv) return vazio;
   // retomada: o cliente parou de responder; o Joe manda UMA mensagem curta (ou nada, se não fizer sentido)
-  const nota = opts.retomar ? [{ id: 'retomada', from: 'cliente' as const, at: nowISO(), text: '[aviso do sistema, não é o cliente: ele não respondeu à sua última mensagem há algumas horas. Escreva UMA mensagem curta e gentil retomando a conversa, sem repetir a anterior e sem pressionar. Se não fizer sentido retomar (ele já se despediu, recusou ou o assunto acabou), responda exatamente SEM_RETOMADA]' }] : [];
+  const nota = opts.retomar ? [{ id: 'retomada', from: 'cliente' as const, at: nowISO(), text: `[aviso do sistema, não é o cliente: ${typeof opts.retomar === 'string' ? opts.retomar : 'ele não respondeu à sua última mensagem há algumas horas. Escreva UMA mensagem curta e gentil retomando a conversa, sem repetir a anterior e sem pressionar'}. Se não fizer sentido retomar (ele já se despediu, recusou ou o assunto acabou), responda exatamente SEM_RETOMADA]` }] : [];
   const messages = toApiMessages({ ...conv, messages: [...conv.messages, ...nota] }, lerFotoDb(deps));
   if (!messages.length) return vazio;
   const imagens: FotoParaEnviar[] = [];
@@ -248,7 +270,8 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
         `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
         `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoTexto(((st.data.produtos ?? []) as Produto[]))}`,
         '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
-        `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(v.events, convId, toYMD(new Date()))}`,
+        `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+        contextoRotina(mundoDe(st.data, conv)),
         CANAL[conv.channel] ?? CANAL.whatsapp,
         avisoDeEscopo(conv.messages, ((st.data.produtos ?? []) as Produto[]).map((p) => p.nome)),
       ].filter(Boolean).join('\n\n'),

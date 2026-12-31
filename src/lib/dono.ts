@@ -61,5 +61,5 @@ export function agenteDaOrigem(origem: string): string {
 
 export const NOME_ORIGEM: Record<string, string> = {
   joe: 'Joe (WhatsApp e app)', mac: 'Jesse (textos, análise e revisão)', 'mac-imagem': 'Jesse — imagens geradas', finn: 'Milton', op: 'Lex',
-  harvey: 'Harvey', sherlock: 'Sherlock', hamilton: 'Hamilton', outros: 'Outros (antes da separação por agente)',
+  harvey: 'Harvey', sherlock: 'Sherlock', espiao: 'Espião', hamilton: 'Hamilton', outros: 'Outros (antes da separação por agente)',
 };

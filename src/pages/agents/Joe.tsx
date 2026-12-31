@@ -17,6 +17,9 @@ import { deliver, joeRespond, msg, newConversation, type FotoJoe } from '../../s
 import { CanaisDoJoe, Catalogo, Comentarios, EscolherFoto, Foto } from './JoeCatalogo';
 import { connectorFeatures } from '../../services/connector';
 import { planoCliente, temNoPlano } from '../../agents/registry';
+import { JoeSozinho } from './JoeSozinho';
+import { largarParte, pegarParte } from '../../services/joeSozinho';
+import { esperandoToque } from '../../lib/rotinaJoe';
 import { whatsappReady } from '../../services/whatsapp';
 import { friendlyError } from '../../lib/ai';
 import { cls } from '../../lib/util';
@@ -169,7 +172,11 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
 }
 
 export function JoePage() {
-  const [tab, setTab] = useState<'conversas' | 'catalogo' | 'comentarios' | 'funil' | 'agenda' | 'jeito' | 'treinar'>('conversas');
+  const [parte] = useState(pegarParte);
+  const [dentro, setDentro] = useState(!!parte && parte !== ('lista' as string)); // com um detalhe aberto, o topo do Joe sai da frente
+  useEffect(largarParte, []);
+  const prontas = useApp((s) => esperandoToque(s.avisosJoe).length);
+  const [tab, setTab] = useState<'conversas' | 'sozinho' | 'catalogo' | 'comentarios' | 'funil' | 'agenda' | 'jeito' | 'treinar'>(() => (parte ? 'sozinho' : 'conversas'));
   const company = useApp((s) => s.company);
   const semLex = !!planoCliente() && !planoCliente()!.includes('op'); // cliente só com o Joe: as reuniões aparecem aqui
   const produtos = useApp((s) => s.produtos.length);
@@ -201,6 +208,7 @@ export function JoePage() {
 
   return (
     <AgentScope agent="joe" className={cls('page', tab === 'conversas' && open && 'conversa-aberta')}>
+      {!(tab === 'sozinho' && dentro) && <>
       <AgentHero id="joe" stats={planoCliente() ? undefined : [
         { label: 'conversas', value: conversations.length },
         { label: 'qualificados', value: conversations.filter((c) => c.stage === 'qualificado').length },
@@ -211,7 +219,8 @@ export function JoePage() {
         {!whatsappReady() && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('whatsapp'); }}>Conectar WhatsApp</a>}
         {!planoCliente() && !connectorFeatures()?.instagramDm && <a href="#/integracoes" className="btn glass" onClick={(e) => { e.preventDefault(); irParaConexao('instagram'); }}>Conectar Instagram</a>}
       </AgentHero>
-      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'jeito' as const, label: 'Jeito de atender' }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, ...(planoCliente() ? [] : [{ id: 'comentarios' as const, label: 'Comentários', count: comentPend }]), { id: 'funil', label: planoCliente() ? 'Clientes' : 'Funil de vendas' }, ...(semLex ? [{ id: 'agenda' as const, label: 'Agenda' }] : []), { id: 'treinar', label: planoCliente() ? n('Ensinar o Joe') : 'Treinar por áudio' }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'conversas', label: 'Conversas', count: conversations.filter((c) => c.needsHuman).length }, { id: 'sozinho' as const, label: 'Sozinho', count: prontas }, { id: 'jeito' as const, label: 'Jeito de atender' }, { id: 'catalogo', label: `Catálogo${produtos ? ` (${produtos})` : ''}` }, ...(planoCliente() ? [] : [{ id: 'comentarios' as const, label: 'Comentários', count: comentPend }]), { id: 'funil', label: planoCliente() ? 'Clientes' : 'Funil de vendas' }, ...(semLex ? [{ id: 'agenda' as const, label: 'Agenda' }] : []), { id: 'treinar', label: planoCliente() ? n('Ensinar o Joe') : 'Treinar por áudio' }]} />
+      </>}
       <div className="mt16">
         {tab === 'conversas' && (
           <div className="grid joe-grid">
@@ -275,6 +284,7 @@ export function JoePage() {
                 <button className="btn ghost sm" onClick={async () => { if (await confirmDialog(`Cancelar a reunião com ${e.contactName}?`)) useApp.setState((st) => ({ events: st.events.map((x) => (x.id === e.id ? { ...x, status: 'cancelado' as const } : x)) })); }}>Cancelar</button></div>
             ))}</div></div></>);
         })()}
+        {tab === 'sozinho' && <JoeSozinho inicio={parte === ('lista' as string) ? null : parte} onParte={setDentro} />}
         {tab === 'jeito' && <JeitoDeAtender onTestar={() => { setTab('conversas'); setNewModal(true); }} />}
         {tab === 'catalogo' && <Catalogo />}
         {tab === 'comentarios' && <Comentarios />}

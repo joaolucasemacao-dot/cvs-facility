@@ -25,6 +25,10 @@ export interface Config {
   muse?: { key: string; base: string; modelo: string };
   // (a cobrança do Muse é da conta da Meta: museEstado.parado guarda quando ela recusou)
   /** "Entrar com o Google": envia pelo Gmail de cada empresa. volta = endereço cadastrado no Google Cloud (um só, no servidor principal) */
+  /** chave da Biblioteca de Anúncios da Meta (Espião): uma só, da revenda */
+  espiao?: { token: string; venceu?: boolean };
+  /** Google Maps (Places API): uma chave só, da revenda */
+  mapa?: { key: string };
   google?: { id: string; secret: string; readonly volta: string };
   timezone: string;
   /** servidor de demonstração (plano grátis, sem disco): cria clientes de exemplo e deixa o painel restaurar os que sumiram */
@@ -87,6 +91,8 @@ export function loadConfig(): Config {
     timezone: env('TZ', 'America/Sao_Paulo'),
     demo: env('DEMO') === '1',
   };
+  c.espiao = { token: env('META_BIBLIOTECA_TOKEN') };
+  c.mapa = { key: env('GOOGLE_MAPS_KEY') };
   c.google = { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), get volta() { return c.publicUrl ? `${c.publicUrl}/api/google/volta` : ''; } };
   return c;
 }
@@ -139,6 +145,9 @@ export function features(c: Config) {
     imagem: Boolean(c.gemini.key || (c.muse?.key && !museParado())),
     audio: Boolean(c.gemini.key), // o servidor transcreve o que o dono fala
     /** a Jesse cria as imagens com o Muse (Meta) */
+    /** o Espião busca sozinho na Biblioteca de Anúncios da Meta */
+    mapa: Boolean(c.mapa?.key),
+    espiao: Boolean(c.espiao?.token && !c.espiao.venceu),
     muse: Boolean(c.muse?.key && !museParado()),
   };
 }

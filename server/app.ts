@@ -17,6 +17,9 @@ import { registerAiProxy } from './aiproxy.ts';
 import { registerVoz } from './vozproxy.ts';
 import { registerCredenciais } from './credenciais.ts';
 import { prepararConsumo, registerConsumo } from './consumo.ts';
+import { registerMapa } from './mapa.ts';
+import { criarRotinas } from './rotinas.ts';
+import { registerEspiao } from './espiao.ts';
 import { registerSeguranca } from './seguranca.ts';
 import { registerProspeccao } from './prospeccao.ts';
 import { registerGoogle } from './google.ts';
@@ -151,6 +154,10 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerPush(router, deps);
   if (!config.cliente) registerGoogle(router, config, deps.fetch, deps.log);
   registerSeguranca(router, deps);
+  registerEspiao(router, deps, credenciais.salvar);
+  registerMapa(router, deps, credenciais.salvar);
+  const rotinas = criarRotinas(deps, atendimento, whatsapp.modelos, whatsapp.enviarModelo);
+  whatsapp.aoReceber(rotinas.aoReceber);
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
   const loja = registerLoja(router, deps);
@@ -168,7 +175,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     // o que depende da IA, de fotos ou de sites de fora demora por natureza: não conta como servidor lento
-    if (clientes && /\/api\//.test(url.pathname)) { const t0 = performance.now(), lento = /\/api\/(ai|imagem|prospeccao|seguranca|transcrever|voz|blobs|anuncios)/.test(url.pathname); res.once('finish', () => medidor.contar(lento ? 0 : performance.now() - t0, res.statusCode)); }
+    if (clientes && /\/api\//.test(url.pathname)) { const t0 = performance.now(), lento = /\/api\/(ai|imagem|prospeccao|seguranca|espiao|mapa|transcrever|voz|blobs|anuncios)/.test(url.pathname); res.once('finish', () => medidor.contar(lento ? 0 : performance.now() - t0, res.statusCode)); }
     // site do cliente no endereço curto (/s/nome) ou no próprio (nome.com.br): por ali só abre o site, nunca o app
     if (clientes && clientes.abrirSite(req, res, url.pathname)) return;
     if (clientes && url.pathname.startsWith('/c/')) {
@@ -214,8 +221,8 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   const tarefas = () => {
     void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
     whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
-    void prospeccao.tique(); void atendimento.pedirAvaliacoes();
+    void prospeccao.tique(); void atendimento.pedirAvaliacoes(); void rotinas.tique();
     clientes?.tarefas();
   };
-  return { handle, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
+  return { handle, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, rotinas, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
 }

@@ -51,7 +51,7 @@ const corDe = (def: IntegrationDef) => (def.agents.length >= 7 ? '#111827' : AGE
 
 /** Mapa das chaves: qual chave, para quê, onde conseguir, onde colar e quanto custa. */
 const MAPA: { id: IntegrationId; chave: string; para: string; onde: string; url?: string; custo: string }[] = [
-  { id: 'claude', chave: 'Chave API do cérebro (Claude)', para: 'Os 7 agentes pensarem e conversarem', onde: 'platform.claude.com › API Keys › Create Key', url: 'https://platform.claude.com/settings/keys', custo: 'Pago por uso (créditos). Dentro do Claude não precisa: usa o seu plano.' },
+  { id: 'claude', chave: 'Chave API do cérebro (Claude)', para: 'Os agentes pensarem e conversarem', onde: 'platform.claude.com › API Keys › Create Key', url: 'https://platform.claude.com/settings/keys', custo: 'Pago por uso (créditos). Dentro do Claude não precisa: usa o seu plano.' },
   { id: 'connector', chave: 'Endereço e senha do servidor', para: 'Sincronizar aparelhos e ligar WhatsApp, Instagram, notas e agenda 24 h', onde: 'Render › seu serviço › Environment › CONNECTOR_TOKEN', url: 'https://dashboard.render.com/', custo: 'Plano do Render (mensal).' },
   { id: 'whatsapp', chave: 'Token e chave secreta do WhatsApp', para: nm('Joe atender no WhatsApp oficial'), onde: 'developers.facebook.com (app da empresa) + Gerenciador de Negócios', url: 'https://developers.facebook.com/apps', custo: 'As primeiras 1.000 respostas do mês são grátis; depois a Meta cobra alguns centavos por resposta.' },
   { id: 'instagram', chave: 'Token e ID da conta do Instagram', para: nm('Jesse publicar sozinha no horário'), onde: 'Graph API Explorer da Meta', url: 'https://developers.facebook.com/tools/explorer/', custo: 'Grátis.' },
@@ -239,10 +239,10 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
             setSettings({ anthropicKey: '' });
             await refreshConnector();
             await recarregar();
-            r.message = 'Chave guardada no servidor. Os 7 agentes estão com inteligência completa, em todos os aparelhos.';
+            r.message = 'Chave guardada no servidor. Os agentes estão com inteligência completa, em todos os aparelhos.';
           } else {
             setSettings({ anthropicKey: key });
-            r.message = 'Chave ativada. Os 7 agentes estão com inteligência completa neste aparelho.';
+            r.message = 'Chave ativada. Os agentes estão com inteligência completa neste aparelho.';
           }
           setIntegration('claude', { status: 'conectado', fields: {}, connectedAt: nowISO(), lastError: undefined });
           log('system', 'Chave API do cérebro ativada.');
@@ -474,7 +474,7 @@ export function Integrations() {
         <div className="mt12"><MapaDasChaves abrir={abrir} /></div>
       </details>
 
-      <h2 className="secao-titulo">Passo 1 · A chave API do cérebro <span className="chip agent">vale para os 7 agentes</span></h2>
+      <h2 className="secao-titulo">Passo 1 · A chave API do cérebro <span className="chip agent">vale para os agentes</span></h2>
       <section className="card" id="chave-api">
         <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
           <div className="row" style={{ gap: 4 }}>{claude.agents.map((a) => <AgentAvatar key={a} id={a} size={28} />)}</div>

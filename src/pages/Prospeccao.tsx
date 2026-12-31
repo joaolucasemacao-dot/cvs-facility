@@ -6,6 +6,7 @@ import { AGENTS } from '../agents/registry';
 import { BannerEmail } from '../components/BannerEmail';
 import { CenaBusca } from '../components/CenaBusca';
 import { Field, Modal, confirmDialog, toast } from '../components/ui';
+import { LadosProspeccao } from '../components/LadosProspeccao';
 import { Espera } from '../components/Espera';
 import { MicButton } from '../components/Voice';
 import { GASTO_MEDIO } from '../lib/creditos';
@@ -96,6 +97,7 @@ function Comecar({ sit, setSit, onBusca, abrir, recarregar }: { sit: Situacao; s
   );
   const pronto = <button className="btn primary verde grande" onClick={() => setFolha(null)}>Pronto</button>;
   return (<>
+    <LadosProspeccao aqui="email" />
     <section className="pr-heroi">
       <div><small>Prospecção{sit.exemplo ? ' · demonstração' : ''}</small><h1>Vou achar clientes para você</h1><p>{ideia.oferta ? 'Já preparei tudo com o que você me contou.' : 'Conte o que você vende e eu começo.'}</p></div>
       <img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" />

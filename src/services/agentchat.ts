@@ -15,7 +15,7 @@ import { cashBalance, chargesSummary, monthTotals, ym } from './finn';
 import { fiscalSummary, salesForPeriod } from './hamilton';
 
 const MASTER: Record<AgentId, string> = {
-  hamilton: P.HAMILTON_PROMPT, joe: P.JOE_EQUIPE_PROMPT, mac: P.MAC_PROMPT, finn: P.FINN_PROMPT, op: P.OP_PROMPT, harvey: P.HARVEY_PROMPT, sherlock: P.SHERLOCK_PROMPT,
+  hamilton: P.HAMILTON_PROMPT, joe: P.JOE_EQUIPE_PROMPT, mac: P.MAC_PROMPT, finn: P.FINN_PROMPT, op: P.OP_PROMPT, harvey: P.HARVEY_PROMPT, sherlock: P.SHERLOCK_PROMPT, espiao: P.ESPIAO_PROMPT,
 };
 
 /** "1 reunião", "3 reuniões", "nenhuma reunião" */
@@ -108,6 +108,7 @@ export function agentBrief(agent: AgentId): string[] {
         vencendo.length ? `${plural(vencendo.length, 'vence', 'vencem')} nos próximos 30 dias: ${vencendo.slice(0, 3).map((x) => x.name).join(', ')}.` : 'Nenhum documento vence nos próximos 30 dias.',
       ];
     }
+    case 'espiao': return ['Eu procuro os anúncios que estão dando certo no seu ramo. Abra a minha tela, escreva o ramo ou mande o print de um anúncio.'];
     case 'sherlock': {
       const abertas = s.jobs.filter((j) => j.status === 'aberta');
       return [
@@ -223,6 +224,6 @@ export function marcarDesfeita(agent: AgentId, msgId: string, acaoId: string) {
 /** Pergunta (para conversar) ou ordem (para a página do agente executar)? */
 export function ehPergunta(texto: string): boolean {
   const t = texto.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const semNome = t.replace(/^(joe|jesse|lex|milton|mac|finn|op|harvey|sherlock|hamilton)[,:\s]+/, '');
+  const semNome = t.replace(/^(joe|jesse|lex|milton|mac|finn|op|harvey|sherlock|hamilton|espi[aã]o)[,:\s]+/, '');
   return /\?\s*$/.test(t) || /^(quant[oa]s?|qual|quais|como|quando|onde|por ?que|o que|ja|voce|tem|temos|teve|conseguiu|conseguimos|existe|ha |me (diz|conta|fala)|resum)/.test(semNome);
 }

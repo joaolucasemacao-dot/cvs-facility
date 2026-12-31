@@ -16,7 +16,7 @@ import { UFS } from '../lib/anuncios';
 import { achadosDaFala } from '../lib/cacaGastos';
 import { nowISO, uid } from '../lib/util';
 
-export const AGENTES_CONFIG: AgenteConfig[] = ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton'];
+export const AGENTES_CONFIG: AgenteConfig[] = ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton', 'espiao'];
 
 export interface PropostaConfig {
   resumo: string;
@@ -41,7 +41,7 @@ export interface PropostaConfig {
 
 const MASTER = `Você é a responsável pela implantação da CVS Facility numa empresa nova.
 O dono gravou um áudio explicando como a empresa funciona. A transcrição foi automática e pode ter palavras trocadas ou sem pontuação: entenda pelo sentido e escreva certo (ex.: "terça-sábado" = de terça a sábado), sem inventar. Transforme a fala dele numa configuração pronta para a equipe de agentes:
-- Joe (vendas e WhatsApp), Jesse (Instagram e artes), Milton (finanças), Lex (operações e agenda), Harvey (jurídico), Sherlock (RH e contratações), Hamilton (notas fiscais).
+- Joe (vendas e WhatsApp), Jesse (Instagram e artes), Milton (finanças), Lex (operações e agenda), Harvey (jurídico), Sherlock (RH e contratações), Hamilton (notas fiscais), Espião (pesquisa de anúncios: o que vender mais, público, concorrentes).
 - Para o Hamilton, escreva só o que o dono disse sobre notas (quando emitir, para quem, a descrição do serviço). Nunca escreva alíquota, código de serviço ou regra de imposto que ele não falou.
 Escreva as instruções de cada agente na segunda pessoa ("Você deve…"), práticas, curtas e fiéis ao que o dono disse.
 Nunca invente preço, valor, horário, nome ou regra que ele não falou. Nas instruções de cada agente, não escreva quem ele é nem "CVS Facility" (o app já cuida disso): só o que fazer e como falar, com as regras do dono.
@@ -60,6 +60,7 @@ const SCHEMA = obj({
   harvey: str('Cuidados jurídicos e documentos. Vazio se nada foi dito'),
   sherlock: str('Equipe e contratações. Vazio se nada foi dito'),
   hamilton: str('Notas fiscais: quando emitir, para quem e a descrição, só o que foi dito. Vazio se nada foi dito'),
+  espiao: str('Anúncios: o que o dono quer vender mais, para quem, concorrentes citados e o que nunca mostrar. Vazio se nada foi dito'),
   despesas_fixas: arr(obj({ descricao: str(), valor: num(), dia_vencimento: nullable(int() as Record<string, unknown>), categoria: enm(EXPENSE_CATEGORIES) })),
   tom_da_marca: str(), publico: str(), nunca_mostrar_ou_dizer: str(),
   ficha: obj({
@@ -79,7 +80,7 @@ const SCHEMA = obj({
 
 interface RespostaIA {
   resumo: string; segmento: string; horario_abre: string; horario_fecha: string; dias_semana: number[];
-  joe: string; mac: string; finn: string; op: string; harvey: string; sherlock: string; hamilton?: string;
+  joe: string; mac: string; finn: string; op: string; harvey: string; sherlock: string; hamilton?: string; espiao?: string;
   despesas_fixas: { descricao: string; valor: number; dia_vencimento: number | null; categoria: string }[];
   tom_da_marca: string; publico: string; nunca_mostrar_ou_dizer: string; pendencias: string[];
   ficha?: ConfigAtendimento['ficha']; perguntas_e_respostas?: { pergunta: string; resposta: string }[]; regra_de_preco?: string; duracao_min?: number; tom_do_atendimento?: string; objetivo_do_atendimento?: string; emojis?: string; nome_da_empresa?: string; endereco?: string;

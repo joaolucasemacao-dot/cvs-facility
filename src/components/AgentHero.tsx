@@ -8,7 +8,7 @@ import { AgentChatButton } from './AgentChat';
 
 export function AgentHero({ id, children, stats }: { id: AgentId; children?: ReactNode; stats?: { label: string; value: ReactNode }[] }) {
   const a = AGENTS[id];
-  const trained = useApp((s) => s.training[id].filter((t) => t.active).length);
+  const trained = useApp((s) => (s.training[id] ?? []).filter((t) => t.active).length);
   const aiOn = useAiOn();
   return (
     <section className={a.body ? 'hero com-figura' : 'hero'}>

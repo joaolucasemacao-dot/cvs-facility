@@ -8,6 +8,7 @@ import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
 import { addActivity, findConversation, upsertConversation, view } from './docops.ts';
 import { joeReply, type FotoParaEnviar } from './joe.ts';
+import { lerRotina } from '../src/lib/rotinaJoe.ts';
 import { mutateState, readState } from './state.ts';
 
 export type Envio = { ok: true; id: string } | { ok: false; message: string };
@@ -23,6 +24,7 @@ export interface Canal {
   cautela?(): boolean;
 }
 
+const SEGUNDA = 'ele não respondeu nem à sua mensagem nem à primeira retomada. Escreva a ÚLTIMA mensagem, em uma frase: traga um motivo novo e útil (uma dúvida comum sobre o que ele queria, ou uma opção mais simples) e deixe a porta aberta, sem cobrar resposta';
 export type Atendimento = ReturnType<typeof criarAtendimento>;
 
 export function criarAtendimento(deps: Deps) {
@@ -75,7 +77,7 @@ export function criarAtendimento(deps: Deps) {
   /** a revenda desativou este cliente: o Joe não fala mais nada, nem o que já estava escrevendo */
   const desativado = () => config.cliente?.ativo?.() === false;
 
-  async function respond(convId: string, opts: { retomar?: boolean } = {}) {
+  async function respond(convId: string, opts: { retomar?: boolean | string } = {}) {
     if (desativado()) return;
     const cur = running.get(convId);
     if (cur) { cur.again = true; return; }
@@ -209,7 +211,7 @@ export function criarAtendimento(deps: Deps) {
   async function retomarParados(agora = new Date()): Promise<number> {
     if (!config.anthropic.key || !canaisJoe(deps).retomar) return 0;
     if (agora.getHours() < 9 || agora.getHours() >= 20) return 0;
-    const H = 3600_000;
+    const H = 3600_000, vezes = lerRotina((readState(db).data ?? {}).rotinaJoe).vezes;
     let n = 0;
     for (const conv of view(readState(db).data ?? {}).conversations) {
       if ((conv.channel !== 'whatsapp' && conv.channel !== 'instagram') || !conv.autopilot || conv.needsHuman) continue;
@@ -222,11 +224,14 @@ export function criarAtendimento(deps: Deps) {
       const doCliente = [...msgs].reverse().find((m) => m.from === 'cliente');
       if (!ultima || ultima.from !== 'agente' || !doCliente) continue;
       const tAgente = agora.getTime() - Date.parse(ultima.at), tCliente = agora.getTime() - Date.parse(doCliente.at);
-      if (!(tAgente >= 4 * H && tCliente <= 22 * H)) continue;
-      if (conv.retomadaEm && conv.retomadaEm >= doCliente.at) continue; // já retomou depois da última fala do cliente
-      mutateState(db, (d) => { const c = findConversation(d, conv.id); if (!c) return false; upsertConversation(d, { ...c, retomadaEm: nowISO(agora), updatedAt: c.updatedAt }); });
+      if (conv.retorno) continue; // ele disse quando quer ser chamado
+      const jaFui = conv.retomadaEm && conv.retomadaEm >= doCliente.at ? conv.retomadas ?? 1 : 0;
+      if (jaFui >= Math.min(2, vezes)) continue;
+      // 1ª: umas horas depois. 2ª: perto de fechar as 24 horas (na manhã seguinte ou no fim do dia), com outro motivo
+      if (jaFui === 0 ? !(tAgente >= 4 * H && tCliente <= 22 * H) : !(tAgente >= 4 * H && tCliente <= 23.5 * H && (tCliente >= 18 * H || (tCliente >= 9 * H && agora.getHours() >= 18)))) continue;
+      mutateState(db, (d) => { const c = findConversation(d, conv.id); if (!c) return false; upsertConversation(d, { ...c, retomadaEm: nowISO(agora), retomadas: jaFui + 1, updatedAt: c.updatedAt }); });
       n++;
-      void respond(conv.id, { retomar: true });
+      void respond(conv.id, { retomar: jaFui ? SEGUNDA : true });
     }
     return n;
   }

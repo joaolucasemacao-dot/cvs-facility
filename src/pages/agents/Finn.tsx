@@ -7,6 +7,7 @@ import { falar } from '../../lib/voz';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Transaction, TxCategory } from '../../store/types';
+import { receberCobranca } from '../../services/joeSozinho';
 import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer, MicButton } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Stat, Tabs, toast, confirmDialog } from '../../components/ui';
@@ -323,11 +324,7 @@ export function FinnPage() {
                       <span className={cls('chip', c.status === 'paga' ? 'good' : c.status === 'atrasada' ? 'bad' : 'warn')}>{c.status === 'paga' ? 'Paga' : c.status === 'atrasada' ? 'Atrasada' : 'Em aberto'}</span>
                       <b className="num small">{money(c.amount)}</b>
                       {c.status !== 'paga' && c.phone && <a className="icon-btn sm" href={waLink(c.phone, text)} target="_blank" rel="noreferrer" title="Cobrar no WhatsApp"><MessageCircle size={14} /></a>}
-                      {c.status !== 'paga' && <button className="btn soft sm" onClick={() => {
-                        updateCharge(c.id, { status: 'paga' });
-                        useApp.getState().addTransactions([{ type: 'receita', description: `${c.customer}${c.description ? ` — ${c.description}` : ''}`, category: 'Vendas de serviços', amount: c.amount, date: toYMD(new Date()), recurrence: 'unica', status: 'pago', source: 'manual' }]);
-                        toast.ok(`Recebimento de ${money(c.amount)} lançado nas receitas.`);
-                      }}>Recebi</button>}
+                      {c.status !== 'paga' && <button className="btn soft sm" onClick={() => receberCobranca(c)}>Recebi</button>}
                       <button className="icon-btn sm plain" onClick={async () => (await confirmDialog('Excluir cobrança?')) && removeCharge(c.id)} aria-label="Excluir"><Trash2 size={14} /></button>
                     </div>
                   );

@@ -2,8 +2,8 @@
 // As perguntas padrão servem sem IA; com IA, elas são refeitas para o tipo de negócio (ver services/personalizar.ts).
 // Puro, para testar. O Hamilton guarda só o que o dono disser; imposto vem do cadastro da empresa.
 
-export type AgentePersonalizavel = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
-export const ORDEM: AgentePersonalizavel[] = ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton'];
+export type AgentePersonalizavel = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton' | 'espiao';
+export const ORDEM: AgentePersonalizavel[] = ['joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'hamilton', 'espiao'];
 
 export interface Pergunta { texto: string; palavras: string[] }
 
@@ -53,10 +53,16 @@ export const PERGUNTAS_PADRAO: Record<AgentePersonalizavel, Pergunta[]> = {
     p('O que escrever na descrição da nota?', 'descri|escrev|servico|nota de'),
     p('Para onde vai a nota: e-mail ou WhatsApp do cliente? Tem contador?', 'email|e-mail|whats|contador|mandar|enviar'),
   ],
+  espiao: [
+    p('O que você quer vender mais nos próximos meses?', 'vender|produto|servico|quero|mais'),
+    p('Quem é o seu cliente ideal: idade, lugar, o que essa pessoa procura?', 'cliente|publico|mulher|homem|idade|procura|mora'),
+    p('Tem algum concorrente ou anúncio que você admira?', 'concorrente|admiro|gosto|perfil|anuncio|nao tenho'),
+    p('O que nunca pode aparecer num anúncio seu?', 'nunca|nao pode|proibid|jamais'),
+  ],
 };
 
 /** O Joe precisa estar 100% contextualizado: todas as perguntas dele têm resposta ou "não se aplica". */
-export const EXIGE_TODAS: Record<AgentePersonalizavel, boolean> = { joe: true, mac: false, finn: false, op: false, harvey: false, sherlock: false, hamilton: false };
+export const EXIGE_TODAS: Record<AgentePersonalizavel, boolean> = { joe: true, mac: false, finn: false, op: false, harvey: false, sherlock: false, hamilton: false, espiao: false };
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 

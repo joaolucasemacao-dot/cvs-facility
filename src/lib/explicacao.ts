@@ -14,6 +14,7 @@ export const LEMBRETES: Lembrete[] = [
   { id: 'instagram', para: 'mac', texto: 'Como deve ser o Instagram: estilo, cores e o que nunca mostrar?', cobre: /\b(instagram|post|story|stories|rede social|redes sociais|foto|cores|minha marca)\b/i },
   { id: 'equipe', para: 'sherlock', texto: 'Quem trabalha com você? Precisa contratar alguém?', cobre: /\b(funcion[aá]ri|equipe|secret[aá]ria|recepcionista|s[oó]cio|contratar|vaga|colaborador)\b/i },
   { id: 'cobranca', texto: 'Como os clientes pagam e como você cobra quem atrasa?', cobre: /\b(pix|cart[aã]o|boleto|parcel|dinheiro|cobrar|cobran[cç]a|atras)\b/i },
+  { id: 'anuncios', para: 'espiao', texto: 'O que você quer vender mais? Tem algum concorrente que você admira?', cobre: /\b(concorrent|an[uú]ncio|anunciar|tr[aá]fego|vender mais)\b/i },
   { id: 'contato', texto: 'Em que cidade fica? Qual é o WhatsApp e o Instagram da empresa?', cobre: /\b(cidade|fica em|ficamos em|insta|instagram [eé]|telefone|n[uú]mero)\b/i },
   { id: 'notas', para: 'hamilton', texto: 'Quando a nota fiscal deve ser emitida e o que vai escrito nela?', cobre: /\b(nota|notas|nf|imposto|contador)\b/i },
   { id: 'cuidados', para: 'harvey', texto: 'Tem contratos, documentos ou cuidados legais importantes?', cobre: /\b(contrato|documento|alvar[aá]|licen[cç]a|lgpd|jur[ií]dic|advogad|termo)\b/i },
@@ -49,7 +50,7 @@ export function horarioFalado(t: string): { abre?: string; fecha?: string; dias?
   return r;
 }
 
-export type AgenteConfig = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton';
+export type AgenteConfig = 'joe' | 'mac' | 'finn' | 'op' | 'harvey' | 'sherlock' | 'hamilton' | 'espiao';
 const ASSUNTOS: Record<AgenteConfig, RegExp> = {
   joe: /\b(whats|whatsapp|cliente|atend|respond|mensagem|pre[cç]o|valor|or[cç]amento|venda|vender|desconto|promo[cç])/i,
   mac: /\b(instagram|post|story|stories|rede social|redes sociais|foto|marca|cores|propaganda|divulga)/i,
@@ -58,6 +59,7 @@ const ASSUNTOS: Record<AgenteConfig, RegExp> = {
   harvey: /\b(contrato|documento|alvar[aá]|licen[cç]a|lgpd|jur[ií]dic|advogad|termo|processo)/i,
   hamilton: /\b(nota fiscal|notas fiscais|notas?|nfs?-?e|imposto|simples nacional|mei|contador|cnpj)\b/i,
   sherlock: /\b(funcion[aá]ri|equipe|contrat|vaga|curr[ií]culo|entrevista|colaborador|recepcionista|secret[aá]ria)/i,
+  espiao: /\b(concorrent|an[uú]ncio|anunciar|tr[aá]fego|impulsion|p[uú]blico|cliente ideal|vender mais)/i,
 };
 
 export function frases(t: string): string[] {

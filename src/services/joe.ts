@@ -1,13 +1,13 @@
 // Joe (WhatsApp) → Lex (agenda). Toda reunião fechada pelo Joe passa pela Lex, que confere
 // disponibilidade e conflitos antes de gravar na agenda.
 import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { getApp } from '../store/store';
+import { getApp, useApp } from '../store/store';
 import type { ChatMessage, Conversation, LeadStage } from '../store/types';
 import { JOE_PROMPT } from '../agents/prompts';
 import { avisoDeEscopo } from '../lib/escopo';
 import { aiReady, enm, int, obj, runAgent, str, type ToolHandler } from '../lib/ai';
-import { fmtDate, proximosDias, toYMD } from '../lib/dates';
-import { marcadosDoCliente } from '../lib/context';
+import { fmtDate, proximosDias } from '../lib/dates';
+import { contextoRotina, FERRAMENTAS_ROTINA, rodarRotina, type Mundo } from '../lib/rotinaJoe';
 import { agendaDeDias } from '../lib/schedule';
 import { lerAtendimento, ordensDoDono } from '../lib/atendimento';
 import { respostaCurta } from '../lib/limites';
@@ -88,9 +88,17 @@ export function catalogoParaJoe(): string {
   }).join('\n');
 }
 
+const mundoDe = (convId: string): Mundo => { const a = getApp(); return { company: a.company, events: a.events, charges: a.charges, espera: a.esperaAgenda, conv: a.conversations.find((c) => c.id === convId)!, rotina: a.rotinaJoe, agora: new Date() }; };
+
 function joeTools(convId: string, fila: FotoJoe[]): ToolHandler[] {
   const conv = () => getApp().conversations.find((c) => c.id === convId)!;
   return [
+    ...FERRAMENTAS_ROTINA.map((f): ToolHandler => ({ def: { name: f.name, description: f.description, input_schema: obj(f.campos as never) as never }, run: (i) => {
+      const r = rodarRotina(f.name, i, mundoDe(convId), () => uid('es_'));
+      useApp.setState((x) => ({ ...(r.events ? { events: r.events } : {}), ...(r.charges ? { charges: r.charges } : {}), ...(r.espera ? { esperaAgenda: r.espera } : {}), conversations: r.conv ? x.conversations.map((c) => (c.id === convId ? { ...c, ...r.conv } : c)) : x.conversations }));
+      if (r.recado) getApp().log('joe', r.recado, '#/agente/joe');
+      return r.resultado;
+    } })),
     {
       def: {
         name: 'enviar_foto_produto',
@@ -204,7 +212,8 @@ export async function joeRespond(convId: string): Promise<{ text: string; sent: 
       `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoParaJoe()}`,
       '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Nunca afirme que tem um produto que não está no catálogo. Preço: só o do catálogo ou das instruções do dono.',
       `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
-      `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}${marcadosDoCliente(getApp().events, convId, toYMD(new Date()))}`,
+      `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+      contextoRotina(mundoDe(convId)),
       avisoDeEscopo(conv.messages, getApp().produtos.map((p) => p.nome)),
     ].filter(Boolean).join('\n\n');
     const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'low' });

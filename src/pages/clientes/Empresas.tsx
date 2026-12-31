@@ -97,7 +97,7 @@ export function FichaEmpresa({ c, gasto, zap, onClose, on }: { c: ClienteResumo;
         {d && <button type="button" className="ce-linha" onClick={on.dominio}><Ic e="🌐" s={20} /><span className="grow"><b>{d.nome}</b><small>{d.estado === 'noar' ? 'No ar' : d.estado === 'pago' ? 'Pago: falta comprar e ligar' : d.estado === 'avisou' ? `Diz que pagou ${money(d.preco)}` : 'Pediu, ainda não pagou'}</small></span><ChevronRight size={18} /></button>}
         {w && <p className="ce-luz"><i className={cls('luz', w[0] || 'nada')} aria-hidden />{c.saude?.alerta || w[1]}{c.saude?.ultimaMensagem ? ` · última mensagem ${timeAgo(c.saude.ultimaMensagem)}` : ''}</p>}
         <div className="ce-acoes">{c.ativo && <><Botao i={<KeyRound size={20} />} t="Link e senha" f={on.acesso} /><Botao i={<Sparkles size={20} />} t="Carrossel" f={on.carrossel} /></>}<Botao i={<Pencil size={20} />} t="Mudar plano" f={on.editar} />{c.ativo && <Botao i={<Power size={20} />} t="Desativar" f={() => on.ligar(false)} />}</div>
-        <p className="ce-plano"><span className="pilha">{AGENT_ORDER.filter((a) => c.agentes.includes(a)).slice(0, 7).map((a) => <span key={a} title={AGENTS[a].name}><AgentAvatar id={a} size={32} /></span>)}</span><small>{c.ferramentas.length ? FERRAMENTAS.filter((f) => c.ferramentas.includes(f.id)).map((f) => f.nome).join(', ') : 'Sem ferramentas'}</small></p>
+        <p className="ce-plano"><span className="pilha">{AGENT_ORDER.filter((a) => c.agentes.includes(a)).slice(0, 8).map((a) => <span key={a} title={AGENTS[a].name}><AgentAvatar id={a} size={32} /></span>)}</span><small>{c.ferramentas.length ? FERRAMENTAS.filter((f) => c.ferramentas.includes(f.id)).map((f) => f.nome).join(', ') : 'Sem ferramentas'}</small></p>
       </div>
     </Modal>
   );
