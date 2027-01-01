@@ -366,7 +366,7 @@ export function registerProspeccao(router: Router, deps: Deps) {
     try {
       const client = new Anthropic({ apiKey: config.anthropic.key, baseURL: config.anthropic.base, fetch, maxRetries: 0, timeout: 20_000 });
       const r = await client.beta.messages.create({
-        model: DEFAULT_MODEL, max_tokens: 1200,
+        model: DEFAULT_MODEL, max_tokens: 3000,
         system: [{ type: 'text', text: `Você ajuda o dono de uma empresa brasileira a achar clientes que são outras empresas. Leia o que o dono contou e responda:\n- oferta: o que a empresa oferece para outros negócios, em uma frase de até 25 palavras, na primeira pessoa do plural ("Entregamos…"). Só o que o dono contou, sem preço e sem elogio.\n- alvos: os 4 públicos da lista que mais têm motivo para contratar isso, do melhor para o pior. Não escolha concorrentes diretos. Em cada um, porque: até 14 palavras, simples, dizendo por que esse público precisa disso.` }],
         messages: [{ role: 'user', content: `O que o dono contou:\n${conta}\n\nPúblicos possíveis: ${ALVOS.map((a) => a.nome).join('; ')}` }],
         output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object', properties: { oferta: { type: 'string' }, alvos: { type: 'array', items: { type: 'object', properties: { nome: { type: 'string', enum: ALVOS.map((a) => a.nome) }, porque: { type: 'string' } }, required: ['nome', 'porque'], additionalProperties: false } } }, required: ['oferta', 'alvos'], additionalProperties: false } } },

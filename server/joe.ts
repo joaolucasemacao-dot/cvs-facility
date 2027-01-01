@@ -295,7 +295,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
   for (let step = 0; step < 8; step++) {
     const res = await client.beta.messages.create({
       model: modelo,
-      max_tokens: 1800,
+      max_tokens: 4000, // o pensamento do modelo conta aqui: curto demais cortaria a resposta
       system,
       messages: history,
       tools: TOOLS,
@@ -367,7 +367,7 @@ export async function joeComentario(deps: Deps, c: { username: string; texto: st
   const modelo = deps.config.cliente ? DEFAULT_MODEL : v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
   const res = await client.beta.messages.create({
     model: modelo,
-    max_tokens: 1200,
+    max_tokens: 3000,
     system: [
       { type: 'text', text: trocarNomes(JOE_PROMPT, v.nomes), cache_control: { type: 'ephemeral' } },
       {

@@ -1,4 +1,6 @@
 // Infra de teste: sobe o Connector numa porta livre com APIs externas falsas.
+import { conferirPedido } from './manualClaude.ts';
+import { conferirMeta } from './manualMeta.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../../server/app.ts';
@@ -31,6 +33,10 @@ export async function start(over: Partial<Config> = {}, handler: FakeHandler = (
     const call = { method: (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase(), url, headers, body };
     calls.push(call);
     const r = await handler(call);
+    if (/\/v1\/messages(\?|$)/.test(url) && call.method === 'POST' && call.body.startsWith('{"')) {
+      const p = JSON.parse(call.body), ruim = p.messages?.length ? conferirPedido(p) : []; if (ruim.length) foraDoManual.push(...ruim);
+    }
+    if (/graph\.(?:[a-z]+\.com|test)\/.*\/messages(\?|$)/.test(url) && call.method === 'POST' && call.body.startsWith('{')) foraDoManual.push(...conferirMeta(url, JSON.parse(call.body)));
     if (!r) throw new Error(`fetch inesperado: ${call.method} ${url}`);
     return r;
   }) as typeof fetch;
@@ -58,3 +64,7 @@ export async function until(fn: () => boolean | Promise<boolean>, ms = 3000) {
   while (Date.now() - t0 < ms) { if (await fn()) return; await wait(20); }
   throw new Error('condição não atingida a tempo');
 }
+
+/** pedidos ao Claude e à Meta que o manual oficial recusaria: qualquer um derruba o teste */
+const foraDoManual: string[] = [];
+process.on('exit', () => { if (foraDoManual.length) { console.error('FORA DO MANUAL:', [...new Set(foraDoManual)]); process.exitCode = 1; } });

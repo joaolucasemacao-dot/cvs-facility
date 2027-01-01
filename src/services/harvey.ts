@@ -7,6 +7,7 @@ import { HARVEY_PROMPT } from '../agents/prompts';
 import { aiReady, ask, AIUnavailableError } from '../lib/ai';
 import { getBlob } from '../lib/blobs';
 import { fileToBase64 } from '../lib/util';
+import { downscaleForAI } from '../lib/postStudio';
 
 export const LEGAL_SOURCES = [
   { name: 'Constituição Federal', url: 'https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm' },
@@ -49,11 +50,14 @@ export async function reviewDocument(doc: LegalDoc): Promise<string> {
   if (!aiReady()) throw new AIUnavailableError();
   const blob = await getBlob(doc.fileKey);
   if (!blob) throw new Error('Arquivo não encontrado neste aparelho.');
-  const data = await fileToBase64(blob);
-  let block: BetaContentBlockParam;
-  if (doc.mime === 'application/pdf') block = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } };
-  else if (doc.mime.startsWith('image/')) block = { type: 'image', source: { type: 'base64', media_type: doc.mime as 'image/jpeg', data } };
-  else if (doc.mime.startsWith('text/')) block = { type: 'text', text: await blob.text() };
+  let block: BetaContentBlockParam; const fim = doc.name.toLowerCase().split('.').pop() ?? '', tipo = doc.mime && doc.mime !== 'application/octet-stream' ? doc.mime : fim === 'pdf' ? 'application/pdf' : fim === 'txt' ? 'text/plain' : /^(jpe?g|png|webp|heic|heif)$/.test(fim) ? 'image/jpeg' : '';
+  if (tipo === 'application/pdf') {
+    if (blob.size > 15 * 1024 * 1024) throw new Error('Este PDF é grande demais. Mande só as páginas do contrato, ou fotos delas.');
+    block = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: await fileToBase64(blob) } };
+  }
+  // foto do celular vem em HEIC ou pesada demais: vai sempre em JPEG, num tamanho que dá para ler
+  else if (tipo.startsWith('image/')) block = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await downscaleForAI(blob, 2200).catch(() => { throw new Error('Não consegui abrir esta foto. Tire um print dela e mande o print.'); }) } };
+  else if (tipo.startsWith('text/')) { const t = (await blob.text()).trim(); if (!t) throw new Error('Este arquivo está vazio.'); block = { type: 'text', text: t.slice(0, 200_000) }; }
   else throw new Error('Para análise, envie PDF, imagem ou texto.');
   return ask({
     agent: 'harvey', master: HARVEY_PROMPT, effort: 'high',

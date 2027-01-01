@@ -289,9 +289,10 @@ export async function downscaleForAI(blob: Blob, max = 1280): Promise<string> {
   const img = await loadBitmap(blob);
   const r = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
-  c.width = Math.round(img.width * r);
-  c.height = Math.round(img.height * r);
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  c.width = Math.max(1, Math.round(img.width * r));
+  c.height = Math.max(1, Math.round(img.height * r));
+  const x = c.getContext('2d')!; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); // fundo transparente viraria preto
+  x.drawImage(img, 0, 0, c.width, c.height);
   const data = c.toDataURL('image/jpeg', 0.85);
   return data.split(',')[1];
 }

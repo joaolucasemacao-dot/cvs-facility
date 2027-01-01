@@ -95,7 +95,7 @@ function Vault() {
 
   const save = async () => {
     if (!upload) return;
-    const fileKey = await putBlob(upload, 'doc_');
+    let fileKey = ''; try { fileKey = await putBlob(upload, 'doc_'); } catch { toast.err('Não coube na memória do celular. Apague algum arquivo e tente de novo.'); return; }
     addDocument({ name: upload.name, category: meta.category, fileKey, mime: upload.type || 'application/octet-stream', size: upload.size, person: meta.person || undefined, expiresAt: meta.expiresAt || undefined });
     log('harvey', n(`Harvey guardou "${upload.name}" em ${meta.category}.`));
     toast.ok('Documento guardado no cofre.');
