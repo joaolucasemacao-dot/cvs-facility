@@ -9,6 +9,8 @@
 - Agentes entregam só o que foi pedido, em poucas frases. Nada inventado.
 - Sherlock da Prospecção: desenho 2D andando em uma linha só, com a lupa (`src/components/SherlockAnda.tsx`). Sem cenário e sem 3D. Anda sem parar durante a busca.
 - Joe: profissional, no máximo 2 frases por mensagem, responde só o que perguntaram (`respostaCurta` em `src/lib/limites.ts` garante). Rápido: junta as mensagens por 1,2 s.
+- Joe não promete: preço, desconto ou brinde que o dono não ensinou é segurado pelo servidor (`src/lib/promessas.ts`) e vira "vou confirmar com o responsável". O nome do perfil do cliente passa por `nomeSeguro` antes de chegar a qualquer agente.
+- Aparelhos antigos (iOS 15 a 16.3): `public/antigo.js` + o plugin `iphoneAntigo` no `vite.config.ts`. Busca com "olhar para trás" montada na hora usa `rx()` (`src/lib/rx.ts`).
 - Prospecção: no máximo 2 contatos por empresa, alternando (`src/lib/umaPorEmpresa.ts`); a cidade é entendida mesmo com erro (`server/cidades.ts`).
 - Prospecção acha empresas no mapa aberto e no cadastro aberto do CNPJ (`noCadastro`, só ativas e sem MEI). O e-mail vem sempre do site da própria empresa, nunca de lista.
 - Cibersegurança: site dos outros recebe só a verificação do que é público. `/admin`, `/.env` e parecidos só depois da prova de dono (código no site). Só leitura, nunca explora falha, nunca guarda nem mostra o segredo achado.
