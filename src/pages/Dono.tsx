@@ -9,7 +9,7 @@ import { custoUS, lerConsumoDe, type LinhaConsumo } from '../lib/consumo';
 import { connectorConf, cleanUrl } from '../services/connector';
 import { NOME_ORIGEM, NOME_PERFIL, agenteDaOrigem, estimativaMensalUS, familiaDe, precoParaMargem, resultado, type EmpresaDono, type Familia, type Perfil } from '../lib/dono';
 import { useApp } from '../store/store';
-import { uid } from '../lib/util';
+import { parseMoneyInput, uid } from '../lib/util';
 import { BIBLIOTECA, CATEGORIAS, EXTERNAS, type Categoria } from '../jesse/biblioteca';
 
 const CHAVE = 'cvs-dono-dados';
@@ -86,7 +86,7 @@ async function calcular(e: EmpresaDono, custoImagemUS: number): Promise<Calculo>
 
 function EditarEmpresa({ e, onSalvar, onFechar }: { e: EmpresaDono; onSalvar: (e: EmpresaDono) => void; onFechar: () => void }) {
   const [d, setD] = useState(e);
-  const num = (v: string) => Number(v.replace(/\./g, '').replace(',', '.')) || 0;
+  const num = parseMoneyInput;
   return (
     <Modal open onClose={onFechar} title={e.nome ? `Editar ${e.nome}` : 'Nova empresa cliente'}
       footer={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn primary" onClick={() => { if (!d.nome.trim()) return toast.err('Dê um nome.'); onSalvar(d); }}>Salvar</button></>}>

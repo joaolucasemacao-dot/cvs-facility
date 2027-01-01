@@ -44,3 +44,10 @@ test('números por extenso, "e gastei" separa e pago/a pagar', () => {
     ['Água', 'Água, luz e internet', 300, 'unica', false],
   ]);
 });
+
+test('o valor é o dinheiro, não a quantidade; dois gastos na mesma frase viram dois', () => {
+  const v = (t: string) => demoExtract(t).map((x) => x.valor);
+  assert.deepEqual(v('comprei 12 cadeiras por 300 reais'), [300]); assert.deepEqual(v('comprei 12 cadeiras por 300'), [300]); assert.deepEqual(v('paguei 3 parcelas de 200 reais'), [200]);
+  assert.deepEqual(v('paguei internet 99,90 e luz 210'), [99.9, 210]); assert.deepEqual(v('recebi 1 mil e 200'), [1200]); assert.deepEqual(v('paguei R$ 1.500 de aluguel e 80 de gás'), [1500, 80]);
+  assert.deepEqual(v('dia 20 paguei 450 de luz'), [450]);
+});

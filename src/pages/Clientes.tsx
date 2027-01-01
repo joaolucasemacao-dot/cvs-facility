@@ -20,7 +20,7 @@ import { AgentAvatar } from '../components/AgentAvatar';
 import { testKey } from '../lib/ai';
 import { Empty, Field, Modal, toast, confirmDialog } from '../components/ui';
 import { cApi, connectorConf, refreshConnector } from '../services/connector';
-import { cls } from '../lib/util';
+import { cls, parseMoneyInput } from '../lib/util';
 import { custoUS } from '../lib/consumo';
 import { creditosDe, creditosDoCliente, GASTO_MEDIO, MARGEM_PADRAO, numero, type Saldo } from '../lib/creditos';
 
@@ -73,7 +73,7 @@ function EscolherAgentes({ valor, onChange }: { valor: AgentId[]; onChange: (v: 
   );
 }
 
-const lerUS = (v: string) => Math.min(5000, Math.max(0, Number(v.replace(',', '.').replace(/[^\d.]/g, '')) || 0));
+const lerUS = (v: string) => Math.min(5000, Math.max(0, parseMoneyInput(v)));
 /** quanto a revenda paga por mês → quantos créditos o cliente recebe, com a conta aberta */
 function EscolherCreditos({ us, margem, onUs, onMargem }: { us: string; margem: number; onUs: (v: string) => void; onMargem: (v: number) => void }) {
   const v = lerUS(us), dele = creditosDoCliente(v, margem);

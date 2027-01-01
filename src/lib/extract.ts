@@ -92,6 +92,7 @@ const VERBO = '(?:gastei|paguei|comprei|recebi|vendi|pago|pagamos|gasto|gastamos
 export function demoExtract(text: string): ExtractedTx[] {
   const clauses = numerosPorExtenso(text)
     .split(new RegExp(`(?<!\\d)[.;\\n]|[.;\\n](?!\\d)|,(?!\\d)|\\btambem\\b|(?<!\\bmil)\\s+e\\s+(?=(?:r\\$\\s*)?\\d|${VERBO})`, 'i'))
+    .flatMap((s) => s.split(/(?<=\d(?:\s*mil)?(?:\s+(?:reais|real|contos?|pila))?)\s+e\s+(?=[a-zà-ú][^,;.]*\d)/i)) // "internet 99,90 e luz 210": são dois
     .map((s) => s.trim())
     .filter((s) => s.length > 3)
     // "Paguei 3.200 de aluguel, todo mês": o pedaço sem valor complementa o anterior
@@ -105,7 +106,9 @@ export function demoExtract(text: string): ExtractedTx[] {
   const out: ExtractedTx[] = [];
   for (const c of clauses) {
     const t = strip(c);
-    const money = c.match(/(r\$\s*)?\d+(?:[.,]\d+)*\s*(mil)?(?:\s*e\s*\d+)?\s*(reais|real|conto|pila)?/i);
+    // "12 cadeiras por 300 reais": o valor é o que tem cara de dinheiro, não o primeiro número
+    const numeros = [...c.matchAll(/(r\$\s*)?\d+(?:[.,]\d+)*(?:\s*(mil)\b)?(?:\s*e\s*\d+)?(?:\s*(reais|real|contos?|pila)\b)?/gi)];
+    const money = numeros.find((m) => /r\$|reais|real|mil|conto|pila/i.test(m[0])) ?? numeros.find((m) => /\b(por|deu|custou|foi|valor de|total de)\s*$/.test(t.slice(0, m.index))) ?? numeros.find((m) => Number(m[0].replace(/\D/g, '')) >= 10 && !/\bdia\s*$/.test(t.slice(0, m.index))) ?? numeros[0];
     if (!money || (!/r\$|reais|real|mil|conto|pila/i.test(money[0]) && Number(money[0].replace(/\D/g, '')) < 10)) continue;
     if (/^\s*dia\s+\d/.test(t.slice(Math.max(0, (money.index ?? 0) - 4)))) continue; // "dia 20" não é valor
     const valor = parseAmount(money[0]);

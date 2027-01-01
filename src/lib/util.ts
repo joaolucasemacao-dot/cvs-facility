@@ -20,13 +20,26 @@ export const moneyShort = (v: number) => {
 /** arredondamento bancário em centavos, evita erros de ponto flutuante */
 export const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 
+/** Lê o valor do jeito que a pessoa digita: "1.500" é mil e quinhentos, "150.50" é cento e cinquenta e cinquenta centavos, "2 mil" é 2000. */
 export const parseMoneyInput = (s: string): number => {
-  const clean = s.replace(/[^\d,.-]/g, '');
-  if (!clean) return 0;
-  // "1.234,56" -> 1234.56 ; "1234.56" -> 1234.56
-  if (clean.includes(',')) return round2(Number(clean.replace(/\./g, '').replace(',', '.')) || 0);
-  return round2(Number(clean) || 0);
+  let n = s.replace(/[^\d,.-]/g, '').replace(/[.,]+$/, '').replace(/(?!^)-/g, '');
+  if (!/\d/.test(n)) return 0;
+  const v = n.lastIndexOf(','), p = n.lastIndexOf('.');
+  if (v >= 0 && p >= 0) n = v > p ? n.replace(/\./g, '').replace(',', '.') : n.replace(/,/g, ''); // o último separador é o dos centavos
+  else if (v >= 0) n = n.indexOf(',') === v ? n.replace(',', '.') : n.replace(/,/g, '');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(n) && !/^-?0\./.test(n)) n = n.replace(/\./g, '');
+  else if (n.indexOf('.') !== p) n = n.slice(0, p).replace(/\./g, '') + n.slice(p);
+  const vezes = /\d\s*(milh(ão|ao|ões|oes))\b/i.test(s) ? 1e6 : /\d\s*mil\b/i.test(s) ? 1000 : 1;
+  return round2((Number(n) || 0) * vezes);
 };
+/** O valor em dinheiro dentro de uma frase: "1 nota de 300 para a Ana" → 300 (e não 1). 0 = não disse valor. */
+export function valorNaFrase(t: string): number {
+  const N = '(\\d[\\d.,]*(?:\\s*mil\\b)?)';
+  for (const r of [`r\\$\\s*${N}`, `${N}\\s*(?:reais|real\\b|contos?\\b|pila)`, `\\bvalor\\s+(?:de\\s+)?${N}`, `\\b(?:de|por|no total de)\\s+${N}(?!\\s*(?:notas?|dias?|horas?|vezes|parcelas?|x\\b|/))`]) {
+    const m = t.match(new RegExp(r, 'i')); if (m) { const v = parseMoneyInput(m[1]); if (v > 0) return v; }
+  }
+  return 0;
+}
 
 export const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ');
 

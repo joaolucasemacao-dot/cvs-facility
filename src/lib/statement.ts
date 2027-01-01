@@ -19,9 +19,11 @@ export function parseAmountBR(raw: string): number {
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (s.startsWith('-')) { neg = true; s = s.slice(1); }
+  if (s.endsWith('-')) { neg = true; s = s.slice(0, -1); } // alguns bancos põem o sinal no fim
   if (/[dD]$/.test(s)) { neg = true; s = s.slice(0, -1); } // "123,45D" (débito)
   s = s.replace(/[cC]$/, '');
   if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); // formato brasileiro
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // "1.500" sem centavos
   else s = s.replace(/,/g, '');
   const n = Number(s);
   return Number.isFinite(n) ? (neg ? -n : n) : NaN;
@@ -68,7 +70,7 @@ export function parseOFX(text: string): StatementLine[] {
   for (const raw of blocks) {
     const b = raw.split(/<\/STMTTRN>/i)[0];
     const date = parseDateBR(tag(b, 'DTPOSTED'));
-    const value = parseAmountBR(tag(b, 'TRNAMT').replace(',', '.'));
+    const value = parseAmountBR(tag(b, 'TRNAMT'));
     const desc = [tag(b, 'NAME'), tag(b, 'MEMO')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' — ');
     const fitid = tag(b, 'FITID');
     const l = date ? line(date, desc, value, fitid ? `${fitid}|${date}|${value}` : undefined) : null;

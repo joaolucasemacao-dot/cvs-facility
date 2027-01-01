@@ -8,7 +8,7 @@ import type { FiscalCustomer, FiscalService, Invoice, PendingSale, ValidationIss
 import {
   limpaDocumento, isValidCNAE, isValidCNPJ, isValidDocument, isValidEmail, isValidIBGE, isValidNationalServiceCode,
 } from '../lib/validators';
-import { nowISO, plural, round2, uid, money } from '../lib/util';
+import { nowISO, parseMoneyInput, valorNaFrase, plural, round2, uid, money } from '../lib/util';
 import { addDays, toYMD } from '../lib/dates';
 import { HAMILTON_PROMPT } from '../agents/prompts';
 import { aiReady, enm, nullable, num, obj, str, structured } from '../lib/ai';
@@ -509,10 +509,10 @@ export async function resolverTodas(itens: SemNota[], andou: (feitas: number, to
 function demoInterpret(text: string): HamiltonCommand {
   const t = strip(text);
   const periodo: Period = /\bontem\b/.test(t) ? 'ontem' : /semana/.test(t) ? 'semana' : /\bmes\b/.test(t) ? 'mes' : /\bhoje\b|\bdo dia\b/.test(t) ? 'hoje' : 'todas';
-  const valor = t.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d+(?:,\d{2})?)\s*(?:reais|r\$)?/);
+  const valor = valorNaFrase(t) || parseMoneyInput(t.replace(/\b(uma|1)\s+nota\b/g, '').match(/\d[\d.,]*(?:\s*mil\b)?/)?.[0] ?? '');
   const para = text.match(/\bpara\s+(?:o\s+|a\s+)?([A-ZÁÉÍÓÚÂÊÔÃÕÇ][\wÀ-ú]+(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\wÀ-ú]+)*)/);
   if (/\b(uma|1)\s+nota\b|nota\s+(avulsa|de\s+\d)/.test(t) && valor && para) {
-    const v = Number(valor[1].replace(/\./g, '').replace(',', '.'));
+    const v = valor;
     return { acao: 'emitir_avulsa', periodo, cliente: para[1], avulsa: { tomador_nome: para[1], documento: '', valor: v, servico: '' }, resposta: `Vou preparar uma nota de ${money(v)} para ${para[1]}.` };
   }
   if (/emit|faz|fazer|gera|gerar|solta|manda/.test(t)) {
