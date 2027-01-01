@@ -86,7 +86,7 @@ export function registerSeguranca(router: Router, deps: Deps) {
       ...proprios.map((u) => pegar(u, 1_500_000, 2, 7000)),
     ]);
     const coleta: Coleta = {
-      pagina: pg, https, cadeado, ...(bloqueou ? { bloqueou } : {}), httpVaiParaHttps: simples && 'url' in simples && !('erro' in simples) ? simples.url.startsWith('https:') : null,
+      pagina: pg, https, cadeado, ...(bloqueou ? { bloqueou } : {}), httpVaiParaHttps: simples && 'url' in simples && !('erro' in simples) ? simples.url.startsWith('https:') || (simples.status < 400 ? false : null) : null, // porta fechada (403, 503) não prova que a página abre sem cadeado
       scripts: scripts.flatMap((s, i) => ('corpo' in s && s.status === 200 ? [{ url: proprios[i], corpo: s.corpo }] : [])),
       robots: 'corpo' in robots && robots.status === 200 && !/<html/i.test(robots.corpo) ? robots.corpo : '',
       spf: spf && spf.some((x) => /^v=spf1/i.test(x)) || (spf ? false : null), dmarc: dmarc && dmarc.some((x) => /^v=dmarc1/i.test(x)) || (dmarc ? false : null),

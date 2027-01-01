@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { faltamParaMeta, foneOk, lerLista, numerosDoFollowUp, pessoasDoGrupo, preencherTexto, textoDaCobranca } from '../src/lib/publico.ts';
-import { termosDeFoto } from '../src/lib/fotosLivres.ts';
+import { existsSync } from 'node:fs';
+import acervo from '../src/lib/acervo.json' with { type: 'json' };
+import { acervoDe, termosDeFoto } from '../src/lib/fotosLivres.ts';
 import type { AvisoJoe, CalendarEvent, Conversation } from '../src/store/types.ts';
 
 const agora = new Date('2026-06-10T15:00:00'), ha = (d: number) => new Date(agora.getTime() - d * 864e5).toISOString();
@@ -39,4 +41,9 @@ test('Nota do Google: quantas notas 5 faltam', () => {
 });
 test('Fotos: o ramo vira busca em inglês', () => {
   assert.equal(termosDeFoto('Clínica odontológica', [])[0], 'dentist'); assert.equal(termosDeFoto('Loja', ['Pizza grande'])[0], 'pizza oven'); assert.equal(termosDeFoto('xyz', []).length, 3);
+});
+test('Acervo: todo ramo tem 3 fotos ou mais, e os arquivos existem', () => {
+  for (const [k, l] of Object.entries(acervo)) { assert.ok(l.length >= 3, k); for (const i of l) assert.ok(existsSync(new URL(`../public/fotos-livres/${i}.webp`, import.meta.url)), i); }
+  for (const r of ['Pizzaria', 'Clínica odontológica', 'Barbearia', 'Salão de beleza', 'Advocacia', 'Oficina mecânica', 'Loja de roupas', 'Academia', 'Restaurante', 'Pet shop', 'Imobiliária', 'Floricultura']) assert.ok(acervoDe(termosDeFoto(r, [])[0]).length >= 3, r);
+  assert.deepEqual(acervoDe('toString'), []);
 });

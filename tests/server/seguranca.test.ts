@@ -59,6 +59,7 @@ test('site bem protegido: sem falhas mesmo com um detalhe; o que fecha a porta p
   const bons = { 'strict-transport-security': 'max-age=31536000', 'content-security-policy': "default-src 'self'; frame-ancestors 'self'", 'referrer-policy': 'strict-origin' };
   const s = await start({}, ((c: { url: string }) => {
     const u = new URL(c.url);
+    if (u.hostname === 'porteiro.com.br') return pag('Access Denied', bons, 403);
     if (u.protocol === 'http:') return new Response('', { status: 301, headers: { location: `https://${u.hostname}/` } });
     if (u.hostname === 'porteiro.com.br') return pag('Access Denied', bons, 403);
     return u.pathname === '/' ? pag('<html>Olá</html>', bons) : pag('', {}, 404);
@@ -68,6 +69,6 @@ test('site bem protegido: sem falhas mesmo com um detalhe; o que fecha a porta p
   try {
     const g = await ver('grande.com.br'); assert.ok(g.nota >= 90, `nota ${g.nota} ${g.itens.map((i) => i.peso + i.id)}`); assert.equal(0, g.itens.filter((i) => i.peso === 'alta' || i.peso === 'media').length);
     assert.ok(g.areas!.length >= 5 && g.areas!.every((a) => a.certos <= a.feitos));
-    const p = await ver('porteiro.com.br'); assert.equal(p.parcial, true); assert.ok(p.nota >= 85, `nota ${p.nota}`);
+    const p = await ver('porteiro.com.br'); assert.equal(p.parcial, true); assert.ok(p.nota >= 95, `nota ${p.nota}`);
   } finally { olhos.txt = async () => []; await s.close(); }
 });

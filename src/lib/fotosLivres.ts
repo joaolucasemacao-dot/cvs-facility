@@ -1,4 +1,5 @@
 // O que procurar no banco de fotos livres, pelo ramo da empresa. O banco entende inglês. Puro.
+import acervo from './acervo.json' with { type: 'json' };
 const liso = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** cena com gente, lugar, detalhe */
 const RAMOS: [RegExp, string[]][] = [
@@ -12,6 +13,8 @@ const RAMOS: [RegExp, string[]][] = [
   [/flor/, ['florist', 'flower shop', 'bouquet']], [/noiv|casament/, ['wedding', 'bride', 'wedding table']], [/festa|infantil|brinqued/, ['birthday party', 'balloons', 'kids playing']], [/joia|relog/, ['jewelry', 'ring', 'jeweler']], [/roupa|moda|boutique|acessor/, ['clothing store', 'fashion', 'clothes rack']], [/calcad|sapat/, ['shoes', 'shoe store', 'sneakers']],
   [/mercad|hortifr|mercear|empori/, ['grocery store', 'vegetables market', 'fruit market']], [/agropec|fazend|agro/, ['farm', 'farmer', 'cattle']], [/curso|escola|aula|idioma|reforco/, ['classroom', 'student studying', 'teacher']], [/hotel|pousad|turism|viag/, ['hotel room', 'travel beach', 'swimming pool']], [/fotograf|video|filma/, ['photographer', 'camera', 'photo studio']], [/market|agenc|publicid|design/, ['creative team', 'design office', 'laptop meeting']], [/tecnolog|software|informat|celular|assisten/, ['phone repair', 'computer repair', 'programmer']], [/frete|transport|mudanc|entreg/, ['delivery truck', 'moving boxes', 'courier']], [/\bbar\b|cervej|drink|vinho/, ['bartender', 'bar interior', 'beer glass']], [/segurança|alarme|camera/, ['security camera', 'security guard', 'door lock']],
 ];
+/** fotos escolhidas a dedo, todas CC0 ou domínio público (Wikimedia Commons), em public/fotos-livres */
+export const acervoDe = (termo: string): string[] => (Object.hasOwn(acervo, termo) ? (acervo as Record<string, string[]>)[termo] : []);
 export const termosConhecidos = (t: string) => RAMOS.some(([r]) => r.test(liso(t)));
 export function termosDeFoto(assunto: string, produtos: string[]): string[] {
   for (const t of [assunto, ...produtos]) { const r = t && RAMOS.find(([x]) => x.test(liso(t))); if (r) return r[1]; }

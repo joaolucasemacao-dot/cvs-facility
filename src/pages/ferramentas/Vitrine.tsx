@@ -12,7 +12,7 @@ import { coresDe, MIN_FOTOS, type SiteSpec } from '../../lib/site';
 import { VISUAIS, visualDe, type Cores } from '../../lib/siteVisuais';
 import { cls, money } from '../../lib/util';
 import { guardarFoto, novoProduto } from '../../services/catalogo';
-import { acharFotos, podeAcharFotos, porFotos, trazerFotoLivre, verFotoLivre, type FotoLivre, criarCapa, criarSite, dadosAgora, desfazerSite, fotosDisponiveis, guardarSite, htmlDoSite, linkDoSite, mudarSite, podeCriarFoto, site as api, siteAtual, type SituacaoSite } from '../../services/site';
+import { acharFotos, porFotos, trazerFotoLivre, verFotoLivre, type FotoLivre, criarCapa, criarSite, dadosAgora, desfazerSite, fotosDisponiveis, guardarSite, htmlDoSite, linkDoSite, mudarSite, podeCriarFoto, site as api, siteAtual, type SituacaoSite } from '../../services/site';
 import { EditarProduto, Foto } from '../agents/JoeCatalogo';
 import { useApp } from '../../store/store';
 import type { Produto } from '../../store/types';
@@ -86,7 +86,7 @@ export function VitrinePage() {
   const ligada = !!v?.ligada, d = sit?.dominio, m = sit?.mes;
   return (
     <div className="page fe">
-      <button type="button" className="st-previa" onClick={() => setAbre('ver')}><Mini spec={spec} altura={400} rotulo="Seu site" /><em><ExternalLink size={16} /> Ver inteiro</em></button>
+      <button type="button" className="st-previa" onClick={() => setAbre('ver')}><Mini spec={spec} altura={500} rotulo="Seu site" /><em><ExternalLink size={16} /> Ver inteiro</em></button>
       {ligada && m && <div className="st-numeros"><span><b>{m.visitas}</b><small>{m.visitas === 1 ? 'pessoa visitou' : 'pessoas visitaram'}</small></span><span><b>{m.toques}</b><small>{m.toques === 1 ? 'chamou no WhatsApp' : 'chamaram no WhatsApp'}</small></span><small className="mes">neste mês{api.exemplo() ? ' (exemplo)' : ''}</small></div>}
       <div className="fe-lista">
         <Linha emoji="🗣️" t="Pedir uma mudança" s="Fale ou escreva o que quer diferente" on={() => setAbre('mudar')} />
@@ -134,7 +134,7 @@ function PorFotos() {
       <div className="st-conta"><b>Fotos do site</b><small className={cls(vazios === 0 && 'ok')}>{vazios ? `${todas.length} de ${MIN_FOTOS}, obrigatórias` : `${todas.length}, já dá para criar`}</small></div>
       <div className="st-fotos grande">{todas.slice(0, 9).map((k) => <span key={k} className="st-uma"><Foto k={k} alt="Foto do site" />{minhas.has(k) && <button type="button" aria-label="Tirar esta foto" onClick={() => tirar(k)}><X size={16} /></button>}</span>)}{Array.from({ length: vazios }, (_, i) => <button type="button" key={i} className="st-vaga" aria-label="Colocar uma foto" disabled={f.busy} onClick={f.abrir}><ImagePlus size={24} /></button>)}</div>
       {f.campo}<button type="button" className="btn soft grande" disabled={f.busy} onClick={f.abrir}>{f.busy ? <Espera id="fotos-site" segundos={2} texto="Guardando" curto /> : <><ImagePlus size={19} /> Colocar as minhas</>}</button>
-      {podeAcharFotos() && <button type="button" className="btn soft grande" disabled={f.busy} onClick={() => setAchar(true)}><Search size={18} /> Achar fotos para mim</button>}
+      <button type="button" className="btn soft grande" disabled={f.busy} onClick={() => setAchar(true)}><Search size={18} /> Achar fotos para mim</button>
       <small className="fe-nota">Uma do lugar, uma de quem faz e uma do trabalho pronto. Foto sua sempre convence mais.</small>
       {achar && <AcharFotos faltam={vazios} onClose={() => setAchar(false)} onPronto={(k) => { porFotos(k); setAchar(false); }} />}
     </div>
@@ -149,7 +149,7 @@ function Livre({ f, sim, on }: { f: FotoLivre; sim: boolean; on: () => void }) {
 /** banco de fotos livres: a Jesse procura pelo ramo, a pessoa só escolhe */
 function AcharFotos({ faltam, onClose, onPronto }: { faltam: number; onClose: () => void; onPronto: (k: string[]) => void }) {
   const [l, setL] = useState<FotoLivre[] | null>(null), [sim, setSim] = useState<string[]>([]), [erro, setErro] = useState(''), [q, setQ] = useState(''), [traz, setTraz] = useState(-1), vez = useRef(0);
-  const ir = useCallback(async (busca: string) => { const eu = ++vez.current; setL(null); setErro(''); setSim([]); try { const r = await acharFotos(busca); if (eu === vez.current) setL(r); } catch (e) { if (eu === vez.current) { setL([]); setErro(e instanceof Error ? e.message : String(e)); } } }, []);
+  const ir = useCallback(async (busca: string) => { const eu = ++vez.current; setL(null); setErro(''); setSim([]); try { const r = await acharFotos(busca); if (eu === vez.current) { setL(r); setSim(busca ? [] : r.slice(0, Math.max(faltam, 4)).map((x) => x.id)); } } catch (e) { if (eu === vez.current) { setL([]); setErro(e instanceof Error ? e.message : String(e)); } } }, [faltam]);
   useEffect(() => { void ir(''); return () => { vez.current++; }; }, [ir]);
   const usar = async () => {
     const k: string[] = []; setTraz(0);
@@ -162,7 +162,7 @@ function AcharFotos({ faltam, onClose, onPronto }: { faltam: number; onClose: ()
       <div className="col" style={{ gap: 14 }}>
         <form className="st-busca" onSubmit={(e) => { e.preventDefault(); if (q.trim().length > 1) void ir(q.trim()); }}><input className="input" value={q} maxLength={40} disabled={traz >= 0} onChange={(e) => setQ(e.target.value)} placeholder="Ex.: pizza, barbearia" aria-label="O que a foto mostra" /><button className="btn soft" aria-label="Procurar" disabled={q.trim().length < 2 || traz >= 0}><Search size={18} /></button></form>
         {!l ? <Espera id="achar-fotos" segundos={4} texto="Procurando fotos do seu ramo" /> : l.length ? <div className="st-fotos grande">{l.map((f) => <Livre key={f.id} f={f} sim={sim.includes(f.id)} on={() => setSim((s) => (s.includes(f.id) ? s.filter((x) => x !== f.id) : s.length < 9 ? [...s, f.id] : s))} />)}</div> : <p className="fe-erro">{erro || 'Não achei fotos boas disso. Tente outra palavra.'}</p>}
-        <p className="fe-nota">Fotos de uso livre, sem custo. São de banco de imagem: não diga que é o seu lugar ou a sua equipe.</p>
+        <p className="fe-nota">{sim.length ? 'Já marquei as que combinam. Toque para trocar. ' : ''}Uso livre, sem custo. São de banco de imagem: não diga que é o seu lugar ou a sua equipe.</p>
       </div>
     </Modal>
   );
@@ -215,7 +215,7 @@ function Fotos({ spec, onClose }: { spec: SiteSpec; onClose: () => void }) {
       <div className="col" style={{ gap: 14 }}>
         {todas.length > 0 && <><p className="fe-nota">Toque na foto que abre o site.{n < MIN_FOTOS ? ` Faltam ${MIN_FOTOS - n} para poder colocar no ar.` : ''}</p><div className="st-fotos grande">{todas.map((k) => <button type="button" key={k} aria-pressed={s.capa === k} className={cls(s.capa === k && 'sim')} onClick={() => tocar(k)}><Foto k={k} alt="Foto do site" />{s.capa === k && <em>Abertura</em>}</button>)}</div></>}
         {f.campo}<button type="button" className="btn soft grande" disabled={f.busy || cria} onClick={f.abrir}>{f.busy ? <Espera id="fotos-site" segundos={2} texto="Guardando" curto /> : <><ImagePlus size={19} /> Colocar fotos do celular</>}</button>
-        {podeAcharFotos() && <button type="button" className="btn soft grande" disabled={f.busy || cria} onClick={() => setAchar(true)}><Search size={18} /> Achar fotos para mim</button>}
+        <button type="button" className="btn soft grande" disabled={f.busy || cria} onClick={() => setAchar(true)}><Search size={18} /> Achar fotos para mim</button>
         {achar && <AcharFotos faltam={Math.max(0, MIN_FOTOS - n)} onClose={() => setAchar(false)} onPronto={(k) => { entrou(k); setAchar(false); }} />}
         {podeCriarFoto() && <button type="button" className="btn soft grande" disabled={f.busy || cria} onClick={() => void muse()}><Sparkles size={19} /> Criar uma foto de abertura</button>}
       </div>

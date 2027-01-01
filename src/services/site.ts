@@ -10,7 +10,7 @@ import { SKILL_ESCRITA, SKILL_SITE } from '../lib/skills';
 import { VISUAIS, visualDe } from '../lib/siteVisuais';
 import { coresDominantes, gerarImagem, geradorPronto } from '../jesse/estudio';
 import { ILUSTRAS, ilustraDoPedido, uriDaIlustra } from '../jesse/ilustras';
-import { termosConhecidos, termosDeFoto } from '../lib/fotosLivres';
+import { acervoDe, termosConhecidos, termosDeFoto } from '../lib/fotosLivres';
 import { numerosInventados } from '../jesse/regras';
 import { getApp } from '../store/store';
 import { putBlob } from '../lib/blobs';
@@ -126,23 +126,26 @@ export async function criarCapa(): Promise<string> {
 }
 
 // ---------- fotos livres, achadas pela Jesse ----------
+// Primeiro o acervo que vem dentro do aplicativo (na hora, sem depender de ninguém). O que não está nele, o servidor procura no Openverse.
 export interface FotoLivre { id: string; titulo: string; autor: string; pagina: string }
-/** a demonstração não tem servidor: traz um punhado das mesmas fotos livres junto com ela */
-const daDemo = () => (window as unknown as { fotosDaDemo?: (FotoLivre & { ramo: string })[] }).fotosDaDemo;
 const comServidor = () => { const c = connectorConf(); return !!c && !/\.invalid$/.test(c.url); };
-export const podeAcharFotos = () => comServidor() || !!daDemo()?.length;
-const imagemDaDemo = async (id: string): Promise<Blob> => { const i = new Image(); i.src = `fotos-livres/${id}.jpg`; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d')!.drawImage(i, 0, 0); return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('A foto não abriu.'))), 'image/jpeg', 0.9)); };
+const doAcervo = (id: string) => `./fotos-livres/${id}.webp`, ehAcervo = (id: string) => /^[0-9a-f]{12}$/.test(id);
+const cartoes = (ids: string[]): FotoLivre[] => ids.map((id) => ({ id, titulo: '', autor: '', pagina: '' }));
 export async function acharFotos(busca = ''): Promise<FotoLivre[]> {
-  const d = dadosAgora(); let termos = busca ? [] : termosDeFoto(d.segmento || d.nome, d.produtos.slice(0, 3).map((p) => p.nome));
-  if (busca) termos = termosDeFoto(busca, []);
-  const demo = daDemo();
-  if (!comServidor() && demo) { const l = demo.filter((f) => f.ramo === termos[0]); if (!l.length) throw new Error('A demonstração só traz fotos de pizzaria, dentista, barbearia e oficina. No seu aplicativo eu procuro qualquer ramo.'); return l; }
-  if (aiReady() && (busca || !termosConhecidos(d.segmento || d.nome))) try { termos = (await structured<{ termos: string[] }>({ agent: 'mac', ferramenta: 'vitrine', effort: 'low', schema: obj({ termos: arr(str('1 a 3 palavras em inglês')) }), master: 'Traduza o assunto em 3 buscas curtas, em inglês, para um banco de fotos: uma cena de trabalho com pessoas, um lugar e um detalhe. Só substantivos concretos.', content: busca || `${d.segmento || d.nome}. ${d.sobre.slice(0, 300)}` })).termos.slice(0, 3); } catch { /* ficam as do ramo */ }
-  return (await cApi<{ fotos: FotoLivre[] }>('/api/fotos', env({ termos }))).fotos;
+  const d = dadosAgora(), ramo = d.segmento || d.nome; let termos = busca ? termosDeFoto(busca, []) : termosDeFoto(ramo, d.produtos.slice(0, 3).map((p) => p.nome));
+  const ja = acervoDe(termos[0]); if (ja.length) return cartoes(ja);
+  try {
+    if (!comServidor()) throw new Error('Aqui na demonstração eu só tenho as fotos dos ramos mais comuns. Tente pizza, dentista, barbearia ou roupa.');
+    if (aiReady() && !termosConhecidos(busca || ramo)) try { termos = (await structured<{ termos: string[] }>({ agent: 'mac', ferramenta: 'vitrine', effort: 'low', schema: obj({ termos: arr(str('1 a 3 palavras em inglês')) }), master: 'Traduza o assunto em 3 buscas curtas, em inglês, para um banco de fotos: uma cena de trabalho com pessoas, um lugar e um detalhe. Só substantivos concretos.', content: busca || `${ramo}. ${d.sobre.slice(0, 300)}` })).termos.slice(0, 3); } catch { /* ficam as do ramo */ }
+    const r = (await cApi<{ fotos: FotoLivre[] }>('/api/fotos', env({ termos }))).fotos; if (r.length || busca) return r;
+  } catch (e) { if (busca) throw e; }
+  return cartoes(acervoDe('small business'));
 }
 const miniaturas = new Map<string, Promise<string>>();
-export const verFotoLivre = (id: string) => { const ja = miniaturas.get(id); if (ja) return ja; const p = (comServidor() ? cBlob(`/api/fotos/${id}`) : imagemDaDemo(id)).then((b) => URL.createObjectURL(b)); p.catch(() => miniaturas.delete(id)); miniaturas.set(id, p); return p; };
-export const trazerFotoLivre = async (id: string): Promise<string> => putBlob(await prepararFoto(comServidor() ? await cBlob(`/api/fotos/${id}?grande=1`) : await imagemDaDemo(id)), 'pf_');
+export const verFotoLivre = (id: string): Promise<string> => { if (ehAcervo(id)) return Promise.resolve(doAcervo(id)); const ja = miniaturas.get(id); if (ja) return ja; const p = cBlob(`/api/fotos/${id}`).then((b) => URL.createObjectURL(b)); p.catch(() => miniaturas.delete(id)); miniaturas.set(id, p); return p; };
+/** desenha a foto do acervo num papel: não depende de baixar por fetch, que a demonstração pode recusar */
+const abrirDoAcervo = async (id: string): Promise<Blob> => { const i = new Image(); i.src = doAcervo(id); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d')!.drawImage(i, 0, 0); return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('A foto não abriu.'))), 'image/jpeg', 0.92)); };
+export const trazerFotoLivre = async (id: string): Promise<string> => putBlob(await prepararFoto(ehAcervo(id) ? await abrirDoAcervo(id) : await cBlob(`/api/fotos/${id}?grande=1`)), 'pf_');
 /** põe as fotos na empresa: o site e o Joe usam as mesmas */
 export const porFotos = (k: string[]) => { const c = getApp().company; getApp().setCompany({ fotos: [...(c.fotos ?? []), ...k].slice(-9) }); };
 export const quantasFotos = (d = dadosAgora()) => fotosDisponiveis(d).length;
