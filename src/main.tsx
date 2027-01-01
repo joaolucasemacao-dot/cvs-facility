@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
+import { Seguro } from './components/Rede';
 import { recoverInterrupted, reconcileProcessing } from './services/hamilton';
 import { entrarPeloConvite, refreshConnector } from './services/connector';
 import { definirPlano } from './agents/registry';
@@ -10,7 +11,10 @@ import { guardarSelo } from './lib/espaco';
 import { startSync } from './services/sync';
 import { initHost } from './lib/host';
 import { prepararVozesSeNecessario } from './lib/voz';
+import { protegerToqueDuplo } from './lib/toqueDuplo';
 import './styles.css';
+
+protegerToqueDuplo();
 
 // altura que a pessoa vê de verdade (muda com o teclado e com as barras do navegador)
 const vv = window.visualViewport;
@@ -43,6 +47,6 @@ setInterval(() => { void reconcileProcessing(); }, 60_000);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Seguro onde="app" tudo><App /></Seguro>
   </StrictMode>,
 );

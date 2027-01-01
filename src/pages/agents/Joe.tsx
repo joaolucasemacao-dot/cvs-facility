@@ -1,3 +1,4 @@
+import { AoVoltar } from '../../components/voltar';
 import { Espera } from '../../components/Espera';
 import { n, gen } from '../../lib/nomes';
 import { useShallow } from 'zustand/react/shallow';
@@ -105,7 +106,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
   return (
     <div className="card conversa" style={{ padding: 0, overflow: 'hidden' }}>
       <div className="row chat-cab" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)', gap: 12 }}>
-        <button className="icon-btn plain hide-desktop" onClick={onBack} aria-label="Voltar"><ArrowLeft size={18} /></button>
+        <AoVoltar fazer={onBack} /><button className="icon-btn plain hide-desktop" onClick={onBack} aria-label="Voltar"><ArrowLeft size={18} /></button>
         <Person name={conv.contactName} />
         <div className="grow" style={{ minWidth: 0 }}>
           <b className="ellipsis" style={{ display: 'block' }}>{conv.contactName}</b>

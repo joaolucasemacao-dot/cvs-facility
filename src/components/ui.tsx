@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { AGENTS, type AgentId } from '../agents/registry';
 import { cls, uid, plural } from '../lib/util';
+import { useVoltar } from './voltar';
 
 // ---------- escopo de cor do agente ----------
 export function agentVars(id?: AgentId | null): CSSProperties {
@@ -60,6 +61,10 @@ export function Toasts() {
 export function Modal({ open, onClose, title, children, footer, wide, agent }: {
   open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; agent?: AgentId | null;
 }) {
+  const mexeu = useRef(false), avisou = useRef(0);
+  useEffect(() => { mexeu.current = false; }, [open]);
+  // quem já digitou não perde tudo por um toque fora ou por um voltar sem querer
+  useVoltar(open, onClose, () => { if (!mexeu.current || Date.now() - avisou.current < 4000) return true; avisou.current = Date.now(); toast.info('Volte de novo para fechar sem salvar.'); return false; });
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -70,8 +75,8 @@ export function Modal({ open, onClose, title, children, footer, wide, agent }: {
   if (!open) return null;
   // sempre por cima de tudo (fora de cabeçalhos coloridos e de áreas com overflow/transform)
   return createPortal(
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()} style={agentVars(agent)}>
-      <div className={cls('modal', wide && 'wide')} role="dialog" aria-modal="true">
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && !mexeu.current) onClose(); }} style={agentVars(agent)}>
+      <div className={cls('modal', wide && 'wide')} onInput={() => { mexeu.current = true; }} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h3>{title}</h3>
           <button className="icon-btn plain" onClick={onClose} aria-label="Fechar"><X size={20} /></button>
@@ -85,6 +90,7 @@ export function Modal({ open, onClose, title, children, footer, wide, agent }: {
 }
 
 export function Drawer({ open, onClose, children, agent }: { open: boolean; onClose: () => void; children: ReactNode; agent?: AgentId | null }) {
+  useVoltar(open, onClose);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

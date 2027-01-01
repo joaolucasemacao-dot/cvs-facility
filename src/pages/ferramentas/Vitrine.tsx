@@ -1,4 +1,5 @@
 // Meu site: a Jesse cria um site de verdade, a pessoa pede mudanças falando, coloca no ar e, se quiser, compra o endereço próprio.
+import { AoVoltar } from '../../components/voltar';
 import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,7 +33,7 @@ function Mini({ spec, abertura, altura, rotulo }: { spec: SiteSpec; abertura?: b
 function Inteiro({ spec, onClose }: { spec: SiteSpec; onClose: () => void }) {
   const [html, setHtml] = useState('');
   useEffect(() => { void htmlDoSite(spec).then(setHtml); }, [spec]);
-  return <div className="st-inteiro" role="dialog" aria-modal="true" aria-label="Prévia do site"><div className="st-barra"><b>Prévia do site</b><button type="button" className="btn soft" onClick={onClose}><X size={18} /> Fechar</button></div><iframe title="Prévia do site" sandbox="allow-same-origin" srcDoc={html} /></div>;
+  return <div className="st-inteiro" role="dialog" aria-modal="true" aria-label="Prévia do site"><AoVoltar fazer={onClose} /><div className="st-barra"><b>Prévia do site</b><button type="button" className="btn soft" onClick={onClose}><X size={18} /> Fechar</button></div><iframe title="Prévia do site" sandbox="allow-same-origin" srcDoc={html} /></div>;
 }
 
 type Janela = '' | 'logo' | 'mudar' | 'visual' | 'fotos' | 'produtos' | 'endereco' | 'ver';
@@ -126,7 +127,7 @@ function Comecar({ oque, setOque, onCriar }: { oque: string; setOque: (x: string
     <div className="page fe">
       <div className="st-passos" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={p + 1} aria-label={`Passo ${p + 1} de 4`}>{PASSOS.map((x, i) => <i key={x} className={cls(i <= p && 'sim')} />)}</div>
       {p === 0 && <HeroiFerramenta id="vitrine" titulo="Um site com a cara da sua empresa" texto="Quatro perguntas rápidas e a página fica pronta." />}
-      {p > 0 && <div className="st-cabeca"><button type="button" className="btn soft" aria-label="Voltar" onClick={() => ir(p - 1)}><ArrowLeft size={20} /></button><h1>{['', 'Qual é a sua logo?', 'Tem fotos suas?', 'Que estilo você quer?'][p]}</h1></div>}
+      {p > 0 && <div className="st-cabeca"><AoVoltar fazer={() => ir(p - 1)} /><button type="button" className="btn soft" aria-label="Voltar" onClick={() => ir(p - 1)}><ArrowLeft size={20} /></button><h1>{['', 'Qual é a sua logo?', 'Tem fotos suas?', 'Que estilo você quer?'][p]}</h1></div>}
       {p === 0 && <div className="fe-cartao">
         <Field label="Nome da empresa"><input className="input grande" maxLength={60} value={nome} onChange={(e) => setCompany({ tradeName: e.target.value })} /></Field>
         <Field label="O que vocês fazem?"><input className="input grande" maxLength={60} value={oque} onChange={(e) => setOque(e.target.value)} placeholder="Ex.: pizzaria, imobiliária, clínica" /></Field>

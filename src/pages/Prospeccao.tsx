@@ -1,4 +1,5 @@
 // Prospecção: o Sherlock acha clientes novos em poucos toques. Tudo já vem preenchido com o que a empresa contou no áudio do começo.
+import { AoVoltar } from '../components/voltar';
 import { Ic } from '../components/Ic';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, ExternalLink, Eye, Image as Imagem, List, Pencil, Send, Share2, Wand2, X } from 'lucide-react';
@@ -60,7 +61,7 @@ export function ProspeccaoPage() {
   const titulo = cena ? 'Prospecção' : b.etapa === 'prontos' ? 'Escolha os clientes' : b.etapa === 'erro' ? 'Prospecção' : b.etapa === 'feito' ? 'Enviadas' : 'Suas mensagens';
   return (
     <div className="page prospec cheia">
-      <header className="pr-topo"><button className="icon-btn" aria-label="Voltar" onClick={inicio}><ArrowLeft size={20} /></button><h1>{titulo}</h1>{sit.exemplo && <span className="chip">demonstração</span>}</header>
+      <header className="pr-topo"><AoVoltar fazer={inicio} /><button className="icon-btn" aria-label="Voltar" onClick={inicio}><ArrowLeft size={20} /></button><h1>{titulo}</h1>{sit.exemplo && <span className="chip">demonstração</span>}</header>
       {cena ? <CenaBusca busca={b} exemplo={sit.exemplo} onParar={() => void parar()} />
         : b.etapa === 'erro' ? <div className="pr-vazio"><img className="pr-sherlock" src={AGENTS.sherlock.body ?? ''} alt="" /><b>Desta vez não deu</b><p>{b.recado}</p>{b.poucos && <button className="btn primary grande" onClick={() => void comVizinhas()}>Olhar as cidades vizinhas</button>}<button className={cls('btn grande', b.poucos ? 'ghost' : 'primary')} onClick={inicio}>{b.poucos ? 'Mudar a busca' : 'Procurar de novo'}</button></div>
         : b.etapa === 'prontos' ? <Achados b={b} setB={setB} onVizinhas={() => void comVizinhas()} />

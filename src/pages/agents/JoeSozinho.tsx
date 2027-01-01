@@ -1,4 +1,5 @@
 // Joe › Sozinho: follow-up, agenda, cobrança e Google Maps. Uma linha para cada, e o detalhe abre em tela própria.
+import { AoVoltar } from '../../components/voltar';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BellRing, CalendarClock, Check, ChevronRight, HandCoins, MapPin, MessageCircle, Plus, Repeat2, Send, Trash2, X } from 'lucide-react';
 import { useApp } from '../../store/store';
@@ -25,7 +26,7 @@ export function JoeSozinho({ inicio, onParte }: { inicio: ParteDoJoe | null; onP
   const [parte, setParteN] = useState<ParteDoJoe | null>(inicio), setParte = (p: ParteDoJoe | null) => { setParteN(p); onParte?.(!!p); window.scrollTo(0, 0); };
   const r = useApp((s) => s.rotinaJoe), canais = useApp((s) => s.canaisJoe), charges = useApp((s) => s.charges), avisos = useApp((s) => s.avisosJoe), espera = useApp((s) => s.esperaAgenda), conversas = useApp((s) => s.conversations);
   const ab = abertas(charges), hoje = toYMD(new Date()), atras = ab.filter((c) => c.due < hoje), conferir = ab.filter((c) => c.dizPagou).length, prontas = esperandoToque(avisos), voltar = conversas.filter((c) => c.retorno).length;
-  if (parte) return <div className="ja"><button type="button" className="btn ghost sm ja-volta" onClick={() => setParte(null)}><ArrowLeft size={17} /> Voltar</button>{parte === 'followup' ? <FollowUp /> : parte === 'agenda' ? <Agenda /> : parte === 'cobranca' ? <Cobranca /> : <Avisos />}</div>;
+  if (parte) return <div className="ja"><AoVoltar fazer={() => setParte(null)} /><button type="button" className="btn ghost sm ja-volta" onClick={() => setParte(null)}><ArrowLeft size={17} /> Voltar</button>{parte === 'followup' ? <FollowUp /> : parte === 'agenda' ? <Agenda /> : parte === 'cobranca' ? <Cobranca /> : <Avisos />}</div>;
   const linha = (p: ParteDoJoe | 'mapa', I: typeof MapPin, t: string, s: string, on: boolean | null) => {
     const dentro = <><span className="fe-mini"><I size={21} aria-hidden /></span><span className="grow"><b>{t}</b><small>{s}</small></span>{on !== null && <em className={cls('ja-selo', on && 'on')}>{on ? 'Ligado' : 'Desligado'}</em>}<ChevronRight size={18} aria-hidden /></>;
     return p === 'mapa' ? <a className="fe-linha" href="#/mapa">{dentro}</a> : <button type="button" className="fe-linha" onClick={() => setParte(p)}>{dentro}</button>;

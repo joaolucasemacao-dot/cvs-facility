@@ -24,6 +24,8 @@ function EventModal({ open, onClose, date }: { open: boolean; onClose: () => voi
   const [f, setF] = useState({ title: '', date, time: '', duration: 60, contact: '', phone: '', notes: '' });
   useEffect(() => { if (open) setF({ title: '', date, time: '', duration: 60, contact: '', phone: '', notes: '' }); }, [open, date]);
   const slots = f.date ? freeSlots(f.date, f.duration) : [];
+  // dia cheio, fechado ou que já acabou: aponta o próximo que serve, em vez de deixar a pessoa procurar
+  const proximo = open && f.date && !slots.length ? Array.from({ length: 45 }, (_, i) => { const d = new Date(`${f.date}T12:00:00`); d.setDate(d.getDate() + i + 1); return toYMD(d); }).find((d) => d >= toYMD(new Date()) && freeSlots(d, f.duration).length) : undefined;
   const save = () => {
     const r = bookMeeting({ title: f.title.trim(), date: f.date, time: f.time, durationMin: f.duration, contactName: f.contact, phone: f.phone, notes: f.notes, source: 'manual' });
     if (!r.ok) return toast.err(r.reason);
@@ -40,7 +42,7 @@ function EventModal({ open, onClose, date }: { open: boolean; onClose: () => voi
         <div className="span2">
           <div className="small bold">{nm("Horários livres (a Lex evita conflitos)")}</div>
           <div className="row wrap mt8" style={{ gap: 6 }}>
-            {!slots.length && <span className="small muted">Nenhum horário livre nesse dia.</span>}
+            {!slots.length && <><span className="small muted">Nenhum horário livre nesse dia.</span>{proximo && <button type="button" className="chip" onClick={() => setF({ ...f, date: proximo, time: '' })}>Ver {proximo.slice(8)}/{proximo.slice(5, 7)}, o próximo dia livre</button>}</>}
             {slots.map((s) => <button key={s} className={cls('chip', f.time === s && 'agent')} onClick={() => setF({ ...f, time: s })}>{s}</button>)}
           </div>
         </div>

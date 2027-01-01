@@ -1,5 +1,6 @@
 // Espião: a pessoa só diz o que vende. Ele resume, busca, escolhe os mais fortes, recomenda e a Jesse já deixa a arte pronta.
 // Mandar um print ou um vídeo continua existindo, como segundo caminho.
+import { AoVoltar } from '../../components/voltar';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, Camera, Check, ChevronRight, Clapperboard, Clock, Copy, ExternalLink, GalleryHorizontal, Image as Foto, Layers, Lightbulb, Quote, Search, ShieldAlert, Tag, Trash2, TrendingUp, Type, Users, Wand2 } from 'lucide-react';
 import { AGENTS, temFerramenta, temNoPlano } from '../../agents/registry';
@@ -164,7 +165,7 @@ function Resultado({ a, figura, voltar, apagar }: { a: Analise; figura: string; 
   const jesse = temNoPlano('mac');
   return (
     <>
-      <div className="es-volta"><button type="button" className="btn ghost sm" onClick={voltar}><ArrowLeft size={17} /> Voltar</button><button type="button" className="icon-btn plain" aria-label="Apagar esta análise" onClick={apagar}><Trash2 size={19} /></button></div>
+      <div className="es-volta"><AoVoltar fazer={voltar} /><button type="button" className="btn ghost sm" onClick={voltar}><ArrowLeft size={17} /> Voltar</button><button type="button" className="icon-btn plain" aria-label="Apagar esta análise" onClick={apagar}><Trash2 size={19} /></button></div>
       <section className="es-heroi curto"><div className="es-topo"><div><small>{a.de}</small><h1>Descobri por que funciona</h1></div><img src="./agents/espiao-joinha.webp" alt="" /></div></section>
       {figura && <img className="es-figura" src={figura} alt="O anúncio que você mandou" />}
       <section className="fe-lista es-leitura">

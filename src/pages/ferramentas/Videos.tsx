@@ -1,4 +1,5 @@
 // Meus vídeos: a pessoa diz o assunto, lê o roteiro na tela enquanto grava e manda. Quem cuida dos anúncios aprova, pede mudança ou põe no ar.
+import { AoVoltar } from '../../components/voltar';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Download, Film, Pencil, Trash2, Video } from 'lucide-react';
 import { Camera, podeGravarAqui } from '../../components/Camera';
@@ -33,7 +34,7 @@ export function VideosPage() {
     catch (e) { setErro(friendlyError(e)); } finally { setFoi(null); corta.current = null; }
   };
   const escolher = <input ref={galeria} type="file" accept="video/*" hidden onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ''; if (!x) return; if (!/^video\//.test(x.type) && !/\.(mp4|mov|webm|m4v)$/i.test(x.name)) return setErro('Escolha um vídeo.'); receber(x); }} />;
-  const volta = (p: Passo, t: string) => <div className="st-cabeca"><button type="button" className="icon-btn" onClick={() => ir(p)} aria-label="Voltar"><ArrowLeft size={20} /></button><h1>{t}</h1></div>;
+  const volta = (p: Passo, t: string) => <div className="st-cabeca"><AoVoltar fazer={() => ir(p)} /><button type="button" className="icon-btn" onClick={() => ir(p)} aria-label="Voltar"><ArrowLeft size={20} /></button><h1>{t}</h1></div>;
 
   if (passo === 'camera') return <Camera roteiro={roteiro} onVideo={receber} onFechar={() => ir('roteiro')} onErro={(m) => { ir('roteiro'); setErro(m); }} />;
   if (passo === 'tema') return (

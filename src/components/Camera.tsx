@@ -1,4 +1,5 @@
 // Câmera com o roteiro na tela: a pessoa lê olhando para a lente. Sem edição. Se o aparelho não deixa gravar aqui, usa a câmera do celular.
+import { AoVoltar } from './voltar';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, RefreshCcw, X } from 'lucide-react';
 import type { Cena } from '../lib/campeao';
@@ -39,7 +40,7 @@ export function Camera({ roteiro, onVideo, onFechar, onErro }: { roteiro: Cena[]
   const sair = () => { jogou.current = true; if (rec.current?.state === 'recording') rec.current.stop(); fecha(); onFechar(); };
   const c = roteiro[cena];
   return (
-    <div className="cam" role="dialog" aria-modal="true" aria-label="Gravar vídeo">
+    <div className="cam" role="dialog" aria-modal="true" aria-label="Gravar vídeo"><AoVoltar fazer={sair} />
       <video ref={tela} className={cls(lado === 'user' && 'espelho')} playsInline muted autoPlay />
       <div className="cam-topo"><button type="button" onClick={sair} aria-label="Fechar a câmera"><X size={24} /></button>{gravando ? <b role="timer"><i aria-hidden />{relogio(seg)}</b> : <span />}{gravando ? <span /> : <button type="button" onClick={() => setLado(lado === 'user' ? 'environment' : 'user')} aria-label="Virar a câmera"><RefreshCcw size={22} /></button>}</div>
       {c && <div className="cam-fala" aria-live="polite"><small>{cena + 1} de {roteiro.length} · {c.faz}</small><p>{c.fala}</p></div>}

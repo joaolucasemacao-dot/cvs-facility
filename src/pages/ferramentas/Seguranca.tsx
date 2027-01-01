@@ -1,4 +1,5 @@
 // Cibersegurança: escreve o endereço de um site e recebe a nota, o que está errado e como arrumar.
+import { AoVoltar } from '../../components/voltar';
 import { useEffect, useState } from 'react';
 import { ChevronRight, CircleAlert, CircleCheck, Copy, Info, RefreshCw, Send, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { HeroiFerramenta } from '../../components/Ferramentas';
@@ -24,7 +25,7 @@ export function SegurancaPage() {
     catch (e) { const m = friendlyError(e); setErro(m); return m; } finally { setBusy(0); }
   };
   if (busy) return <div className="page fe"><Espera id={busy > 10 ? 'seguranca-dono' : 'seguranca'} segundos={busy} texto={busy > 10 ? 'Testando as portas dos fundos' : 'Verificando o site'} /></div>;
-  if (r) return <Resultado key={r.id} r={r} erro={erro} ver={ver} voltar={() => { setR(null); setErro(''); }} />;
+  if (r) return <><AoVoltar fazer={() => { setR(null); setErro(''); }} /><Resultado key={r.id} r={r} erro={erro} ver={ver} voltar={() => { setR(null); setErro(''); }} /></>;
   return (
     <div className="page fe">
       <HeroiFerramenta id="seguranca" titulo="O seu site está seguro?" texto="Eu confiro e digo como arrumar, sem palavra difícil." />

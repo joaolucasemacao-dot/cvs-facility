@@ -1,5 +1,6 @@
 import { Espera } from './components/Espera';
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { Seguro, SemInternet, tela } from './components/Rede';
 import { useApp } from './store/store';
 import { planoCliente, temFerramenta, temNoPlano, type AgentId } from './agents/registry';
 import { FERRAMENTAS } from './lib/ferramentas';
@@ -21,32 +22,32 @@ import { Preparando } from './pages/Preparando';
 import { Suspenso } from './pages/Suspenso';
 import { ESPACO } from './lib/espaco';
 import { CreditosPage } from './pages/Creditos';
-const Integrations = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.Integrations })));
-const Ensinar = lazy(() => import('./pages/Ensinar').then((m) => ({ default: m.Ensinar })));
-const ProspeccaoPage = lazy(() => import('./pages/Prospeccao').then((m) => ({ default: m.ProspeccaoPage })));
-const GastosPage = lazy(() => import('./pages/ferramentas/Gastos').then((m) => ({ default: m.GastosPage })));
-const AvaliacoesPage = lazy(() => import('./pages/ferramentas/Avaliacoes').then((m) => ({ default: m.AvaliacoesPage })));
-const VitrinePage = lazy(() => import('./pages/ferramentas/Vitrine').then((m) => ({ default: m.VitrinePage })));
-const SegurancaPage = lazy(() => import('./pages/ferramentas/Seguranca').then((m) => ({ default: m.SegurancaPage })));
-const PedidosPage = lazy(() => import('./pages/clientes/Pedidos').then((m) => ({ default: m.PedidosPage })));
-const CustosRevenda = lazy(() => import('./pages/clientes/Custos').then((m) => ({ default: m.CustosRevenda })));
-const VideosPage = lazy(() => import('./pages/ferramentas/Videos').then((m) => ({ default: m.VideosPage })));
-const ResultadoPage = lazy(() => import('./pages/ferramentas/Resultado').then((m) => ({ default: m.ResultadoPage })));
-const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
-const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
-const ClientesPage = lazy(() => import('./pages/Clientes').then((m) => ({ default: m.ClientesPage })));
-const AjustesRevenda = lazy(() => import('./pages/clientes/Ajustes').then((m) => ({ default: m.AjustesRevenda })));
-const DonoPage = lazy(() => import('./pages/Dono').then((m) => ({ default: m.DonoPage })));
-const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
-const JoePage = lazy(() => import('./pages/agents/Joe').then((m) => ({ default: m.JoePage })));
-const MacPage = lazy(() => import('./pages/agents/Mac').then((m) => ({ default: m.MacPage })));
-const FinnPage = lazy(() => import('./pages/agents/Finn').then((m) => ({ default: m.FinnPage })));
-const OpPage = lazy(() => import('./pages/agents/Op').then((m) => ({ default: m.OpPage })));
-const HarveyPage = lazy(() => import('./pages/agents/Harvey').then((m) => ({ default: m.HarveyPage })));
-const SherlockPage = lazy(() => import('./pages/agents/Sherlock').then((m) => ({ default: m.SherlockPage })));
-const EspiaoPage = lazy(() => import('./pages/agents/Espiao').then((m) => ({ default: m.EspiaoPage })));
-const MapaPage = lazy(() => import('./pages/Mapa').then((m) => ({ default: m.MapaPage })));
-const HamiltonPage = lazy(() => import('./pages/agents/Hamilton').then((m) => ({ default: m.HamiltonPage })));
+const Integrations = tela(() => import('./pages/Integrations'), 'Integrations');
+const Ensinar = tela(() => import('./pages/Ensinar'), 'Ensinar');
+const ProspeccaoPage = tela(() => import('./pages/Prospeccao'), 'ProspeccaoPage');
+const GastosPage = tela(() => import('./pages/ferramentas/Gastos'), 'GastosPage');
+const AvaliacoesPage = tela(() => import('./pages/ferramentas/Avaliacoes'), 'AvaliacoesPage');
+const VitrinePage = tela(() => import('./pages/ferramentas/Vitrine'), 'VitrinePage');
+const SegurancaPage = tela(() => import('./pages/ferramentas/Seguranca'), 'SegurancaPage');
+const PedidosPage = tela(() => import('./pages/clientes/Pedidos'), 'PedidosPage');
+const CustosRevenda = tela(() => import('./pages/clientes/Custos'), 'CustosRevenda');
+const VideosPage = tela(() => import('./pages/ferramentas/Videos'), 'VideosPage');
+const ResultadoPage = tela(() => import('./pages/ferramentas/Resultado'), 'ResultadoPage');
+const Manual = tela(() => import('./pages/Manual'), 'Manual');
+const Privacy = tela(() => import('./pages/Privacy'), 'Privacy');
+const ClientesPage = tela(() => import('./pages/Clientes'), 'ClientesPage');
+const AjustesRevenda = tela(() => import('./pages/clientes/Ajustes'), 'AjustesRevenda');
+const DonoPage = tela(() => import('./pages/Dono'), 'DonoPage');
+const SettingsPage = tela(() => import('./pages/Settings'), 'SettingsPage');
+const JoePage = tela(() => import('./pages/agents/Joe'), 'JoePage');
+const MacPage = tela(() => import('./pages/agents/Mac'), 'MacPage');
+const FinnPage = tela(() => import('./pages/agents/Finn'), 'FinnPage');
+const OpPage = tela(() => import('./pages/agents/Op'), 'OpPage');
+const HarveyPage = tela(() => import('./pages/agents/Harvey'), 'HarveyPage');
+const SherlockPage = tela(() => import('./pages/agents/Sherlock'), 'SherlockPage');
+const EspiaoPage = tela(() => import('./pages/agents/Espiao'), 'EspiaoPage');
+const MapaPage = tela(() => import('./pages/Mapa'), 'MapaPage');
+const HamiltonPage = tela(() => import('./pages/agents/Hamilton'), 'HamiltonPage');
 
 /** na revenda, o início é sempre o painel das empresas; no cliente, o app dele */
 const Home = () => (ehRevenda() ? <ClientesPage /> : <InicioDoApp />);
@@ -126,9 +127,10 @@ export default function App() {
     <>
       <PintarApp />
       <Shell route={route} onVoice={() => setVoice(true)}>
-        <Suspense fallback={<div className="page"><Espera id="abrir-tela" segundos={2} texto="Abrindo" /></div>}>
+        <SemInternet />
+        <Seguro onde={route}><Suspense fallback={<div className="page"><Espera id="abrir-tela" segundos={2} texto="Abrindo" /></div>}>
           <Page route={route} />
-        </Suspense>
+        </Suspense></Seguro>
       </Shell>
       <VoiceCenter open={voice} onClose={() => setVoice(false)} />
       <VoicePlayer />

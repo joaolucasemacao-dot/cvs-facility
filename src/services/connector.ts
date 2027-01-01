@@ -39,15 +39,17 @@ export class ConnectorError extends Error {
 
 /** Chamada autenticada ao servidor. Erros viram mensagens em português. */
 export async function cApi<T = unknown>(path: string, init: RequestInit = {}, conf = connectorConf()): Promise<T> {
-  if (!conf) throw new ConnectorError(0, 'O servidor CVS Connector não está conectado (Conexões).');
+  if (!conf) throw new ConnectorError(0, 'O servidor ainda não está conectado. Toque em Conectar.');
   let r: Response;
   try {
     r = await fetch(conf.url + path, {
+      signal: AbortSignal.timeout?.(!init.method || init.method === 'GET' ? 45_000 : 240_000), // ninguém fica olhando para uma espera que não acaba
       ...init,
       headers: { Authorization: `Bearer ${conf.token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) },
     });
-  } catch {
-    throw new ConnectorError(0, 'Sem conexão com o servidor CVS Connector. Verifique a internet.');
+  } catch (e) {
+    if ((e as Error)?.name === 'TimeoutError') throw new ConnectorError(0, 'Demorou demais. Tente de novo daqui a pouco.');
+    throw new ConnectorError(0, navigator.onLine === false ? 'Você está sem internet. Tente de novo quando ela voltar.' : 'Não consegui falar com o servidor. Tente de novo em um minuto.');
   }
   const text = await r.text();
   let data: unknown = null;

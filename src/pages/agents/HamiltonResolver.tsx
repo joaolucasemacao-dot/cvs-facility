@@ -1,4 +1,5 @@
 // Um botão: o Hamilton junta tudo que foi recebido sem nota, pergunta só o que falta (uma coisa por vez) e emite todas.
+import { AoVoltar } from '../../components/voltar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, CircleAlert, MessageCircle, Package, Receipt, Undo2 } from 'lucide-react';
 import { Espera } from '../../components/Espera';
@@ -134,7 +135,7 @@ export function ResolverNotas({ verNota, editarCliente, focar }: { verNota: (id:
   useEffect(() => { if (fase === 'perguntas' && !faltando.length) { if (completas.length) void emitir(); else setFase('lista'); } }, [fase, faltando.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (fase === 'empresa') return <DadosDaEmpresa pronto={() => { total0.current = faltando.length; if (faltando.length) setFase('perguntas'); else void emitir(); }} />;
-  const voltar = <button className="btn ghost sm ham-volta" onClick={() => setFase('lista')}><ArrowLeft size={16} /> Voltar</button>;
+  const voltar = <><AoVoltar fazer={() => setFase('lista')} /><button className="btn ghost sm ham-volta" onClick={() => setFase('lista')}><ArrowLeft size={16} /> Voltar</button></>;
   if (fase === 'perguntas' && faltando.length) { const q = faltando[0]; return <>{voltar}<Pergunta x={q} quantas={faltando.length === 1 ? 'Última' : `Faltam ${faltando.length}`} pular={() => setDepois(new Set(depois).add(origem(q)))} /></>; }
   if (fase === 'emitindo') return <div className="card ham-passo"><Espera id="notas-lote" segundos={Math.max(8, prog[1] * 2)} texto={`Emitindo ${prog[1]} ${prog[1] === 1 ? 'nota' : 'notas'}`} progresso={prog[1] ? Math.max(0.05, prog[0] / prog[1]) : undefined} /><p className="small muted">{prog[0]} de {prog[1]} {prog[0] === 1 ? 'pronta' : 'prontas'}. {treino ? '' : 'Pode fechar o app, eu continuo e aviso.'}</p></div>;
   if (fase === 'fim' && fim) return (

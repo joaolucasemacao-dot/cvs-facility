@@ -1,3 +1,4 @@
+import { AoVoltar } from '../components/voltar';
 import { Ic } from '../components/Ic';
 import { Espera } from '../components/Espera';
 import { cls } from '../lib/util';
@@ -106,7 +107,7 @@ export function Onboarding() {
   };
 
   return (
-    <div className={cliente ? 'onboard do-cliente' : 'onboard'}>
+    <div className={cliente ? 'onboard do-cliente' : 'onboard'}>{step > 0 && <AoVoltar fazer={() => setStep(step === 5 && pularCerebro ? 2 : step - 1)} />}
       <div className="onboard-card">
         <div className="row between">
           <Logo altura={92} />
