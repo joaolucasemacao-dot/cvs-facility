@@ -1,5 +1,5 @@
 // Pix copia e cola (BR Code estático do Banco Central) montado no próprio aparelho: sem banco, sem taxa, sem cadastro.
-import { isValidCNPJ, isValidCPF } from './validators.ts';
+import { isValidCNPJ, isValidCPF, limpaDocumento } from './validators.ts';
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .-]/g, ' ').replace(/\s+/g, ' ').trim();
 const campo = (id: string, v: string) => `${id}${String(v.length).padStart(2, '0')}${v}`;
@@ -16,6 +16,7 @@ export function lerChavePix(cru: string): ChavePix | null {
   const t = cru.trim();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t)) return t.length <= 77 ? { tipo: 'e-mail', chave: t.toLowerCase() } : null;
   if (/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(t)) { const h = t.replace(/-/g, '').toLowerCase(); return { tipo: 'aleatória', chave: `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` }; }
+  if (/[a-z]/i.test(t) && isValidCNPJ(t)) return { tipo: 'CNPJ', chave: limpaDocumento(t) };
   if (!/^[\d\s().+/-]+$/.test(t)) return null;
   const d = t.replace(/\D/g, '');
   if (d.length === 14 && isValidCNPJ(d)) return { tipo: 'CNPJ', chave: d };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidCPF, isValidCNPJ, formatDocument, isValidCEP, isValidEmail, isValidPhoneBR, isValidIBGE, isValidNationalServiceCode } from '../src/lib/validators.ts';
+import { digitarDocumento, limpaDocumento, isValidCPF, isValidCNPJ, formatDocument, isValidCEP, isValidEmail, isValidPhoneBR, isValidIBGE, isValidNationalServiceCode } from '../src/lib/validators.ts';
 
 test('CPF', () => {
   assert.equal(isValidCPF('529.982.247-25'), true);
@@ -14,6 +14,10 @@ test('CNPJ', () => {
   assert.equal(isValidCNPJ('11.222.333/0001-81'), true);
   assert.equal(isValidCNPJ('11222333000182'), false);
   assert.equal(isValidCNPJ('00000000000000'), false);
+  // CNPJ novo, com letras: o exemplo oficial da Receita
+  assert.equal(isValidCNPJ('12.ABC.345/01DE-35'), true); assert.equal(isValidCNPJ('12abc34501de35'), true); assert.equal(isValidCNPJ('12.ABC.345/01DE-36'), false); assert.equal(isValidCNPJ('12ABC34501DEAB'), false);
+  assert.equal(formatDocument('12abc34501de35'), '12.ABC.345/01DE-35'); assert.equal(limpaDocumento('CPF 529.982.247-25 ok'), '52998224725'); assert.equal(limpaDocumento('cnpj: 11.222.333/0001-81'), '11222333000181');
+  for (const t of ['1', '12.A', '12ABC34501DE3', '529.982.247-25', '']) assert.equal(limpaDocumento(digitarDocumento(t)), limpaDocumento(t));
 });
 
 test('formatação', () => {

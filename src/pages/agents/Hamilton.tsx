@@ -1,3 +1,4 @@
+import { CampoDocumento } from '../../components/CampoDocumento';
 import { Espera } from '../../components/Espera';
 import { n as nm } from '../../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
@@ -23,7 +24,7 @@ import { getPapelNome, podeAlterar, podeEmitirNotas } from '../../services/conne
 import { friendlyError } from '../../lib/ai';
 import { cls, downloadBlob, money, nowISO, onlyDigits, parseMoneyInput, plural } from '../../lib/util';
 import { fmtDate, fmtShort, toYMD } from '../../lib/dates';
-import { formatCEP, formatDocument, isValidCEP, isValidDocument, isValidEmail, UFS } from '../../lib/validators';
+import { limpaDocumento, formatCEP, formatDocument, isValidCEP, isValidDocument, isValidEmail, UFS } from '../../lib/validators';
 
 type Tab = 'emitir' | 'notas' | 'clientes' | 'servicos' | 'treinar';
 
@@ -244,7 +245,7 @@ function SaleModal({ open, onClose, prefill }: { open: boolean; onClose: () => v
               <div className="row">
                 <select className="select grow" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
                   <option value="">Selecione…</option>
-                  <Aos itens={customers}>{(c) => <option key={c.id} value={c.id}>{c.name} — {formatDocument(c.document)}</option>}</Aos>
+                  {customers.map((c) => <option key={c.id} value={c.id}>{c.name} — {formatDocument(c.document)}</option>)}
                 </select>
                 <button type="button" className="icon-btn" onClick={() => setNewCustomer(true)} aria-label="Novo cliente"><Plus size={18} /></button>
               </div>
@@ -286,14 +287,14 @@ export function CustomerModal({ open, onClose, initial }: { open: boolean; onClo
   };
   const doCnpj = async () => {
     if (!docOk) return; setF((p) => ({ ...p, document: formatDocument(p.document) }));
-    if (onlyDigits(f.document).length !== 14) return;
+    if (limpaDocumento(f.document).length !== 14) return;
     setCepBusy(true); const d = await buscarCnpj(f.document); setCepBusy(false); if (!d) return;
     if (!d.ativa) toast.err('Este CNPJ não está ativo na Receita.');
     setF((p) => ({ ...p, name: p.name || d.razao, email: p.email || d.email, cep: d.cep || p.cep, street: d.street || p.street, number: d.number || p.number, district: d.district || p.district, city: d.city || p.city, uf: d.uf || p.uf, ibgeCode: d.ibgeCode || p.ibgeCode }));
   };
-  const ok = f.name.trim().length >= 3 && (docOk || (f.semDocumento && !onlyDigits(f.document))) && emailOk;
+  const ok = f.name.trim().length >= 3 && (docOk || (f.semDocumento && !limpaDocumento(f.document))) && emailOk;
   const save = () => {
-    const data = { ...f, semDocumento: f.semDocumento && !onlyDigits(f.document), document: onlyDigits(f.document), cep: onlyDigits(f.cep), name: f.name.trim(), email: f.email.trim() };
+    const data = { ...f, semDocumento: f.semDocumento && !limpaDocumento(f.document), document: limpaDocumento(f.document), cep: onlyDigits(f.cep), name: f.name.trim(), email: f.email.trim() };
     if (initial?.id) { updateCustomer(initial.id, data); onClose(); }
     else onClose(addCustomer(data));
     toast.ok('Cliente salvo.');
@@ -304,8 +305,8 @@ export function CustomerModal({ open, onClose, initial }: { open: boolean; onClo
       <div className="grid g2">
         <Field label="Nome / Razão social" className="span2"><input className="input" value={f.name} onChange={set('name')} /></Field>
         <Field label="CPF ou CNPJ" error={f.document && !docOk ? 'Documento inválido — confira os números' : null} help={docOk ? 'Documento válido' : undefined}>
-          <input className={cls('input', f.document && !docOk && 'invalid')} inputMode="numeric" value={f.document} onChange={set('document')} onBlur={doCnpj} />
-          {!onlyDigits(f.document) && <label className="row small mt8" style={{ gap: 8 }}><input type="checkbox" checked={f.semDocumento} onChange={(e) => setF({ ...f, semDocumento: e.target.checked })} /> Não quis dar o CPF</label>}
+          <CampoDocumento invalido={!!f.document && !docOk} value={f.document} onChange={(v) => setF((p) => ({ ...p, document: v }))} onBlur={doCnpj} />
+          {!limpaDocumento(f.document) && <label className="row small mt8" style={{ gap: 8 }}><input type="checkbox" checked={f.semDocumento} onChange={(e) => setF({ ...f, semDocumento: e.target.checked })} /> Não quis dar o CPF</label>}
         </Field>
         <Field label="E-mail (para enviar a nota)" error={!emailOk ? 'E-mail inválido' : null}><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
         <Field label="CEP" help={cepBusy ? 'Buscando…' : 'Preenche o endereço sozinho'}><input className="input" inputMode="numeric" value={f.cep} onChange={set('cep')} onBlur={lookupCep} /></Field>
@@ -543,14 +544,14 @@ export function HamiltonPage() {
             <div className="card-title"><h3>Clientes (tomadores)</h3><button className="btn agent sm" onClick={() => setCustModal({ open: true })}><Plus size={16} /> Cliente</button></div>
             {!customers.length ? <Empty icon={<Users size={24} />} title="Nenhum cliente" text="Cadastre quem recebe as notas. O CPF/CNPJ é conferido na hora." /> : (
               <div className="list">
-                {customers.map((c) => (
+                <Aos itens={customers}>{(c) => (
                   <div key={c.id} className="list-item">
                     <div className="grow"><div className="small bold">{c.name}</div><div className="xsmall muted">{formatDocument(c.document)}{c.email ? ` · ${c.email}` : ' · sem e-mail'}</div></div>
                     {!isValidDocument(c.document) && <span className="chip bad">Documento inválido</span>}
                     <button className="icon-btn sm plain" onClick={() => setCustModal({ open: true, initial: c })} aria-label="Editar"><Pencil size={14} /></button>
                     <button className="icon-btn sm plain" onClick={async () => (await confirmDialog(`Remover ${c.name}?`)) && removeCustomer(c.id)} aria-label="Remover"><Trash2 size={14} /></button>
                   </div>
-                ))}
+                )}</Aos>
               </div>
             )}
           </div>

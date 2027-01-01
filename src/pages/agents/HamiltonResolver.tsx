@@ -1,4 +1,5 @@
 // Um botão: o Hamilton junta tudo que foi recebido sem nota, pergunta só o que falta (uma coisa por vez) e emite todas.
+import { CampoDocumento } from '../../components/CampoDocumento';
 import { AoVoltar } from '../../components/voltar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, CircleAlert, MessageCircle, Package, Receipt, Undo2 } from 'lucide-react';
@@ -10,7 +11,7 @@ import { completar, listaSemNota, naoPrecisaNota, resolverTodas, type ResultadoL
 import { resumoSemNota, type SemNota } from '../../lib/notas';
 import { acharServicos, ehProduto } from '../../lib/servicosNota';
 import { buscarCep, buscarCnpj } from '../../lib/cnpj';
-import { formatDocument, isValidCNPJ, isValidDocument, isValidIBGE } from '../../lib/validators';
+import { limpaDocumento, formatDocument, isValidCNPJ, isValidDocument, isValidIBGE } from '../../lib/validators';
 import { cls, money, onlyDigits, parseMoneyInput, waLink } from '../../lib/util';
 import { fmtShort } from '../../lib/dates';
 import { n as nm } from '../../lib/nomes';
@@ -25,7 +26,7 @@ export function DadosDaEmpresa({ pronto }: { pronto: () => void }) {
   const cnpjOk = isValidCNPJ(cnpj), cidadeOk = isValidIBGE(c.ibgeCode);
   const procurar = async () => {
     if (!cnpjOk || busca) return;
-    setBusca(true); setCompany({ cnpj: onlyDigits(cnpj) });
+    setBusca(true); setCompany({ cnpj: limpaDocumento(cnpj) });
     const d = await buscarCnpj(cnpj); setBusca(false);
     if (!d) { setAchou('nada'); return; }
     if (!d.ativa) toast.err('Este CNPJ não está ativo na Receita. Sem regularizar, a cidade recusa as notas.');
@@ -36,15 +37,15 @@ export function DadosDaEmpresa({ pronto }: { pronto: () => void }) {
   return (
     <div className="card ham-passo">
       <h3>Dados da empresa</h3>
-      <Field label="CNPJ da empresa" error={onlyDigits(cnpj).length >= 14 && !cnpjOk ? 'Um número está errado. Confira.' : null} help={busca ? 'Buscando na Receita' : achou && achou !== 'nada' ? achou : undefined}>
-        <input className="input" inputMode="numeric" value={cnpj} onChange={(e) => setCnpj(formatDocument(onlyDigits(e.target.value).slice(0, 14)))} onBlur={procurar} placeholder="00.000.000/0000-00" />
+      <Field label="CNPJ da empresa" error={limpaDocumento(cnpj).length >= 14 && !cnpjOk ? 'Um número está errado. Confira.' : null} help={busca ? 'Buscando na Receita' : achou && achou !== 'nada' ? achou : undefined}>
+        <CampoDocumento soCnpj value={cnpj} onChange={setCnpj} onBlur={procurar} placeholder="00.000.000/0000-00" />
       </Field>
       <Field label="A empresa é">
         <div className="ham-escolhas">{([['mei', 'MEI'], ['simples', 'Simples Nacional'], ['presumido', 'Lucro Presumido'], ['real', 'Lucro Real']] as [TaxRegime, string][]).map(([v, t]) => <button key={v} type="button" className={cls('chip', c.regime === v && 'on')} onClick={() => setCompany({ regime: v })}>{t}</button>)}</div>
       </Field>
       {!cidadeOk && <Field label="CEP da empresa" help="Para achar a cidade certa na prefeitura"><input className="input" inputMode="numeric" value={cep} onChange={(e) => setCep(e.target.value)} onBlur={peloCep} placeholder="00000-000" /></Field>}
       {cidadeOk && <p className="small muted">Cidade: {c.city}/{c.uf}</p>}
-      <button className="btn agent lg" disabled={!cnpjOk || !cidadeOk || busca} onClick={() => { setCompany({ cnpj: onlyDigits(cnpj) }); pronto(); }}>Continuar</button>
+      <button className="btn agent lg" disabled={!cnpjOk || !cidadeOk || busca} onClick={() => { setCompany({ cnpj: limpaDocumento(cnpj) }); pronto(); }}>Continuar</button>
     </div>
   );
 }
@@ -76,12 +77,12 @@ function Pergunta({ x, pular, quantas }: { x: SemNota; pular: () => void; quanta
   const [v, setV] = useState(''), [busca, setBusca] = useState(false);
   const falta = x.falta[0];
   useEffect(() => setV(falta === 'valor' ? String(x.valor || '').replace('.', ',') : ''), [x.id, falta]); // eslint-disable-line react-hooks/exhaustive-deps
-  const d = onlyDigits(v), docOk = isValidDocument(d);
+  const d = limpaDocumento(v), docOk = isValidDocument(d);
   const salvarDoc = async () => {
     setBusca(true); const e = d.length === 14 ? await buscarCnpj(d) : null; setBusca(false);
     completar(x, { documento: d });
     // empresa precisa do endereço completo na nota: vem da Receita
-    if (e) { const a = useApp.getState(), c = a.customers.find((y) => onlyDigits(y.document) === d); if (c) a.updateCustomer(c.id, { name: e.razao || c.name, cep: e.cep, street: e.street, number: e.number, district: e.district, city: e.city, uf: e.uf, ibgeCode: e.ibgeCode, email: c.email || e.email }); }
+    if (e) { const a = useApp.getState(), c = a.customers.find((y) => limpaDocumento(y.document) === d); if (c) a.updateCustomer(c.id, { name: e.razao || c.name, cep: e.cep, street: e.street, number: e.number, district: e.district, city: e.city, uf: e.uf, ibgeCode: e.ibgeCode, email: c.email || e.email }); }
   };
   const quem = x.nome || 'cliente', texto = `Oi, ${x.nome.split(' ')[0]}! Aqui é da ${empresa || 'nossa empresa'}. Para emitir sua nota fiscal preciso do seu CPF. Pode me mandar?`;
   return (
@@ -91,7 +92,7 @@ function Pergunta({ x, pular, quantas }: { x: SemNota; pular: () => void; quanta
       {falta === 'cliente' && <><h3>Quem pagou?</h3><input className="input" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder="Nome do cliente" /><button className="btn agent lg" disabled={v.trim().length < 3} onClick={() => completar(x, { nome: v })}>Continuar</button></>}
       {falta === 'documento' && <>
         <h3>Qual o CPF ou CNPJ de {quem.split(' ')[0]}?</h3>
-        <Field label="" error={d.length >= 11 && d.length !== 12 && d.length !== 13 && !docOk ? 'Um número está errado. Confira com o cliente.' : null}><input className="input" autoFocus inputMode="numeric" value={v} onChange={(e) => setV(formatDocument(onlyDigits(e.target.value).slice(0, 14)))} placeholder="000.000.000-00" aria-label="CPF ou CNPJ" /></Field>
+        <Field label="" error={d.length >= 11 && d.length !== 12 && d.length !== 13 && !docOk ? 'Um número está errado. Confira com o cliente.' : null}><CampoDocumento autoFocus value={v} onChange={setV} placeholder="000.000.000-00" /></Field>
         <button className="btn agent lg" disabled={!docOk || busca} onClick={salvarDoc}>{busca ? <Espera id="cnpj" segundos={3} texto="Buscando" curto /> : 'Continuar'}</button>
         <div className="ham-lado">{x.fone && <a className="btn soft" href={waLink(x.fone, texto)} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Pedir no WhatsApp</a>}<button className="btn ghost" onClick={() => completar(x, { semDocumento: true })}>Cliente não quis dar</button></div>
       </>}

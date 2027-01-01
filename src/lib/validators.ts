@@ -2,6 +2,16 @@
 
 const digits = (s: string) => (s || '').replace(/\D/g, '');
 
+/** CPF ou CNPJ sem pontuação. O CNPJ novo (desde julho de 2026) pode ter letras nas 12 primeiras posições; as 2 últimas são sempre números. */
+export function limpaDocumento(s?: string | null): string {
+  const a = (s || '').toUpperCase().replace(/\b(CPF|CNPJ)\b/g, '').replace(/[^0-9A-Z]/g, ''), d = digits(s || '');
+  if (!/[A-Z]/.test(a)) return d;
+  if (/^[0-9A-Z]{12}\d{2}$/.test(a)) return a;
+  return d.length === 11 || d.length === 14 ? d : a; // "123.456.789-09 ok": a palavra solta não faz parte
+}
+/** o que aparece enquanto a pessoa digita: no máximo 14 posições, com os pontos quando completa */
+export const digitarDocumento = (s: string): string => formatDocument(limpaDocumento(s).slice(0, 14));
+
 export function isValidCPF(input: string): boolean {
   const c = digits(input);
   if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
@@ -15,12 +25,12 @@ export function isValidCPF(input: string): boolean {
 }
 
 export function isValidCNPJ(input: string): boolean {
-  const c = digits(input);
-  if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+  const c = limpaDocumento(input);
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(c) || /^(\d)\1{13}$/.test(c)) return false;
   const calc = (len: number) => {
     const weights = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
     let sum = 0;
-    for (let i = 0; i < len; i++) sum += Number(c[i]) * weights[i];
+    for (let i = 0; i < len; i++) sum += (c.charCodeAt(i) - 48) * weights[i]; // regra da Receita: código da letra menos 48 (A = 17); número continua ele mesmo
     const r = sum % 11;
     return r < 2 ? 0 : 11 - r;
   };
@@ -28,14 +38,14 @@ export function isValidCNPJ(input: string): boolean {
 }
 
 export function isValidDocument(input: string): boolean {
-  const d = digits(input);
+  const d = limpaDocumento(input);
   return d.length === 11 ? isValidCPF(d) : d.length === 14 ? isValidCNPJ(d) : false;
 }
 
 export function formatDocument(input: string): string {
-  const d = digits(input);
-  if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
-  if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  const d = limpaDocumento(input);
+  if (/^\d{11}$/.test(d)) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  if (/^[0-9A-Z]{12}\d{2}$/.test(d)) return d.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5');
   return input;
 }
 

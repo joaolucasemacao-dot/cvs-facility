@@ -1,3 +1,4 @@
+import { CampoDocumento } from '../components/CampoDocumento';
 import { erroClaro } from '../lib/erroClaro.ts';
 import { toYMD } from '../lib/dates';
 import { copiarTexto } from '../lib/copiar';
@@ -26,7 +27,7 @@ import { Field, Modal, Switch, toast, confirmDialog } from '../components/ui';
 import { cls, downloadBlob, onlyDigits } from '../lib/util';
 import { clearBlobs } from '../lib/blobs';
 import { buscarCnpj } from '../lib/cnpj';
-import { formatDocument, isValidCNPJ, isValidEmail, isValidIBGE, UFS } from '../lib/validators';
+import { limpaDocumento, formatDocument, isValidCNPJ, isValidEmail, isValidIBGE, UFS } from '../lib/validators';
 import { loadExampleData } from '../services/seed';
 import { brainWhere, friendlyError, useAiOn } from '../lib/ai';
 import type { TaxRegime } from '../store/types';
@@ -56,7 +57,7 @@ export function CompanyForm() {
       <Field label="Nome fantasia"><input className="input" value={c.tradeName} onChange={(e) => setCompany({ tradeName: e.target.value })} placeholder="Ex.: Clínica Vitta" /></Field>
       {fiscal && <Field label="Razão social"><input className="input" value={c.name} onChange={(e) => setCompany({ name: e.target.value })} /></Field>}
       <Field label={fiscal ? 'CNPJ' : 'CNPJ (opcional)'} error={!cnpjOk ? 'CNPJ inválido' : null} help={c.cnpj && cnpjOk ? 'Válido — buscamos os dados na Receita' : undefined}>
-        <input className="input" inputMode="numeric" value={formatDocument(c.cnpj)} onChange={(e) => setCompany({ cnpj: onlyDigits(e.target.value).slice(0, 14) })} onBlur={lookupCnpj} />
+        <CampoDocumento soCnpj value={formatDocument(c.cnpj)} onChange={(v) => setCompany({ cnpj: limpaDocumento(v) })} onBlur={lookupCnpj} />
       </Field>
       <Field label="Ramo de atividade"><input className="input" value={c.segment} onChange={(e) => setCompany({ segment: e.target.value })} placeholder="Ex.: Clínica odontológica" /></Field>
       {fiscal && <Field label="Regime tributário">

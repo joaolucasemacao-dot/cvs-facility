@@ -163,3 +163,8 @@ test('nota negada vira erro com o motivo e tudo fica no histórico fiscal (audit
     assert.ok(!JSON.stringify(h).includes('tok-focus'));
   } finally { await s.close(); }
 });
+
+test('CNPJ novo, com letras, vai inteiro para o emissor (empresa e cliente)', () => {
+  const b = focusBody({ ...payload(), prestador: { cnpj: '12.ABC.345/01DE-35', codigo_municipio: '3550308', regime: 'simples' }, tomador: { name: 'Nova Ltda', document: '12abc34501de35' } } as never, {});
+  assert.equal(b.cnpj_prestador, '12ABC34501DE35'); assert.equal(b.cnpj_tomador, '12ABC34501DE35'); assert.equal(b.cpf_tomador, undefined);
+});

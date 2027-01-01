@@ -6,7 +6,7 @@ import { n as nm } from '../lib/nomes';
 import { getApp } from '../store/store';
 import type { FiscalCustomer, FiscalService, Invoice, PendingSale, ValidationIssue } from '../store/types';
 import {
-  isValidCNAE, isValidCNPJ, isValidDocument, isValidEmail, isValidIBGE, isValidNationalServiceCode,
+  limpaDocumento, isValidCNAE, isValidCNPJ, isValidDocument, isValidEmail, isValidIBGE, isValidNationalServiceCode,
 } from '../lib/validators';
 import { nowISO, plural, round2, uid, money } from '../lib/util';
 import { addDays, toYMD } from '../lib/dates';
@@ -49,11 +49,11 @@ export function validateInvoice(inv: Invoice, opts: { allowDuplicate?: boolean }
   if (!c) err('tomador', 'Cliente (tomador) não encontrado.');
   else {
     if (c.name.trim().length < 3) err('tomador', 'Nome do tomador muito curto.');
-    const doc = c.document.replace(/\D/g, '');
+    const doc = limpaDocumento(c.document);
     if (!doc && c.semDocumento) { if (inv.issWithheld) err('tomador', 'Com ISS retido a nota precisa do CPF ou CNPJ do cliente.'); else warn('tomador', 'A nota sai sem identificar o cliente, como foi pedido.'); }
     else if (!isValidDocument(c.document)) err('tomador', doc ? `CPF/CNPJ do tomador "${c.name}" é inválido.` : `Falta o CPF ou CNPJ de ${c.name}.`);
     if (doc.length === 14 && (c.cep.replace(/\D/g, '').length !== 8 || !isValidIBGE(c.ibgeCode) || !c.street.trim() || !c.district.trim())) err('endereco', `Cliente com CNPJ precisa do endereço completo (CEP, rua e bairro): ${c.name}.`);
-    if (doc && doc === company.cnpj.replace(/\D/g, '')) err('tomador', 'O tomador não pode ser a própria empresa.');
+    if (doc && doc === limpaDocumento(company.cnpj)) err('tomador', 'O tomador não pode ser a própria empresa.');
     if (c.email && !isValidEmail(c.email)) err('tomador', `E-mail do tomador "${c.name}" é inválido.`);
     if (!c.email) warn('tomador', 'Tomador sem e-mail: a nota não será enviada automaticamente para ele.');
   }
@@ -202,7 +202,7 @@ async function transmitSimulator(inv: Invoice): Promise<TransmitResult> {
   const number = String(hamilton.nextNumber);
   setHamilton({ nextNumber: hamilton.nextNumber + 1 });
   const ibge = (company.ibgeCode || '0000000').replace(/\D/g, '').padStart(7, '0').slice(0, 7);
-  const cnpj = company.cnpj.replace(/\D/g, '').padStart(14, '0');
+  const cnpj = limpaDocumento(company.cnpj).padStart(14, '0');
   const ym = inv.competence.slice(2, 4) + inv.competence.slice(5, 7);
   const accessKey = (ibge + '2' + cnpj + number.padStart(13, '0') + ym + randomCode(9, '0123456789')).slice(0, 50).padEnd(50, '0');
   return { ok: true, simulada: true, number: `SIM-${number}`, verificationCode: randomCode(8), accessKey };
@@ -453,7 +453,7 @@ export function completar(x: SemNota, p: { nome?: string; documento?: string; se
   const nome = (p.nome ?? x.nome).trim(), cliente = id ? undefined : acharCliente(a.customers, nome, x.fone, p.documento);
   if (!id && cliente) id = cliente.id;
   if (!id && nome) id = a.addCustomer({ name: nome, document: '', phone: x.fone, email: '', cep: '', street: '', number: '', district: '', city: '', uf: '', ibgeCode: '' });
-  if (id) a.updateCustomer(id, { ...(p.nome ? { name: nome } : {}), ...(p.documento !== undefined ? { document: p.documento.replace(/\D/g, ''), semDocumento: false } : {}), ...(p.semDocumento ? { semDocumento: true, document: '' } : {}), ...(p.email ? { email: p.email.trim() } : {}), ...(x.fone && !a.customers.find((c) => c.id === id)?.phone ? { phone: x.fone } : {}) });
+  if (id) a.updateCustomer(id, { ...(p.nome ? { name: nome } : {}), ...(p.documento !== undefined ? { document: limpaDocumento(p.documento), semDocumento: false } : {}), ...(p.semDocumento ? { semDocumento: true, document: '' } : {}), ...(p.email ? { email: p.email.trim() } : {}), ...(x.fone && !a.customers.find((c) => c.id === id)?.phone ? { phone: x.fone } : {}) });
   virarVenda({ ...x, customerId: id, serviceId: p.serviceId ?? x.serviceId, valor: p.valor ?? x.valor });
 }
 /** cobrança ou entrada do banco vira venda (com a marca de onde veio, para nunca faturar duas vezes) */

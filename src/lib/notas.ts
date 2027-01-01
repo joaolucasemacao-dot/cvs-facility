@@ -1,7 +1,7 @@
 // Hamilton: junta tudo que foi recebido e ainda não tem nota, de onde vier (vendas, cobranças do Joe, extrato do banco),
 // sem repetir, e diz o que falta em cada um. Só contas: nada aqui emite nota.
 import type { Charge, FiscalCustomer, FiscalService, Invoice, PendingSale, Transaction } from '../store/types';
-import { isValidDocument } from './validators.ts';
+import { limpaDocumento, isValidDocument } from './validators.ts';
 
 const liso = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const so = (s = '') => s.replace(/\D/g, '');
@@ -27,8 +27,8 @@ export function nomeDoPix(texto: string): string {
 }
 
 export function acharCliente(clientes: FiscalCustomer[], nome: string, fone = '', documento = ''): FiscalCustomer | undefined {
-  const d = so(documento), f = fim(fone), n = liso(nome);
-  return (d && clientes.find((c) => so(c.document) === d)) || (f.length === 8 && clientes.find((c) => fim(c.phone) === f)) || (n.length > 2 && clientes.find((c) => liso(c.name) === n)) || undefined;
+  const d = limpaDocumento(documento), f = fim(fone), n = liso(nome);
+  return (d && clientes.find((c) => limpaDocumento(c.document) === d)) || (f.length === 8 && clientes.find((c) => fim(c.phone) === f)) || (n.length > 2 && clientes.find((c) => liso(c.name) === n)) || undefined;
 }
 
 const dias = (a: string, b: string) => Math.abs(Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 864e5;
@@ -40,7 +40,7 @@ export function semNota(d: DadosNotas): SemNota[] {
   const viva = (i?: Invoice) => !!i && !['rascunho', 'rejeitada', 'cancelada'].includes(i.status);
   const fora = new Set(d.ignoradas ?? []), unico = d.services.length === 1 ? d.services[0].id : undefined;
   const monta = (x: Omit<SemNota, 'falta' | 'documento' | 'marcada'> & { marcada?: boolean }): SemNota => {
-    const c = d.customers.find((y) => y.id === x.customerId), documento = so(c?.document), falta: Falta[] = [];
+    const c = d.customers.find((y) => y.id === x.customerId), documento = limpaDocumento(c?.document), falta: Falta[] = [];
     if (!x.nome.trim()) falta.push('cliente'); if (!isValidDocument(documento) && !c?.semDocumento) falta.push('documento');
     if (!x.serviceId || !d.services.some((s) => s.id === x.serviceId)) falta.push('servico'); if (!(x.valor > 0)) falta.push('valor');
     return { ...x, documento, falta, marcada: x.marcada ?? true };

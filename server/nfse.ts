@@ -2,6 +2,7 @@
 // O certificado digital A1 fica cadastrado no painel da Focus NFe — nunca neste servidor nem no celular.
 // Idempotência: a "ref" de cada nota é a referência na Focus. Antes de emitir, consultamos a ref;
 // se a nota já existir, devolvemos a mesma (nunca emite duas vezes).
+import { limpaDocumento } from '../src/lib/validators.ts';
 import type { Deps } from './app.ts';
 import { HttpError, readJson, send, type Router } from './http.ts';
 import { notificar } from './push.ts';
@@ -41,7 +42,7 @@ const corta = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').tr
 
 /** Monta a nota seguindo as regras oficiais (leiaute 1.02 e Anexo I do Sistema Nacional NFS-e). O número da regra está ao lado. */
 export function focusBody(p: EmitPayload, extra: Record<string, unknown>, ajustes: ReadonlySet<string> = new Set()): Record<string, unknown> {
-  const t = p.tomador ?? {}, doc = digits(t.document), identificado = doc.length === 11 || doc.length === 14;
+  const t = p.tomador ?? {}, doc = limpaDocumento(t.document), identificado = doc.length === 11 || doc.length === 14;
   const op = opcaoSimples(p.prestador.regime), retido = !!p.valores.iss_retido, aliquota = Math.min(5, Math.max(0, Number(p.valores.aliquota_iss) || 0));
   const emissao = dataDeEmissao(), im = digits(p.prestador.inscricao_municipal);
   // o endereço vai inteiro ou não vai: pela metade o esquema oficial recusa
@@ -56,7 +57,7 @@ export function focusBody(p: EmitPayload, extra: Record<string, unknown>, ajuste
     data_competencia: p.competencia > emissao.slice(0, 10) ? emissao.slice(0, 10) : p.competencia, // E0015
     codigo_municipio_emissora: Number(digits(p.prestador.codigo_municipio)),
     finalidade_emissao: 0,
-    cnpj_prestador: digits(p.prestador.cnpj),
+    cnpj_prestador: limpaDocumento(p.prestador.cnpj),
     ...(im && !ajustes.has('sem_im') ? { inscricao_municipal_prestador: im } : {}), // E0116, E0120
     codigo_opcao_simples_nacional: op,
     ...(op === 3 ? { regime_tributario_simples_nacional: 1 } : {}), // E0166 obriga para ME/EPP; E0162 proíbe para os demais
@@ -92,7 +93,7 @@ export function consertoPara(msg: string, p: EmitPayload, ja: ReadonlySet<string
   if (tem(/E0316\b/) && pode('sem_nbs')) return 'sem_nbs';
   if (p.ibscbs && pode('sem_ibscbs') && (tem(/E0850\b/) || tem(/IBSCBS|IBS\/CBS|cClassTrib|cIndOp|ibs_cbs|indicador_operacao|indicador da operacao/i))) return 'sem_ibscbs';
   // para pessoa física o endereço é opcional; para empresa é obrigatório (E0235), então aí a pessoa precisa corrigir
-  if (tem(/E02(38|40)\b/) && digits(p.tomador?.document).length !== 14 && pode('sem_endereco')) return 'sem_endereco';
+  if (tem(/E02(38|40)\b/) && limpaDocumento(p.tomador?.document).length !== 14 && pode('sem_endereco')) return 'sem_endereco';
   return null;
 }
 
@@ -212,7 +213,7 @@ export function registerNfse(router: Router, { config, fetch, log, db }: Deps) {
   const conferir = (p: EmitPayload) => {
     if (!p || typeof p !== 'object' || !p.ref || !/^[\w:.#-]{3,80}$/.test(p.ref)) throw new HttpError(400, 'Referência (ref) da nota inválida.');
     if (!p.valores || !(p.valores.servico > 0) || !Number.isFinite(p.valores.servico)) throw new HttpError(400, 'Valor do serviço inválido.');
-    if (digits(p.prestador?.cnpj).length !== 14) throw new HttpError(400, 'Falta o CNPJ da empresa em Ajustes.');
+    if (limpaDocumento(p.prestador?.cnpj).length !== 14) throw new HttpError(400, 'Falta o CNPJ da empresa em Ajustes.');
     if (digits(p.prestador?.codigo_municipio).length !== 7) throw new HttpError(400, 'Falta o código IBGE da cidade da empresa em Ajustes.');
     if (digits(p.servico?.nationalCode).length !== 6) throw new HttpError(400, 'Falta o código do serviço (6 números).');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.competencia ?? '') || typeof p.discriminacao !== 'string' || !p.discriminacao.trim()) throw new HttpError(400, 'Falta a data ou a descrição do serviço.');
