@@ -1,6 +1,8 @@
 // Espião: transforma o que a Biblioteca de Anúncios da Meta entrega em "o que está dando certo", e lê um anúncio sem IA.
 // Puro: servidor, app e testes usam o mesmo código. No Brasil a Meta não mostra gasto nem alcance; os sinais são a posição entre os mais vistos,
 // o tempo no ar e o número de versões.
+import type { Campeao } from './campeao.ts';
+
 export type Sinal = 'forte' | 'bom' | 'novo';
 export interface AnuncioVisto {
   id: string; pagina: string; texto: string; titulo: string; inicio: string; dias: number;
@@ -14,7 +16,7 @@ export type FormatoIdeia = 'foto' | 'video' | 'carrossel';
 export interface Ideia { titulo: string; formato: FormatoIdeia; frase: string; legenda: string; cena: string }
 export interface Analise { id: string; quando: string; de: string; gancho: string; oferta: string; porque: string[]; cuidado: string; ideias: Ideia[]; ia: boolean; achado?: Achado }
 /** o que ele descobriu sozinho: de onde veio e o que recomenda */
-export interface Achado { pedido: string; termos: string[]; lidos: number; frase: string; base: AnuncioVisto[]; exemplo?: boolean; fonte?: 'brasil' | 'europa'; arte?: string }
+export interface Achado { pedido: string; termos: string[]; lidos: number; frase: string; base: AnuncioVisto[]; exemplo?: boolean; fonte?: 'brasil' | 'europa'; arte?: string; /** o que mais viralizou, por que, e o roteiro para gravar o seu */ campeao?: Campeao }
 
 const liso = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export const limparNicho = (v: unknown) => String(v ?? '').replace(/[^\p{L}\p{N}\s&'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);

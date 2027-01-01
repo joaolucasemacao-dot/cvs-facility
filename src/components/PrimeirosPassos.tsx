@@ -19,6 +19,7 @@ const GUARDADO = chave('cvs-missoes-feitas');
 /** whats: o WhatsApp está mesmo atendendo (conectado e com mensagem chegando), não só com as chaves coladas. */
 export function PrimeirosPassos({ whats }: { whats?: boolean }) {
   const treinado = useApp((s) => (planoCliente() ?? ['joe' as const]).some((a) => (s.training[a] ?? []).some((t) => t.active)));
+  const logo = useApp((s) => !!s.brand.logoKey);
   const artes = useApp((s) => s.posts.length);
   const testou = useApp((s) => s.conversations.some((c) => c.channel === 'simulacao' && c.messages.filter((m) => m.from === 'agente').length > 0));
   const produtos = useApp((s) => s.produtos.length);
@@ -30,6 +31,7 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
   const eu = varios || !joe ? 'nós' : 'eu';
   const missoes: Missao[] = [
     { id: 'ensinar', emoji: '🎙️', titulo: varios ? 'Ensine a sua equipe' : `Ensine ${nomesCom(plano ?? ['joe'])}`, dica: 'Um áudio contando como a sua empresa funciona.', ok: treinado, ir: ir('#/ensinar') },
+    { id: 'logo', emoji: '🖼️', titulo: 'Coloque a sua logo', dica: 'O aplicativo, o site e os e-mails ficam com a cara da sua empresa.', ok: logo, ir: ir('#/ajustes'), opcional: !varios },
     ...(!joe ? [] : [{ id: 'testar', emoji: '💬', titulo: n('Teste o Joe'), dica: `Converse com ${gen('joe', 'ele', 'ela')} como se fosse um cliente.`, ok: testou, ir: ir('#/agente/joe') },
     { id: 'whatsapp', emoji: '📲', titulo: 'Conecte o WhatsApp', dica: n('Siga o passo a passo e o Joe começa a atender.'), ok: whats ?? !!f?.whatsapp, ir: () => irParaConexao('whatsapp') }]),
     ...(jesse ? [{ id: 'arte', emoji: '🎨', titulo: 'Peça a primeira arte', dica: n('Diga para a Jesse o que quer divulgar.'), ok: artes > 0, ir: ir('#/agente/mac') },

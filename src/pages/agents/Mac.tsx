@@ -1,8 +1,11 @@
+import { useBlobUrl } from '../../components/useBlobUrl';
+import { guardarLogo } from '../../services/marca';
 import { copiarTexto } from '../../lib/copiar';
 import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Images, Share2, Copy, Trash2, CalendarClock, CheckCircle2, Wand2, Download, RefreshCw, MessageSquareText, ShieldCheck, ShieldAlert, Send, History, Sparkles, Palette, Upload, X } from 'lucide-react';
+import { CarrosselDaFoto } from '../../components/CarrosselDaFoto';
+import { GalleryHorizontal, ImagePlus, Images, Share2, Copy, Trash2, CalendarClock, CheckCircle2, Wand2, Download, RefreshCw, MessageSquareText, ShieldCheck, ShieldAlert, Send, History, Sparkles, Palette, Upload, X } from 'lucide-react';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { Post, PostLook, ReferenciaMarca } from '../../store/types';
@@ -11,7 +14,7 @@ import { AudioTrainer, MicButton } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
 import { fullCaption, sharePost } from '../../services/mac';
 import { LOOKS } from '../../lib/postStudio';
-import { blobUrl, deleteBlob, putBlob } from '../../lib/blobs';
+import { deleteBlob, putBlob } from '../../lib/blobs';
 import { aiReady, arr, enm, friendlyError, obj, str, structured } from '../../lib/ai';
 import { cls, downloadBlob, nowISO } from '../../lib/util';
 import { fmtDate, relativeDay, toLocalISO } from '../../lib/dates';
@@ -27,11 +30,6 @@ import { MAC_PROMPT } from '../../agents/prompts';
 import { conversar } from '../../services/agentchat';
 import { pedeSoPrompt } from '../../lib/limites';
 
-function useBlobUrl(key?: string) {
-  const [url, setUrl] = useState<string>();
-  useEffect(() => { let on = true; blobUrl(key).then((u) => on && setUrl(u)); return () => { on = false; }; }, [key]);
-  return url;
-}
 
 const proporcao = (p: Post) => {
   const f = FORMATOS[(versaoAtual(p)?.plano.formato as FormatoId) ?? (p.format === 'story' ? 'story' : 'feed45')] ?? FORMATOS.feed45;
@@ -297,9 +295,9 @@ function MarcaVisual() {
           <div className="row" style={{ gap: 12 }}>
             <div className="thumb logo-vaga">{logoUrl ? <img src={logoUrl} alt="Logotipo" style={{ objectFit: 'contain' }} /> : <span className="xsmall muted">sem logo</span>}</div>
             <div className="col" style={{ gap: 6 }}>
-              <input ref={logoIn} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const k = await putBlob(f, 'lg_'); if (brand.logoKey) void deleteBlob(brand.logoKey); set({ logoKey: k }); toast.ok(n('Logo guardado. A Jesse coloca ele nas artes sem redesenhar.')); }} />
+              <input ref={logoIn} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { await guardarLogo(f); } catch (x) { toast.err(x instanceof Error ? x.message : String(x)); return; } toast.ok(n('Logo guardado. A Jesse coloca ele nas artes sem redesenhar.')); }} />
               <button className="btn soft sm" onClick={() => logoIn.current?.click()}><Upload size={14} /> {brand.logoKey ? 'Trocar logo' : 'Enviar logo'}</button>
-              {brand.logoKey && <button className="btn ghost sm" onClick={() => set({ logoKey: undefined })}>Tirar logo das artes</button>}
+              {brand.logoKey && <button className="btn ghost sm" onClick={() => set({ logoKey: undefined, corLogo: undefined })}>Tirar logo das artes</button>}
             </div>
           </div>
           <span className="small bold mt8">Cores da marca</span>
@@ -399,6 +397,7 @@ export function MacPage() {
 
   const [prompt, setPrompt] = useState('');
   const querPrompt = !fotos.length && pedeSoPrompt(pedido);
+  const [carr, setCarr] = useState<File | null>(null);
   const [quantas, setQuantas] = useState(1);
   const criar = async (qtd = 1) => {
     setQuantas(qtd);
@@ -464,6 +463,7 @@ export function MacPage() {
                 {step ? 'Criando…' : <><Wand2 size={18} /> {fotos.length ? `Criar com ${fotos.length} foto${fotos.length > 1 ? 's' : ''}` : querPrompt ? 'Escrever o prompt' : 'Criar a arte'}</>}
               </button>
               {step && <Espera key={quantas} id={quantas > 1 ? 'arte-3' : querPrompt ? 'arte-prompt' : 'arte'} segundos={quantas > 1 ? 80 : querPrompt ? 12 : 35} texto={step.replace(/…$/, '')} className="colada" />}
+              {fotos.length > 0 && !step && <button type="button" className="btn ghost" onClick={() => setCarr(fotos[0])}><GalleryHorizontal size={18} /> Virar um carrossel</button>}
               {!fotos.length && !querPrompt && <button className="btn ghost sm" disabled={!!step || !pedido.trim()} onClick={() => void criar(3)}>Quero 3 opções para escolher</button>}
               {prompt && (
                 <div className="card soft col" style={{ gap: 10 }} data-prompt>
@@ -533,6 +533,7 @@ export function MacPage() {
         )}
         {tab === 'treinar' && <AudioTrainer agent="mac" />}
       </div>
+      {carr && <CarrosselDaFoto foto={carr} assunto={pedido} onClose={() => setCarr(null)} />}
       <PostEditor post={edit?.post ?? null} mensagem={edit?.msg} onClose={() => setEdit(null)} />
     </AgentScope>
   );

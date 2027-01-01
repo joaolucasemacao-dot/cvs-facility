@@ -32,7 +32,7 @@ export function acharServicos(texto: string, quantos = 4): ServicoNota[] {
     let p = 0, casou = 0;
     for (const w of q) {
       const noNome = x.nomeP.some((t) => quase(w, t)), noTermo = x.termos.some((t) => t.some((y) => quase(w, y)));
-      if (noNome || noTermo) { casou++; p += peso(w) * (noNome ? 1.25 : 1); }
+      if (noNome || noTermo) { casou++; p += peso(w) * (noNome ? 1.25 : 1) * (x.nomeP.includes(w) || x.termos.some((t) => t.includes(w)) ? 1 : 0.45); }
     }
     // a expressão inteira da pessoa bate com uma expressão conhecida
     if (x.termos.some((t) => t.length === q.length && q.every((w) => t.some((y) => quase(w, y))))) p += 6;

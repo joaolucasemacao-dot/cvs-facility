@@ -1,3 +1,4 @@
+import { contador, ipDe, porPedido, protegerResposta } from './protecao.ts';
 import { notificar } from './push.ts';
 import { registerPrivacidade } from './privacidade.ts';
 import { registerPush, resumoDoDia } from './push.ts';
@@ -28,6 +29,7 @@ import { transcrever } from './transcricao.ts';
 import { registerAnuncios } from './anuncios.ts';
 import { registerFotos } from './fotos.ts';
 import { registerLoja } from './loja.ts';
+import { registerVideos, type Videos } from './videos.ts';
 import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
 import { ferramentaDaRota } from '../src/lib/ferramentas.ts';
@@ -103,6 +105,8 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   router.add('PUT', '/api/blobs/:key', async ({ req, res, params }) => {
     if (!/^[\w-]{3,80}$/.test(params.key)) throw new HttpError(400, 'Chave inválida.');
     const bytes = await readRaw(req, 30 * 1024 * 1024);
+    if (!bytes.length) throw new HttpError(400, 'O arquivo chegou vazio.');
+    if (config.cliente && (db.prepare('SELECT COALESCE(SUM(LENGTH(bytes)), 0) n FROM blobs').get() as { n: number }).n + bytes.length > 800 * 1048576) throw new HttpError(413, 'O espaço de fotos está cheio. Apague artes antigas.');
     const mime = String(req.headers['content-type'] ?? 'application/octet-stream').slice(0, 100);
     db.prepare('INSERT INTO blobs (key, mime, bytes, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO NOTHING').run(params.key, mime, bytes, new Date().toISOString());
     send(res, 200, { ok: true });
@@ -110,7 +114,9 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   router.add('GET', '/api/blobs/:key', ({ res, params }) => {
     const row = db.prepare('SELECT mime, bytes FROM blobs WHERE key = ?').get(params.key) as { mime: string; bytes: Uint8Array } | undefined;
     if (!row) throw new HttpError(404, 'Arquivo não encontrado no servidor.');
-    res.writeHead(200, { 'Content-Type': row.mime, 'Cache-Control': 'private, max-age=31536000, immutable' });
+    // só imagem, áudio e vídeo saem com o próprio tipo; o resto vira download (uma página enviada aqui nunca abre como página)
+    const seguro = /^(image\/(jpeg|png|webp|gif|heic|avif)|audio\/[\w.+-]+|video\/[\w.+-]+)$/.test(row.mime.split(';')[0].trim());
+    res.writeHead(200, { 'Content-Type': seguro ? row.mime : 'application/octet-stream', 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox" });
     res.end(Buffer.from(row.bytes));
   });
   router.add('DELETE', '/api/blobs/:key', ({ res, params }) => {
@@ -118,6 +124,17 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     send(res, 200, { ok: true });
   });
 
+  // o que protege os dados desta empresa, conferido na hora (nada aqui é promessa: cada item é um fato)
+  router.add('GET', '/api/protecao', ({ req, res }) => {
+    const cadeado = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https';
+    send(res, 200, { cadeado, separado: !!config.cliente, barradas: contador.barradas, itens: [
+      ...(cadeado ? ['A conexão tem cadeado: ninguém lê no caminho'] : []),
+      config.cliente ? 'Os seus dados ficam em um arquivo só seu, separado das outras empresas' : 'Cada empresa tem o próprio arquivo, separado das outras',
+      'As senhas de WhatsApp, Instagram e banco ficam cifradas e nunca voltam para a tela',
+      'Quem erra a senha várias vezes é bloqueado',
+      'Você pode baixar uma cópia dos seus dados quando quiser',
+    ] });
+  });
   router.add('GET', '/api/log', ({ res }) => {
     send(res, 200, db.prepare('SELECT at, kind, text FROM log ORDER BY id DESC LIMIT 100').all());
   });
@@ -163,22 +180,31 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
   registerFotos(router, deps);
-  const loja = registerLoja(router, deps);
+  const loja = registerLoja(router, deps), videos = registerVideos(router, deps);
   // tráfego pago: só no painel da revenda, com a Página de cada cliente
-  if (!config.cliente) registerAnuncios(router, deps, (id) => { const c = clientes?.umCliente(id); return c ? { nome: c.nome, pagina: c.perfil.pagina ?? '', ativo: c.ativo } : null; });
+  if (!config.cliente) registerAnuncios(router, deps, (id) => { const c = clientes?.umCliente(id); return c ? { nome: c.nome, pagina: c.perfil.pagina ?? '', ativo: c.ativo, video: (v) => c.app.videos.arquivo(v) } : null; });
   // revenda: espaços dos clientes em /c/<id>/ (só no servidor principal, nunca dentro de um cliente)
   // saúde do servidor para o painel: tempo das últimas respostas e falhas na última hora
   const medidor = { desde: Date.now(), tempos: [] as number[], falhas: [] as number[], contar(ms: number, status: number) { if (ms) this.tempos.push(ms); if (this.tempos.length > 200) this.tempos.shift(); if (status >= 500) { this.falhas.push(Date.now()); if (this.falhas.length > 200) this.falhas.shift(); } },
     ver() { const t = [...this.tempos].sort((a, b) => a - b), h = Date.now() - 3_600_000; return { ms: t.length ? Math.round(t[Math.floor(t.length / 2)]) : 0, falhas: this.falhas.filter((x) => x > h).length, ligadoHa: Math.round((Date.now() - this.desde) / 60_000), memoriaMB: Math.round(process.memoryUsage().rss / 1048576) }; } };
-  type Espaco = { site: AppCliente['site']; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void; avisarDono: (t: string, c: string) => void };
+  type Espaco = { videos: Videos; site: AppCliente['site']; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; tarefas: () => void; avisarDono: (t: string, c: string, rota?: string) => void };
   const clientes: ReturnType<typeof registrarClientes> | null = config.cliente ? null : registrarClientes(router, config, db, deps.fetch,
-    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, site: a.site, db: cdb, config: c, tarefas: a.tarefas, avisarDono: a.avisarDono }; }, deps.log,
-    (t, corpo) => { void notificar(deps, t, corpo, '#/clientes'); }, () => medidor.ver());
+    (c, cdb, f) => { const a = criarApp(c, cdb, { fetch: f }) as Espaco; return { handle: a.handle, site: a.site, videos: a.videos, db: cdb, config: c, tarefas: a.tarefas, avisarDono: a.avisarDono }; }, deps.log,
+    (t, corpo, rota) => { void notificar(deps, t, corpo, rota ?? '#/clientes'); }, () => medidor.ver());
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    try { await atender(req, res); } catch (e) { const st = e instanceof HttpError ? e.status : 500; if (st === 500) deps.log('erro', (e as Error).message); if (!res.headersSent) send(res, st, { erro: true, mensagem: st === 500 ? 'Erro interno no CVS Connector.' : (e as Error).message }); else res.destroy(); }
+  }
+  async function atender(req: IncomingMessage, res: ServerResponse) {
+    let url: URL; try { url = new URL(req.url?.startsWith('/') ? `http://localhost${req.url.replace(/^\/+/, '/')}` : 'http://localhost/'); } catch { throw new HttpError(400, 'Endereço inválido.'); }
+    if (clientes) { // só na porta de entrada: o espaço do cliente já passou por aqui
+      protegerResposta(req, res);
+      const api = /\/(api|webhooks)\//.test(url.pathname), ip = ipDe(req);
+      if (api && !/\/webhooks\//.test(url.pathname)) { if (porPedido.passou(ip)) { contador.barradas++; res.setHeader('Retry-After', '60'); throw new HttpError(429, 'Pedidos demais em pouco tempo. Espere um minuto.'); } porPedido.somar(ip); }
+      if (api) res.setHeader('X-Robots-Tag', 'noindex');
+    }
     // o que depende da IA, de fotos ou de sites de fora demora por natureza: não conta como servidor lento
-    if (clientes && /\/api\//.test(url.pathname)) { const t0 = performance.now(), lento = /\/api\/(ai|imagem|prospeccao|seguranca|espiao|mapa|transcrever|voz|blobs|anuncios)/.test(url.pathname); res.once('finish', () => medidor.contar(lento ? 0 : performance.now() - t0, res.statusCode)); }
+    if (clientes && /\/api\//.test(url.pathname)) { const t0 = performance.now(), lento = /\/api\/(ai|imagem|prospeccao|seguranca|espiao|mapa|transcrever|voz|blobs|anuncios|videos|clientes\/solicitacoes)/.test(url.pathname); res.once('finish', () => medidor.contar(lento ? 0 : performance.now() - t0, res.statusCode)); }
     // site do cliente no endereço curto (/s/nome) ou no próprio (nome.com.br): por ali só abre o site, nunca o app
     if (clientes && clientes.abrirSite(req, res, url.pathname)) return;
     if (clientes && url.pathname.startsWith('/c/')) {
@@ -212,7 +238,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
         return;
       }
       if (isApi) throw new HttpError(404, 'Não encontrado.');
-      if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.staticDir, url.pathname, res)) return;
+      if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.staticDir, url.pathname, res, req)) return;
       throw new HttpError(404, 'Não encontrado.');
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
@@ -227,5 +253,5 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     void prospeccao.tique(); void atendimento.pedirAvaliacoes(); void rotinas.tique();
     notas.tique(); clientes?.tarefas();
   };
-  return { handle, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, rotinas, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
+  return { handle, videos, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, rotinas, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string, rota = '#/creditos') => { void notificar(deps, t, c, rota); } };
 }

@@ -1,3 +1,4 @@
+import { contador, criarLimite, ipDe } from './protecao.ts';
 import { creditosDoCliente, MARGEM_PADRAO } from '../src/lib/creditos.ts';
 import { mesAtual, saldo, semCreditos } from './creditos.ts';
 // Clientes da revenda: cada cliente ganha um espaço próprio no MESMO servidor, em /c/<id>/,
@@ -14,6 +15,8 @@ import { HttpError, readJson, send, type Router } from './http.ts';
 import { readState } from './state.ts';
 import type { Fetch } from './app.ts';
 import { criarDominios } from './dominios.ts';
+import { registrarSolicitacoes } from './solicitacoes.ts';
+import type { Videos } from './videos.ts';
 import { FERRAMENTA_IDS, POSICAO_NO_SELO, FERRAMENTAS_ANTES, lerFerramentas } from '../src/lib/ferramentas.ts';
 
 export const AGENTES = ['hamilton', 'joe', 'mac', 'finn', 'op', 'harvey', 'sherlock', 'espiao'] as const;
@@ -37,7 +40,7 @@ export function senhaConfere(senha: string, guardado: string | null): boolean {
 }
 const usuarioDe = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'cliente';
 
-export type AppCliente = { site: (req: IncomingMessage, res: ServerResponse, resto: string, base?: string, url?: string) => void; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void; avisarDono?: (titulo: string, corpo: string) => void };
+export type AppCliente = { videos: Videos; site: (req: IncomingMessage, res: ServerResponse, resto: string, base?: string, url?: string) => void; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>; db: DB; config: Config; tarefas: () => void; avisarDono?: (titulo: string, corpo: string, rota?: string) => void };
 
 /** Celular do cliente no formato do wa.me (só números, com 55). Vazio = sem celular; null = número inválido. */
 export function telefoneBR(v: unknown): string | null {
@@ -149,7 +152,7 @@ export function agenteDaRota(path: string, agenteIa: string): string | null {
   return null;
 }
 
-export function registrarClientes(router: Router, principal: Config, db: DB, fetch: Fetch, criar: (c: Config, db: DB, fetch: Fetch) => AppCliente, log: (k: string, t: string) => void, avisar: (titulo: string, corpo: string) => void = () => undefined, medidas: () => unknown = () => null) {
+export function registrarClientes(router: Router, principal: Config, db: DB, fetch: Fetch, criar: (c: Config, db: DB, fetch: Fetch) => AppCliente, log: (k: string, t: string) => void, avisar: (titulo: string, corpo: string, rota?: string) => void = () => undefined, medidas: () => unknown = () => null) {
   db.exec(`CREATE TABLE IF NOT EXISTS clientes (
     id TEXT PRIMARY KEY, nome TEXT NOT NULL, agentes TEXT NOT NULL, versao INTEGER NOT NULL DEFAULT 1,
     ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)`);
@@ -172,7 +175,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
   const validarCusto = (v: unknown) => { const x = Number(v); if (!Number.isFinite(x) || x < 0 || x > 5000) throw new HttpError(400, 'Valor inválido: use dólares por mês, de 0 (sem limite) a 5.000.'); return x ? Math.round(x * 100) / 100 : null; };
   const validarMargem = (v: unknown) => { const x = Number(v ?? MARGEM_PADRAO); if (!Number.isFinite(x) || x < 0 || x > 90) throw new HttpError(400, 'A sua folga vai de 0% a 90%.'); return x; };
   const dominios = criarDominios(db, fetch, avisar, log);
-  const tentativas = new Map<string, { n: number; desde: number }>();
+  // por aparelho E por empresa: um estranho errando a senha não tranca o dono de verdade para fora
+  const tentativas = criarLimite(10, 15 * 60_000), tentativasGeral = criarLimite(400, 15 * 60_000);
   /** define usuário (se ainda não tem) e uma senha nova; guarda a senha cifrada para o painel poder mostrar de novo */
   function darAcesso(id: string, nome: string, escolhido?: string, senhaPronta?: string): void {
     const l = linha(id)!;
@@ -198,6 +202,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     cfg.cliente!.site = dominios.para(l.id, () => linha(l.id)?.nome ?? 'Um cliente');
     cfg.cliente!.ativo = () => !!linha(l.id)?.ativo;
     cfg.cliente!.temIa = () => !!principal.anthropic.key;
+    cfg.cliente!.premioVideo = () => pedidos.premioDe(l.id);
+    cfg.cliente!.videoChegou = (tema) => avisar(`🎥 Vídeo novo de ${linha(l.id)?.nome ?? 'um cliente'}`, tema, '#/pedidos');
     cfg.cliente!.pedirCreditos = (recado) => {
       const antes = linha(l.id)?.pedido;
       db.prepare('UPDATE clientes SET pedido = ? WHERE id = ?').run(JSON.stringify({ em: new Date().toISOString(), recado }), l.id);
@@ -270,6 +276,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       instalar: `${base(req)}/c/${l.id}/${selo}`, telefone: l.telefone ?? '', versao: l.versao, revivido: !!l.revivido, custoUS: l.custo_us ?? 0, margem: l.margem ?? MARGEM_PADRAO, extraUS: l.extra_mes === mesAtual() ? l.extra_us ?? 0 : 0, extraMes: l.extra_mes ?? '', saldo: app ? saldo(app.config, app.db) : null, pedido: l.pedido ? JSON.parse(l.pedido) as { em: string; recado: string } : null, usuario: l.usuario ?? '', senha: l.senha_cifrada ? decifrar(principal.token, l.senha_cifrada) ?? '' : '',
     };
   }
+
+  const pedidos = registrarSolicitacoes(router, db, { linhas: () => db.prepare('SELECT * FROM clientes').all() as unknown as Linha[], linha, abrir: (l) => abrir(linha(l.id)!), log });
 
   const validarPerfil = (v: unknown, calado = false): PerfilCliente => {
     const p = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
@@ -465,19 +473,17 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     if (m[2] === '/api/convite' && req.method === 'GET') { send(res, 200, { agentes: JSON.parse(l.agentes), nome: l.nome }); return true; }
     // entrar com usuário e senha (o app instalado guarda o acesso; nada de senha no link)
     if (m[2] === '/api/entrar' && req.method === 'POST') {
-      for (const [k, v] of tentativas) if (Date.now() - v.desde > 15 * 60_000) tentativas.delete(k); // limpa tentativas antigas
-      const t = tentativas.get(l.id);
-      if (t && Date.now() - t.desde < 15 * 60_000 && t.n >= 10) { send(res, 429, { erro: true, mensagem: 'Muitas tentativas erradas. Espere 15 minutos e tente de novo.' }); return true; }
+      const quem = `${l.id}|${ipDe(req)}`;
+      if (tentativas.passou(quem) || tentativasGeral.passou(l.id)) { contador.barradas++; send(res, 429, { erro: true, mensagem: 'Muitas tentativas erradas. Espere 15 minutos e tente de novo.' }); return true; }
       let b: { usuario?: string; senha?: string } = {};
-      try { b = await readJson(req); } catch { /* corpo inválido */ }
+      try { b = await readJson(req, 4096); } catch { /* corpo inválido */ }
       const ok = String(b.usuario ?? '').trim().toLowerCase() === (l.usuario ?? '\u0000') && senhaConfere(String(b.senha ?? '').trim().toLowerCase(), l.senha_hash);
       if (!ok) {
-        const x = t && Date.now() - t.desde < 15 * 60_000 ? t : { n: 0, desde: Date.now() };
-        x.n++; tentativas.set(l.id, x);
+        tentativas.somar(quem); contador.barradas++; if (tentativasGeral.somar(l.id) === 30) log('clientes', `${l.nome}: muitas senhas erradas em pouco tempo. O acesso foi protegido.`);
         send(res, 401, { erro: true, mensagem: 'Usuário ou senha incorretos. Confira o que você recebeu.' });
         return true;
       }
-      tentativas.delete(l.id);
+      tentativas.zerar(quem);
       send(res, 200, { ok: true, token: tokenDoCliente(principal.token, l.id, l.versao), cliente: l.nome });
       return true;
     }

@@ -9,6 +9,7 @@ import { Logo, toast } from '../components/ui';
 import { refreshConnector } from '../services/connector';
 import { onConnectorConnected } from '../services/sync';
 import { nowISO } from '../lib/util';
+import { SeloEntrada } from '../components/Protecao';
 import { InstalarApp } from '../components/InstalarApp';
 
 const base = () => (window.location.origin + window.location.pathname).replace(/index\.html$/, '').replace(/\/+$/, '');
@@ -47,6 +48,7 @@ export function EntrarCliente() {
           <input className="input" type={ver ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="ex.: abcd-2345" /></label>
         <label className="row small mt8" style={{ gap: 8 }}><input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar a senha</label>
         <button className="btn primary block mt16" type="submit" disabled={busy}>{busy ? <Espera id="entrar" segundos={3} texto="Entrando" curto /> : <><LogIn size={18} /> Entrar</>}</button>
+        <SeloEntrada />
         <div className="mt16"><InstalarApp /></div>
         <p className="xsmall muted mt16" style={{ textAlign: 'center' }}><a href="privacidade" target="_blank" rel="noreferrer">Privacidade</a> · <a href="termos" target="_blank" rel="noreferrer">Termos de uso</a></p>
       </form>

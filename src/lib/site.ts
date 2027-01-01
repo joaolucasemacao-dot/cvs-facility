@@ -1,6 +1,8 @@
 // O site do cliente: o que ele tem (SiteSpec), como nasce sem IA (siteBasico), como muda por um pedido e como vira página (renderSite).
 // Puro: o servidor publica e o app mostra a mesma página. Nada aqui inventa preço, avaliação, prêmio, número ou anos de história.
-import { CSS_BASE, VISUAIS, visualDe, type Cores, type VisualId } from './siteVisuais.ts';
+import { CSS_BASE, CSS_FICHAS, VISUAIS, visualDe, type Cores, type VisualId } from './siteVisuais.ts';
+import { acharTema, ENFEITES, faixaDe, letraDe, temasPara, type Tema } from './siteTemas.ts';
+import { fichaDe } from './siteFichas.ts';
 
 /** um site precisa de foto: sem isto ele não é criado nem vai ao ar */
 export const MIN_FOTOS = 3;
@@ -8,6 +10,8 @@ export type SecaoId = 'produtos' | 'destaque' | 'sobre' | 'passos' | 'fotos' | '
 export const SECOES: { id: SecaoId; nome: string }[] = [{ id: 'produtos', nome: 'O que você vende' }, { id: 'destaque', nome: 'Frase com foto' }, { id: 'sobre', nome: 'Sobre a empresa' }, { id: 'passos', nome: 'Como funciona' }, { id: 'fotos', nome: 'Fotos' }, { id: 'dizem', nome: 'Avaliações' }, { id: 'duvidas', nome: 'Dúvidas' }, { id: 'lugar', nome: 'Onde e quando' }];
 export interface SiteSpec {
   visual: VisualId; cores: Cores; ordem: SecaoId[];
+  /** o estilo pedido: nome, letra e enfeite. Sem eles, vale o que o visual já tem */
+  tema?: string; letra?: string; enfeite?: string;
   titulo: string; texto: string; botao: string; resumo: string;
   /** foto da abertura (chave do arquivo) ou o nome de um desenho */
   capa?: string; desenho?: string;
@@ -41,7 +45,10 @@ export function coresDe(cor: string, base: Cores): Cores {
   for (let i = 0; i < 12 && contraste(marca, escuro ? '#141414' : '#ffffff') < 5; i++) marca = mistura(marca, escuro ? '#ffffff' : '#000000', 0.12);
   return escuro ? { papel: mistura(cor, '#0c0c0e', 0.88), tinta: mistura(cor, '#ffffff', 0.93), marca, apoio: mistura(cor, '#101014', 0.62) } : { papel: mistura(marca, '#ffffff', 0.95), tinta: mistura(marca, '#0c0c0e', 0.78), marca, apoio: contraste(marca, base.apoio) > 2.2 ? base.apoio : mistura(marca, '#ffffff', 0.78) };
 }
-const CORES_FALADAS: [RegExp, string][] = [[/azul.?(marinho|escuro)/, '#16345f'], [/azul/, '#1b5fb8'], [/verde.?(escuro|musgo)/, '#1d4a33'], [/verde/, '#1c7a43'], [/vermelh|vinho/, '#b3202c'], [/laranja/, '#d9560b'], [/amarel|dourad/, '#a87400'], [/rosa|pink/, '#c32a6b'], [/rox|lilas|violeta/, '#6b3fa0'], [/marrom|cafe/, '#6b3f22'], [/pret|cinza/, '#26292e']];
+const CORES_FALADAS: [RegExp, string][] = [[/azul.?(marinho|escuro)/, '#16345f'], [/azul.?(clar|bebe|ceu)|azulzinh|azul bem clar/, '#1d6fb0'], [/azul/, '#1b5fb8'], [/verde.?(escuro|musgo)/, '#1d4a33'], [/verde/, '#1c7a43'], [/vermelh|vinho/, '#b3202c'], [/laranja/, '#d9560b'], [/amarel|dourad/, '#a87400'], [/rosa|pink/, '#c32a6b'], [/rox|lilas|violeta/, '#6b3fa0'], [/marrom|cafe/, '#6b3f22'], [/pret|cinza/, '#26292e']];
+
+/** a cor que a pessoa falou ("bem azulzinho"), ou nada */
+export const corDita = (t: string) => CORES_FALADAS.find(([r]) => r.test(liso(t)))?.[1] ?? '';
 
 // ---------- o que cada ramo costuma dizer (sem número nem promessa) ----------
 interface Ramo { r: RegExp; visual: VisualId; titulo: string; texto: string; botao: string; vende: string; passos: [string, string][] }
@@ -51,7 +58,7 @@ const PASSOS_SERVICO: [string, string][] = [['Explique o problema', 'Pode mandar
 const RAMOS: Ramo[] = [
   { r: /pizz/, visual: 'cartaz', titulo: 'Hoje tem pizza', texto: 'Escolha o sabor aqui e peça pelo WhatsApp.', botao: 'Pedir pizza', vende: 'Cardápio', passos: PASSOS_PEDIDO },
   { r: /hambur|burger|lanch|hot ?dog|pastel/, visual: 'cartaz', titulo: 'Bateu fome? Chama', texto: 'Veja o cardápio e peça pelo WhatsApp.', botao: 'Fazer o pedido', vende: 'Cardápio', passos: PASSOS_PEDIDO },
-  { r: /restaurant|marmit|churrasc|comida|sushi|buffet|gastron|acougue|carnes/, visual: 'cartaz', titulo: 'Comida boa, sem complicação', texto: 'Veja o que tem hoje e peça pelo WhatsApp.', botao: 'Fazer o pedido', vende: 'Cardápio', passos: PASSOS_PEDIDO },
+  { r: /restaurant|cantina|italian|massas|bistr|japon|mexic|taco|marmit|churrasc|comida|sushi|buffet|gastron|acougue|carnes/, visual: 'cartaz', titulo: 'Comida boa, sem complicação', texto: 'Veja o que tem hoje e peça pelo WhatsApp.', botao: 'Fazer o pedido', vende: 'Cardápio', passos: PASSOS_PEDIDO },
   { r: /acai|sorvet|gelat|festa|infantil|brinqued|buffet infantil/, visual: 'festa', titulo: 'Alegria a uma mensagem de você', texto: 'Escolha o que quer e combine tudo pelo WhatsApp.', botao: 'Falar no WhatsApp', vende: 'Escolha o seu', passos: PASSOS_PEDIDO },
   { r: /pet|veterin|banho e tosa/, visual: 'festa', titulo: 'Seu bichinho em boas mãos', texto: 'Marque um horário ou tire uma dúvida pelo WhatsApp.', botao: 'Marcar horário', vende: 'O que fazemos por eles', passos: PASSOS_HORA },
   { r: /confeit|bolo|doce|brigadeir|flor|noiv|joia|decorac|artesan/, visual: 'atelie', titulo: 'Feito para o seu dia', texto: 'Conte a data e a ideia. A gente cuida do resto.', botao: 'Fazer uma encomenda', vende: 'Encomendas', passos: [['Conte a ideia', 'Mande a data e, se quiser, uma foto de referência.'], ['Combine os detalhes', 'Acertamos tamanho, sabor e valor pelo WhatsApp.'], ['Receba no dia', 'Pronto e do jeito combinado.']] },
@@ -66,7 +73,7 @@ const RAMOS: Ramo[] = [
   { r: /curso|escola|aula|idioma|reforco/, visual: 'feira', titulo: 'Aprender muda tudo', texto: 'Peça as informações da próxima turma pelo WhatsApp.', botao: 'Pedir informações', vende: 'Turmas e cursos', passos: PASSOS_HORA },
   { r: /hotel|pousad|turism|viag/, visual: 'noite', titulo: 'Sua próxima parada', texto: 'Diga as datas e veja o que está livre pelo WhatsApp.', botao: 'Ver datas livres', vende: 'Opções', passos: PASSOS_HORA },
 ];
-const FRASES: Record<VisualId, string> = { cartaz: 'A fome chegou. O pedido é por aqui.', feira: 'Faça a lista. A gente separa.', sereno: 'Você conta. A gente escuta com calma.', atelie: 'Cada detalhe é combinado com você.', oficina: 'Você vê o problema. A gente explica o conserto.', gabinete: 'Antes de decidir, entenda os caminhos.', festa: 'O dia é de festa. O trabalho fica com a gente.', noite: 'Escolha o dia. O resto é com a gente.' };
+const FRASES: Record<VisualId, string> = { cartaz: 'A fome chegou. O pedido é por aqui.', feira: 'Faça a lista. A gente separa.', sereno: 'Você conta. A gente escuta com calma.', atelie: 'Cada detalhe é combinado com você.', oficina: 'Você vê o problema. A gente explica o conserto.', gabinete: 'Antes de decidir, entenda os caminhos.', festa: 'O dia é de festa. O trabalho fica com a gente.', noite: 'Escolha o dia. O resto é com a gente.', cantina: 'Puxe a cadeira. A gente cuida do resto.', revista: 'Olhe com calma. Depois, conversamos.', morada: 'Diga como você quer viver. A gente procura.' };
 const GERAL: Ramo = { r: /./, visual: 'sereno', titulo: 'Estamos aqui para ajudar', texto: 'Conte o que você precisa e a gente responde pelo WhatsApp.', botao: 'Falar no WhatsApp', vende: 'O que oferecemos', passos: PASSOS_HORA };
 /** a frase com foto vem depois do sobre: duas fotos grandes coladas cansam */
 export const comDestaque = <T,>(o: T[]): (T | 'destaque')[] => { const i = o.indexOf('sobre' as T) + 1 || 1; return [...o.slice(0, i), 'destaque', ...o.slice(i)]; };
@@ -74,6 +81,8 @@ export const ramoDe = (d: Pick<DadosSite, 'segmento' | 'nome' | 'sobre'>): Ramo 
 
 /** o texto do "sobre" sai do que a pessoa contou, nas palavras dela, sem recado interno */
 const paraPublico = (s: string) => s.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter((f) => f && !/\b(n[aã]o (conte|diga|fale)|gast|despesa|imposto|fornecedor|lucro|funcion[aá]rio|sal[aá]rio|quero que|responda|joe|agente|cobran[cç]a|cliente que)\b/i.test(f)).join(' ');
+/** veste o site com um estilo, sem tocar nos textos nem nas fotos */
+export const vestir = (s: SiteSpec, t: Tema, variacao = 0): SiteSpec => ({ ...s, visual: t.visual, letra: t.letra, enfeite: t.enfeite, tema: t.nome, cores: t.cores[variacao % t.cores.length] });
 export function siteBasico(d: DadosSite, variacao = 0): SiteSpec {
   const r = ramoDe(d), v = visualDe(r.visual), sobreTexto = corta(paraPublico(d.sobre), 420);
   return arrumar({
@@ -94,7 +103,9 @@ export function lerSite(x: unknown, base: SiteSpec): SiteSpec {
   // site feito antes da frase com foto: ela entra logo depois do que vende
   const crua: unknown[] = Array.isArray(s.ordem) ? (typeof s.destaque === 'string' || s.ordem.includes('destaque') ? s.ordem : comDestaque(s.ordem)) : base.ordem;
   const ordem = crua.filter((o: unknown, i: number, l: unknown[]): o is SecaoId => SECOES.some((z) => z.id === o) && l.indexOf(o) === i);
+  const novo = Array.isArray(s.ordem); // um site guardado diz tudo, até o que não tem
   return {
+    tema: txt(s.tema, 30) || (novo ? undefined : base.tema), letra: letraDe(s.letra) ? String(s.letra) : novo ? undefined : base.letra, enfeite: ENFEITES.includes(s.enfeite) ? String(s.enfeite) : novo ? undefined : base.enfeite,
     visual: id, cores: coresOk(s.cores) ? { papel: s.cores.papel, tinta: s.cores.tinta, marca: s.cores.marca, apoio: s.cores.apoio } : id === base.visual ? base.cores : visualDe(id).paletas[0], ordem: ordem.length ? ordem : base.ordem,
     titulo: txt(s.titulo, 70, base.titulo), texto: txt(s.texto, 190, base.texto), botao: txt(s.botao, 28, base.botao), resumo: txt(s.resumo, 160, base.resumo),
     capa: typeof s.capa === 'string' && /^[\w-]{1,80}$/.test(s.capa) ? s.capa : undefined, desenho: typeof s.desenho === 'string' && /^[a-z0-9-]{1,40}$/.test(s.desenho) ? s.desenho : base.desenho,
@@ -116,7 +127,10 @@ export function mudarBasico(pedido: string, s: SiteSpec, d: DadosSite): { site: 
   if (entre && tem(/titul|frase (grande|principal)|letra grande/)) return { site: { ...s, titulo: corta(maiuscula(entre), 70) }, fiz: 'Troquei o título.' };
   if (entre && tem(/botao/)) return { site: { ...s, botao: corta(maiuscula(entre), 28) }, fiz: 'Troquei o texto do botão.' };
   const v = VISUAIS.find((x) => tem(new RegExp(`\\b${liso(x.nome)}\\b`)));
-  if (v && v.id !== s.visual && !entre) return { site: { ...s, visual: v.id, cores: v.paletas[0] }, fiz: `Agora está no visual ${v.nome}.` };
+  const tm = tem(/estilo|tema|visual|jeito|cara de|mais |site|deixa|fa[zc]|quero/) ? acharTema(pedido) : undefined, cor0 = CORES_FALADAS.find(([r]) => tem(r));
+  if (tm && !entre && !tem(/^(?:quero |mud\w+ |troc\w+ |coloc\w+ |deix\w+ )?(?:as? |o |em |de )*cor(es)?\b/)) { const w = vestir(s, tm, tm.nome === s.tema ? tm.cores.findIndex((x) => x.marca === s.cores.marca) + 1 : 0); return { site: cor0 && !tm.r.test(cor0[0].source) ? { ...w, cores: coresDe(cor0[1], w.cores) } : w, fiz: `Agora está no estilo ${tm.nome.toLowerCase()}.` }; }
+  if (v && v.id !== s.visual && !entre) return { site: { ...s, visual: v.id, cores: v.paletas[0], tema: undefined, letra: undefined, enfeite: undefined }, fiz: `Agora está no visual ${v.nome}.` };
+  if (tem(/enfeite|estampa|faixa/) && tem(/\b(tir[ae]|remov|sem)/)) return { site: { ...s, enfeite: undefined }, fiz: 'Tirei o enfeite.' };
   const sec = ([['destaque', /frase com foto|foto com frase|destaque/], ['duvidas', /duvida|pergunta/], ['passos', /como funciona|passos/], ['sobre', /sobre|quem (e|somos)/], ['fotos', /fotos|galeria/], ['dizem', /avaliac|depoiment/], ['lugar', /endereco|horario|onde/], ['produtos', /produto|servico|cardapio|preco/]] as [SecaoId, RegExp][]).find(([, r]) => tem(r));
   if (sec && tem(/\b(tir[ae]|remov|apag|exclu|esconde|sem)/)) return s.ordem.length > 1 && s.ordem.includes(sec[0]) ? { site: { ...s, ordem: s.ordem.filter((o) => o !== sec[0]) }, fiz: 'Tirei essa parte.' } : null;
   if (sec && tem(/\b(volta|coloc|bot[ae]|mostr|adicion|po[er])/) && !s.ordem.includes(sec[0])) return { site: { ...s, ordem: [...s.ordem, sec[0]] }, fiz: 'Coloquei essa parte de volta.' };
@@ -125,8 +139,8 @@ export function mudarBasico(pedido: string, s: SiteSpec, d: DadosSite): { site: 
   if (cor) return { site: { ...s, cores: coresDe(cor[1], s.cores) }, fiz: 'Troquei as cores.' };
   if (tem(/\b(outr[ao]|muda|troca|divers|diferente)\b.*\b(cor|cores)\b|\b(cor|cores)\b.*\b(outr|divers|diferente)/)) { const p = visualDe(s.visual).paletas, i = p.findIndex((c) => c.marca === s.cores.marca); return { site: { ...s, cores: p[(i + 1) % p.length] }, fiz: 'Troquei as cores.' }; }
   if (tem(/\bescur/)) return { site: { ...s, visual: 'noite', cores: coresDe(s.cores.marca, visualDe('noite').paletas[0]) }, fiz: 'Deixei o site escuro.' };
-  if (tem(/visual|estilo|modelo|refa|do zero|outra cara/)) { const i = VISUAIS.findIndex((x) => x.id === s.visual), n = VISUAIS[(i + 1) % VISUAIS.length]; return { site: { ...s, visual: n.id, cores: n.paletas[0] }, fiz: `Agora está no visual ${n.nome}.` }; }
-  void d; return null;
+  if (tem(/visual|estilo|modelo|refa|do zero|outra cara|mais bonit/)) { const l = temasPara(d.segmento || d.nome), n = l[(l.findIndex((x) => x.nome === s.tema) + 1) % l.length]; return { site: vestir(s, n), fiz: `Agora está no estilo ${n.nome.toLowerCase()}.` }; }
+  return null;
 }
 
 // ---------- a página ----------
@@ -140,12 +154,13 @@ export function horarioTexto(d: Pick<DadosSite, 'dias' | 'abre' | 'fecha'>): str
   return `${l.length === 7 ? 'Todos os dias' : maiuscula(seguidos && l.length > 2 ? `${DIAS[l[0]]} a ${DIAS[l[l.length - 1]]}` : l.map((x) => DIAS[x]).join(', '))}, ${hora(d.abre)} às ${hora(d.fecha)}`;
 }
 export const zapDe = (tel: string) => { const n = tel.replace(/\D/g, ''); return n.length >= 10 && n.length <= 13 ? (n.length <= 11 ? `55${n}` : n) : ''; };
-const FONTES: Record<string, [string, string][]> = { cartaz: [['Anton', 'anton'], ['Hanken Grotesk', 'hanken']], feira: [['Gabarito', 'gabarito']], sereno: [['Schibsted Grotesk', 'schibsted']], atelie: [['Gloock', 'gloock'], ['Figtree', 'figtree']], oficina: [['Archivo', 'archivo']], gabinete: [['Literata', 'literata'], ['Hanken Grotesk', 'hanken']], festa: [['Baloo 2', 'baloo'], ['Figtree', 'figtree']], noite: [['Big Shoulders Display', 'bigshoulders'], ['Figtree', 'figtree']] };
+const FONTES: Record<string, [string, string][]> = { cartaz: [['Anton', 'anton'], ['Hanken Grotesk', 'hanken']], feira: [['Gabarito', 'gabarito']], sereno: [['Schibsted Grotesk', 'schibsted']], atelie: [['Gloock', 'gloock'], ['Figtree', 'figtree']], oficina: [['Archivo', 'archivo']], gabinete: [['Literata', 'literata'], ['Hanken Grotesk', 'hanken']], festa: [['Baloo 2', 'baloo'], ['Figtree', 'figtree']], noite: [['Big Shoulders Display', 'bigshoulders'], ['Figtree', 'figtree']], cantina: [['Young Serif', 'youngserif'], ['Hanken Grotesk', 'hanken']], revista: [['Bodoni Moda', 'bodoni'], ['Hanken Grotesk', 'hanken']], morada: [['Marcellus', 'marcellus'], ['Hanken Grotesk', 'hanken']] };
+const UM_PESO = new Set(['Anton', 'Gloock', 'Young Serif', 'Marcellus', 'Shippori Mincho', 'Chango', 'Rye', 'Limelight', 'Shrikhand', 'Righteous', 'Alfa Slab One', 'Lilita One', 'Yeseva One']);
 const SVG_ZAP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15L2 22l5.2-1.3A10 10 0 1 0 12 2Zm0 18.1c-1.5 0-3-.4-4.2-1.2l-.3-.1-3 .7.8-2.9-.2-.3A8.1 8.1 0 1 1 12 20.1Zm4.5-6c-.3-.2-1.5-.8-1.7-.9-.2 0-.4-.1-.5.2l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3v-.5l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1 2.7.2.2 1.9 2.9 4.6 4 1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2l-.5-.3Z"/></svg>';
 
 export interface ComoMostrar { foto: (chave: string) => string; desenho: (nome: string) => string; fonte: (arquivo: string) => string; /** i = posição do produto, ou -1 */ zap: (i: number) => string; url?: string }
 export function renderSite(s: SiteSpec, d: DadosSite, m: ComoMostrar): string {
-  const v = visualDe(s.visual), c = s.cores, temZap = !!zapDe(d.telefone);
+  const v = visualDe(s.visual), c = s.cores, temZap = !!zapDe(d.telefone), L = letraDe(s.letra), fichas = d.produtos.slice(0, 40).map((p) => fichaDe(p, d.segmento)), emFichas = fichas.some(Boolean);
   const img = (k: string, alt: string, extra = 'loading="lazy"') => `<img src="${esc(m.foto(k))}" alt="${esc(alt)}" ${extra}>`;
   const botao = (t: string) => (temZap ? `<a class="bt" href="${esc(m.zap(-1))}">${SVG_ZAP}${esc(t)}</a>` : '');
   const desenho = !s.capa && v.desenho && s.desenho ? s.desenho : '', prod = d.produtos.slice(0, 40), nf = prod.filter((p) => p.foto).length;
@@ -154,8 +169,14 @@ export function renderSite(s: SiteSpec, d: DadosSite, m: ComoMostrar): string {
   // cada foto tem um papel: a mais forte abre, uma mostra a empresa, uma segura a frase, e o resto vira galeria
   const fSobre = s.sobre.texto && usa('sobre') ? livres.shift() : undefined, fFrase = s.destaque && usa('destaque') ? livres.shift() : undefined;
   const fatos = [horarioTexto(d), d.endereco || [d.cidade, d.uf].filter(Boolean).join(', ')].filter(Boolean);
+  const vitrineDeFichas = () => {
+    const al = fichas.some((f) => f?.modo === 'al'), ve = fichas.some((f) => f?.modo === 've'), filtra = al && ve && prod.length > 3;
+    return `<section class="pr fch" id="vende"><div class="dentro"><h2>${esc(s.produtos.titulo)}</h2>${filtra ? `${['Todos', 'Comprar', 'Alugar'].map((t, i) => `<input type="radio" name="f" id="f${i}" aria-label="${t}"${i ? '' : ' checked'}>`).join('')}<div class="filtro">${['Todos', 'Comprar', 'Alugar'].map((t, i) => `<label for="f${i}">${t}</label>`).join('')}</div>` : ''}<div class="fichas${prod.length > 2 ? ' tres' : ''}">${prod.map((p, i) => {
+      const f = fichas[i];
+      return `<${tag} class="ficha${filtra && f?.modo ? ` ${f.modo}` : ''}"${temZap ? ` href="${esc(m.zap(i))}"` : ''}>${p.foto ? img(p.foto, p.nome) : ''}${f?.selo ? `<span class="selo">${esc(f.selo)}</span>` : ''}<span class="valor">${p.preco > 0 ? `${real(p.preco).replace(/,00$/, '')}${f?.modo === 'al' ? ' por mês' : ''}` : 'Consulte o valor'}</span><h3>${esc(p.nome)}</h3>${f?.resto ? `<p>${esc(f.resto)}</p>` : !f && p.descricao ? `<p>${esc(p.descricao)}</p>` : ''}${f?.itens.length ? `<ul>${f.itens.map((x) => `<li>${x.icone}${esc(x.texto)}</li>`).join('')}</ul>` : ''}${temZap ? `<span class="ver">${f?.chamada ?? 'Quero saber mais'}</span>` : ''}</${tag}>`; }).join('')}</div></div></section>`;
+  };
   const partes: Record<SecaoId, () => string> = {
-    produtos: () => (prod.length ? `<section class="pr${modo === 'lista' ? ' lst' : ''}" id="vende"><div class="dentro"><h2>${esc(s.produtos.titulo)}</h2><div class="${modo}">${prod.map((p, i) => {
+    produtos: () => (emFichas ? vitrineDeFichas() : prod.length ? `<section class="pr${modo === 'lista' ? ' lst' : ''}" id="vende"><div class="dentro"><h2>${esc(s.produtos.titulo)}</h2><div class="${modo}">${prod.map((p, i) => {
       const foto = p.foto && modo !== 'lista' ? img(p.foto, p.nome) : modo === 'lista com-foto' ? '<span class="semf"></span>' : '', preco = p.preco > 0 ? `<b>${real(p.preco)}</b>` : temZap ? '<small>Consulte</small>' : '';
       return `<${tag} class="item"${temZap ? ` href="${esc(m.zap(i))}"` : ''}>${foto}${modo === 'grade' ? '<div>' : ''}<h3>${esc(p.nome)}</h3>${preco}${p.descricao ? `<p>${esc(p.descricao)}</p>` : ''}${modo === 'grade' ? '</div>' : ''}</${tag}>`; }).join('')}</div></div></section>` : ''),
     destaque: () => (fFrase ? `<section class="frase"><div class="frase-f">${img(fFrase, '')}</div><p class="dentro">${esc(s.destaque)}</p></section>` : ''),
@@ -174,13 +195,19 @@ export function renderSite(s: SiteSpec, d: DadosSite, m: ComoMostrar): string {
       return l.length > (temZap ? 1 : 0) ? `<section class="lugar" id="onde"><div class="dentro"><h2>${esc(s.lugar.titulo)}</h2><dl>${l.join('')}</dl></div></section>` : ''; },
   };
   const corpo = s.ordem.map((o) => partes[o]()).join(''), marcaT = contraste(c.marca, c.papel) >= 4.5 ? c.marca : c.tinta;
-  const vars = `--papel:${c.papel};--tinta:${c.tinta};--marca:${c.marca};--apoio:${c.apoio};--na-marca:${sobre(c.marca, c)};--no-apoio:${sobre(c.apoio, c)};--marca-t:${marcaT};--claro:${mistura(c.papel, lum(c.papel) > 0.4 ? '#ffffff' : c.tinta, lum(c.papel) > 0.4 ? 0.75 : 0.08)};--linha:${mistura(c.papel, c.tinta, 0.2)};--ft:${v.titulo};--fc:${v.corpo};--pt:${v.id === 'noite' ? 900 : v.id === 'oficina' ? 850 : v.id === 'festa' ? 800 : v.id === 'feira' ? 900 : v.id === 'sereno' ? 600 : 400};--lado:max(20px,min(5vw,64px))`;
+  const vars = `--papel:${c.papel};--tinta:${c.tinta};--marca:${c.marca};--apoio:${c.apoio};--na-marca:${sobre(c.marca, c)};--no-apoio:${sobre(c.apoio, c)};--marca-t:${marcaT};--claro:${mistura(c.papel, lum(c.papel) > 0.4 ? '#ffffff' : c.tinta, lum(c.papel) > 0.4 ? 0.75 : 0.08)};--linha:${mistura(c.papel, c.tinta, 0.2)};--ft:${L ? `"${L.fontes[0][0]}",Georgia,serif` : v.titulo};--fc:${L ? `"${(L.fontes[1] ?? L.fontes[0])[0]}",system-ui,sans-serif` : v.corpo};--pt:${L ? L.peso : v.id === 'noite' ? 900 : v.id === 'oficina' ? 850 : v.id === 'festa' ? 800 : v.id === 'feira' ? 900 : v.id === 'sereno' ? 600 : v.id === 'revista' ? 500 : 400};--lado:max(20px,min(5vw,64px))`;
   // o título nunca estoura a largura: a maior palavra manda no tamanho
   const maior = Math.max(...s.titulo.split(/\s+/).map((w) => w.length)), aperto = Math.max(0.5, Math.min(1, (v.id === 'cartaz' || v.id === 'noite' ? 11 : v.id === 'oficina' ? 9.5 : 10.5) / maior)) * (s.titulo.length > 44 ? 0.74 : s.titulo.length > 30 ? 0.86 : 1);
-  const cssV = aperto < 1 ? v.css.replace(/(h1\{[^}]*font-size:clamp\()([\d.]+)px,([\d.]+)vw,([\d.]+)px/, (_, a, x, y, z) => `${a}${(x * aperto).toFixed(0)}px,${(y * aperto).toFixed(1)}vw,${(z * Math.max(0.72, aperto)).toFixed(0)}px`) : v.css;
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(d.nome)}${d.cidade ? ` em ${esc(d.cidade)}` : ''}</title><meta name="description" content="${esc(s.resumo)}"><meta name="theme-color" content="${/ab\{background:var\(--marca/.test(v.css) ? c.marca : c.papel}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_BR"><meta property="og:title" content="${esc(d.nome)}"><meta property="og:description" content="${esc(s.resumo)}">${m.url ? `<link rel="canonical" href="${esc(m.url)}"><meta property="og:url" content="${esc(m.url)}">` : ''}${s.capa ? `<meta property="og:image" content="${esc(m.foto(s.capa))}">` : ''}${d.logo ? `<link rel="icon" href="${esc(m.foto(d.logo))}">` : ''}<style>${FONTES[v.id].map(([f, a]) => `@font-face{font-family:"${f}";src:url("${m.fonte(a)}") format("woff2");font-weight:${f === 'Anton' || f === 'Gloock' ? 400 : '100 900'};${f === 'Archivo' ? 'font-stretch:100% 125%;' : ''}font-display:swap}`).join('')}:root{${vars}}${CSS_BASE}${cssV}</style></head><body>
+  const sl = L ? `h1,h2{font-weight:${L.peso};text-transform:${L.maius ? 'uppercase' : 'none'};${L.css}}` : '';
+  /** com letra escolhida, a largura de verdade da letra manda: a maior palavra cabe em 320 px */
+  const cabe = (palavra: number, vw: number, px: number, quanto = 86) => { const t = Math.min(vw, quanto / (palavra * (L?.larg ?? 0.56))); return `font-size:clamp(${Math.round(Math.min(px * 0.42, t * 3.2))}px,${t.toFixed(1)}vw,${Math.round(px * Math.max(0.5, Math.min(1, t / vw)))}px)`; };
+  const pal = (t: string) => Math.max(4, ...t.split(/\s+/).map((w) => w.length)), baseVw = Number(v.css.match(/h1\{[^}]*font-size:clamp\([\d.]+px,([\d.]+)vw/)?.[1] ?? 12), basePx = Number(v.css.match(/h1\{[^}]*font-size:clamp\([^,]+,[^,]+,([\d.]+)px/)?.[1] ?? 100);
+  const folga = L ? Math.min(1.05, 0.5 / L.larg) * (s.titulo.length > 44 ? 0.76 : s.titulo.length > 28 ? 0.88 : 1) : 1;
+  const sTam = L ? `h1{${cabe(pal(s.titulo), baseVw * folga, basePx * folga)}}.frase p{${cabe(pal(s.destaque), 9.6 * Math.min(1, 0.56 / L.larg), 76)}}h2{font-size:clamp(28px,${(8.4 * Math.min(1, 0.56 / L.larg)).toFixed(1)}vw,${Math.round(58 * Math.min(1, 0.6 / L.larg))}px)}` : '';
+  const cssV0 = aperto < 1 ? v.css.replace(/(h1\{[^}]*font-size:clamp\()([\d.]+)px,([\d.]+)vw,([\d.]+)px/, (_, a, x, y, z) => `${a}${(x * aperto).toFixed(0)}px,${(y * aperto).toFixed(1)}vw,${(z * Math.max(0.72, aperto)).toFixed(0)}px`) : v.css;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(d.nome)}${d.cidade ? ` em ${esc(d.cidade)}` : ''}</title><meta name="description" content="${esc(s.resumo)}"><meta name="theme-color" content="${/ab\{background:var\(--marca/.test(v.css) ? c.marca : c.papel}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_BR"><meta property="og:title" content="${esc(d.nome)}"><meta property="og:description" content="${esc(s.resumo)}">${m.url ? `<link rel="canonical" href="${esc(m.url)}"><meta property="og:url" content="${esc(m.url)}">` : ''}${s.capa ? `<meta property="og:image" content="${esc(m.foto(s.capa))}">` : ''}${d.logo ? `<link rel="icon" href="${esc(m.foto(d.logo))}">` : ''}<style>${(L?.fontes ?? FONTES[v.id]).map(([f, a]) => `@font-face{font-family:"${f}";src:url("${m.fonte(a)}") format("woff2");font-weight:${UM_PESO.has(f) ? 400 : '100 900'};${f === 'Archivo' ? 'font-stretch:100% 125%;' : ''}font-display:swap}`).join('')}:root{${vars}}${CSS_BASE}${cssV0}${sl}${sTam}${emFichas ? CSS_FICHAS : ''}</style></head><body>${v.id === 'festa' ? faixaDe(s.enfeite, 0) : ''}
 <div class="ab${s.capa ? '' : desenho ? ' desenho' : ' so-letra'}"><header class="topo dentro"><a class="nome" href="#topo">${d.logo ? img(d.logo, '', '') : ''}<span>${esc(d.nome)}</span></a><nav>${s.ordem.includes('produtos') && prod.length ? `<a href="#vende">${esc(corta(s.produtos.titulo, 22))}</a>` : ''}${corpo.includes('id="sobre"') ? '<a href="#sobre">Sobre</a>' : ''}${corpo.includes('id="onde"') ? '<a href="#onde">Onde fica</a>' : ''}</nav></header><div class="ab-d" id="topo"><div class="ab-t"><h1>${esc(s.titulo)}</h1><p>${esc(s.texto)}</p>${botao(s.botao)}${fatos.length ? `<ul class="fatos">${fatos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>${s.capa ? `<div class="ab-f">${img(s.capa, d.nome, 'fetchpriority="high"')}</div>` : desenho ? `<div class="ab-f"><img src="${esc(m.desenho(desenho))}" alt="" width="420" height="420"></div>` : ''}</div></div>
-<main>${corpo}</main><section class="fim"><div class="dentro"><h2>${esc(s.fim.titulo)}</h2><p>${esc(s.fim.texto)}</p>${botao(s.botao)}</div></section><footer><span>${esc(d.nome)}</span>${d.cidade ? `<span>${esc([d.cidade, d.uf].filter(Boolean).join(', '))}</span>` : ''}</footer>${temZap ? `<a class="zap" href="${esc(m.zap(-1))}">${SVG_ZAP}Chamar no WhatsApp</a>` : ''}</body></html>`;
+${v.id === 'festa' ? '' : faixaDe(s.enfeite, 0)}<main>${corpo}</main>${faixaDe(s.enfeite, 1)}<section class="fim"><div class="dentro"><h2>${esc(s.fim.titulo)}</h2><p>${esc(s.fim.texto)}</p>${botao(s.botao)}</div></section><footer><span>${esc(d.nome)}</span>${d.cidade ? `<span>${esc([d.cidade, d.uf].filter(Boolean).join(', '))}</span>` : ''}</footer>${temZap ? `<a class="zap" href="${esc(m.zap(-1))}">${SVG_ZAP}Chamar no WhatsApp</a>` : ''}</body></html>`;
 }
 
 // ---------- os dados guardados do cliente viram os dados do site ----------

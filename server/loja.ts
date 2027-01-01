@@ -1,4 +1,5 @@
 // O site da empresa, público só quando a pessoa coloca no ar. Abre em /c/<id>/loja, em /s/<nome> e no endereço próprio (pizzariadoze.com.br).
+import { ipDe } from './protecao.ts';
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Deps } from './app.ts';
@@ -21,7 +22,7 @@ export function registerLoja(router: Router, deps: Deps) {
     const ua = String(req.headers['user-agent'] ?? '');
     if (!ua || ROBO.test(ua) || req.method !== 'GET' || req.headers['sec-purpose']) return;
     const h = hoje(); if (h !== dia) { dia = h; vistos = new Set(); }
-    const k = `${o}|${String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '').split(',')[0]}|${ua}`;
+    const k = `${o}|${ipDe(req)}|${ua}`;
     if (vistos.has(k) || vistos.size > 50_000) return;
     vistos.add(k);
     db.prepare(`INSERT INTO site_dias (dia, ${o}) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET ${o} = ${o} + 1`).run(h);

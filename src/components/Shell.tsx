@@ -1,3 +1,5 @@
+import { Calculator, Film } from 'lucide-react';
+import { usePedidosNovos } from '../services/pedidos';
 import { Ic } from './Ic';
 import type { ReactNode } from 'react';
 import { Building2, Megaphone, Plus, Wallet, Home, Inbox, Search, Zap, Plug, Settings, Users, Mic, BookOpen, Volume2, VolumeX } from 'lucide-react';
@@ -5,6 +7,7 @@ import { AGENTS, agentList, ferramentasLigadas, planoCliente, type AgentId, temN
 import { syncNow, useSync } from '../services/sync';
 import { setVoz, useVozConfig } from '../lib/voz';
 import { ehRevenda } from '../services/connector';
+import { useBlobUrl } from './useBlobUrl';
 import { useAiOn } from '../lib/ai';
 import { useApp } from '../store/store';
 import { cls } from '../lib/util';
@@ -21,8 +24,8 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
   const pedido = route.startsWith('/agente/') ? (route.split('/')[2] as AgentId) : null;
   const agentRoute = pedido && AGENTS[pedido] && temNoPlano(pedido) ? pedido : null; // agente fora do plano (ou que não existe): vale o início
 
-  const revenda = ehRevenda();
-  const atalho = ferramentasLigadas()[0];
+  const revenda = ehRevenda(), logo = useBlobUrl(useApp((s) => s.brand.logoKey));
+  const atalho = ferramentasLigadas()[0], novos = usePedidosNovos(revenda);
   const navItem = (href: string, label: string, icon: ReactNode, extra?: ReactNode) => (
     <a key={href} href={`#${href}`} className={cls('nav-item', (route === href || (href !== '/' && route.startsWith(href))) && 'active')}>
       {icon}
@@ -40,9 +43,11 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
         </div>
         {revenda ? <>
           {navItem('/', 'Suas empresas', <Building2 size={18} />)}
+          {navItem('/pedidos', 'Pedidos', <Film size={18} />, novos ? <span className="count">{novos}</span> : null)}
+          {navItem('/custos', 'Quanto custa', <Calculator size={18} />)}
           {navItem('/divulgar', 'Divulgar', <Megaphone size={18} />)}
           {navItem('/ligacoes', 'Ligações', <Plug size={18} />)}
-          {navItem('/dono', 'Custos e lucro', <Wallet size={18} />)}
+          {navItem('/dono', 'Gasto real', <Wallet size={18} />)}
           {navItem('/meus-agentes', 'Meus agentes', <Users size={18} />)}
           {navItem('/manual', 'Manual', <BookOpen size={18} />)}
           {navItem('/ajustes', 'Ajustes', <Settings size={18} />)}
@@ -84,7 +89,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
       <main className="main">
         <div className="mobile-top">
           <a href="#/" className="row" style={{ textDecoration: 'none', gap: 8 }}>
-            {agentRoute ? <><AgentAvatar id={agentRoute} size={34} /><b style={{ fontSize: 17 }}>{AGENTS[agentRoute].name}</b></> : <Logo altura={34} simbolo />}
+            {agentRoute ? <><AgentAvatar id={agentRoute} size={34} /><b style={{ fontSize: 17 }}>{AGENTS[agentRoute].name}</b></> : !revenda && logo ? <img className="topo-logo" src={logo} alt={company.tradeName || 'Início'} /> : <Logo altura={34} simbolo />}
           </a>
           <div className="row" style={{ gap: 2 }}>
             <RaioCreditos />
@@ -97,10 +102,10 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
 
       {revenda ? <nav className="bottom-nav" aria-label="Menu do painel">
         <a href="#/" className={cls(['/', '/clientes', '/painel', '/nova'].includes(route) && 'active')}><Building2 size={21} />Empresas</a>
-        <a href="#/divulgar" className={cls(route === '/divulgar' && 'active')}><Megaphone size={21} />Divulgar</a>
+        <a href="#/pedidos" className={cls(route === '/pedidos' && 'active')}><span className="bn-conta"><Film size={21} />{novos > 0 && <i>{novos > 9 ? '9+' : novos}</i>}</span>Pedidos</a>
         <a href="#/nova" className="fab" aria-label="Nova empresa"><Plus size={26} /></a>
-        <a href="#/ligacoes" className={cls(route === '/ligacoes' && 'active')}><Plug size={21} />Ligações</a>
-        <a href="#/ajustes" className={cls(route.startsWith('/ajustes') && 'active')}><Settings size={21} />Ajustes</a>
+        <a href="#/custos" className={cls(['/custos', '/dono'].includes(route) && 'active')}><Calculator size={21} />Custos</a>
+        <a href="#/ajustes" className={cls((route.startsWith('/ajustes') || ['/divulgar', '/ligacoes', '/manual', '/meus-agentes'].includes(route)) && 'active')}><Settings size={21} />Ajustes</a>
       </nav> : <nav className="bottom-nav">
         <a href="#/" className={cls(route === '/' && 'active')}><Home size={21} />Início</a>
         {planoCliente()?.length === 1

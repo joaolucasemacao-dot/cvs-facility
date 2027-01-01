@@ -9,7 +9,7 @@ export function creditosDoCliente(custoUS: number, margem = MARGEM_PADRAO): numb
   return c >= 1000 ? Math.floor(c / 100) * 100 : c;
 }
 /** quanto cada coisa gasta, em média (medido no uso; serve só para dar noção) */
-export const GASTO_MEDIO = { resposta: 1, arte: 8, busca: 60, mensagem: 1 } as const;
+export const GASTO_MEDIO = { resposta: 1, arte: 13, busca: 60, mensagem: 1 } as const;
 export const numero = (n: number) => Math.round(n).toLocaleString('pt-BR');
 export interface Saldo { total: number; usados: number; restam: number; renova: string; pedido: string | null; extra: number }
 /** 'ok' até 80%, 'pouco' de 80% até acabar, 'acabou' no fim */

@@ -2,6 +2,7 @@
 // 1 recebe  2 analisa (fotos, referências, marca)  3 planeja (roteador de skills + direção de arte)
 // 4 gera (foto do cliente, gerador de imagens configurado ou peça tipográfica)  5 compõe (tipografia por código)
 // 6 revisa (técnica sempre; visual pela IA quando houver IA) e corrige  7 apresenta  8 aprovação  9 publicação só com autorização.
+import { FOTO_REAL, ordemDaFoto, pedidoDeFoto, SEM_TEXTO } from './regrasFoto';
 import { planoCliente } from '../agents/registry';
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { getApp } from '../store/store';
@@ -504,7 +505,7 @@ export async function criarPecas(p0: PedidoJesse, onStep?: (s: string) => void):
       onStep?.('Gerando a imagem (sem texto)…');
       try {
         const prompt = textos.promptImagem || promptPadrao(rot, plano);
-        const g = await gerarImagem(`${prompt}\nNo text, no letters, no words, no logos, no watermark. Leave clean negative space for typography at the ${plano.posicaoTexto === 'topo' ? 'top' : plano.posicaoTexto === 'centro' ? 'center' : 'bottom'}.`, formato, refs);
+        const g = await gerarImagem(`${prompt}\n${FOTO_REAL}\n${SEM_TEXTO} Leave clean negative space for typography at the ${plano.posicaoTexto === 'topo' ? 'top' : plano.posicaoTexto === 'centro' ? 'center' : 'bottom'}.`, formato, refs);
         fotoKey = await putBlob(g, 'ph_');
         fotoOrigem = 'gerada';
         usouGerador = true;
@@ -568,9 +569,10 @@ const SCHEMA_ALTERACAO = obj({
   chamada: str('nova chamada, "-" para remover, vazio = manter'), selo: str('novo selo, "-" para remover, vazio = manter'),
   layout: enm(['', ...LAYOUT_IDS]), fontes: enm(['', ...PAR_IDS]), look: enm(['', ...LOOKS]), posicao_texto: enm(['', 'base', 'topo', 'centro']),
   cor_fundo: str('#RRGGBB ou vazio'), cor_texto: str('#RRGGBB ou vazio'), cor_acento: str('#RRGGBB ou vazio'),
+  mudar_foto: str('Só se o cliente pediu para mudar a FOTO em si (fundo, cenário, objeto, luz, outra foto): descreva a mudança em uma frase. Senão, vazio'),
   mais_legivel: bool(), preferencia_aprendida: str('Preferência duradoura do cliente para próximas peças, ou vazio'),
 });
-interface AlteracaoIA { resposta: string; titulo: string; apoio: string; chamada: string; selo: string; layout: string; fontes: string; look: string; posicao_texto: string; cor_fundo: string; cor_texto: string; cor_acento: string; mais_legivel: boolean; preferencia_aprendida: string }
+interface AlteracaoIA { resposta: string; mudar_foto?: string; titulo: string; apoio: string; chamada: string; selo: string; layout: string; fontes: string; look: string; posicao_texto: string; cor_fundo: string; cor_texto: string; cor_acento: string; mais_legivel: boolean; preferencia_aprendida: string }
 
 export function versaoAtual(p: Post): VersaoPost | undefined {
   return p.versoes?.length ? p.versoes[p.versoes.length - 1] : undefined;
@@ -609,6 +611,7 @@ export async function alterarPost(p: Post, pedido: string, onStep?: (s: string) 
   let plano = atual;
   let resposta = '';
   let preferencia = '';
+  let naFoto = pedidoDeFoto(pedido);
   if (aiReady()) {
     onStep?.('Entendendo o ajuste…');
     try {
@@ -630,6 +633,7 @@ export async function alterarPost(p: Post, pedido: string, onStep?: (s: string) 
       if (HEX.test(r.cor_texto)) n.paleta.texto = r.cor_texto;
       if (HEX.test(r.cor_acento)) n.paleta.acento = r.cor_acento;
       if (r.mais_legivel) n.reforco = (n.reforco ?? 0) + 2;
+      naFoto = r.mudar_foto?.trim() || '';
       plano = n;
       resposta = r.resposta?.trim() || 'Pronto, ajustei o que você pediu.';
       preferencia = r.preferencia_aprendida?.trim() ?? '';
@@ -641,6 +645,18 @@ export async function alterarPost(p: Post, pedido: string, onStep?: (s: string) 
     const d = alteracaoDemo(pedido, atual);
     plano = d.plano; resposta = d.resposta; preferencia = d.preferencia;
   }
+  // mudar a foto de verdade: o gerador edita a própria foto da arte (ou cria uma, se ainda não tinha)
+  if (naFoto) {
+    if (!geradorPronto()) resposta = `${/^Não entendi/.test(resposta) || !resposta ? '' : `${resposta} `}Para mudar a foto em si, falta ligar o gerador de imagens. Você também pode mandar outra foto.`;
+    else {
+      onStep?.('Mudando a foto…'); const foto = plano.fotoKey ? await getBlob(plano.fotoKey).catch(() => undefined) : undefined;
+      try {
+        const g = await gerarImagem(foto ? ordemDaFoto(naFoto) : `${naFoto.slice(0, 400)}. ${FOTO_REAL} ${SEM_TEXTO}`, plano.formato as FormatoId, foto ? [foto] : []);
+        plano = { ...plano, fotoKey: await putBlob(g, 'ph_'), fotoOrigem: 'gerada', layout: foto ? plano.layout : 'foto-cheia' }; if (!resposta || /^Não entendi/.test(resposta)) resposta = 'Pronto, mudei a foto como você pediu.';
+      } catch (e) { resposta = `Não consegui mudar a foto agora: ${planoCliente() ? 'tente de novo em instantes' : e instanceof Error ? e.message : String(e)}.`; }
+    }
+  }
+  if (JSON.stringify(plano) === JSON.stringify(atual)) return { post: p, resposta }; // nada mudou: não cria versão repetida
   if (preferencia) aprenderPreferencia(preferencia);
   const v = await produzirVersao(plano, { pedido: `${p.pedido ?? ''} ${pedido}`, legenda: p.caption, visual: aiReady(), onStep });
   const post = await salvarVersao(p, v.plano, v.revisao, v.blob, pedido);

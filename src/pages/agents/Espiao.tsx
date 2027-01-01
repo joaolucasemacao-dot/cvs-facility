@@ -2,19 +2,21 @@
 // Mandar um print ou um vídeo continua existindo, como segundo caminho.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, Camera, Check, ChevronRight, Clapperboard, Clock, Copy, ExternalLink, GalleryHorizontal, Image as Foto, Layers, Lightbulb, Quote, Search, ShieldAlert, Tag, Trash2, TrendingUp, Type, Users, Wand2 } from 'lucide-react';
-import { AGENTS, temNoPlano } from '../../agents/registry';
+import { AGENTS, temFerramenta, temNoPlano } from '../../agents/registry';
 import { AgentScope, confirmDialog, toast } from '../../components/ui';
 import { Espera } from '../../components/Espera';
 import { MicButton } from '../../components/Voice';
 import { go } from '../../components/router';
 import { aiReady, friendlyError, useAiOn } from '../../lib/ai';
 import { blobUrl } from '../../lib/blobs';
+import { roteiroEmTexto, type Campeao } from '../../lib/campeao';
 import { copiarTexto } from '../../lib/copiar';
 import { timeAgo } from '../../lib/dates';
 import { FORMATO, gente, ideiaDaArte, ideiaEmTexto, juntar, motivo, NOME_SINAL, pedidoParaArte, seuNegocio, tempoNoAr, type Analise, type AnuncioVisto, type FormatoIdeia, type Ideia } from '../../lib/espiao';
 import { cls } from '../../lib/util';
 import { setPendingCommand, takePendingCommand } from '../../services/command';
 import { analisar, apagarAnalise, espiar, eVideo, fotoDoAnuncio, pedidoDaVez, ramoDaEmpresa, situacao, trabalho, type Etapa, type Material, type Passo, type Situacao } from '../../services/espiao';
+import { levarRoteiro } from '../../services/videos';
 import { useApp } from '../../store/store';
 
 const copiar = async (t: string) => { try { await copiarTexto(t); toast.ok('Copiado.'); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
@@ -92,6 +94,7 @@ function Recomendacao({ a, vistos, desenhando, outra, apagar, onIdeias }: { a: A
       <section className="es-heroi curto"><div className="es-topo"><div><small>Achei legal para {seuNegocio(`${ramoDaEmpresa()} ${ramoDaEmpresa() ? '' : c.pedido}`)}</small><h1>{c.frase}</h1></div><img src="./agents/espiao-joinha.webp" alt="" /></div></section>
       {c.exemplo && <p className="es-motivo"><b>Isto é um exemplo.</b> Os anúncios de verdade aparecem quando a busca for ligada.</p>}
       <p className="fe-nota">Procurei por <b>{juntar(c.termos)}</b>{c.exemplo ? '' : ` e li ${c.lidos} anúncios`}{c.exemplo ? '' : c.fonte === 'europa' ? ' em português, de Portugal e da Europa' : c.fonte === 'brasil' ? ' que estão no ar no Brasil' : ''}. {timeAgo(a.quando)[0].toUpperCase()}{timeAgo(a.quando).slice(1)}.</p>
+      {c.campeao && <MaisViral c={c.campeao} exemplo={c.exemplo} tema={c.termos[0] ?? c.pedido} />}
       {(desenhando || post) && <section className="es-ideia"><header><b>{post ? 'A arte já está pronta' : `${AGENTS.mac.name} está fazendo a arte`}</b></header>{post ? <Arte chave={post.renderKey} abrir={() => go(`/agente/mac?post=${post.id}`)} /> : <Espera id="espiao-arte" segundos={aiReady() ? 45 : 6} texto="Desenhando a primeira ideia" className="colada" />}</section>}
       <h2 className="fe-titulo">{a.ideias.length === 1 ? 'A ideia pronta' : `${a.ideias.length} ideias prontas`}</h2>
       {a.ideias.map((i) => <CartaoIdeia key={i.titulo + i.frase} i={i} jesse={jesse && !(i === daArte && (desenhando || !!post))} />)}
@@ -100,6 +103,21 @@ function Recomendacao({ a, vistos, desenhando, outra, apagar, onIdeias }: { a: A
         {!todos && resto.length > 0 && <button type="button" className="btn ghost grande" onClick={() => setTodos(true)}>Ver os outros {resto.length}</button>}</section>}
       {!a.ia && !aiReady() && <p className="fe-nota">Recomendação básica. Com a inteligência ligada, eu olho as imagens e as ideias saem sob medida.</p>}
     </>
+  );
+}
+/** o que mais viralizou, por que, e o roteiro para a pessoa gravar o dela */
+function MaisViral({ c, exemplo, tema }: { c: Campeao; exemplo?: boolean; tema: string }) {
+  const [todo, setTodo] = useState(false), { a } = c, t = a.texto || a.titulo;
+  return (
+    <section className="es-viral"><header><TrendingUp size={19} aria-hidden /><h2>O anúncio que mais viralizou</h2></header>
+      {a.foto && <FotoAnuncio a={a} />}
+      <b className="es-viral-quem">{a.pagina}</b><p className={cls('es-texto', !todo && 'corta')}>{t}</p>{t.length > 150 && <button type="button" className="es-mais" onClick={() => setTodo(!todo)}>{todo ? 'Mostrar menos' : 'Ler tudo'}</button>}
+      <h3>Por que viralizou</h3><ul className="es-viral-por">{c.porque.map((p) => <li key={p}><Check size={17} aria-hidden />{p}</li>)}</ul>
+      <h3>Faça o seu assim</h3><ol className="es-viral-cenas">{c.roteiro.map((x, i) => <li key={i}><small>{x.tempo}</small><b>{x.fala}</b><span>{x.faz}</span></li>)}</ol>
+      {temFerramenta('videos') && <button type="button" className="btn agent grande" onClick={() => { levarRoteiro({ tema, roteiro: c.roteiro }); go('/videos'); }}><Clapperboard size={18} /> Gravar o meu</button>}
+      <div className="fe-dois"><button type="button" className="btn ghost" onClick={() => void copiarTexto(roteiroEmTexto(c)).then(() => toast.ok('Roteiro copiado.')).catch(() => toast.err('Não deu para copiar.'))}><Copy size={17} /> Copiar</button>{exemplo ? <button type="button" className="btn ghost" disabled>Ver anúncio</button> : <a className="btn ghost" href={a.link} target="_blank" rel="noreferrer"><ExternalLink size={17} /> Ver anúncio</a>}</div>
+      <p className="fe-nota">Medido pelo lugar na busca, pelo tempo no ar e pelas versões. A Meta não mostra as vendas. Use a ideia, com as suas imagens e palavras.</p>
+    </section>
   );
 }
 function Arte({ chave, abrir }: { chave?: string; abrir: () => void }) {

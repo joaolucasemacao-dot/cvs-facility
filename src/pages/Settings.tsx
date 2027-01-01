@@ -1,3 +1,4 @@
+import { Protecao } from '../components/Protecao';
 import { Espera } from '../components/Espera';
 import { NomesDaEquipe } from '../components/JeitoDeAtender';
 import { n as nm } from '../lib/nomes';
@@ -26,9 +27,11 @@ import { loadExampleData } from '../services/seed';
 import { brainWhere, friendlyError, useAiOn } from '../lib/ai';
 import type { TaxRegime } from '../store/types';
 import { irParaConexao } from '../services/integrations';
-import { cApi } from '../services/connector';
+import { cApi, ehRevenda } from '../services/connector';
+import { LogoDaEmpresa } from '../components/LogoDaEmpresa';
+import { EscolherCores } from '../components/CoresDoApp';
 import { lerConsumo, resumir, type LinhaConsumo } from '../lib/consumo';
-import { BarChart3, Mic, KeyRound } from 'lucide-react';
+import { BarChart3, Palette, Mic, KeyRound } from 'lucide-react';
 
 export function CompanyForm() {
   const c = useApp((s) => s.company);
@@ -300,6 +303,7 @@ function ConsumoIA() {
 }
 
 export function SettingsPage() {
+  const empresa = useApp((s) => s.company);
   const settings = useApp((s) => s.settings);
   useAiOn();
   const aiWhere = brainWhere();
@@ -332,6 +336,8 @@ export function SettingsPage() {
     <div className="page">
       <div className="topbar"><div><h1>Ajustes</h1><div className="sub">{planoCliente() ? 'Os dados da sua empresa.' : 'Dados da empresa, cérebro dos agentes e seus dados.'}</div></div></div>
       <div className="stack">
+        <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Sua logo</h3></div><LogoDaEmpresa nome={empresa.tradeName || empresa.name} ramo={empresa.segment} nota="Vai para o aplicativo, o site, as artes e o banner dos e-mails." /></div>
+        {!ehRevenda() && <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Palette size={18} /> Cor do aplicativo</h3></div><EscolherCores /></div>}
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><Building2 size={18} /> Empresa</h3><span className="hint">Usado por todos os agentes e nas notas fiscais</span></div><CompanyForm /></div>
         <div className="card"><div className="card-title"><h3>Nomes da sua equipe</h3><span className="hint">Chame cada um como quiser</span></div><NomesDaEquipe /></div>
         <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><ImageIcon size={18} /> Fotos do seu negócio</h3><span className="hint">A escolhida vira a capa do painel</span></div><BusinessPhotos /></div>
@@ -375,6 +381,7 @@ export function SettingsPage() {
           </div>
           <p className="xsmall muted mt12">Fotos, áudios e documentos ficam no armazenamento interno do app neste aparelho. A cópia de segurança leva os cadastros e lançamentos.</p>
         </div>
+        <Protecao />
         {!planoCliente() && <a href="#/clientes" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">Clientes (revenda)</b><span className="small text2">escolha os agentes de cada cliente, gere o link de instalação e veja o gasto</span></a>}
         {!planoCliente() && <a href="#/dono" className="card row" style={{ gap: 12, textDecoration: 'none', color: 'inherit' }}><b className="grow">Painel do dono da CVS</b><span className="small text2">gasto por empresa e por agente, mensalidade, lucro e margem (protegido por PIN)</span></a>}
         <p className="xsmall muted" style={{ textAlign: 'center' }}>CVS Facility · versão 1.2 · <a href="#/privacidade">Privacidade e LGPD</a></p>

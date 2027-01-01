@@ -17,7 +17,7 @@ test('Site: página inteira, sem deixar passar código de quem escreve', () => {
 });
 
 test('Site: todos os visuais e paletas têm letra legível', () => {
-  assert.equal(VISUAIS.length, 8);
+  assert.equal(VISUAIS.length, 11);
   for (const v of VISUAIS) for (const c of v.paletas) { assert.ok(coresOk(c), `${v.id} ${c.marca}`); assert.ok(contraste(c.papel, c.tinta) >= 4.5); }
   for (const cor of ['#ffff00', '#000000', '#ffffff', '#1e88e5']) assert.ok(coresOk(coresDe(cor, VISUAIS[0].paletas[0])), cor);
 });

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, ExternalLink, Eye, Image as Imagem, List, Pencil, Send, Share2, Wand2, X } from 'lucide-react';
 import { AGENTS } from '../agents/registry';
 import { BannerEmail } from '../components/BannerEmail';
+import { bannerPronto } from '../services/banner';
+import { chave } from '../lib/espaco';
 import { CenaBusca } from '../components/CenaBusca';
 import { Field, Modal, confirmDialog, toast } from '../components/ui';
 import { LadosProspeccao } from '../components/LadosProspeccao';
@@ -12,7 +14,7 @@ import { MicButton } from '../components/Voice';
 import { GASTO_MEDIO } from '../lib/creditos';
 import { ALVOS, falta as tempo, lerLista, linkGmail, qtd, rodape, TIPOS, TRABALHANDO, type Banner, type Busca, type Chance, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../lib/prospeccao';
 import { cls } from '../lib/util';
-import { apagarBusca, caminhosDeEnvio, cidadesParecidas, conectarGmail, desligarGmail, entrarComGoogle, enviarTodas, escreverMensagens, ideiaDaEmpresa, ideiaPronta, mudarContato, pararBusca, procurarClientes, verBusca, verProspeccao, type Situacao } from '../services/prospeccao';
+import { salvarBanner, apagarBusca, caminhosDeEnvio, cidadesParecidas, conectarGmail, desligarGmail, entrarComGoogle, enviarTodas, escreverMensagens, ideiaDaEmpresa, ideiaPronta, mudarContato, pararBusca, procurarClientes, verBusca, verProspeccao, type Situacao } from '../services/prospeccao';
 import { useApp } from '../store/store';
 
 const CHANCE: Record<Chance, { nome: string }> = { boa: { nome: 'Boa chance' }, media: { nome: 'Pode funcionar' }, fora: { nome: 'Tirei da lista' } };
@@ -85,6 +87,11 @@ function Comecar({ sit, setSit, onBusca, abrir, recarregar }: { sit: Situacao; s
   // a ideia feita sob medida chega depois; só troca o que a pessoa ainda não mexeu
   useEffect(() => { let vivo = true; void ideiaDaEmpresa().then((i) => { if (vivo) setIdeia(i); }).catch(() => undefined); return () => { vivo = false; }; }, []);
   useEffect(() => { if (!mexeu.alvo) setAlvo(ideia.alvos[0].nome); if (!mexeu.oferta) setOferta(ideia.oferta); }, [ideia]); // eslint-disable-line react-hooks/exhaustive-deps
+  // com a logo guardada, o banner nasce sozinho uma vez; quem tirou não recebe outro
+  useEffect(() => {
+    if (sit.banner || localStorage.getItem(chave('cvs-banner-auto'))) return;
+    void bannerPronto((ideia.oferta || oferta).split(/[.,;]/)[0].slice(0, 90)).then(async (img) => { if (!img) return; localStorage.setItem(chave('cvs-banner-auto'), '1'); setSit({ banner: (await salvarBanner({ imagem: img, onde: 'topo' })).banner }); }).catch(() => undefined);
+  }, [sit.banner, company.tradeName]); // eslint-disable-line react-hooks/exhaustive-deps
   const publico = outro.trim() || alvo, doAudio = !!ideia.oferta && oferta.trim() === ideia.oferta, pessoas = lerLista(lista).length;
   const falta: Folha = tipo === 'lista' ? (!pessoas ? 'tipo' : !oferta.trim() ? 'oferta' : null) : !oferta.trim() ? 'oferta' : !cidade.trim() ? 'onde' : null;
   const ir = async () => {

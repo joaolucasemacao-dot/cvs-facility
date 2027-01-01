@@ -24,7 +24,8 @@ process.on('unhandledRejection', (e) => {
 const app = createApp(config, db);
 
 const server = createServer((req, res) => { void app.handle(req, res); });
-server.requestTimeout = 120_000;
+server.requestTimeout = 20 * 60_000; // um vídeo de 150 MB em internet de celular passa de 2 minutos
+server.headersTimeout = 30_000; server.maxRequestsPerSocket = 2000;
 server.listen(config.port, () => {
   console.log(`CVS Connector no ar na porta ${config.port} (fuso ${config.timezone}).`);
   console.log('Ligado:', JSON.stringify(features(config)));

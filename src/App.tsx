@@ -5,6 +5,7 @@ import { planoCliente, temFerramenta, temNoPlano, type AgentId } from './agents/
 import { FERRAMENTAS } from './lib/ferramentas';
 import { useHashRoute } from './components/router';
 import { Shell } from './components/Shell';
+import { PintarApp } from './components/CoresDoApp';
 import { ConfirmHost, Toasts } from './components/ui';
 import { JanelaOuvido } from './components/JanelaOuvido';
 import { VoicePlayer } from './components/VoicePlayer';
@@ -27,6 +28,9 @@ const GastosPage = lazy(() => import('./pages/ferramentas/Gastos').then((m) => (
 const AvaliacoesPage = lazy(() => import('./pages/ferramentas/Avaliacoes').then((m) => ({ default: m.AvaliacoesPage })));
 const VitrinePage = lazy(() => import('./pages/ferramentas/Vitrine').then((m) => ({ default: m.VitrinePage })));
 const SegurancaPage = lazy(() => import('./pages/ferramentas/Seguranca').then((m) => ({ default: m.SegurancaPage })));
+const PedidosPage = lazy(() => import('./pages/clientes/Pedidos').then((m) => ({ default: m.PedidosPage })));
+const CustosRevenda = lazy(() => import('./pages/clientes/Custos').then((m) => ({ default: m.CustosRevenda })));
+const VideosPage = lazy(() => import('./pages/ferramentas/Videos').then((m) => ({ default: m.VideosPage })));
 const ResultadoPage = lazy(() => import('./pages/ferramentas/Resultado').then((m) => ({ default: m.ResultadoPage })));
 const Manual = lazy(() => import('./pages/Manual').then((m) => ({ default: m.Manual })));
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
@@ -53,6 +57,8 @@ function Page({ route }: { route: string }) {
     case '/nova': return <ClientesPage nova />;
     case '/divulgar': return <ClientesPage aba="divulgar" />;
     case '/ligacoes': return <ClientesPage aba="ligacoes" />;
+    case '/pedidos': return <PedidosPage />;
+    case '/custos': return <CustosRevenda />;
     case '/ajustes': return <AjustesRevenda />;
     case '/ajustes-avancados': return <SettingsPage />;
     case '/meus-agentes': return <HomeRevenda />;
@@ -79,6 +85,7 @@ function Page({ route }: { route: string }) {
       case 'avaliacoes': return <AvaliacoesPage />;
       case 'vitrine': return <VitrinePage />;
       case 'seguranca': return <SegurancaPage />;
+      case 'videos': return <VideosPage />;
       case 'resultado': return <ResultadoPage />;
     }
   }
@@ -114,9 +121,10 @@ export default function App() {
   // painel da revenda aberto no endereço do próprio servidor: #/painel (pede a senha) ou #/painel/<chave> (entra direto)
   const painel = route.match(/^\/painel(?:\/([\w-]{24,128}))?$/);
   if (!ESPACO && painel && (!conectado || painel[1])) return (<><EntrarPainel key={painel[1] ?? 'senha'} chave={painel[1]} /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
-  if (!onboarded && !ehRevenda()) return (<><Onboarding /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
+  if (!onboarded && !ehRevenda()) return (<><PintarApp /><Onboarding /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
   return (
     <>
+      <PintarApp />
       <Shell route={route} onVoice={() => setVoice(true)}>
         <Suspense fallback={<div className="page"><Espera id="abrir-tela" segundos={2} texto="Abrindo" /></div>}>
           <Page route={route} />

@@ -3,6 +3,7 @@
 //    o ScrapeCreators, que lê a biblioteca pública. A revenda contrata, cola a chave e pode desligar quando quiser. Só dados públicos do anúncio.
 // 2) Sem ele, a API oficial da Meta, com os anúncios em português que chegaram à União Europeia.
 // Nada aqui raspa o site da Meta. As chaves são da revenda, valem para todos os clientes e nunca voltam para o app.
+import { lerRoteiro } from '../src/lib/campeao.ts';
 import { randomBytes } from 'node:crypto';
 import { doBrasil, exemploDeBusca, limparNicho, limparPedido, organizar, resumirPedido, termosDe, type Analise, type AnuncioVisto, type LinhaMeta, type Vistoria } from '../src/lib/espiao.ts';
 import type { Deps } from './app.ts';
@@ -137,7 +138,8 @@ export function registerEspiao(router: Router, deps: Deps, salvar: (p: [Chave, s
     const a: Analise = { id: `es_${randomBytes(6).toString('hex')}`, quando: new Date().toISOString(), de: s(b.de, 80) || 'Anúncio', gancho: s(b.gancho, 300), oferta: s(b.oferta, 300), cuidado: s(b.cuidado, 300), ia: !!b.ia,
       porque: (Array.isArray(b.porque) ? b.porque : []).slice(0, 5).map((x) => s(x, 300)).filter(Boolean),
       ideias: (Array.isArray(b.ideias) ? b.ideias : []).slice(0, 4).map((i) => ({ titulo: s(i?.titulo, 90), formato: i?.formato === 'video' || i?.formato === 'carrossel' ? i.formato : 'foto' as const, frase: s(i?.frase, 160), legenda: s(i?.legenda, 700), cena: s(i?.cena, 500) })) };
-    if (b.achado && typeof b.achado === 'object') { const x = b.achado; a.achado = { pedido: s(x.pedido, 500), termos: (Array.isArray(x.termos) ? x.termos : []).slice(0, 3).map((t) => s(t, 60)), lidos: Math.max(0, Math.round(Number(x.lidos) || 0)), frase: s(x.frase, 300), base: anunciosLimpos(x.base), ...(x.exemplo === true ? { exemplo: true } : {}), ...(x.fonte === 'brasil' || x.fonte === 'europa' ? { fonte: x.fonte } : {}) }; }
+    if (b.achado && typeof b.achado === 'object') { const x = b.achado; a.achado = { pedido: s(x.pedido, 500), termos: (Array.isArray(x.termos) ? x.termos : []).slice(0, 3).map((t) => s(t, 60)), lidos: Math.max(0, Math.round(Number(x.lidos) || 0)), frase: s(x.frase, 300), base: anunciosLimpos(x.base), ...(x.exemplo === true ? { exemplo: true } : {}), ...(x.fonte === 'brasil' || x.fonte === 'europa' ? { fonte: x.fonte } : {}) };
+      const k = x.campeao, dele = anunciosLimpos([k?.a])[0], roteiro = lerRoteiro(k?.roteiro); if (dele && roteiro.length) a.achado.campeao = { a: dele, porque: (Array.isArray(k!.porque) ? k!.porque : []).slice(0, 5).map((t) => s(t, 300)).filter(Boolean), roteiro, texto: s(k!.texto, 700) }; }
     if (!a.gancho && !a.ideias.length) throw new HttpError(400, 'Nada para guardar.');
     guardar('analise', a.id, a, 20); send(res, 200, a);
   });

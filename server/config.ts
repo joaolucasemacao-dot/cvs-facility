@@ -38,7 +38,7 @@ export interface Config {
   agentes?: string[];
   /** ferramentas ligadas para este cliente (ausente = todas) */
   ferramentas?: string[];
-  cliente?: { id: string; nome: string; /** endereço do site (curto e próprio), que fica no painel da revenda */ site?: ReturnType<import('./dominios.ts').Dominios['para']>; /** créditos do mês (null = sem limite) */ creditos?: () => { total: number; extra: number; pedido: string | null } | null; /** a revenda tem a inteligência ligada (mesmo que os créditos deste cliente tenham acabado) */ temIa?: () => boolean; /** a revenda desativou? (false = nada funciona) */ ativo?: () => boolean; pedirCreditos?: (recado: string) => void };
+  cliente?: { id: string; nome: string; /** créditos que um vídeo aprovado rende (0 = não rende) */ premioVideo?: () => number; videoChegou?: (tema: string) => void; /** endereço do site (curto e próprio), que fica no painel da revenda */ site?: ReturnType<import('./dominios.ts').Dominios['para']>; /** créditos do mês (null = sem limite) */ creditos?: () => { total: number; extra: number; pedido: string | null } | null; /** a revenda tem a inteligência ligada (mesmo que os créditos deste cliente tenham acabado) */ temIa?: () => boolean; /** a revenda desativou? (false = nada funciona) */ ativo?: () => boolean; pedirCreditos?: (recado: string) => void };
   /** segredo fixo do cofre de chaves (espaço de cliente): não muda quando a senha muda */
   cofre?: string;
 }

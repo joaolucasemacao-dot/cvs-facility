@@ -423,6 +423,10 @@ export interface Brand {
   /** direção artística preferida (id da especialidade) */
   direcao?: string;
   logoKey?: string;
+  /** a cor viva da logo, medida quando ela entra */
+  corLogo?: string;
+  /** cor do aplicativo: vazio = pelo ramo, 'logo' ou o id de um tema */
+  corApp?: string;
   referencias?: ReferenciaMarca[];
   estiloFoto?: string;
   /** o que a Jesse aprendeu com as alterações pedidas */

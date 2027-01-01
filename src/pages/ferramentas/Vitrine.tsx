@@ -2,17 +2,19 @@
 import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, Copy, Search, ExternalLink, ImagePlus, Plus, Share2, Sparkles, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Copy, Search, ExternalLink, ImagePlus, Plus, Share2, Sparkles, Undo2, X } from 'lucide-react';
 import { HeroiFerramenta } from '../../components/Ferramentas';
 import { Espera } from '../../components/Espera';
 import { MicButton } from '../../components/Voice';
+import { LogoDaEmpresa } from '../../components/LogoDaEmpresa';
 import { Field, Modal, Switch, toast } from '../../components/ui';
 import { aiReady } from '../../lib/ai';
-import { coresDe, MIN_FOTOS, type SiteSpec } from '../../lib/site';
-import { VISUAIS, visualDe, type Cores } from '../../lib/siteVisuais';
+import { coresDe, MIN_FOTOS, vestir, type SiteSpec } from '../../lib/site';
+import { visualDe, type Cores } from '../../lib/siteVisuais';
+import { TEMAS, temasPara, type Tema } from '../../lib/siteTemas';
 import { cls, money } from '../../lib/util';
 import { guardarFoto, novoProduto } from '../../services/catalogo';
-import { acharFotos, porFotos, trazerFotoLivre, verFotoLivre, type FotoLivre, criarCapa, criarSite, dadosAgora, desfazerSite, fotosDisponiveis, guardarSite, htmlDoSite, linkDoSite, mudarSite, podeCriarFoto, site as api, siteAtual, type SituacaoSite } from '../../services/site';
+import { acharFotos, porFotos, trazerFotoLivre, verFotoLivre, type FotoLivre, criarCapa, criarSite, dadosAgora, desfazerSite, fotosDisponiveis, guardarSite, htmlDoSite, linkDoSite, mudarSite, podeCriarFoto, site as api, siteAtual, siteNoEstilo, type SituacaoSite } from '../../services/site';
 import { EditarProduto, Foto } from '../agents/JoeCatalogo';
 import { useApp } from '../../store/store';
 import type { Produto } from '../../store/types';
@@ -33,30 +35,27 @@ function Inteiro({ spec, onClose }: { spec: SiteSpec; onClose: () => void }) {
   return <div className="st-inteiro" role="dialog" aria-modal="true" aria-label="Prévia do site"><div className="st-barra"><b>Prévia do site</b><button type="button" className="btn soft" onClick={onClose}><X size={18} /> Fechar</button></div><iframe title="Prévia do site" sandbox="allow-same-origin" srcDoc={html} /></div>;
 }
 
-type Janela = '' | 'mudar' | 'visual' | 'fotos' | 'produtos' | 'endereco' | 'ver';
+type Janela = '' | 'logo' | 'mudar' | 'visual' | 'fotos' | 'produtos' | 'endereco' | 'ver';
 export function VitrinePage() {
   const v = useApp((s) => s.ferramentas.vitrine), company = useApp((s) => s.company), todos = useApp((s) => s.produtos), dizem = useApp((s) => s.ferramentas.dizem), marca = useApp((s) => s.brand), jeito = useApp((s) => s.atendimento);
   const produtos = todos.filter((p) => p.ativo !== false), spec = useMemo(() => siteAtual(), [v, company, todos, dizem, marca, jeito]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sit, setSit] = useState<SituacaoSite | null>(null), [criando, setCriando] = useState(false), [abre, setAbre] = useState<Janela>(''), [edita, setEdita] = useState<Produto | null>(null);
-  const { setFerramentas, setCompany } = useApp.getState();
+  const { setFerramentas } = useApp.getState();
   const ver = useCallback(async () => { try { setSit(await api.ver()); } catch { /* sem internet: segue com o que tem */ } }, []);
   useEffect(() => { void ver(); }, [ver]);
   const nome = company.tradeName || company.name, temZap = company.phone.replace(/\D/g, '').length >= 10;
   const [oque, setOque] = useState(company.segment || ''), link = linkDoSite(sit);
 
-  const nFotos = fotosDisponiveis(dadosAgora()).length, noSite = spec ? new Set([spec.capa, ...spec.fotos.chaves].filter(Boolean)).size : 0;
-  const criar = async () => {
-    if (nFotos < MIN_FOTOS) return toast.err(`Coloque pelo menos ${MIN_FOTOS} fotos. Agora tem ${nFotos}.`);
-    if (!(company.tradeName || company.name)) return toast.err('Escreva o nome da empresa.');
-    if (!temZap) return toast.err('Escreva o seu WhatsApp com DDD. É para lá que o site leva as pessoas.');
-    if (!company.segment && oque.trim()) setCompany({ segment: oque.trim() });
+  const noSite = spec ? new Set([spec.capa, ...spec.fotos.chaves].filter(Boolean)).size : 0;
+  const criar = async (estilo: string) => {
     setCriando(true); window.scrollTo(0, 0);
     const t0 = Date.now();
-    try { const r = await criarSite(); await new Promise((ok) => setTimeout(ok, Math.max(0, 2500 - (Date.now() - t0)))); guardarSite(r.site); }
+    try { const r = await criarSite(estilo); await new Promise((ok) => setTimeout(ok, Math.max(0, 2500 - (Date.now() - t0)))); guardarSite(r.site); if (r.aviso) toast.info(r.aviso); }
     catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setCriando(false); }
   };
   const noAr = async (on: boolean) => {
     if (on && !temZap) return toast.err('Escreva o seu WhatsApp com DDD primeiro.');
+    if (on && !marca.logoKey) { toast.err('Falta a logo da empresa.'); return setAbre('logo'); }
     if (on && noSite < MIN_FOTOS) { toast.err(`O site precisa de ${MIN_FOTOS} fotos. Agora tem ${noSite}.`); return setAbre('fotos'); }
     setFerramentas({ vitrine: { ...v, site: spec!, ligada: on } });
     if (!on) return toast.info('Site fora do ar. Só você vê.');
@@ -71,18 +70,7 @@ export function VitrinePage() {
   };
 
   if (criando) return <div className="page fe"><HeroiFerramenta id="vitrine" titulo="Criando o seu site" texto="Escolho o visual, as cores e escrevo os textos." /><div className="fe-cartao"><Espera id={aiReady() ? 'site-ia' : 'site'} segundos={aiReady() ? 40 : 3} texto="Desenhando a página" /></div></div>;
-  if (!spec) return (
-    <div className="page fe">
-      <HeroiFerramenta id="vitrine" titulo="Um site com a cara da sua empresa" texto="Três fotos, e eu monto a página inteira. Depois você muda o que quiser." />
-      <div className="fe-cartao">
-        <Field label="Nome da empresa"><input className="input grande" maxLength={60} value={company.tradeName || company.name} onChange={(e) => setCompany({ tradeName: e.target.value })} /></Field>
-        {!company.segment && <Field label="O que vocês fazem?"><input className="input grande" maxLength={60} value={oque} onChange={(e) => setOque(e.target.value)} placeholder="Ex.: pizzaria, salão, advocacia" /></Field>}
-        <Field label="Seu WhatsApp"><input className="input grande" type="tel" inputMode="tel" maxLength={20} value={company.phone} onChange={(e) => setCompany({ phone: e.target.value })} placeholder="DDD + número" /></Field>
-      </div>
-      <PorFotos ramo={oque} />
-      <div className="pr-pe fixo"><button className={cls('btn primary verde grande', nFotos < MIN_FOTOS && 'desligado-leve')} onClick={() => void criar()}><Sparkles size={19} /> {nFotos < MIN_FOTOS ? `${MIN_FOTOS - nFotos === 1 ? 'Falta 1 foto' : `Faltam ${MIN_FOTOS - nFotos} fotos`}` : 'Criar meu site'}</button></div>
-    </div>
-  );
+  if (!spec) return <Comecar oque={oque} setOque={setOque} onCriar={(e) => void criar(e)} />;
   const ligada = !!v?.ligada, d = sit?.dominio, m = sit?.mes;
   return (
     <div className="page fe">
@@ -90,7 +78,8 @@ export function VitrinePage() {
       {ligada && m && <div className="st-numeros"><span><b>{m.visitas}</b><small>{m.visitas === 1 ? 'pessoa visitou' : 'pessoas visitaram'}</small></span><span><b>{m.toques}</b><small>{m.toques === 1 ? 'chamou no WhatsApp' : 'chamaram no WhatsApp'}</small></span><small className="mes">neste mês{api.exemplo() ? ' (exemplo)' : ''}</small></div>}
       <div className="fe-lista">
         <Linha emoji="🗣️" t="Pedir uma mudança" s="Fale ou escreva o que quer diferente" on={() => setAbre('mudar')} />
-        <Linha emoji="🎨" t="Visual e cores" s={`Agora: ${visualDe(spec.visual).nome}`} on={() => setAbre('visual')} />
+        <Linha emoji="🎨" t="Estilo e cores" s={`Agora: ${spec.tema ?? visualDe(spec.visual).nome}`} on={() => setAbre('visual')} />
+        <Linha emoji="🏷️" t="Logo" s={marca.logoKey ? 'Trocar a logo' : 'Falta colocar a sua logo'} on={() => setAbre('logo')} />
         <Linha emoji="📷" t="Fotos" s={noSite < MIN_FOTOS ? `Tem ${noSite}. O site precisa de ${MIN_FOTOS}` : `${noSite} no site. Trocar ou colocar mais`} on={() => setAbre('fotos')} />
         <Linha emoji="🏷️" t="Produtos e preços" s={produtos.length ? `${produtos.length} no site` : 'Coloque o primeiro'} on={() => setAbre('produtos')} />
         {sit?.revenda && <Linha emoji="🌐" t="Endereço próprio" s={falaDominio(d, sit.preco)} on={() => setAbre('endereco')} />}
@@ -102,6 +91,7 @@ export function VitrinePage() {
       {abre === 'ver' && <Inteiro spec={spec} onClose={() => setAbre('')} />}
       {abre === 'mudar' && <Mudar onClose={() => setAbre('')} />}
       {abre === 'visual' && <Visuais spec={spec} onClose={() => setAbre('')} />}
+      {abre === 'logo' && <Modal open onClose={() => setAbre('')} title="A logo da empresa" footer={<button className="btn primary verde grande" onClick={() => setAbre('')}>Pronto</button>}><LogoDaEmpresa nome={nome} ramo={company.segment || ''} nota="Ela aparece no site, nas artes da Jesse e nos e-mails." /></Modal>}
       {abre === 'fotos' && <Fotos spec={spec} onClose={() => setAbre('')} />}
       {abre === 'endereco' && sit && <EnderecoProprio sit={sit} nome={nome} noAr={ligada} onSit={setSit} onClose={() => setAbre('')} />}
       {abre === 'produtos' && <Modal open onClose={() => setAbre('')} title="Produtos e preços" footer={<button className="btn primary verde grande" onClick={() => setAbre('')}>Pronto</button>}>
@@ -113,6 +103,63 @@ export function VitrinePage() {
       {edita && <EditarProduto inicial={edita} onClose={() => setEdita(null)} />}
     </div>
   );
+}
+const PASSOS = ['Sua empresa', 'Sua logo', 'Fotos', 'Estilo'];
+/** quatro perguntas, uma por vez. Só a logo é obrigatória; foto que falta a Jesse escolhe */
+function Comecar({ oque, setOque, onCriar }: { oque: string; setOque: (x: string) => void; onCriar: (estilo: string) => void }) {
+  const company = useApp((s) => s.company), logo = useApp((s) => s.brand.logoKey), prod = useApp((s) => s.produtos), { setCompany } = useApp.getState(), nome = company.tradeName || company.name, temZap = company.phone.replace(/\D/g, '').length >= 10;
+  const [p, setP] = useState(nome && company.segment && temZap ? (logo ? 2 : 1) : 0), [estilo, setEstilo] = useState(''), [tema, setTema] = useState(''), nFotos = useMemo(() => fotosDisponiveis(dadosAgora()).length, [company, prod]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ir = (n: number) => { setP(n); window.scrollTo(0, 0); };
+  const seguir = () => {
+    if (p === 0) {
+      if (!nome.trim()) return toast.err('Escreva o nome da empresa.');
+      if (!oque.trim()) return toast.err('Escreva o que a empresa faz.');
+      if (!temZap) return toast.err('Escreva o seu WhatsApp com DDD. É para lá que o site leva as pessoas.');
+      if (company.segment !== oque.trim()) setCompany({ segment: oque.trim() });
+    }
+    if (p === 1 && !logo) return toast.err('Coloque a logo, ou toque em "Ainda não tenho logo".');
+    if (p === 3) return onCriar(estilo.trim() || tema);
+    ir(p + 1);
+  };
+  const pronto = [!!nome.trim() && !!oque.trim() && temZap, !!logo, true, !!(estilo.trim() || tema)][p];
+  return (
+    <div className="page fe">
+      <div className="st-passos" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={p + 1} aria-label={`Passo ${p + 1} de 4`}>{PASSOS.map((x, i) => <i key={x} className={cls(i <= p && 'sim')} />)}</div>
+      {p === 0 && <HeroiFerramenta id="vitrine" titulo="Um site com a cara da sua empresa" texto="Quatro perguntas rápidas e a página fica pronta." />}
+      {p > 0 && <div className="st-cabeca"><button type="button" className="btn soft" aria-label="Voltar" onClick={() => ir(p - 1)}><ArrowLeft size={20} /></button><h1>{['', 'Qual é a sua logo?', 'Tem fotos suas?', 'Que estilo você quer?'][p]}</h1></div>}
+      {p === 0 && <div className="fe-cartao">
+        <Field label="Nome da empresa"><input className="input grande" maxLength={60} value={nome} onChange={(e) => setCompany({ tradeName: e.target.value })} /></Field>
+        <Field label="O que vocês fazem?"><input className="input grande" maxLength={60} value={oque} onChange={(e) => setOque(e.target.value)} placeholder="Ex.: pizzaria, imobiliária, clínica" /></Field>
+        <Field label="Seu WhatsApp"><input className="input grande" type="tel" inputMode="tel" maxLength={20} value={company.phone} onChange={(e) => setCompany({ phone: e.target.value })} placeholder="DDD + número" /></Field>
+      </div>}
+      {p === 1 && <div className="fe-cartao"><LogoDaEmpresa nome={nome} ramo={oque} nota="Ela vai no alto do site. As cores dela também ajudam a escolher o visual." /></div>}
+      {p === 2 && <PorFotos ramo={oque} />}
+      {p === 3 && <Estilo ramo={oque} estilo={estilo} setEstilo={(x) => { setEstilo(x); if (x) setTema(''); }} tema={tema} setTema={(x) => { setTema(x); setEstilo(''); }} />}
+      <div className="pr-pe fixo"><button className={cls('btn primary verde grande', !pronto && p !== 3 && 'desligado-leve')} onClick={seguir}>{p === 3 ? <><Sparkles size={19} /> {pronto ? 'Criar meu site' : 'Escolher por mim'}</> : p === 2 && nFotos < MIN_FOTOS ? 'Seguir, a Jesse escolhe as fotos' : 'Seguir'}</button></div>
+    </div>
+  );
+}
+/** a pessoa fala do jeito dela, ou toca num estilo e vê a própria empresa nele */
+function Estilo({ ramo, estilo, setEstilo, tema, setTema }: { ramo: string; estilo: string; setEstilo: (x: string) => void; tema: string; setTema: (x: string) => void }) {
+  return <>
+    <div className="fe-cartao">
+      <div className="fe-fale" style={{ padding: 0 }}><MicButton size="sm" onResult={(r) => { if (r.transcript.trim()) setEstilo(r.transcript.trim()); }} label="Fale como imagina o site" /><b>Fale como você imagina</b></div>
+      <textarea className="textarea" rows={2} maxLength={300} value={estilo} onChange={(e) => setEstilo(e.target.value)} placeholder="Ex.: quero um site mais italiano, com cara de cantina" aria-label="Estilo do site" />
+    </div>
+    <GradeDeEstilos ramo={ramo} sim={(t) => t.nome === tema} on={(t) => setTema(t.nome === tema ? '' : t.nome)} />
+  </>;
+}
+function GradeDeEstilos({ ramo, spec, sim, on }: { ramo: string; spec?: SiteSpec; sim: (t: Tema) => boolean; on: (t: Tema) => void }) {
+  const [n, setN] = useState(4), company = useApp((s) => s.company), l = useMemo(() => [...new Set([...temasPara(ramo), ...TEMAS])].filter((t) => !t.comida || temasPara(ramo).includes(t) || /restaur|bar|comida|lanch|buffet|hotel|pousad|mercad/i.test(ramo)), [ramo]);
+  const base = useMemo(() => spec ?? siteNoEstilo(dadosAgora(), '').site, [spec, company.fotos]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>
+    <div className="st-visuais">{l.slice(0, n).map((t) => <button type="button" key={t.id} aria-pressed={sim(t)} className={cls(sim(t) && 'sim')} onClick={() => on(t)}><MiniEstilo base={base} t={t} /><b>{t.nome}</b><small>{t.jeito}</small></button>)}</div>
+    {n < l.length && <button type="button" className="btn soft grande" onClick={() => setN(n + 6)}>Ver mais estilos</button>}
+  </>;
+}
+function MiniEstilo({ base, t }: { base: SiteSpec; t: Tema }) {
+  const s = useMemo(() => vestir(base, t), [base, t]);
+  return <Mini spec={s} abertura altura={200} rotulo={`Estilo ${t.nome}`} />;
 }
 const Linha = ({ emoji, t, s, on }: { emoji: string; t: string; s: string; on: () => void }) => <button type="button" className="fe-linha" onClick={on}><span className="fe-mini" aria-hidden><Ic e={emoji} /></span><span className="grow"><b>{t}</b><small>{s}</small></span><ChevronRight size={18} /></button>;
 
@@ -131,11 +178,11 @@ function PorFotos({ ramo }: { ramo: string }) {
   const minhas = new Set(c.fotos ?? []), vazios = Math.max(0, MIN_FOTOS - todas.length), tirar = (k: string) => useApp.getState().setCompany({ fotos: (c.fotos ?? []).filter((x) => x !== k) });
   return (
     <div className="fe-cartao">
-      <div className="st-conta"><b>Fotos do site</b><small className={cls(vazios === 0 && 'ok')}>{vazios ? `${todas.length} de ${MIN_FOTOS}, obrigatórias` : `${todas.length}, já dá para criar`}</small></div>
+      <div className="st-conta"><b>Fotos do site</b><small className={cls(vazios === 0 && 'ok')}>{todas.length ? `${todas.length} ${todas.length === 1 ? 'escolhida' : 'escolhidas'}` : 'nenhuma ainda'}</small></div>
       <div className="st-fotos grande">{todas.slice(0, 9).map((k) => <span key={k} className="st-uma"><Foto k={k} alt="Foto do site" />{minhas.has(k) && <button type="button" aria-label="Tirar esta foto" onClick={() => tirar(k)}><X size={16} /></button>}</span>)}{Array.from({ length: vazios }, (_, i) => <button type="button" key={i} className="st-vaga" aria-label="Colocar uma foto" disabled={f.busy} onClick={f.abrir}><ImagePlus size={24} /></button>)}</div>
       {f.campo}<button type="button" className="btn soft grande" disabled={f.busy} onClick={f.abrir}>{f.busy ? <Espera id="fotos-site" segundos={2} texto="Guardando" curto /> : <><ImagePlus size={19} /> Colocar as minhas</>}</button>
       <button type="button" className="btn soft grande" disabled={f.busy} onClick={() => setAchar(true)}><Search size={18} /> Achar fotos para mim</button>
-      <small className="fe-nota">Uma do lugar, uma de quem faz e uma do trabalho pronto. Foto sua sempre convence mais.</small>
+      <small className="fe-nota">Foto sua convence mais: o lugar, quem faz e o trabalho pronto. Se não tiver, a Jesse escolhe as que combinam.</small>
       {achar && <AcharFotos ramo={ramo} faltam={vazios} onClose={() => setAchar(false)} onPronto={(k) => { porFotos(k); setAchar(false); }} />}
     </div>
   );
@@ -168,7 +215,7 @@ function AcharFotos({ ramo, faltam, onClose, onPronto }: { ramo?: string; faltam
   );
 }
 
-const IDEIAS = ['Mude o título para "…"', 'Quero as cores em azul', 'Suba os preços para o começo', 'Tire as dúvidas'];
+const IDEIAS = ['Quero mais italiano', 'Mude o título para "…"', 'Quero as cores em azul', 'Suba os preços para o começo', 'Tire as dúvidas'];
 function Mudar({ onClose }: { onClose: () => void }) {
   const [t, setT] = useState(''), [busy, setBusy] = useState(false);
   const pedir = async () => {
@@ -188,20 +235,17 @@ function Mudar({ onClose }: { onClose: () => void }) {
 
 const CORES = ['#1b5fb8', '#1c7a43', '#b3202c', '#d9560b', '#c32a6b', '#6b3fa0', '#0c6a70', '#6b3f22'];
 function Visuais({ spec, onClose }: { spec: SiteSpec; onClose: () => void }) {
-  const [s, setS] = useState(spec), v = visualDe(s.visual), mesma = (a: Cores, b: Cores) => a.marca === b.marca && a.papel === b.papel;
-  const op = [...v.paletas, ...CORES.map((c) => coresDe(c, v.paletas[0]))].filter((c, i, l) => l.findIndex((x) => x.marca === c.marca) === i);
+  const [s, setS] = useState(spec), v = visualDe(s.visual), ramo = useApp((x) => x.company.segment) || '', logo = useApp((x) => x.brand.corLogo), mesma = (a: Cores, b: Cores) => a.marca === b.marca && a.papel === b.papel, t = TEMAS.find((x) => x.nome === s.tema);
+  const op = [...(t?.cores ?? v.paletas), ...(logo ? [coresDe(logo, (t?.cores ?? v.paletas)[0])] : []), ...CORES.map((c) => coresDe(c, (t?.cores ?? v.paletas)[0]))].filter((c, i, l) => l.findIndex((x) => x.marca === c.marca) === i);
   return (
-    <Modal open onClose={onClose} title="Visual e cores" footer={<button className="btn primary verde grande" onClick={() => { if (s !== spec) guardarSite(s); onClose(); }}>{s === spec ? 'Manter assim' : 'Usar este'}</button>}>
+    <Modal open onClose={onClose} title="Estilo e cores" footer={<button className="btn primary verde grande" onClick={() => { if (s !== spec) guardarSite(s); onClose(); }}>{s === spec ? 'Manter assim' : 'Usar este'}</button>}>
       <div className="col" style={{ gap: 16 }}>
         <div className="st-cores" role="group" aria-label="Cores">{op.map((c) => <button type="button" key={c.marca + c.papel} aria-label={`Cor ${c.marca}`} aria-pressed={mesma(c, s.cores)} className={cls(mesma(c, s.cores) && 'sim')} style={{ background: `linear-gradient(135deg,${c.marca} 58%,${c.apoio} 58%)` }} onClick={() => setS({ ...s, cores: c })} />)}</div>
-        <div className="st-visuais">{VISUAIS.map((x) => { const eu = x.id === s.visual; return <button type="button" key={x.id} aria-pressed={eu} className={cls(eu && 'sim')} onClick={() => { if (!eu) setS({ ...s, visual: x.id, cores: x.id === spec.visual ? spec.cores : x.paletas[0] }); }}><MiniVisual spec={s} id={x.id} eu={eu} /><b>{x.nome}</b></button>; })}</div>
+        {s !== spec && <Mini spec={s} altura={300} rotulo="Como fica" />}
+        <GradeDeEstilos ramo={ramo} spec={spec} sim={(x) => x.nome === s.tema} on={(x) => setS(x.nome === spec.tema ? spec : vestir(spec, x))} />
       </div>
     </Modal>
   );
-}
-function MiniVisual({ spec, id, eu }: { spec: SiteSpec; id: SiteSpec['visual']; eu: boolean }) {
-  const [s] = useState<SiteSpec>(() => ({ ...spec, visual: id, cores: visualDe(id).paletas[0] }));
-  return <Mini spec={eu ? spec : s} abertura altura={190} rotulo={`Visual ${visualDe(id).nome}`} />;
 }
 
 function Fotos({ spec, onClose }: { spec: SiteSpec; onClose: () => void }) {

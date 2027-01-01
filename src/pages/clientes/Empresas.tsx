@@ -1,4 +1,5 @@
 // As empresas da revenda, para bater o olho: o que espera por você, a saúde do servidor e um cartão por empresa.
+import { usePedidosNovos } from '../../services/pedidos';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, CircleCheck, KeyRound, MessageCircle, Pencil, Power, Sparkles, Zap } from 'lucide-react';
 import { AGENTS, AGENT_ORDER, type AgentId } from '../../agents/registry';
@@ -38,11 +39,11 @@ export function pendencias(lista: ClienteResumo[]): Pendente[] {
 }
 
 export function EsperandoVoce({ lista, onAbrir }: { lista: ClienteResumo[]; onAbrir: (id: string, acao: Acao) => void }) {
-  const l = pendencias(lista);
-  if (!l.length) return <p className="pe-nada"><CircleCheck size={19} aria-hidden /> Nada esperando por você agora.</p>;
+  const l = pendencias(lista), videos = usePedidosNovos(true);
+  if (!l.length && !videos) return <p className="pe-nada"><CircleCheck size={19} aria-hidden /> Nada esperando por você agora.</p>;
   return (
-    <section aria-label="Esperando você"><h2 className="fe-titulo">Esperando você <span className="pe-conta">{l.length}</span></h2>
-      <div className="fe-lista">{l.map((p) => <button type="button" key={p.id} className="fe-linha" onClick={() => onAbrir(p.de, p.acao)}><span className={cls('fe-mini', p.urgente && 'pe-agora')} aria-hidden><Ic e={p.icone} /></span><span className="grow"><b>{p.titulo}</b><small>{p.texto}</small></span><ChevronRight size={18} /></button>)}</div>
+    <section aria-label="Esperando você"><h2 className="fe-titulo">Esperando você <span className="pe-conta">{l.length + (videos ? 1 : 0)}</span></h2>
+      <div className="fe-lista">{videos > 0 && <a className="fe-linha" href="#/pedidos"><span className="fe-mini pe-agora" aria-hidden><Ic e="🎥" /></span><span className="grow"><b>{videos === 1 ? 'Chegou 1 vídeo' : `Chegaram ${videos} vídeos`}</b><small>Veja, aprove ou peça uma mudança</small></span><ChevronRight size={18} /></a>}{l.map((p) => <button type="button" key={p.id} className="fe-linha" onClick={() => onAbrir(p.de, p.acao)}><span className={cls('fe-mini', p.urgente && 'pe-agora')} aria-hidden><Ic e={p.icone} /></span><span className="grow"><b>{p.titulo}</b><small>{p.texto}</small></span><ChevronRight size={18} /></button>)}</div>
     </section>
   );
 }

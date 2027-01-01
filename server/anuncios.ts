@@ -3,6 +3,7 @@
 //  - tudo nasce PAUSADO e só é ligado no fim, depois que a pessoa confirmou o total na tela;
 //  - se uma etapa falha, a campanha é apagada (nada fica pela metade).
 import { randomBytes } from 'node:crypto';
+import { openAsBlob } from 'node:fs';
 import { acharCidade, erroDaVerba, erroMeta, lerCidade, RAIO_PADRAO, tetoCentavos, type CidadeMeta } from '../src/lib/anuncios.ts';
 import type { Deps } from './app.ts';
 import { cofreDe } from './cofre.ts';
@@ -10,9 +11,9 @@ import { HttpError, readJson, send, type Router } from './http.ts';
 
 interface Conta { token: string; conta?: string; contaNome?: string; moeda?: string; pagina?: string; paginaNome?: string }
 export interface Linha { id: string; cliente: string; nome: string; campanha: string; total: number; dias: number; cidade: string; fim: string; estado: 'pausado' | 'ativo'; criado_em: string; gasto: number; conversas: number; lido: number }
-interface Pedido { cliente?: string; nome?: string; cidade?: string; uf?: string; raio?: number; porDia?: number; dias?: number; confirmo?: number; titulo?: string; texto?: string; mensagem?: string; imagens?: string[]; ligar?: boolean }
+interface Pedido { cliente?: string; nome?: string; cidade?: string; uf?: string; raio?: number; porDia?: number; dias?: number; confirmo?: number; titulo?: string; texto?: string; mensagem?: string; imagens?: string[]; ligar?: boolean; /** vídeo que o cliente mandou e a revenda aprovou */ video?: string }
 /** de onde vem a Página quando a revenda anuncia por um cliente */
-type PorCliente = (id: string) => { nome: string; pagina: string; ativo: boolean } | null;
+type PorCliente = (id: string) => { nome: string; pagina: string; ativo: boolean; /** o arquivo do vídeo aprovado */ video?: (id: string) => string } | null;
 
 export function registerAnuncios(router: Router, deps: Deps, porCliente?: PorCliente) {
   const { db, config, fetch, log } = deps;
@@ -32,6 +33,22 @@ export function registerAnuncios(router: Router, deps: Deps, porCliente?: PorCli
       throw new HttpError(502, erroMeta(d.error));
     }
     return d as T;
+  }
+  /** manda o vídeo para a conta de anúncios e espera a Meta preparar (o arquivo vai direto do disco, sem encher a memória) */
+  async function subirVideo(conta: string, token: string, arquivo: string, nome: string): Promise<string> {
+    const f = new FormData(); f.set('name', nome); f.set('source', await openAsBlob(arquivo, { type: 'video/mp4' }), 'video.mp4');
+    let id = '';
+    try {
+      const r = await fetch(`${base.replace('https://graph.facebook.com', 'https://graph-video.facebook.com')}/${conta}/advideos`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: f, signal: AbortSignal.timeout(300_000) }), d = await r.json().catch(() => ({})) as { id?: string; error?: Parameters<typeof erroMeta>[0] };
+      if (!r.ok || d.error || !/^\d+$/.test(String(d.id ?? ''))) { log('anuncios', `A Meta recusou o vídeo: ${d.error?.code ?? r.status}`); throw new HttpError(502, erroMeta(d.error)); }
+      id = String(d.id);
+    } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(502, 'A Meta não recebeu o vídeo agora. Tente de novo em instantes.'); }
+    for (let i = 0; i < 60; i++) {
+      const st = (await meta<{ status?: { video_status?: string } }>('GET', `/${id}?fields=status`, token)).status?.video_status;
+      if (st === 'ready') return id; if (st === 'error') throw new HttpError(400, 'A Meta não conseguiu abrir este vídeo. Mande em MP4.');
+      await new Promise((ok) => setTimeout(ok, process.env.NODE_ENV === 'test' ? 5 : 5000));
+    }
+    throw new HttpError(504, 'A Meta ainda está preparando o vídeo. Tente de novo em alguns minutos.');
   }
   const pronta = (): Conta & { conta: string } => { const c = cofre.ler(); if (!c?.token || !c.conta) throw new HttpError(503, 'Ligue a conta de anúncios primeiro.'); return c as Conta & { conta: string }; };
   const ver = (l: Linha) => ({ id: l.id, cliente: l.cliente, nome: l.nome, total: l.total / 100, dias: l.dias, cidade: l.cidade, fim: l.fim, estado: l.fim < new Date().toISOString() ? 'acabou' : l.estado, gasto: l.gasto, conversas: l.conversas });
@@ -103,6 +120,7 @@ export function registerAnuncios(router: Router, deps: Deps, porCliente?: PorCli
     const achadas = (await meta<{ data?: CidadeMeta[] }>('GET', `/search?type=adgeolocation&location_types=${encodeURIComponent('["city"]')}&country_code=BR&limit=50&q=${encodeURIComponent(cidade)}`, c.token)).data ?? [];
     const lugar = acharCidade(achadas, cidade, uf);
     if (!lugar) throw new HttpError(400, uf ? `A Meta não achou ${cidade}, ${uf}. Tente a cidade grande mais perto.` : `Escreva a cidade com o estado. Ex.: ${cidade}, SP.`);
+    const arquivo = b.video ? dono?.video?.(String(b.video)) : undefined; if (b.video && !arquivo) throw new HttpError(404, 'Não achei este vídeo.');
     const raio = Math.min(80, Math.max(17, Math.round(Number(b.raio) || RAIO_PADRAO)));
     const hashes: string[] = [];
     for (const i of imgs) {
@@ -112,6 +130,7 @@ export function registerAnuncios(router: Router, deps: Deps, porCliente?: PorCli
       hashes.push(h);
     }
     const rotulo = `CVS · ${nome} · ${new Date().toISOString().slice(0, 10)}`, fim = new Date(Date.now() + verba.dias * 864e5).toISOString();
+    const video = arquivo ? await subirVideo(c.conta, c.token, arquivo, rotulo) : '';
     const campanha = String((await meta<{ id?: string }>('POST', `/${c.conta}/campaigns`, c.token, { name: rotulo, objective: 'OUTCOME_ENGAGEMENT', special_ad_categories: [], is_adset_budget_sharing_enabled: false, status: 'PAUSED' })).id ?? '');
     if (!/^\d+$/.test(campanha)) throw new HttpError(502, 'A Meta não criou a campanha.');
     try {
@@ -122,11 +141,12 @@ export function registerAnuncios(router: Router, deps: Deps, porCliente?: PorCli
       })).id;
       const link = 'https://api.whatsapp.com/send', cta = { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } };
       const ola = String(b.mensagem || 'Oi! Vi o anúncio e quero saber mais.').slice(0, 200);
+      const bemVindo = { type: 'VISUAL_EDITOR', version: 2, landing_screen_type: 'welcome_message', media_type: 'text', text_format: { customer_action_type: 'autofill_message', message: { autofill_message: { content: ola }, text: `Olá! Como podemos ajudar?` } } };
       const peca = (await meta<{ id: string }>('POST', `/${c.conta}/adcreatives`, c.token, {
         name: rotulo,
-        object_story_spec: { page_id: pagina, link_data: {
+        object_story_spec: video ? { page_id: pagina, video_data: { video_id: video, image_hash: hashes[0], title: titulo, message: texto, call_to_action: { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP', link } }, page_welcome_message: bemVindo } } : { page_id: pagina, link_data: {
           message: texto, link, call_to_action: cta,
-          page_welcome_message: { type: 'VISUAL_EDITOR', version: 2, landing_screen_type: 'welcome_message', media_type: 'text', text_format: { customer_action_type: 'autofill_message', message: { autofill_message: { content: ola }, text: `Olá! Como podemos ajudar?` } } },
+          page_welcome_message: bemVindo,
           ...(hashes.length > 1 ? { child_attachments: hashes.map((h) => ({ link, image_hash: h, name: titulo, call_to_action: cta })), multi_share_optimized: false, multi_share_end_card: false } : { name: titulo, image_hash: hashes[0] }),
         } },
       })).id;

@@ -105,7 +105,7 @@ function lumArea(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
 }
 
 // ---------- foto ----------
-function cobrir(ctx: CanvasRenderingContext2D, img: ImageBitmap, x: number, y: number, w: number, h: number, foco: { x: number; y: number }): number {
+export function cobrir(ctx: CanvasRenderingContext2D, img: ImageBitmap, x: number, y: number, w: number, h: number, foco: { x: number; y: number }): number {
   const r = Math.max(w / img.width, h / img.height);
   const sw = w / r, sh = h / r;
   const sx = Math.max(0, Math.min(img.width - sw, foco.x * img.width - sw / 2));
@@ -114,7 +114,7 @@ function cobrir(ctx: CanvasRenderingContext2D, img: ImageBitmap, x: number, y: n
   return r; // > 1 = ampliou
 }
 
-async function carregarFontes(par: Par) {
+export async function carregarFontes(par: Par) {
   try {
     await Promise.all([
       document.fonts.load(`${par.italico ? 'italic ' : ''}${par.peso} 80px ${par.titulo}`, 'ÁÉçãõ'),

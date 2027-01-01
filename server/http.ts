@@ -1,8 +1,9 @@
 // HTTP mínimo e sem dependências: rotas, corpo, autenticação, CORS e arquivos do app.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
+import { cabecalhosDoApp, contador, ipDe, porSegredo } from './protecao.ts';
 
 export interface Ctx {
   req: IncomingMessage;
@@ -24,6 +25,9 @@ export class HttpError extends Error {
 
 interface Route { method: string; parts: string[]; handler: Handler; auth: boolean }
 
+/** endereço com % quebrado é pedido errado, não defeito do servidor */
+export const solto = (s: string) => { try { return decodeURIComponent(s); } catch { throw new HttpError(400, 'Endereço inválido.'); } };
+
 export class Router {
   private routes: Route[] = [];
   add(method: string, path: string, handler: Handler, opts: { auth?: boolean } = {}) {
@@ -37,7 +41,7 @@ export class Router {
       const params: Record<string, string> = {};
       let ok = true;
       for (let i = 0; i < segs.length; i++) {
-        if (r.parts[i].startsWith(':')) params[r.parts[i].slice(1)] = decodeURIComponent(segs[i]);
+        if (r.parts[i].startsWith(':')) params[r.parts[i].slice(1)] = solto(segs[i]);
         else if (r.parts[i] !== segs[i]) { ok = false; break; }
       }
       if (!ok) continue;
@@ -94,17 +98,12 @@ export function tokenFrom(req: IncomingMessage): string {
   return (Array.isArray(k) ? k[0] : k ?? '').trim();
 }
 
-/** Trava simples contra tentativa de adivinhar o token: 20 erros por IP a cada 10 minutos. */
-const failures = new Map<string, { n: number; until: number }>();
+/** Trava contra quem tenta adivinhar o segredo: 20 erros por endereço a cada 10 minutos (endereço verdadeiro, não o que a pessoa diz). */
 export function authOk(req: IncomingMessage, token: string | ((t: string) => boolean)): boolean {
-  const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
-  const now = Date.now();
-  const f = failures.get(ip);
-  if (f && f.until > now && f.n >= 20) return false;
-  const t = tokenFrom(req);
-  if (typeof token === 'function' ? token(t) : safeEqual(t, token)) return true;
-  const next = f && f.until > now ? { n: f.n + 1, until: f.until } : { n: 1, until: now + 10 * 60_000 };
-  failures.set(ip, next);
+  const t = tokenFrom(req), ip = ipDe(req);
+  if (porSegredo.passou(ip)) { contador.barradas++; return false; }
+  if (t.length <= 2000 && (typeof token === 'function' ? token(t) : safeEqual(t, token))) return true;
+  if (t) { porSegredo.somar(ip); contador.barradas++; } // sem senha nenhuma é só um app desconectado, não uma tentativa
   return false;
 }
 
@@ -125,14 +124,18 @@ const MIME: Record<string, string> = {
 };
 
 /** Serve o app (pasta dist). Tudo que não é arquivo cai no index.html (o app usa rotas com #). */
-export function serveStatic(root: string, pathname: string, res: ServerResponse): boolean {
+export function serveStatic(root: string, pathname: string, res: ServerResponse, req?: IncomingMessage): boolean {
   const base = resolve(root);
-  let file = normalize(join(base, decodeURIComponent(pathname)));
-  if (!file.startsWith(base)) return false;
+  const pedido = solto(pathname);
+  if (pedido.includes('\0')) throw new HttpError(400, 'Endereço inválido.');
+  let file = normalize(join(base, pedido));
+  if ((file !== base && !file.startsWith(base + sep)) || file.slice(base.length).split(sep).some((x) => x.startsWith('.') && x !== '.well-known')) return false;
   try {
     if (statSync(file).isDirectory()) file = join(file, 'index.html');
     statSync(file);
   } catch {
+    // arquivo de uma versão antiga do app: responder a página no lugar dele quebraria a tela
+    if (/^\/(assets|fontes|fotos-livres|icons|agents)\//.test(pedido) || /\.(js|css|map|json|env|php|sql|bak|zip|ya?ml)$/i.test(pedido)) return false;
     file = join(base, 'index.html');
     try { statSync(file); } catch { return false; }
   }
@@ -142,7 +145,8 @@ export function serveStatic(root: string, pathname: string, res: ServerResponse)
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
     'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
     'X-Content-Type-Options': 'nosniff',
+    ...(ext === '.html' && req ? cabecalhosDoApp(req) : {}),
   });
-  createReadStream(file).pipe(res);
+  const s = createReadStream(file); s.on('error', () => res.destroy()); res.on('close', () => s.destroy()); s.pipe(res);
   return true;
 }

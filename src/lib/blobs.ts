@@ -24,7 +24,8 @@ export async function flushBlobQueue() {
         const r = await fetch(`${conf.url}/api/blobs/${encodeURIComponent(key)}`, {
           method: 'PUT', headers: { Authorization: `Bearer ${conf.token}`, 'Content-Type': blob.type || 'application/octet-stream' }, body: blob,
         }).catch(() => null);
-        if (!r?.ok) break; // sem internet: tenta na próxima
+        if (!r || r.status >= 500 || r.status === 401 || r.status === 403 || r.status === 429) break; // sem internet: tenta na próxima
+        // arquivo recusado (grande demais, tipo errado): não pode travar a fila dos outros
       }
       writeQueue(readQueue().filter((k) => k !== key));
     }

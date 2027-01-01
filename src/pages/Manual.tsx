@@ -30,6 +30,7 @@ const COMO: Record<FerramentaId, string> = {
   avaliacoes: 'Cole o link do Google uma vez. Depois peça avaliações, mande o print para receber as respostas e imprima a plaquinha.',
   vitrine: 'Toque em Criar meu site e veja como ficou. Peça mudanças falando, coloque no ar e, se quiser, peça um endereço .com.br.',
   seguranca: 'Escreva o endereço de um site. O Sherlock mostra o que está errado, o risco e como arrumar, com a mensagem pronta para o técnico.',
+  videos: 'Diga o assunto, leia o roteiro na tela e mande o vídeo sem editar. Você recebe um aviso quando for aprovado.',
   resultado: 'Veja quem fechou, as visitas no site, o que você cortou e as horas que ganhou no mês.',
 };
 
