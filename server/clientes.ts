@@ -33,6 +33,8 @@ const ferramentasDe = (l: { ferramentas: string | null }) => { try { return lerF
 // senha fácil de ditar por telefone: sem letras/números que confundem (0/O, 1/l/I)
 const ALFA = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const novaSenha = () => Array.from({ length: 8 }, (_, i) => (i === 4 ? '-' : '') + ALFA[randomInt(ALFA.length)]).join('');
+/** o teclado troca o traço por "–", põe espaço ou maiúscula: as mesmas 8 letras continuam valendo */
+const senhaDigitada = (s: unknown) => { const t = String(s ?? '').normalize('NFKC').trim().toLowerCase(), l = t.replace(/[^a-z0-9]/g, ''); return l.length === 8 ? `${l.slice(0, 4)}-${l.slice(4)}` : t; };
 const hashSenha = (senha: string, sal = randomBytes(16).toString('hex')) => `${sal}:${scryptSync(senha, sal, 32).toString('hex')}`;
 export function senhaConfere(senha: string, guardado: string | null): boolean {
   if (!guardado) return false;
@@ -478,7 +480,8 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       if (tentativas.passou(quem) || tentativasGeral.passou(l.id)) { contador.barradas++; send(res, 429, { erro: true, mensagem: 'Muitas tentativas erradas. Espere 15 minutos e tente de novo.' }); return true; }
       let b: { usuario?: string; senha?: string } = {};
       try { b = await readJson(req, 4096); } catch { /* corpo inválido */ }
-      const ok = String(b.usuario ?? '').trim().toLowerCase() === (l.usuario ?? '\u0000') && senhaConfere(String(b.senha ?? '').trim().toLowerCase(), l.senha_hash);
+      const quemE = typeof b.usuario === 'string' ? b.usuario : '';
+      const ok = /[a-z0-9]/i.test(quemE) && !!l.usuario && usuarioDe(quemE) === usuarioDe(l.usuario) && senhaConfere(senhaDigitada(b.senha), l.senha_hash);
       if (!ok) {
         tentativas.somar(quem); contador.barradas++; if (tentativasGeral.somar(l.id) === 30) log('clientes', `${l.nome}: muitas senhas erradas em pouco tempo. O acesso foi protegido.`);
         send(res, 401, { erro: true, mensagem: 'Usuário ou senha incorretos. Confira o que você recebeu.' });

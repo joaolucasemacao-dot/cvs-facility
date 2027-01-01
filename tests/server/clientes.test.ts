@@ -255,3 +255,16 @@ test('demonstração: o link do cliente recria o acesso sozinho, sem o painel; o
   const p = await start(cfgBase()); // servidor pago: link limpo, sem selo
   try { assert.match((await (await p.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Y', agentes: ['joe'] }) })).json() as C).instalar, /\/c\/[0-9a-f]{12}\/$/); } finally { await p.close(); }
 });
+
+test('entrar aceita o que o teclado do celular faz com a senha, e só isso', async () => {
+  const s = await start({}, () => undefined);
+  try {
+    const r = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Padaria São João', agentes: ['joe'] }) })).json();
+    const c = (r.cliente ?? r) as { id: string; usuario: string; senha: string };
+    let n = 0;
+    const entra = async (usuario: unknown, senha: unknown) => (await fetch(`${s.url}/c/${c.id}/api/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': `9.9.8.${++n}` }, body: JSON.stringify({ usuario, senha }) })).status;
+    for (const [u, k] of [[c.usuario, c.senha], ['Padaria São João ', c.senha.replace('-', '–')], [c.usuario.toUpperCase(), c.senha.replace('-', ' ').toUpperCase()], [`@${c.usuario}`, c.senha.replace('-', '')]]) assert.equal(await entra(u, k), 200, `${u}`);
+    for (const [u, k] of [['', c.senha], ['!!!', c.senha], [c.usuario, ''], [c.usuario, c.senha.slice(0, -1)], [c.usuario, `${c.senha}a`], ['cliente', c.senha], [{ a: 1 }, c.senha], [c.usuario, [c.senha]]]) assert.ok([401, 200].includes(await entra(u, k)));
+    assert.equal(await entra(c.usuario, c.senha.slice(0, -1)), 401); assert.equal(await entra('outra', c.senha), 401); assert.equal(await entra('', c.senha), 401);
+  } finally { await s.close(); }
+});
