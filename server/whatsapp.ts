@@ -31,18 +31,20 @@ function anuncio(m: Record<string, unknown>): string {
   return `(o cliente chegou por um anúncio${t ? `: "${t}"` : ''}${b ? ` — ${b}` : ''}) `;
 }
 
+/** só os objetos de uma lista: um item torto no pacote não pode derrubar as mensagens boas que vieram junto */
+const itens = <T>(x: unknown): T[] => (Array.isArray(x) ? x.filter((y) => y && typeof y === 'object') as T[] : []);
+
 /** Extrai as mensagens do formato de webhook da Meta (ignora confirmações de entrega/leitura). */
 export function parseWebhook(body: unknown, phoneId = ''): Inbound[] {
   const out: Inbound[] = [];
-  const entries = (body as { entry?: unknown[] })?.entry ?? [];
-  for (const entry of entries as { changes?: { value?: Record<string, unknown> }[] }[]) {
-    for (const change of entry.changes ?? []) {
+  for (const entry of itens<{ changes?: unknown }>((body as { entry?: unknown })?.entry)) {
+    for (const change of itens<{ value?: Record<string, unknown> }>(entry.changes)) {
       const value = change.value ?? {};
       // a mesma conta pode ter outros números: o Joe só atende o número que foi conectado
       const para = String((value.metadata as { phone_number_id?: string } | undefined)?.phone_number_id ?? '');
       if (phoneId && para && para !== phoneId) continue;
-      const contacts = (value.contacts ?? []) as { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[];
-      for (const m of (value.messages ?? []) as Record<string, unknown>[]) {
+      const contacts = itens<{ wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }>(value.contacts);
+      for (const m of itens<Record<string, unknown>>(value.messages)) {
         if (m.group_id) continue; // grupo: o Joe só fala em conversa individual
         const from = String(m.from ?? ''), user = String(m.from_user_id ?? '');
         if (!from && !user) continue;
@@ -69,7 +71,7 @@ export function parseWebhook(body: unknown, phoneId = ''): Inbound[] {
           text = `(o cliente mandou ${type === 'document' ? 'um documento' : type === 'video' ? 'um vídeo' : 'uma figurinha'}${media.caption ? `: "${media.caption}"` : ''})`;
         } else if (type === 'location') text = '(o cliente mandou uma localização)';
         else if (type === 'contacts') {
-          const c = ((m.contacts ?? []) as { name?: { formatted_name?: string }; phones?: { phone?: string }[] }[])[0];
+          const c = itens<{ name?: { formatted_name?: string }; phones?: { phone?: string }[] }>(m.contacts)[0];
           text = `(o cliente mandou um contato${c?.name?.formatted_name ? `: ${c.name.formatted_name}` : ''}${c?.phones?.[0]?.phone ? ` ${c.phones[0].phone}` : ''})`;
         } else if (type === 'order') {
           const n = ((m.order as { product_items?: unknown[] })?.product_items ?? []).length;
@@ -293,10 +295,10 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
     const lista = parseWebhook(body, config.whatsapp.phoneId);
     if (lista.length) conexao.recebeu();
     for (const m of lista) seguro(() => ingest(m));
-    for (const e of ((body as { entry?: { changes?: { field?: string; value?: Record<string, unknown> }[] }[] })?.entry ?? [])) {
-      for (const c of e.changes ?? []) {
+    for (const e of itens<{ changes?: unknown }>((body as { entry?: unknown })?.entry)) {
+      for (const c of itens<{ field?: string; value?: Record<string, unknown> }>(e.changes)) {
         if (c.field === 'account_update' || c.field === 'phone_number_quality_update') seguro(() => conexao.avisoDaMeta(c.field!, c.value ?? {}));
-        for (const s of (c.value?.statuses ?? []) as Parameters<typeof conexao.statusDeEnvio>[0][]) seguro(() => naoEntregue(s));
+        for (const s of itens<Parameters<typeof conexao.statusDeEnvio>[0]>(c.value?.statuses)) seguro(() => naoEntregue(s));
       }
     }
   }

@@ -60,6 +60,13 @@ test('lê o formato de webhook da Meta e confere a assinatura', () => {
   assert.equal(samePhone('5521987654321', '5511987654321'), false, 'DDD diferente');
 });
 
+test('uma mensagem torta no pacote não derruba as boas que vieram junto', () => {
+  const boa = { id: 'w1', from: '5513999990000', type: 'text', text: { body: 'Oi' }, timestamp: '1767000000' };
+  const pacote = (messages: unknown, contacts: unknown = []) => ({ entry: [null, { changes: [null, { value: null }, { value: { messages, contacts } }] }] });
+  assert.equal(parseWebhook(pacote([null, 7, { type: 'text' }, { from: '55', type: 'contacts', contacts: 'x' }, boa], [null, 3])).filter((m) => m.text === 'Oi').length, 1);
+  for (const x of [null, undefined, 1, 'x', {}, { entry: 5 }, { entry: [{ changes: 'x' }] }, pacote(1), pacote({}), pacote([boa], 'x')]) assert.doesNotThrow(() => parseWebhook(x));
+});
+
 test('verificação do webhook pela Meta', async () => {
   const s = await start(cfg);
   try {
