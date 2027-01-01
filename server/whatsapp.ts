@@ -9,6 +9,7 @@ import type { Conversation } from '../src/store/types';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
 import { addActivity, findConversation, normPhone, samePhone, upsertConversation, view } from './docops.ts';
+import { mostrarFone } from '../src/lib/telefone.ts';
 import { HttpError, readJson, readRaw, safeEqual, send, type Router } from './http.ts';
 import type { Atendimento } from './atendimento.ts';
 import { canaisJoe } from './atendimento.ts';
@@ -46,9 +47,9 @@ export function parseWebhook(body: unknown, phoneId = ''): Inbound[] {
       const contacts = itens<{ wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }>(value.contacts);
       for (const m of itens<Record<string, unknown>>(value.messages)) {
         if (m.group_id) continue; // grupo: o Joe só fala em conversa individual
-        const from = String(m.from ?? ''), user = String(m.from_user_id ?? '');
-        if (!from && !user) continue;
-        const contato = contacts.find((c) => (from && c.wa_id === from) || (user && c.user_id === user));
+        const de = String(m.from ?? '').replace(/\D/g, ''), from = de && !de.startsWith('55') ? `+${de}` : de, user = String(m.from_user_id ?? '');
+        if (!from && !user) continue; // de fora do Brasil fica com o "+": assim a resposta volta para o país certo
+        const contato = contacts.find((c) => (de && c.wa_id === de) || (user && c.user_id === user));
         const name = contato?.profile?.name || (contato?.profile?.username ? `@${contato.profile.username}` : '');
         const type = String(m.type ?? '');
         const ts = Number(m.timestamp);
@@ -229,7 +230,7 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
       let conv: Conversation | undefined = v.conversations.find((c) => c.channel === 'whatsapp' && ((m.user && c.waUser === m.user) || samePhone(c.phone, m.from))) ?? trazerDeVolta(db, d, { phone: m.from, user: m.user });
       if (!conv) {
         conv = {
-          id: uid('cv_'), contactName: m.name || (m.from ? `+${m.from}` : 'Cliente do WhatsApp'), phone: m.from, messages: [], stage: 'novo', summary: '', interest: '',
+          id: uid('cv_'), contactName: m.name || (m.from ? mostrarFone(m.from) : 'Cliente do WhatsApp'), phone: m.from, messages: [], stage: 'novo', summary: '', interest: '',
           autopilot: true, unread: 0, updatedAt: m.at, needsHuman: false, channel: 'whatsapp',
         };
         addActivity(d, 'joe', `Novo contato no WhatsApp: ${conv.contactName}.`, '#/agente/joe');

@@ -1,3 +1,4 @@
+import { normPhone } from './telefone.ts';
 export const uid = (prefix = '') =>
   prefix + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 16) : Math.random().toString(36).slice(2, 18));
 
@@ -68,9 +69,7 @@ export function onlyDigits(s: string) {
 }
 
 export function waLink(phone: string, text: string) {
-  let d = onlyDigits(phone);
-  if (d.length === 10 || d.length === 11) d = '55' + d;
-  return `https://wa.me/${d}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${normPhone(phone)}?text=${encodeURIComponent(text)}`;
 }
 
 export function fileToBase64(file: Blob): Promise<string> {

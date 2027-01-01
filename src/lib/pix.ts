@@ -1,4 +1,5 @@
 // Pix copia e cola (BR Code estático do Banco Central) montado no próprio aparelho: sem banco, sem taxa, sem cadastro.
+import { normPhone } from './telefone.ts';
 import { isValidCNPJ, isValidCPF, limpaDocumento } from './validators.ts';
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -20,7 +21,7 @@ export function lerChavePix(cru: string): ChavePix | null {
   if (!/^[\d\s().+/-]+$/.test(t)) return null;
   const d = t.replace(/\D/g, '');
   if (d.length === 14 && isValidCNPJ(d)) return { tipo: 'CNPJ', chave: d };
-  const celular = d.length === 13 && d.startsWith('55') ? d.slice(2) : d;
+  const celular = normPhone(t).replace(/^55(?=\d{11}$)/, '');
   const pareceCelular = /^[1-9]{2}9\d{8}$/.test(celular);
   // 11 números servem para os dois: parêntese, +55 ou traço de telefone decidem; senão, CPF válido ganha
   if (d.length === 11 && isValidCPF(d) && !/[()+]/.test(t)) return { tipo: 'CPF', chave: d };

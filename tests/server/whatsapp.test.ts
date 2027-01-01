@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { digitando, json, start, until } from './helpers.ts';
 import { parseWebhook, verifySignature } from '../../server/whatsapp.ts';
 import { readState } from '../../server/state.ts';
-import { samePhone } from '../../server/docops.ts';
+import { normPhone, samePhone } from '../../server/docops.ts';
 
 process.env.TZ = 'America/Sao_Paulo';
 process.env.NODE_ENV = 'test';
@@ -233,4 +233,11 @@ test('se a inteligência falhar, o Joe tenta de novo e nunca deixa o cliente sem
     const d = readState(s.db).data as unknown as { conversations: { autopilot: boolean }[] };
     assert.equal(d.conversations[0].autopilot, true);
   } finally { await s.close(); }
+});
+
+test('cliente de outro país: o número guarda o "+" e a resposta volta para o mesmo lugar', () => {
+  const corpo = (de: string) => ({ entry: [{ changes: [{ value: { contacts: [{ wa_id: de, profile: { name: 'Ann' } }], messages: [{ from: de, id: 'w1', timestamp: '1798800000', type: 'text', text: { body: 'hi' } }] } }] }] });
+  for (const [de, guarda] of [['13055550123', '+13055550123'], ['4712345678', '+4712345678'], ['5513999998888', '5513999998888'], ['551399998888', '551399998888']]) {
+    const [m] = parseWebhook(corpo(de) as never); assert.equal(m.from, guarda); assert.equal(m.name, 'Ann'); assert.equal(normPhone(m.from), de, 'a resposta vai para o número certo');
+  }
 });

@@ -1,5 +1,6 @@
 // O site do cliente: o que ele tem (SiteSpec), como nasce sem IA (siteBasico), como muda por um pedido e como vira página (renderSite).
 // Puro: o servidor publica e o app mostra a mesma página. Nada aqui inventa preço, avaliação, prêmio, número ou anos de história.
+import { normPhone } from './telefone.ts';
 import { CSS_BASE, CSS_FICHAS, VISUAIS, visualDe, type Cores, type VisualId } from './siteVisuais.ts';
 import { acharTema, ENFEITES, faixaDe, letraDe, temasPara, type Tema } from './siteTemas.ts';
 import { fichaDe } from './siteFichas.ts';
@@ -157,7 +158,7 @@ export function horarioTexto(d: Pick<DadosSite, 'dias' | 'abre' | 'fecha'>): str
   const l = [...new Set(d.dias)].filter((x) => x >= 0 && x < 7).sort((a, b) => (a || 7) - (b || 7)), seguidos = l.every((x, i) => !i || (x || 7) === (l[i - 1] || 7) + 1);
   return `${l.length === 7 ? 'Todos os dias' : maiuscula(seguidos && l.length > 2 ? `${DIAS[l[0]]} a ${DIAS[l[l.length - 1]]}` : l.map((x) => DIAS[x]).join(', '))}, ${hora(d.abre)} às ${hora(d.fecha)}`;
 }
-export const zapDe = (tel: string) => { const n = tel.replace(/\D/g, ''); return n.length >= 10 && n.length <= 13 ? (n.length <= 11 ? `55${n}` : n) : ''; };
+export const zapDe = (tel: string) => { const n = normPhone(tel); return n.length >= 11 && n.length <= 15 ? n : ''; };
 const FONTES: Record<string, [string, string][]> = { cartaz: [['Anton', 'anton'], ['Hanken Grotesk', 'hanken']], feira: [['Gabarito', 'gabarito']], sereno: [['Schibsted Grotesk', 'schibsted']], atelie: [['Gloock', 'gloock'], ['Figtree', 'figtree']], oficina: [['Archivo', 'archivo']], gabinete: [['Literata', 'literata'], ['Hanken Grotesk', 'hanken']], festa: [['Baloo 2', 'baloo'], ['Figtree', 'figtree']], noite: [['Big Shoulders Display', 'bigshoulders'], ['Figtree', 'figtree']], cantina: [['Young Serif', 'youngserif'], ['Hanken Grotesk', 'hanken']], revista: [['Bodoni Moda', 'bodoni'], ['Hanken Grotesk', 'hanken']], morada: [['Marcellus', 'marcellus'], ['Hanken Grotesk', 'hanken']] };
 const UM_PESO = new Set(['Anton', 'Gloock', 'Young Serif', 'Marcellus', 'Shippori Mincho', 'Chango', 'Rye', 'Limelight', 'Shrikhand', 'Righteous', 'Alfa Slab One', 'Lilita One', 'Yeseva One']);
 const SVG_ZAP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15L2 22l5.2-1.3A10 10 0 1 0 12 2Zm0 18.1c-1.5 0-3-.4-4.2-1.2l-.3-.1-3 .7.8-2.9-.2-.3A8.1 8.1 0 1 1 12 20.1Zm4.5-6c-.3-.2-1.5-.8-1.7-.9-.2 0-.4-.1-.5.2l-.8.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3v-.5l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1 2.7.2.2 1.9 2.9 4.6 4 1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2l-.5-.3Z"/></svg>';

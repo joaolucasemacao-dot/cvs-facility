@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ContactRound, MessageCircle, Plus, Send, X } from 'lucide-react';
 import { aiReady, friendlyError } from '../lib/ai';
 import { foneOk, lerLista, preencherTexto, TEXTO_NOVO, type Pessoa } from '../lib/publico';
-import { normPhone, samePhone } from '../lib/telefone';
+import { mostrarFone, normPhone, samePhone } from '../lib/telefone';
 import { cls, waLink } from '../lib/util';
 import { atualizar, escreverParaCada, mandarUma, marcarMandada, type Carta, type Saida, type TipoEnvio } from '../services/envio';
 import { useApp } from '../store/store';
@@ -12,7 +12,7 @@ import { confirmDialog, Field, toast } from './ui';
 
 const LIMITE = 30;
 const faz = (d: number) => (d <= 0 ? 'falou hoje' : d === 1 ? 'falou ontem' : `há ${d} dias`);
-const fone = (p: string) => { const n = normPhone(p).slice(2); return n ? `(${n.slice(0, 2)}) ${n.slice(2, -4)}-${n.slice(-4)}` : ''; };
+const fone = mostrarFone;
 interface Contato { name?: string[]; tel?: string[] }
 
 export function Envio({ tipo, titulo, pessoas, texto: padrao, prontas, objetivo, link, onSaiu, onFim }: { tipo: TipoEnvio; titulo: string; pessoas: Pessoa[]; /** modelo com {nome}, {assunto} e {empresa} */ texto: string; /** mensagens que já vêm escritas (cobrança) */ prontas?: Carta[]; /** liga a escrita pessoa por pessoa */ objetivo?: string; link?: string; /** esta já saiu */ onSaiu?: (id: string) => void; onFim: () => void }) {

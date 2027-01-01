@@ -1,3 +1,4 @@
+import { mostrarFone, normPhone } from './telefone.ts';
 // Validadores de documentos brasileiros. Sem dependências — testados em tests/validators.test.ts.
 
 const digits = (s: string) => (s || '').replace(/\D/g, '');
@@ -63,17 +64,11 @@ export function isValidEmail(input: string): boolean {
 }
 
 export function isValidPhoneBR(input: string): boolean {
-  let d = digits(input);
-  if (d.startsWith('55') && (d.length === 12 || d.length === 13)) d = d.slice(2);
-  return (d.length === 10 || d.length === 11) && Number(d.slice(0, 2)) >= 11;
+  return /^55[1-9]{2}(9\d{8}|[2-9]\d{7})$/.test(normPhone(input));
 }
 
 export function formatPhoneBR(input: string): string {
-  let d = digits(input);
-  if (d.startsWith('55') && d.length > 11) d = d.slice(2);
-  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return input;
+  return mostrarFone(input);
 }
 
 /** Código IBGE de município: 7 dígitos com dígito verificador (módulo 10 com pesos 1 e 2) */

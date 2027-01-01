@@ -1,3 +1,4 @@
+import { normPhone } from '../src/lib/telefone.ts';
 import { toYMD } from '../src/lib/dates.ts';
 import { contador, criarLimite, ipDe } from './protecao.ts';
 import { creditosDoCliente, MARGEM_PADRAO } from '../src/lib/creditos.ts';
@@ -45,9 +46,8 @@ export type AppCliente = { videos: Videos; site: (req: IncomingMessage, res: Ser
 
 /** Celular do cliente no formato do wa.me (só números, com 55). Vazio = sem celular; null = número inválido. */
 export function telefoneBR(v: unknown): string | null {
-  let d = String(v ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  const d = normPhone(String(v ?? ''));
   if (!d) return '';
-  if (d.length === 10 || d.length === 11) d = `55${d}`;
   return /^\d{12,15}$/.test(d) ? d : null;
 }
 
