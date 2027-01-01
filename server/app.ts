@@ -1,5 +1,6 @@
 import { contador, ipDe, porPedido, protegerResposta } from './protecao.ts';
 import { notificar } from './push.ts';
+import { registerArquivo } from './arquivo.ts';
 import { registerPrivacidade } from './privacidade.ts';
 import { registerPush, resumoDoDia } from './push.ts';
 // Monta o servidor: rotas de cada parte + arquivos do app.
@@ -179,6 +180,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   router.add('POST', '/api/joe/mandar', async ({ req, res }) => send(res, 200, await rotinas.mandarAgora(await readJson(req))));
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
+  const arquivar = registerArquivo(router, deps);
   registerFotos(router, deps);
   const loja = registerLoja(router, deps), videos = registerVideos(router, deps);
   // tráfego pago: só no painel da revenda, com a Página de cada cliente
@@ -251,7 +253,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
     whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
     void prospeccao.tique(); void atendimento.pedirAvaliacoes(); void rotinas.tique();
-    notas.tique(); clientes?.tarefas();
+    arquivar(); notas.tique(); clientes?.tarefas();
   };
   return { handle, videos, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, rotinas, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string, rota = '#/creditos') => { void notificar(deps, t, c, rota); } };
 }

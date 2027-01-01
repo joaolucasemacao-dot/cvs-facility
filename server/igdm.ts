@@ -8,6 +8,7 @@ import { notificar } from './push.ts';
 //  - comentário: POST /{comment-id}/replies { message }
 //  - resposta privada: POST /me/messages { recipient: { comment_id }, message: { text } } (1 vez, até 7 dias)
 import { createHash, randomBytes } from 'node:crypto';
+import { trazerDeVolta } from './arquivo.ts';
 import type { ComentarioIG, Conversation } from '../src/store/types';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
@@ -189,7 +190,7 @@ export function registerInstagramDm(router: Router, deps: Deps, atendimento: Ate
     let reply = false;
     const st = mutateState(db, (d) => {
       const v = view(d);
-      let conv = v.conversations.find((c) => c.channel === 'instagram' && c.igsid === m.igsid);
+      let conv = v.conversations.find((c) => c.channel === 'instagram' && c.igsid === m.igsid) ?? trazerDeVolta(db, d, { user: m.igsid });
       if (!conv) {
         const nome = p?.nome || (p?.user ? `@${p.user}` : 'Cliente do Instagram');
         conv = {

@@ -4,6 +4,7 @@ import { chave } from '../lib/espaco';
 // Se dois aparelhos mudarem ao mesmo tempo, mescla pelos três lados (src/lib/merge.ts): nada se perde.
 import { create } from 'zustand';
 import { useApp } from '../store/store';
+import { abrirTexto, fecharTexto } from '../lib/aperto';
 import { mergeDocs } from '../lib/merge';
 import { meuPapel, cApi, connectorConf } from './connector';
 import { flushBlobQueue, localBlobKeys, queueBlobs } from '../lib/blobs';
@@ -17,8 +18,8 @@ export interface SyncStatus { state: 'desligado' | 'sincronizando' | 'ok' | 'off
 export const useSync = create<SyncStatus>(() => ({ state: 'desligado', lastAt: null, message: '' }));
 
 interface Meta { version: number; base: Rec | null; url: string }
-const readMeta = (): Meta => { try { return JSON.parse(localStorage.getItem(META_KEY) || '') as Meta; } catch { return { version: 0, base: null, url: '' }; } };
-const writeMeta = (m: Meta) => { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* sem espaço */ } };
+const readMeta = (): Meta => { try { return JSON.parse(abrirTexto(localStorage.getItem(META_KEY) || '')) as Meta; } catch { return { version: 0, base: null, url: '' }; } };
+const writeMeta = (m: Meta) => { try { localStorage.setItem(META_KEY, fecharTexto(JSON.stringify(m))); } catch { /* sem espaço: começa do zero na próxima vez, sem misturar com uma base velha */ localStorage.removeItem(META_KEY); } };
 
 /** Os dados da empresa que vão para o servidor. */
 export function extractDoc(): Rec {
@@ -40,6 +41,12 @@ function applyDoc(doc: Rec) {
      ...(remoteSettings.model ? { model: remoteSettings.model } : {}), ...(remoteSettings.effort ? { effort: remoteSettings.effort } : {}), ...(remoteSettings.modeloJoe !== undefined ? { modeloJoe: remoteSettings.modeloJoe } : {}) };
   applying = true;
   try { useApp.setState(patch as never); } finally { applying = false; }
+}
+
+/** comprime antes de enviar (poupa o plano de dados); navegador antigo manda como está */
+async function apertar(t: string): Promise<RequestInit> {
+  if (t.length < 20_000 || typeof CompressionStream === 'undefined') return { body: t };
+  try { const b = await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); return { body: b, headers: { 'Content-Encoding': 'gzip' } }; } catch { return { body: t }; }
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -68,9 +75,7 @@ async function cycle(): Promise<void> {
       if (meta.base && same(target, meta.base)) { dirty = false; break; } // nada a enviar
       // acesso só de consulta: recebe as novidades, mas nunca envia alterações
       if (meuPapel() === 'consulta') { dirty = false; break; }
-      const put = await cApi<{ version: number; conflict?: boolean; data?: Rec }>('/api/sync', {
-        method: 'PUT', body: JSON.stringify({ baseVersion: meta.version, data: target }),
-      });
+      const put = await cApi<{ version: number; conflict?: boolean; data?: Rec }>('/api/sync', { method: 'PUT', ...(await apertar(JSON.stringify({ baseVersion: meta.version, data: target }))) });
       if (put.conflict) continue; // outro aparelho gravou no meio: puxa e mescla de novo
       meta = { version: put.version, base: target, url: conf.url };
       writeMeta(meta);

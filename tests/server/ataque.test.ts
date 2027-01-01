@@ -62,3 +62,13 @@ test('limite e endereço de quem chama', () => {
   const q = (h: Record<string, string>, ip = '10.0.0.1') => ({ headers: h, socket: { remoteAddress: ip } }) as never;
   assert.equal(ipDe(q({ 'x-forwarded-for': '1.1.1.1, 200.9.9.9, 10.0.0.2' }), false), '200.9.9.9'); assert.equal(ipDe(q({ 'x-forwarded-for': '1.1.1.1' }, '187.1.1.1'), false), '187.1.1.1'); assert.equal(ipDe(q({ 'cf-connecting-ip': '5.5.5.5', 'x-forwarded-for': '1.1.1.1' }), true), '5.5.5.5'); assert.equal(ipDe(q({ 'cf-connecting-ip': '5.5.5.5' }, '187.1.1.1'), false), '187.1.1.1');
 });
+
+test('arquivo comprimido que "explode" ao abrir é recusado e o servidor continua de pé; o normal entra', async () => {
+  const { gzipSync } = await import('node:zlib'); const s = await start({});
+  try {
+    const H = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, put = (b: Uint8Array) => fetch(`${s.url}/api/sync`, { method: 'PUT', headers: H, body: b as never });
+    assert.equal((await put(gzipSync(Buffer.alloc(80 * 1048576, 32)))).status, 413); assert.equal((await put(new Uint8Array([1, 2, 3]))).status, 400);
+    assert.equal((await put(gzipSync(JSON.stringify({ baseVersion: 0, data: { company: { name: 'á'.repeat(9000) } } })))).status, 200);
+    const r = await fetch(`${s.url}/api/sync`, { headers: { Authorization: `Bearer ${TOKEN}` } }); assert.equal(r.headers.get('content-encoding'), 'gzip'); assert.equal(((await r.json()) as { data: { company: { name: string } } }).data.company.name.length, 9000);
+  } finally { await s.close(); }
+});

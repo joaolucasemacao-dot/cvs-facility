@@ -38,11 +38,13 @@ export function putState(db: DB, baseVersion: number, data: Doc): PutResult {
  * Síncrona: no Node nada roda no meio, então é atômica.
  */
 export function mutateState(db: DB, fn: (data: Doc) => boolean | void): Stored | null {
-  const cur = readState(db);
-  if (!cur.data) return null; // o app ainda não enviou os dados da empresa
-  const data = structuredClone(cur.data);
-  if (fn(data) === false) return cur;
-  const version = cur.version + 1;
-  const updatedAt = write(db, version, data);
-  return { version, data, updatedAt };
+  // tudo ou nada: se o servidor cair no meio, o documento e o que a função gravou em outras tabelas voltam juntos
+  db.exec('SAVEPOINT muda');
+  try {
+    const cur = readState(db); // leitura nova a cada chamada: pode alterar direto, sem copiar
+    if (!cur.data || fn(cur.data) === false) { db.exec('RELEASE muda'); return cur.data ? readState(db) : null; } // null: o app ainda não enviou os dados da empresa
+    const version = cur.version + 1, updatedAt = write(db, version, cur.data);
+    db.exec('RELEASE muda');
+    return { version, data: cur.data, updatedAt };
+  } catch (e) { db.exec('ROLLBACK TO muda'); db.exec('RELEASE muda'); throw e; }
 }

@@ -147,6 +147,8 @@ export interface Conversation {
   waUser?: string;
   /** o cliente pediu para não receber mais mensagens (o Joe não puxa mais conversa) */
   parouEm?: string;
+  /** quantas mensagens antigas desta conversa estão guardadas no servidor */
+  antigas?: number;
   /** quando o Joe retomou a conversa de quem parou de responder (uma vez por silêncio) */
   retomadaEm?: string;
   /** quantas vezes o Joe já voltou nesta conversa desde a última fala do cliente */

@@ -1,3 +1,4 @@
+import { ConversasGuardadas, MensagensAntigas } from '../../components/Antigas';
 import { AoVoltar } from '../../components/voltar';
 import { Espera } from '../../components/Espera';
 import { n, gen } from '../../lib/nomes';
@@ -125,6 +126,7 @@ function ChatView({ conv, onBack }: { conv: Conversation; onBack: () => void }) 
       {events.length > 0 && <div className="banner good" style={{ borderRadius: 0 }}><CalendarCheck size={16} />{temNoPlano('op') ? n(' Na agenda da Lex: ') : ' Marcado: '}{events.map((e) => `${e.start.slice(8, 10)}/${e.start.slice(5, 7)} às ${e.start.slice(11, 16)}`).join(', ')}</div>}
       {!aiOn && conv.channel === 'simulacao' && <details className="sem-ia"><summary><b>Modo básico</b> · só responde com a ficha</summary><p>A inteligência ainda não foi ligada neste sistema. {planoCliente() ? 'Fale com quem te vendeu o app para ligar.' : <a href="#/integracoes" onClick={(e) => { e.preventDefault(); irParaConexao('claude'); }}>Ligar agora</a>}</p></details>}
       <div className="chat" style={{ borderRadius: 0 }}>
+        <MensagensAntigas id={conv.id} nome={conv.contactName} quantas={conv.antigas} />
         {!conv.messages.length && <div className="bubble sys">{conv.channel === 'simulacao' ? n('Escreva como se fosse o cliente para ver o Joe atendendo.') : 'Aguardando mensagens.'}</div>}
         {conv.messages.map((m) => (
           <div key={m.id} className={cls('bubble', m.from === 'cliente' ? 'in' : m.from === 'agente' ? 'out' : m.from === 'humano' ? 'owner' : 'sys')}>
@@ -241,6 +243,7 @@ export function JoePage() {
                   ))}
                 </div>
               )}
+              <ConversasGuardadas />
             </div>
             {open && <div style={{ gridColumn: 'auto' }} className="joe-chat"><ChatView key={open.id} conv={open} onBack={() => setOpenId(null)} /></div>}
           </div>

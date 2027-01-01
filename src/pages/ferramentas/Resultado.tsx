@@ -14,9 +14,9 @@ import { site, type SituacaoSite } from '../../services/site';
 import { useApp } from '../../store/store';
 
 export function useResultado() {
-  const conversations = useApp((s) => s.conversations), posts = useApp((s) => s.posts), invoices = useApp((s) => s.invoices), economias = useApp((s) => s.economias);
+  const conversations = useApp((s) => s.conversations), posts = useApp((s) => s.posts), invoices = useApp((s) => s.invoices), economias = useApp((s) => s.economias), guardado = useApp((s) => s.joeGuardado);
   const mes = toYMD(new Date()).slice(0, 7);
-  return { mes, economias, agora: doMes({ conversations }, mes), antes: doMes({ conversations }, mesAnterior(mes)), ...economizado(economias), calc: (emails = 0) => tempoPoupado({ conversations, posts, invoices, emails }, mes) };
+  return { mes, economias, agora: doMes({ conversations, guardado }, mes), antes: doMes({ conversations, guardado }, mesAnterior(mes)), ...economizado(economias), calc: (emails = 0) => tempoPoupado({ conversations, posts, invoices, emails, guardado }, mes) };
 }
 
 export function ResultadoPage() {
@@ -30,7 +30,7 @@ export function ResultadoPage() {
   }, [mes, temSite]);
   const t = calc(pro.escritos), de = MONTHS[Number(mesAnterior(mes).slice(5)) - 1], joe = temNoPlano('joe');
   const linhas = [
-    joe && { e: '🤝', n: agora.fechados, t: agora.fechados === 1 ? 'pessoa fechou com você' : 'pessoas fecharam com você', c: comparar(agora.fechados, antes.fechados, de), href: '#/atendimentos' },
+    joe && { e: '🤝', n: agora.fechados, t: agora.fechados === 1 ? 'pessoa fechou com você' : 'pessoas fecharam com você', c: comparar(agora.fechados, antes.fechados, de), href: '#/agente/joe' },
     joe && { e: '💬', n: agora.pessoas, t: `${agora.pessoas === 1 ? 'pessoa atendida' : 'pessoas atendidas'} pelo ${AGENTS.joe.name}`, c: comparar(agora.pessoas, antes.pessoas, de) },
     temFerramenta('prospeccao') && { e: '✉️', n: pro.enviados, t: pro.enviados === 1 ? 'empresa recebeu a sua mensagem' : 'empresas receberam a sua mensagem', c: '', href: '#/prospeccao' },
     vit && { e: '🌐', n: vit.mes.visitas, t: vit.mes.visitas === 1 ? 'visita no seu site' : 'visitas no seu site', c: comparar(vit.mes.visitas, vit.antes.visitas, de), href: '#/vitrine' },

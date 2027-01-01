@@ -165,6 +165,8 @@ export interface AppState {
   comentarios: ComentarioIG[];
   canaisJoe: CanaisJoe;
   rotinaJoe: RotinaJoe;
+  /** contas dos meses das conversas que já foram para o arquivo do servidor */
+  joeGuardado?: import('../lib/resultado').Guardado;
   esperaAgenda: EsperaAgenda[];
   avisosJoe: AvisoJoe[];
   /** nomes que o dono deu para os agentes */

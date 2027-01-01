@@ -51,5 +51,8 @@ export class Seguro extends Component<{ children: ReactNode; onde: string; tudo?
 export function SemInternet() {
   const [fora, setFora] = useState(semNet);
   useEffect(() => { const v = () => setFora(semNet()); addEventListener('online', v); addEventListener('offline', v); return () => { removeEventListener('online', v); removeEventListener('offline', v); }; }, []);
+  const [cheio, setCheio] = useState(false);
+  useEffect(() => { const v = () => setCheio(true); addEventListener('cvs-sem-espaco', v); return () => removeEventListener('cvs-sem-espaco', v); }, []);
+  if (cheio) return <div className="rd-faixa" role="alert">O celular está sem espaço. Apague fotos ou vídeos para o aplicativo continuar guardando.</div>;
   return fora ? <div className="rd-faixa" role="status"><WifiOff size={15} /> Sem internet. O que você fizer fica guardado aqui.</div> : null;
 }

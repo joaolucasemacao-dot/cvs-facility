@@ -1,4 +1,5 @@
 // HTTP mínimo e sem dependências: rotas, corpo, autenticação, CORS e arquivos do app.
+import { gunzipSync, gzipSync } from 'node:zlib';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -54,13 +55,16 @@ export class Router {
 
 export function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
   if (res.headersSent) return;
-  const isText = typeof body === 'string';
+  const isText = typeof body === 'string', txt = isText ? body : JSON.stringify(body);
+  // resposta grande vai comprimida: no 4G, os dados da empresa chegam até dez vezes menores
+  const zip = txt !== undefined && txt.length > 4000 && /\bgzip\b/.test(String(res.req?.headers['accept-encoding'] ?? ''));
   res.writeHead(status, {
     'Content-Type': isText ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
     ...headers,
   });
-  res.end(isText ? body : JSON.stringify(body));
+  res.end(zip ? gzipSync(txt, { level: 4 }) : txt);
 }
 
 export async function readRaw(req: IncomingMessage, limit: number): Promise<Buffer> {
@@ -71,7 +75,10 @@ export async function readRaw(req: IncomingMessage, limit: number): Promise<Buff
     if (size > limit) throw new HttpError(413, `Arquivo grande demais (máximo ${Math.round(limit / 1024 / 1024)} MB).`);
     chunks.push(chunk as Buffer);
   }
-  return Buffer.concat(chunks);
+  const cru = Buffer.concat(chunks);
+  if (req.headers['content-encoding'] !== 'gzip') return cru;
+  // o limite vale para o tamanho aberto: um arquivo pequeno que "explode" ao abrir não derruba o servidor
+  try { return gunzipSync(cru, { maxOutputLength: limit }); } catch (e) { throw (e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? new HttpError(413, 'Arquivo grande demais.') : new HttpError(400, 'Não consegui abrir o que foi enviado.'); }
 }
 
 export async function readJson<T = Record<string, unknown>>(req: IncomingMessage, limit = 8 * 1024 * 1024): Promise<T> {

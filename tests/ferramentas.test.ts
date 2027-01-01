@@ -52,7 +52,7 @@ test('Resultado: só conta o que foi confirmado; mensal soma por mês', () => {
   const conv = (channel: string) => ({ channel, messages: [{ from: 'agente', at: '2026-12-02T10:00:00' }, { from: 'cliente', at: '2026-12-02T10:00:00' }, { from: 'agente', at: '2026-11-02T10:00:00' }] });
   const t = tempoPoupado({ conversations: [conv('whatsapp'), conv('simulacao')] as never, posts: [{ createdAt: '2026-12-03T10:00:00' }] as never, invoices: [] }, '2026-12');
   assert.equal(t.minutos, 32); assert.equal(t.itens.length, 2);
-  assert.equal(falaTempo(32), '32 min'); assert.equal(falaTempo(150), '2 h 30'); assert.equal(falaTempo(1200), '20 h');
+  assert.equal(falaTempo(32), '32 min'); assert.equal(falaTempo(150), '2 h 30 min'); assert.equal(falaTempo(1200), '20 h');
 });
 
 test('Avaliações: link só do Google, pedido sem prêmio e resposta educada', () => {
@@ -87,7 +87,7 @@ test('Gastos: o que foi cortado e cobrou de novo volta primeiro; pedido pronto; 
 test('Resultado do mês e avaliações repetidas', () => {
   const c = (stage: string, at: string, channel = 'whatsapp') => ({ channel, stage, updatedAt: at, messages: [{ from: 'cliente', at }, { from: 'agente', at }] });
   assert.deepEqual(doMes({ conversations: [c('fechado', '2026-12-02T10:00:00'), c('novo', '2026-12-03T10:00:00'), c('fechado', '2026-11-02T10:00:00'), c('fechado', '2026-12-02T10:00:00', 'simulacao')] as never }, '2026-12'), { pessoas: 2, fechados: 1, respostas: 2 });
-  assert.equal(mesAnterior('2026-01'), '2025-12'); assert.equal(comparar(5, 3, 'novembro'), '2 a mais que em novembro'); assert.equal(comparar(5, 0, 'novembro'), '');
+  assert.equal(mesAnterior('2026-01'), '2025-12'); assert.equal(comparar(5, 3, 'novembro'), 'já passou de novembro, que teve 3'); assert.equal(comparar(1, 103, 'dezembro'), 'em dezembro foram 103'); assert.equal(comparar(5, 0, 'novembro'), '');
   assert.equal(chaveAvaliacao({ nome: 'Ana', texto: 'Ótimo!' }), chaveAvaliacao({ nome: 'ana', texto: 'otimo' }));
   assert.equal(lerLinkGoogle('Clínica Sorriso https://maps.app.goo.gl/abc'), 'https://maps.app.goo.gl/abc');
 });

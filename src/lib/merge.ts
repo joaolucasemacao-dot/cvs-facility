@@ -16,7 +16,9 @@ function resolveItem(key: string, l: Item, r: Item, b: Item | undefined): Item {
   // conversas: junta as mensagens (nenhuma mensagem de cliente pode sumir)
   if (Array.isArray(l.messages) && Array.isArray(r.messages)) {
     const byId = new Map<string, Rec>();
-    for (const m of [...(r.messages as Rec[]), ...(l.messages as Rec[])]) if (isRec(m) && typeof m.id === 'string') byId.set(m.id, m);
+    // com base em comum, o que o servidor guardou no arquivo (e ninguém mexeu) não volta; sem base, junta tudo
+    const juntas = b && Array.isArray(b.messages) ? mergeList('messages', l.messages, r.messages, b.messages) as Rec[] : [...(r.messages as Rec[]), ...(l.messages as Rec[])];
+    for (const m of juntas) if (isRec(m) && typeof m.id === 'string') byId.set(m.id, m);
     const messages = [...byId.values()].sort((x, y) => String(x.at ?? '').localeCompare(String(y.at ?? '')));
     const merged = b ? (mergeValue(key, l, r, b) as Item) : { ...r, ...l };
     const newer = String(l.updatedAt ?? '') >= String(r.updatedAt ?? '') ? l : r;

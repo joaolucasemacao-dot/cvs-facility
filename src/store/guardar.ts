@@ -2,7 +2,10 @@
 // Antes, cada letra digitada regravava tudo, e com muitas conversas o celular engasgava.
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
 
+import { abrirTexto, fecharTexto } from '../lib/aperto';
+
 const ESPERA = 500;
+let cheio = false;
 let pendente: { nome: string; valor: StorageValue<unknown> } | null = null;
 let relogio: ReturnType<typeof setTimeout> | undefined;
 
@@ -12,7 +15,7 @@ export function guardarAgora() {
   const p = pendente;
   pendente = null;
   if (!p) return;
-  try { localStorage.setItem(p.nome, JSON.stringify(p.valor)); } catch (e) { console.warn('Sem espaço para guardar neste aparelho.', e); }
+  try { localStorage.setItem(p.nome, fecharTexto(JSON.stringify(p.valor))); cheio = false; } catch (e) { console.warn('Sem espaço para guardar neste aparelho.', e); if (!cheio) { cheio = true; window.dispatchEvent(new Event('cvs-sem-espaco')); } }
 }
 
 export function guardarSemTravar<S>(): PersistStorage<S> {
@@ -21,7 +24,7 @@ export function guardarSemTravar<S>(): PersistStorage<S> {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarAgora(); });
   }
   return {
-    getItem: (nome) => { guardarAgora(); const t = localStorage.getItem(nome); return t ? JSON.parse(t) as StorageValue<S> : null; },
+    getItem: (nome) => { guardarAgora(); const t = localStorage.getItem(nome); return t ? JSON.parse(abrirTexto(t)) as StorageValue<S> : null; },
     setItem: (nome, valor) => {
       pendente = { nome, valor };
       clearTimeout(relogio);
