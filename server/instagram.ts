@@ -96,6 +96,7 @@ export function registerInstagram(router: Router, deps: Deps) {
       : { image_url: imageUrl, caption: row.caption });
     const creationId = String(created.id ?? '');
     if (!creationId) throw new Error('O Instagram não devolveu o identificador do post.');
+    db.prepare('UPDATE ig_posts SET container = ? WHERE id = ?').run(creationId, row.id); // se o servidor cair agora, dá para saber depois se saiu
     for (let i = 0; i < 20; i++) {
       const st = await graph(`/${creationId}?fields=status_code,status&access_token=${encodeURIComponent(config.instagram.token)}`);
       if (st.status_code === 'FINISHED') break;
@@ -106,11 +107,32 @@ export function registerInstagram(router: Router, deps: Deps) {
     return String(pub.id ?? '');
   }
 
-  let busy = false;
+  function saiu(row: Row, igId: string) {
+    db.prepare("UPDATE ig_posts SET status = 'publicado', ig_media_id = ?, error = NULL, updated_at = ? WHERE id = ?").run(igId, iso(), row.id);
+    mutateState(db, (d) => {
+      d.posts = ((d.posts ?? []) as Post[]).map((p) => (p.id === row.post_id ? { ...p, status: 'publicado' as const } : p));
+      addActivity(d, 'mac', `Jesse publicou ${row.kind === 'story' ? 'um story' : 'um post'} no Instagram.`, '#/agente/mac');
+    });
+    log('instagram', `Publicado ${row.kind} ${row.post_id} (${igId}).`);
+  }
+  /** O servidor caiu no meio de publicar: pergunta ao Instagram se saiu. Saiu: anota. Não saiu: publica agora. Nunca sai duas vezes. */
+  async function retomarPresos() {
+    for (const row of db.prepare("SELECT * FROM ig_posts WHERE status = 'publicando'").all() as unknown as (Row & { container: string | null })[]) {
+      if (row.container) {
+        const st = await graph(`/${row.container}?fields=status_code&access_token=${encodeURIComponent(config.instagram.token)}`).catch((e: Error) => ({ status_code: /conex|fetch|network|tempo/i.test(e.message) ? 'SEM_REDE' : 'SUMIU' }));
+        if (st.status_code === 'SEM_REDE') return false;
+        if (st.status_code === 'PUBLISHED') { saiu(row, row.container); continue; }
+      }
+      db.prepare("UPDATE ig_posts SET status = 'agendado', updated_at = ? WHERE id = ? AND status = 'publicando'").run(iso(), row.id);
+    }
+    return true;
+  }
+  let busy = false, conferi = false;
   async function tick() {
     if (busy || !config.instagram.token || !config.instagram.userId || !config.publicUrl) return;
     busy = true;
     try {
+      if (!conferi) conferi = await retomarPresos();
       const due = db.prepare("SELECT * FROM ig_posts WHERE status = 'agendado' AND publish_at <= ? ORDER BY publish_at LIMIT 5").all(new Date().toISOString()) as unknown as Row[];
       for (const row of due) {
         // trava a linha: se outro processo pegou, pula
@@ -118,12 +140,7 @@ export function registerInstagram(router: Router, deps: Deps) {
         if (Number(lock.changes) === 0) continue;
         try {
           const igId = await publish(row);
-          db.prepare("UPDATE ig_posts SET status = 'publicado', ig_media_id = ?, error = NULL, updated_at = ? WHERE id = ?").run(igId, iso(), row.id);
-          mutateState(db, (d) => {
-            d.posts = ((d.posts ?? []) as Post[]).map((p) => (p.id === row.post_id ? { ...p, status: 'publicado' as const } : p));
-            addActivity(d, 'mac', `Jesse publicou ${row.kind === 'story' ? 'um story' : 'um post'} no Instagram.`, '#/agente/mac');
-          });
-          log('instagram', `Publicado ${row.kind} ${row.post_id} (${igId}).`);
+          saiu(row, igId);
         } catch (e) {
           const attempts = row.attempts + 1;
           const msg = (e as Error).message;

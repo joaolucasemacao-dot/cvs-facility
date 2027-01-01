@@ -81,6 +81,7 @@ function tabelas(db: DB) {
     );
     CREATE TABLE IF NOT EXISTS espaco (id INTEGER PRIMARY KEY CHECK (id = 1), epoca TEXT NOT NULL);
   `);
+  if (!(db.prepare('PRAGMA table_info(ig_posts)').all() as { name: string }[]).some((c) => c.name === 'container')) db.exec('ALTER TABLE ig_posts ADD COLUMN container TEXT');
   db.prepare('INSERT OR IGNORE INTO espaco (id, epoca) VALUES (1, ?)').run(randomUUID());
 }
 /** muda quando o arquivo nasce ou volta de uma cópia: avisa os celulares para somar, nunca apagar */

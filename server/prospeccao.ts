@@ -441,18 +441,22 @@ export function registerProspeccao(router: Router, deps: Deps) {
         if (!c) { terminar(b); continue; }
         if (!g) { passo(b, { etapa: 'escritos', recado: 'Conecte o Gmail para continuar.' }); continue; }
         if (enviadosHoje() >= POR_DIA) { const d = new Date(agora); d.setHours(24, 5 + 60 * 8, 0, 0); passo(b, { proximoEm: d.getTime(), recado: `Já foram ${POR_DIA} hoje. Continuo amanhã de manhã, para o Gmail não bloquear você.` }); continue; }
+        // o servidor caiu bem na hora deste: pode ter saído. Melhor não mandar duas vezes para a mesma pessoa
+        if (c.saindo) { delete c.saindo; c.estado = 'enviado'; c.enviadoEm = new Date().toISOString(); salvar(b); continue; }
         if (pediuSair(c.email)) { c.estado = 'falhou'; c.marcado = false; c.erro = 'pediu para não receber'; salvar(b); continue; }
         const q = quem(), bn = banner();
         try {
           const carta = { from: { name: q.empresa, address: g.email }, to: c.email, subject: c.assunto, text: c.texto + rodape(q), html: emailHtml(c.texto, q, bn ? { img: 'cid:banner', onde: bn.onde } : undefined), attachments: bn ? [{ filename: `banner.${bn.imagem.startsWith('data:image/png') ? 'png' : 'jpg'}`, path: bn.imagem, cid: 'banner', contentDisposition: 'inline' as const }] : [], headers: { 'List-Unsubscribe': `<mailto:${g.email}?subject=sair>` } };
+          c.saindo = true; salvar(b);
           if (g.refresh) {
             const pronta = await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' }).sendMail(carta);
             await enviarPeloGoogle(config, { email: g.email, refresh: g.refresh }, pronta.message as Buffer, fetch);
           } else { const t = transporte({ email: g.email, senha: g.senha ?? '' }); try { await t.sendMail(carta); } finally { t.close(); } }
-          c.estado = 'enviado'; c.enviadoEm = new Date().toISOString();
+          delete c.saindo; c.estado = 'enviado'; c.enviadoEm = new Date().toISOString();
           db.prepare('INSERT INTO prospec_email (email, dia) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET dia = excluded.dia').run(c.email, hoje());
           b.recado = '';
         } catch (e) {
+          delete c.saindo;
           if (e instanceof ErroGoogle && e.tentarDepois) { passo(b, { proximoEm: agora + 90_000, recado: `${e.message} Já tento de novo.` }); continue; }
           if (e instanceof ErroGoogle && e.desligar) db.prepare("DELETE FROM kv WHERE chave = 'gmail'").run();
           const p = e instanceof ErroGoogle ? { texto: e.message, parar: e.parar } : problema(e);

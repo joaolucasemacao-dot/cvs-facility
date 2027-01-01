@@ -286,6 +286,13 @@ test('Entrar com o Google: aprova todas, liga a conta e as mensagens saem sozinh
     // depois de terminar, ainda dá para aprovar a que sobrou
     await post(`/api/prospeccao/${id}/contato/${fora.id}`, { marcado: true }, 'PUT');
     assert.equal((await post(`/api/prospeccao/${id}/enviar`)).status, 200); await until(() => cartas.length === 4);
+    // o servidor caiu bem na hora de mandar: pode ter saído, então não manda de novo
+    await until(async () => (await ver(id)).etapa === 'feito');
+    const caiu = { ...(await ver(id)), etapa: 'enviando', proximoEm: 0 } as Busca & { contatos: { id: string; estado: string; saindo?: boolean }[] };
+    caiu.contatos = caiu.contatos.map((c) => (c.id === fora.id ? { ...c, estado: 'fila', saindo: true } : c)) as typeof caiu.contatos;
+    s.db.prepare('UPDATE prospeccao SET dados = ? WHERE id = ?').run(JSON.stringify(caiu), id);
+    await tique(agora += 200_000); await tique(agora += 200_000);
+    assert.equal(cartas.length, 4, 'a mesma pessoa não recebe duas vezes'); assert.equal((await ver(id)).etapa, 'feito');
     await post('/api/prospeccao/gmail', {}, 'DELETE');
     assert.equal((await (await s.api('/api/prospeccao')).json()).gmail, null);
   } finally { rede.lidos.clear(); await s.close(); }

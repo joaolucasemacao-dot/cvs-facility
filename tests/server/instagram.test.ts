@@ -75,3 +75,24 @@ test('falha do Instagram: tenta de novo e, na 3ª, avisa o dono', async () => {
     assert.match(d.activity[0].text, /não conseguiu publicar/);
   } finally { await s.close(); }
 });
+
+test('servidor caiu no meio de publicar: não fica preso nem sai duas vezes', async () => {
+  const published: string[] = []; let situacao = 'PUBLISHED';
+  const s = await start(cfg, (c) => {
+    if (c.method === 'POST' && c.url === `${GRAPH}/1789/media`) return json({ id: 'cont-novo' });
+    if (c.method === 'GET' && c.url.startsWith(`${GRAPH}/cont-velho`)) return json({ status_code: situacao });
+    if (c.method === 'GET' && c.url.startsWith(`${GRAPH}/cont-`)) return json({ status_code: 'FINISHED' });
+    if (c.method === 'POST' && c.url === `${GRAPH}/1789/media_publish`) { published.push(JSON.parse(c.body).creation_id); return json({ id: 'ig-x' }); }
+  });
+  try {
+    for (const [id, cont] of [['saiu', 'cont-velho'], ['nemComecou', null]] as const) {
+      const r = await s.api('/api/instagram/agendar', { method: 'POST', body: JSON.stringify({ postId: id, kind: 'feed', publishAt: '2020-01-01T10:00', image: jpeg }) });
+      assert.equal(r.status, 200);
+      s.db.prepare("UPDATE ig_posts SET status = 'publicando', container = ? WHERE post_id = ?").run(cont, id);
+    }
+    await s.app.instagram.tick();
+    const st = Object.fromEntries((s.db.prepare('SELECT post_id, status FROM ig_posts').all() as { post_id: string; status: string }[]).map((x) => [x.post_id, x.status]));
+    assert.deepEqual(st, { saiu: 'publicado', nemComecou: 'publicado' });
+    assert.deepEqual(published, ['cont-novo'], 'o que já tinha saído não sai de novo');
+  } finally { situacao = ''; await s.close(); }
+});
