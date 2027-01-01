@@ -112,31 +112,36 @@ export interface ParsedWhen {
   time: string | null; // HH:MM
 }
 
+const HORAS = ['zero', 'uma', 'duas', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove', 'vinte'];
+/** "às três e meia" → "as 3:30"; "quinze pras três" → "as 2:45": a fala vira número antes de ler */
+function horaFalada(s: string): string {
+  const H = `(\\d{1,2}|${HORAS.slice(1).join('|')})`, n = (x: string) => (/^\d/.test(x) ? Number(x) : HORAS.indexOf(x));
+  return s
+    .replace(new RegExp(`\\b${H}\\s*(?:h|hs|horas?)(?:\\s+e\\s+(?:meia|\\d+))?\\s+de\\s+(?!manha|tarde|noite|madrugada)`, 'g'), ' ') // "uma hora e meia de aula" é duração
+    .replace(/\bcatorze\b/g, 'quatorze').replace(/\bmeia[- ]noite e meia\b/g, 'as 00:30 ').replace(/\bmeia[- ]noite\b/g, 'as 00:00 ').replace(/\bmeio[- ]dia e meia?\b/g, 'as 12:30 ').replace(/\bmeio[- ]dia\b/g, 'as 12:00 ')
+    .replace(new RegExp(`\\b(\\d{1,2}|cinco|dez|quinze|vinte)\\s+(?:minutos\\s+)?(?:pras?|para as?)\\s+${H}\\b(?!\\s*(?:pessoas?|reais|dias?|unidades?))`, 'g'), (x, a: string, b: string) => { const m = n(a), h = n(b); return m > 0 && m < 31 && h > 0 && h < 25 ? `as ${h - 1}:${pad(60 - m)} ` : x; })
+    .replace(new RegExp(`\\b${H}\\s*(?:h|hs|horas?)?\\s+e\\s+(meia|trinta|quinze|30|15)\\b(?!\\s*(?:reais|mil|anos?|dias?|pessoas?))`, 'g'), (_x, a: string, b: string) => `as ${n(a)}:${/quinze|15/.test(b) ? '15' : '30'} `)
+    .replace(new RegExp(`\\b(as?|ate as|pelas|la pelas|umas|horas?)\\s+(${HORAS.slice(1).join('|')})\\b(?!\\s*(?:dias?|semanas?|mes|meses|pessoas?|reais|anos?|vezes))`, 'g'), (x, a: string, b: string) => (a === 'a' && b !== 'uma' ? x : `as ${HORAS.indexOf(b)}`))
+    .replace(new RegExp(`\\b(${HORAS.slice(1).join('|')})\\s+(horas?|da (?:manha|tarde|noite))\\b`, 'g'), (_x, a: string, b: string) => `${HORAS.indexOf(a)} ${b}`);
+}
+
 export function parseTimePt(text: string): string | null {
-  const t = strip(text);
-  if (/\bmeio[- ]dia\b/.test(t)) return '12:00';
-  let m = t.match(/\b(\d{1,2})\s*(?:h|:|hs|horas?)\s*(\d{2})?\b/);
+  // "daqui a 2 dias", "em 3 horas", "por 2 horas": é quantidade, não é horário
+  const t = horaFalada(strip(text)).replace(/\b(?:daqui|dentro|em|por|durante|uns|umas|ha|faz)\s+(?:a\s+|de\s+|umas?\s+|uns\s+)?\d{1,2}\s*(?:horas?|h\b|dias?|semanas?|mes(?:es)?|minutos?|min\b)/g, ' ');
+  const fecha = (h: number, min: number, resto: string, zero = false): string | null => {
+    const q = resto.match(/^\s*(?:em ponto\s+)?(?:da|de|a)\s+(manha|tarde|noite|madrugada)\b/)?.[1];
+    if ((q === 'tarde' || q === 'noite') && h < 12) h += 12;
+    if (!q && !zero && h >= 1 && h <= 6) h += 12; // "às 3", "3h" em contexto comercial = 15h; "03:00" fica como escreveu
+    return h <= 23 && min <= 59 ? `${pad(h)}:${pad(min)}` : null;
+  };
+  let m = t.match(/\b(\d{1,2})\s*(?::|h|hs|hrs?|horas?)\s*(\d{2})(?:\s*(?:hs?|hrs?|horas?|min))?\b/) ?? t.match(/\b(\d{1,2})\s*(?:h|hs|hrs?|horas?)\b/);
+  if (m) { const r = fecha(Number(m[1]), Number(m[2] ?? 0), t.slice((m.index ?? 0) + m[0].length), m[1].startsWith('0')); if (r) return r; }
+  m = t.match(/\b(?:as|a partir das|pelas|ate as|das)\s+(\d{1,2})(?![\d/]|\s*(?:dias?|reais|pessoas?|%|por cento))\b/);
   if (m) {
-    let h = Number(m[1]);
-    const min = m[2] ? Number(m[2]) : 0;
-    const tail = t.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 16);
-    if (/da tarde|da noite/.test(tail) && h < 12) h += 12;
-    if (h <= 23 && min <= 59) return `${pad(h)}:${pad(min)}`;
+    return fecha(Number(m[1]), 0, t.slice((m.index ?? 0) + m[0].length), m[1].startsWith('0'));
   }
-  m = t.match(/\b(?:as|a)\s+(\d{1,2})(?:\s+(?:da|de)\s+(manha|tarde|noite))?\b/);
-  if (m) {
-    let h = Number(m[1]);
-    if ((m[2] === 'tarde' || m[2] === 'noite') && h < 12) h += 12;
-    if (!m[2] && h >= 1 && h <= 6) h += 12; // "às 3" em contexto comercial = 15h
-    if (h <= 23) return `${pad(h)}:00`;
-  }
-  m = t.match(/\b(\d{1,2})\s+(?:da|de)\s+(manha|tarde|noite)\b/);
-  if (m) {
-    let h = Number(m[1]);
-    if (m[2] !== 'manha' && h < 12) h += 12;
-    if (h <= 23) return `${pad(h)}:00`;
-  }
-  return null;
+  m = t.match(/\b(\d{1,2})\s+(?:da|de)\s+(?:manha|tarde|noite)\b/);
+  return m ? fecha(Number(m[1]), 0, t.slice((m.index ?? 0) + m[1].length)) : null;
 }
 
 export function parseDatePt(text: string, now = new Date()): string | null {
@@ -144,7 +149,9 @@ export function parseDatePt(text: string, now = new Date()): string | null {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (/depois de amanha/.test(t)) return toYMD(addDays(today, 2));
   if (/\bamanha\b/.test(t)) return toYMD(addDays(today, 1));
-  if (/\bhoje\b/.test(t)) return toYMD(today);
+  if (/\b(hoje|hj)\b/.test(t)) return toYMD(today);
+  const daqui = t.match(/\b(?:daqui a?|dentro de|em)\s+(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|quinze)\s+(dias?|semanas?)\b/);
+  if (daqui) { const n = /^\d/.test(daqui[1]) ? Number(daqui[1]) : ({ um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, quinze: 15 } as Record<string, number>)[daqui[1]]; return toYMD(addDays(today, n * (daqui[2].startsWith('semana') ? 7 : 1))); }
 
   // 15/12, 15/12/2026, 15-12
   let m = t.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/);
@@ -159,13 +166,13 @@ export function parseDatePt(text: string, now = new Date()): string | null {
   }
 
   // "dia 20 de janeiro" / "20 de janeiro"
-  m = t.match(/\b(?:dia\s+)?(\d{1,2})\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/);
+  m = t.match(/\b(?:dia\s+)?(\d{1,2})[ºo°]?\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/);
   if (m) {
     const months = MONTHS.map(strip);
     const mo = months.indexOf(m[2]);
     let dt = new Date(today.getFullYear(), mo, Number(m[1]));
     if (dt < today) dt = new Date(today.getFullYear() + 1, mo, Number(m[1]));
-    return toYMD(dt);
+    if (dt.getMonth() === mo) return toYMD(dt); // 30 de fevereiro não existe
   }
 
   // "dia 20"
@@ -174,6 +181,7 @@ export function parseDatePt(text: string, now = new Date()): string | null {
     const d = Number(m[1]);
     let dt = new Date(today.getFullYear(), today.getMonth(), d);
     if (dt < today) dt = new Date(today.getFullYear(), today.getMonth() + 1, d);
+    if (d >= 1 && d <= 31 && dt.getDate() !== d) dt = new Date(today.getFullYear(), dt.getMonth(), d); // dia 31 em mês de 30: o próximo que tem
     if (dt.getDate() === d) return toYMD(dt);
   }
 
