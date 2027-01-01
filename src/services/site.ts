@@ -149,17 +149,19 @@ export interface FotoLivre { id: string; titulo: string; autor: string; pagina: 
 const comServidor = () => { const c = connectorConf(); return !!c && !/\.invalid$/.test(c.url); };
 let pacote: Record<string, string> = {}; // só na demonstração dentro do Claude: as fotos vêm juntas num arquivo
 const doAcervo = (id: string) => pacote[id] ?? `./fotos-livres/${id}.webp`, ehAcervo = (id: string) => /^[0-9a-f]{12}$/.test(id);
+/** a demonstração leva só uma parte das fotos: as outras não aparecem quebradas */
+const noPacote = (ids: string[]) => (Object.keys(pacote).length ? ids.filter((i) => pacote[i]) : ids);
 const cartoes = (ids: string[]): FotoLivre[] => ids.map((id) => ({ id, titulo: '', autor: '', pagina: '' }));
 export async function acharFotos(busca = '', dito = ''): Promise<FotoLivre[]> {
   const demo = (window as { fotosDaDemo?: () => Promise<Record<string, string>> }).fotosDaDemo; if (demo) pacote = await demo().catch(() => ({}));
   const d = dadosAgora(), ramo = dito || d.segmento || d.nome; let termos = busca ? termosDeFoto(busca, []) : termosDeFoto(ramo, d.produtos.slice(0, 3).map((p) => p.nome));
-  const ja = acervoDe(termos[0]).length ? misturar(termos) : []; if (ja.length) return cartoes(ja);
+  const ja = acervoDe(termos[0]).length ? noPacote(misturar(termos)) : []; if (ja.length) return cartoes(ja);
   try {
     if (!comServidor()) throw new Error('Ainda não tenho foto disso no aplicativo. Tente uma palavra mais comum, como pizza, casa ou dentista.');
     if (aiReady() && !termosConhecidos(busca || ramo)) try { termos = (await structured<{ termos: string[] }>({ agent: 'mac', ferramenta: 'vitrine', effort: 'low', schema: obj({ termos: arr(str('1 a 3 palavras em inglês')) }), master: 'Traduza o assunto em 3 buscas curtas, em inglês, para um banco de fotos: uma cena de trabalho com pessoas, um lugar e um detalhe. Só substantivos concretos.', content: busca || `${ramo}. ${d.sobre.slice(0, 300)}` })).termos.slice(0, 3); } catch { /* ficam as do ramo */ }
     const r = (await cApi<{ fotos: FotoLivre[] }>('/api/fotos', env({ termos }))).fotos; if (r.length || busca) return r;
   } catch (e) { if (busca) throw e; }
-  return cartoes(acervoDe('small business'));
+  return cartoes(noPacote(acervoDe('small business')));
 }
 const miniaturas = new Map<string, Promise<string>>();
 export const verFotoLivre = (id: string): Promise<string> => { if (ehAcervo(id)) return Promise.resolve(doAcervo(id)); const ja = miniaturas.get(id); if (ja) return ja; const p = cBlob(`/api/fotos/${id}`).then((b) => URL.createObjectURL(b)); p.catch(() => miniaturas.delete(id)); miniaturas.set(id, p); return p; };
