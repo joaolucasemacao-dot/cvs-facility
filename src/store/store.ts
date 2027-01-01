@@ -1,5 +1,6 @@
 import { ATENDIMENTO_PADRAO, lerAtendimento, type ConfigAtendimento } from '../lib/atendimento';
 import { guardarNomes, type Nomes } from '../lib/nomes';
+import { arrumar } from '../lib/arrumar';
 import { chave } from '../lib/espaco';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -178,6 +179,9 @@ export interface AppState {
 
   resetAll: () => void;
 }
+
+/** valores de fábrica dos blocos únicos: cobrem o que faltar em dados antigos ou estragados */
+export const PADROES = { company: emptyCompany, hamilton: defaultHamilton, brand: { handle: '', tone: 'Profissional, acolhedor e confiante', audience: '', avoid: '' } } as unknown as Record<string, Record<string, unknown>>;
 
 const initialData = () => ({
   company: { ...emptyCompany },
@@ -376,7 +380,7 @@ export const useApp = create<AppState>()(
         return out as unknown as AppState;
       },
       merge: (persisted, current) => {
-        const p = (persisted || {}) as Partial<AppState>;
+        const p = arrumar((persisted || {}) as Record<string, unknown>, PADROES) as Partial<AppState>;
         return {
           ...current,
           ...p,

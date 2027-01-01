@@ -4,7 +4,8 @@ import { chave } from '../lib/espaco';
 // Puxa ao abrir, ao voltar para o app e a cada 20 s; envia 1,5 s depois de cada mudança.
 // Se dois aparelhos mudarem ao mesmo tempo, mescla pelos três lados (src/lib/merge.ts): nada se perde.
 import { create } from 'zustand';
-import { useApp } from '../store/store';
+import { PADROES, useApp } from '../store/store';
+import { arrumar } from '../lib/arrumar';
 import { apagar, gravar, ler } from '../lib/aperto';
 import { mergeDocs } from '../lib/merge';
 import { meuPapel, cApi, connectorConf } from './connector';
@@ -71,6 +72,7 @@ async function cycle(): Promise<void> {
         // servidor tem novidade: mescla com o que mudou aqui
         // sem base em comum (aparelho novo/reconectado): o servidor vale nos campos simples e as listas se somam
         target = !remote.data ? local : meta.base ? mergeDocs(local, remote.data, meta.base) : mergeDocs(remote.data, local, null);
+        target = arrumar(target, PADROES); // item estragado é consertado aqui e volta certo para o servidor
         if (!same(target, local)) applyDoc(target);
         meta = { version: remote.version, base: remote.data ?? null, url: conf.url };
         await writeMeta(meta);

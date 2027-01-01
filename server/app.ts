@@ -1,3 +1,4 @@
+import { arrumar } from '../src/lib/arrumar.ts';
 import { contador, ipDe, porPedido, protegerResposta } from './protecao.ts';
 import { notificar } from './push.ts';
 import { registerArquivo } from './arquivo.ts';
@@ -89,7 +90,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   router.add('PUT', '/api/sync', async ({ req, res }) => {
     const body = await readJson<{ baseVersion?: number; data?: Doc }>(req, 25 * 1024 * 1024);
     if (typeof body.baseVersion !== 'number' || !body.data || typeof body.data !== 'object') throw new HttpError(400, 'Envie baseVersion e data.');
-    const r = putState(db, body.baseVersion, body.data);
+    const r = putState(db, body.baseVersion, arrumar(body.data));
     if (!r.ok) return send(res, 409, { conflict: true, ...r.current });
     send(res, 200, { version: r.version, updatedAt: r.updatedAt });
   });
