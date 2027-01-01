@@ -11,6 +11,10 @@ Os agentes usam versões resumidas e adaptadas destas Skills do GitHub. Nenhum c
 | [cro](https://github.com/coreyhaines31/marketingskills/tree/main/skills/cro) | Corey Haines, 2025 | MIT | Meu site |
 | [cold-email](https://github.com/coreyhaines31/marketingskills/tree/main/skills/cold-email) | Corey Haines, 2025 | MIT | Prospecção, follow-up do Joe |
 | [churn-prevention](https://github.com/coreyhaines31/marketingskills/tree/main/skills/churn-prevention) | Corey Haines, 2025 | MIT | Follow-up e cobrança do Joe |
+| [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | Next Level Builder | MIT | Estilos, cores e pares de letra do Meu site |
+| [impeccable](https://github.com/pbakaus/impeccable) | Paul Bakaus | Apache 2.0 | Regras de acabamento do Meu site |
+
+As regras foram resumidas e reescritas em português. As letras de `public/fontes` são do Google Fonts, todas com licença SIL Open Font License 1.1.
 
 ## Aviso da licença MIT
 

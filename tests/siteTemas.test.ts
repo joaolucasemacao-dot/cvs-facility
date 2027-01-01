@@ -51,3 +51,7 @@ test('imóvel vira ficha só com o que está escrito', () => {
 test('todo ramo comum acha fotos no acervo, e as que existem estão no lugar', () => {
   for (const r of ['Imobiliária', 'Cantina italiana', 'Encanador', 'Empresa de limpeza', 'Lava-jato', 'Transportadora', 'Escola infantil', 'Casa de repouso', 'Pousada', 'Loja de celular', 'Ótica', 'Serralheria', 'Igreja', 'Ateliê de costura', 'Academia de natação', 'Papelaria', 'Concessionária', 'Jardinagem', 'Segurança eletrônica', 'Ar-condicionado', 'Floricultura', 'Contador']) { const l = misturar(termosDeFoto(r, [])); assert.ok(l.length >= 3, `${r}: ${l.length}`); for (const x of l) assert.ok(existsSync(new URL(`../public/fotos-livres/${x}.webp`, import.meta.url)), x); }
 });
+test('cada ramo fala do próprio negócio', async () => {
+  const { ramoDe } = await import('../src/lib/site.ts'); const t = (s: string) => ramoDe({ segmento: s, nome: 'X', sobre: '' }).titulo;
+  assert.match(t('Imobiliária'), /endereço/); assert.match(t('Loja de carros seminovos'), /carro/); assert.match(t('Oficina mecânica de carros'), /^(?!.*próximo carro)/); assert.match(t('Advocacia'), /Clareza/); assert.match(t('Arquitetura'), /Espaços/); assert.match(t('Fotógrafo'), /Fotos/); assert.match(t('Barbearia'), /Corte/);
+});

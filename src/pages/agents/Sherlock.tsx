@@ -1,3 +1,4 @@
+import { Radar } from '../../components/Radar';
 import { Espera } from '../../components/Espera';
 import { n as nm } from '../../lib/nomes';
 import { useShallow } from 'zustand/react/shallow';
@@ -197,6 +198,7 @@ export function SherlockPage() {
         <button className="btn white" onClick={() => setJobModal({ open: true })}><Briefcase size={18} /> Nova vaga</button>
       </AgentHero>
       <Tabs value={tab} onChange={setTab} items={[{ id: 'vagas', label: 'Vagas' }, { id: 'candidatos', label: 'Candidatos', count: candidates.filter((c) => c.stage === 'novo').length }, { id: 'equipe', label: 'Equipe' }, { id: 'comunicar', label: 'Comunicar' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
+      {tab === 'vagas' && <div className="mt16"><Radar id="sherlock" /></div>}
       <div className="mt16 stack">
         {tab === 'vagas' && (!jobs.length ? <div className="card"><Empty icon={<Briefcase size={24} />} title="Nenhuma vaga" text={nm("O Sherlock escreve a vaga e prepara a divulgação.")} action={<button className="btn agent" onClick={() => setJobModal({ open: true })}>Criar vaga</button>} /></div> : (
           <div className="grid g2">

@@ -1,4 +1,5 @@
 // Sherlock: vagas, triagem de candidatos e comunicação com a equipe (sempre com aprovação do dono).
+import { limparDeFora } from '../lib/golpes';
 import { n } from '../lib/nomes';
 import { getApp } from '../store/store';
 import type { Candidate, Job } from '../store/types';
@@ -34,7 +35,11 @@ export async function writeJob(title: string, notes: string): Promise<{ descript
   return { description: r.descricao.trim(), requirements: String(r.requisitos ?? '').trim() };
 }
 
-export async function screenCandidate(c: Candidate, job: Job): Promise<{ score: number; summary: string }> {
+export async function screenCandidate(cru: Candidate, job: Job): Promise<{ score: number; summary: string }> {
+  const l = limparDeFora(cru.resume), c = { ...cru, resume: l.texto }, r = await triagem(c, job);
+  return l.tirou ? { ...r, summary: `Atenção: este currículo tinha um texto tentando mandar na nota. Ignorei essa parte.\n${r.summary}` } : r;
+}
+async function triagem(c: Candidate, job: Job): Promise<{ score: number; summary: string }> {
   if (!aiReady()) {
     const req = (job.requirements + ' ' + job.title).toLowerCase().split(/\W+/).filter((w) => w.length > 4);
     const res = c.resume.toLowerCase();

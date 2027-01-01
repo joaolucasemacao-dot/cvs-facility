@@ -22,4 +22,8 @@ export const SKILL_SITE = `Direção de arte
 - As fotos contam a história: a mais forte abre, uma mostra quem faz ou o lugar, as outras mostram o trabalho. Foto de detalhe não abre o site.
 - Mude a escala no meio da página: uma frase grande sobre a foto de destaque, tirada do que a empresa realmente diz.
 - Cada parte responde uma dúvida nova. Nada de repetir a mesma promessa com outras palavras.
+- O estilo que a pessoa pediu manda em tudo: cor, letra, enfeite e jeito de escrever. Se ela disse italiano, nada pode parecer genérico.
+- Uma letra com personalidade nos títulos e uma limpa no texto. Nunca a mesma nos dois, nunca três.
+- Texto com contraste de pelo menos 4,5 para 1 e botão com 44 px ou mais de altura.
+- Imóvel e carro mostram ficha: preço, medidas e itens que dá para comparar, não só uma frase bonita.
 - Proibido: cartõezinhos iguais de três em três, letrinha maiúscula em cima de título, numeração 01/02, selos, brilho, roxo com neon.`;

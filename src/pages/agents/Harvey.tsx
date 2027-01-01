@@ -1,3 +1,4 @@
+import { Radar } from '../../components/Radar';
 import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
@@ -37,7 +38,6 @@ function Consult() {
   const ask = async (text = q) => {
     const t = text.trim();
     if (!t) return;
-    if (!aiReady()) return toast.err(n('Conecte o cérebro dos agentes para conversar com o Harvey.'));
     setQ('');
     const userMsg = { id: uid('h_'), role: 'user' as const, text: t, at: nowISO() };
     patch({ harveyChat: [...useApp.getState().harveyChat, userMsg] });
@@ -56,13 +56,13 @@ function Consult() {
   return (
     <div className="card">
       <div className="card-title"><h3>{n("Consulte o Harvey")}</h3>{chat.length > 0 && <button className="btn ghost sm" onClick={async () => { if (await confirmDialog('Limpar a conversa?')) patch({ harveyChat: [] }); }}><Eraser size={14} /> Limpar</button>}</div>
-      {!aiReady() && <NeedsBrain />}
+      {!aiReady() && !planoCliente() && <NeedsBrain />}
       <p className="xsmall muted mt8">{n("O Harvey orienta com base na legislação brasileira, mas não substitui um(a) advogado(a) inscrito(a) na OAB. Para demissões, processos, contratos de valor alto ou qualquer prazo legal, confirme com um profissional.")}</p>
       <div className="chat plain mt12" style={{ minHeight: 300 }}>
         {!chat.length && (
           <div className="col" style={{ gap: 8, alignSelf: 'center', textAlign: 'center', maxWidth: 520, margin: 'auto' }}>
             <p className="small muted">Conte o que aconteceu, por áudio ou texto. Exemplos:</p>
-            {['Posso descontar do salário um equipamento que o funcionário quebrou?', 'Um cliente quer cancelar o contrato e não pagar a multa. E agora?', 'Preciso de autorização para postar foto de paciente no Instagram?'].map((s) => (
+            {['O cliente comprou pela internet e quer devolver. Sou obrigado a aceitar?', 'Meu funcionário é PJ, mas cumpre horário. Tem risco?', 'Preciso de autorização para postar foto de cliente?'].map((s) => (
               <button key={s} className="chip" style={{ whiteSpace: 'normal', textAlign: 'left' }} onClick={() => ask(s)}>{s}</button>
             ))}
           </div>
@@ -123,10 +123,10 @@ function Vault() {
         {!list.length ? <Empty icon={<FileText size={24} />} title="Cofre vazio" text="Guarde contratos, documentos de funcionários, alvarás e certidões. Ficam salvos neste aparelho." /> : (
           <div className="list">
             {list.map((d) => (
-              <div key={d.id} className="list-item">
+              <div key={d.id} className="list-item hv-doc">
                 <FileText size={20} color="var(--agent)" />
                 <div className="grow">
-                  <div className="small bold ellipsis">{d.name}</div>
+                  <div className="small bold">{d.name}</div>
                   <div className="xsmall muted">{d.category}{d.person ? ` · ${d.person}` : ''} · {fmtDate(d.uploadedAt.slice(0, 10))} · {(d.size / 1024).toFixed(0)} KB</div>
                 </div>
                 {d.expiresAt && <span className={cls('chip', d.expiresAt < today ? 'bad' : 'warn')}>{d.expiresAt < today ? 'Vencido' : `Vence ${fmtDate(d.expiresAt)}`}</span>}
@@ -201,6 +201,7 @@ export function HarveyPage() {
         { label: 'analisados', value: docs.filter((d) => d.analysis).length },
       ]} />
       <Tabs value={tab} onChange={setTab} items={[{ id: 'consulta', label: 'Consultar' }, { id: 'cofre', label: 'Cofre', count: docs.filter((d) => d.expiresAt && d.expiresAt < today).length }, { id: 'contratos', label: 'Contratos' }, { id: 'leis', label: 'Legislação' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
+      {tab === 'consulta' && <div className="mt16"><Radar id="harvey" /></div>}
       <div className="mt16">
         {tab === 'consulta' && <Consult />}
         {tab === 'cofre' && <Vault />}

@@ -1,3 +1,5 @@
+import { AvisoGolpe, Radar } from '../../components/Radar';
+import { cheiroDeGolpe, type Golpe } from '../../lib/golpes';
 import { Espera } from '../../components/Espera';
 import { temNoPlano } from '../../agents/registry';
 import { n } from '../../lib/nomes';
@@ -94,11 +96,12 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
   const log = useApp((s) => s.log);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [golpe, setGolpe] = useState<Golpe | null>(null);
   const [items, setItems] = useState<(ExtractedTx & { keep: boolean })[] | null>(null);
 
   const analyze = async (t = text) => {
     if (!t.trim()) return;
-    setBusy(true);
+    setBusy(true); setGolpe(cheiroDeGolpe(t));
     try {
       const r = await extractTransactions(t);
       if (!r.length) toast.info('Não encontrei valores. Fale o nome da despesa e quanto custa, ex.: "aluguel 3 mil todo mês dia 5".');
@@ -123,6 +126,7 @@ function ExplainByAudio({ onDone }: { onDone?: () => void }) {
   return (
     <div className="card">
       <div className="card-title"><h3><Mic size={18} style={{ verticalAlign: -3 }} /> Explique suas despesas e receitas</h3></div>
+      {golpe && <AvisoGolpe g={golpe} />}
       <div className="grid g2" style={{ alignItems: 'center' }}>
         <div className="col" style={{ alignItems: 'center', textAlign: 'center' }}>
           <MicButton onResult={(r) => { if (r.transcript) { setText(r.transcript); analyze(r.transcript); } }} label="Toque e fale cada despesa" />
@@ -273,6 +277,7 @@ export function FinnPage() {
         { id: 'visao', label: 'Visão geral' }, { id: 'despesas', label: 'Despesas' }, { id: 'receitas', label: 'Receitas' }, { id: 'extrato', label: 'Extrato' },
         { id: 'cobrancas', label: 'Cobranças', count: ch.overdueCount }, { id: 'treinar', label: 'Treinar por áudio' },
       ]} />
+      {tab === 'visao' && <div className="mt16"><Radar id="finn" /></div>}
       <div className="mt16 stack">
         {tab === 'visao' && (
           <>

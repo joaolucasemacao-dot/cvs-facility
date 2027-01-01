@@ -13,7 +13,7 @@ export function LogoDaEmpresa({ nome, ramo, nota }: { nome: string; ramo: string
   const k = useApp((s) => s.brand.logoKey), url = useBlobUrl(k), arq = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [cria, setCria] = useState(false);
   const por = async (f?: File) => { if (!f) return; setBusy(true); try { await guardarLogo(f); toast.ok('Logo guardada.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
   return (
-    <div className="lg">
+    <div className="logo-cx">
       <button type="button" className={cls('lg-vaga', k && 'cheia')} disabled={busy} onClick={() => arq.current?.click()} aria-label={k ? 'Trocar a logo' : 'Colocar a logo'}>{url ? <img src={url} alt="Logo da empresa" /> : <ImagePlus size={34} />}</button>
       <input ref={arq} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void por(f); }} />
       {busy ? <Espera id="logo" segundos={2} texto="Ajustando a logo" curto /> : <button type="button" className="btn soft grande" onClick={() => arq.current?.click()}><ImagePlus size={19} /> {k ? 'Trocar a logo' : 'Colocar a minha logo'}</button>}

@@ -1,3 +1,4 @@
+import { Radar } from '../../components/Radar';
 import { copiarTexto } from '../../lib/copiar';
 import { n as nm } from '../../lib/nomes';
 import { useEffect, useState } from 'react';
@@ -110,6 +111,7 @@ export function OpPage() {
       </AgentHero>
       {plan && <div className="card mt8" style={{ marginBottom: 16 }}><div className="card-title"><h3 className="row" style={{ gap: 6 }}>Plano do dia<SpeakButton agent="op" text={plan} id="op-plan" /></h3><button className="icon-btn sm plain" onClick={() => setPlan(null)}>×</button></div><p className="md small">{plan}</p></div>}
       <Tabs value={tab} onChange={setTab} items={[{ id: 'agenda', label: 'Agenda' }, { id: 'tarefas', label: 'Tarefas', count: tasks.filter((t) => t.status !== 'done' && t.due && t.due < today).length }, { id: 'horarios', label: 'Horários' }, { id: 'treinar', label: 'Treinar por áudio' }]} />
+      {tab === 'agenda' && <div className="mt16"><Radar id="op" /></div>}
       <div className="mt16 stack">
         {tab === 'agenda' && (
           <>

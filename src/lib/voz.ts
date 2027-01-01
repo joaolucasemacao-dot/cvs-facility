@@ -274,3 +274,6 @@ export async function falar(agent: AgentId, texto: string, chave: string, opts: 
 export const nomeMotor = (m: 'kokoro' | 'navegador' | 'claude' | 'aparelho' | null, onde: Servico['onde'] | null) =>
   m === 'kokoro' ? (onde === 'servidor' ? 'Kokoro pelo servidor' : onde === 'computador' ? 'Kokoro neste computador' : 'Kokoro (endereço personalizado)')
     : m === 'navegador' ? 'Vozes naturais neste aparelho' : m === 'claude' ? 'Voz do Claude' : m === 'aparelho' ? 'Voz do seu celular' : 'Nenhum serviço de voz ligado';
+
+// mudou de tela enquanto a voz ainda preparava: desiste, para o aviso não seguir a pessoa pelo aplicativo
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { if (usePlayer.getState().estado === 'gerando') parar(); });

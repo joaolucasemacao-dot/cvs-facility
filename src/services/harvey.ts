@@ -1,4 +1,5 @@
 // Harvey: consultoria jurídica, revisão e redação de contratos.
+import { regrasPara, respostaDaBase } from '../lib/baseHarvey';
 import type { BetaContentBlockParam, BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { getApp } from '../store/store';
 import type { LegalDoc } from '../store/types';
@@ -32,13 +33,14 @@ export const CONTRACT_TEMPLATES = [
 const HISTORY_LIMIT = 16;
 
 export async function askHarvey(question: string): Promise<string> {
-  if (!aiReady()) throw new AIUnavailableError();
+  const regras = regrasPara(question);
+  if (!aiReady()) return regras.length ? respostaDaBase(regras[0]) : 'Essa ainda não está na minha base. Conte com outras palavras ou pergunte sobre contrato, funcionário, troca, cobrança, aluguel ou dados de clientes.';
   const history: BetaMessageParam[] = getApp().harveyChat.slice(-HISTORY_LIMIT).map((m) => ({ role: m.role, content: m.text }));
   while (history.length && history[0].role !== 'user') history.shift();
   const docs = getApp().documents.map((d) => `${d.name} (${d.category})`).join('; ');
   return ask({
     agent: 'harvey', master: HARVEY_PROMPT, effort: 'high',
-    extra: docs ? `## Documentos no cofre\n${docs}` : '',
+    extra: [docs ? `## Documentos no cofre\n${docs}` : '', regras.length ? `## Regras conferidas que podem servir (use só se couber no caso)\n${regras.map((r) => `- ${r.titulo}: ${r.resposta} (${r.lei})`).join('\n')}` : ''].filter(Boolean).join('\n\n'),
     messages: [...history, { role: 'user', content: question }],
   });
 }

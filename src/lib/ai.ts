@@ -1,6 +1,7 @@
 // Cérebro dos agentes — Claude (Anthropic API).
 // O app roda no aparelho do dono da empresa, então a chave fica guardada só no aparelho.
 // Cada agente tem um prompt mestre + contexto da empresa + os treinamentos gravados em áudio.
+import { saberDoRamo } from './baseDoRamo';
 import type Anthropic from '@anthropic-ai/sdk';
 import type {
   BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTextBlockParam, BetaTool,
@@ -83,6 +84,9 @@ function contextoDaCasa(agent: AgentId): string {
   return f ? `## Ficha da empresa (contada pelo dono)\n${f}` : '';
 }
 
+/** o que este agente precisa saber sobre o ramo desta empresa */
+const ramoTexto = (agent: AgentId) => { const r = getApp().company.segment ?? '', t = agent === 'joe' ? '' : saberDoRamo(agent, r); return t ? `## Sobre este ramo${r ? ` (${r})` : ''}\n${t}` : ''; };
+
 /** Instruções gravadas pelo dono (áudios transcritos) — têm prioridade sobre o comportamento padrão. */
 export function trainingContext(agent: AgentId): string {
   return trainingContextOf(getApp().training[agent] ?? []);
@@ -98,6 +102,7 @@ export function buildSystem(agent: AgentId, master: string, extra = ''): BetaTex
         identidade(agent, a.name, a.role),
         `## Dados da empresa\n${companyContext()}`,
         contextoDaCasa(agent),
+        ramoTexto(agent),
         `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContext(agent)}`,
         `## Agora\n${nowContext()} — fuso horário do aparelho.`,
         extra,

@@ -1,5 +1,8 @@
 // Conversa do dono com qualquer agente: "Joe, você conseguiu algum cliente hoje?"
 // O agente responde olhando os dados reais da empresa (resumo abaixo) — com IA quando ligada, ou direto dos números.
+import { cheiroDeGolpe } from '../lib/golpes';
+import { regrasPara, respostaDaBase } from '../lib/baseHarvey';
+import { radar, type Dados } from '../lib/radar';
 import { n } from '../lib/nomes';
 import type { AgentId } from '../agents/registry';
 import { AGENTS, agentList, artigo } from '../agents/registry';
@@ -153,18 +156,24 @@ export function respostaSemIA(agent: AgentId, mensagem: string, fatos: string[],
   return `Essa eu ainda não consigo responder direito. ${LIGAR}${pode ? ` Posso ${pode}.` : ''}`;
 }
 
+/** o que o radar do agente achou agora (ele fala disso na conversa também) */
+const vistosPeloRadar = (agent: AgentId): string[] => { try { return radar(agent, { ...(getApp() as unknown as Dados), saldo: cashBalance() }, toYMD(new Date())).slice(0, 4).map((a) => `${a.titulo}. ${a.porque}`); } catch { return []; } };
+
 /**
  * Conversa com o agente: ele responde olhando os dados reais e, quando o dono pede algo que ele sabe fazer, já faz
  * (e conta o que fez). A resposta é exatamente o que será falado.
  */
 export async function conversar(agent: AgentId, mensagem: string, historico: AdvisorMessage[]): Promise<{ texto: string; acoes: AcaoChat[] }> {
-  const fatos = agentBrief(agent);
+  const fatos = [...agentBrief(agent), ...vistosPeloRadar(agent)];
   const acoes: AcaoChat[] = [];
+  const golpe = cheiroDeGolpe(mensagem);
+  if (golpe) return { texto: `Cuidado, isso parece golpe: ${golpe.nome.toLowerCase()}. ${golpe.faca}`, acoes };
   const colegas = agentList().filter((a) => a.id !== agent);
   if (agent !== 'mac' && pedeSoPrompt(mensagem)) return { texto: colegas.some((a) => a.id === 'mac') ? `Prompt é com ${artigo('mac')} ${AGENTS.mac.name}. Peça na página ${artigo('mac') === 'a' ? 'dela' : 'dele'}.` : 'Isso não é comigo. Eu cuido só da minha função aqui na empresa.', acoes };
   if (!aiReady()) {
     const feito = await acaoDemo(agent, mensagem, acoes);
     if (feito) return { texto: feito, acoes };
+    if (agent === 'harvey') { const r = regrasPara(mensagem, 1)[0]; if (r) return { texto: respostaDaBase(r), acoes }; }
     return { texto: respostaSemIA(agent, mensagem, fatos, historico), acoes };
   }
   const soPrompt = agent === 'mac' && pedeSoPrompt(mensagem); // quer o texto do prompt, não a arte

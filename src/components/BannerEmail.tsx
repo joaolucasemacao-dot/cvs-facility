@@ -4,6 +4,7 @@ import { ImagePlus, Sparkles } from 'lucide-react';
 import { blobUrl } from '../lib/blobs';
 import type { Banner } from '../lib/prospeccao';
 import { cls } from '../lib/util';
+import { formatPhoneBR } from '../lib/validators';
 import { salvarBanner, tirarBanner } from '../services/prospeccao';
 import { coresDaEmpresa, fotoDaMuse, fotoDoBanner, montarBanner, abrirImagem, podeMuse, temaDaEmpresa, type Modelo } from '../services/banner';
 import { temasPara } from '../lib/siteTemas';
@@ -36,7 +37,7 @@ export function BannerEmail({ open, onClose, banner, oferta, onBanner }: { open:
     let vivo = true;
     const i = setTimeout(() => { void (async () => {
       const t = temaDaEmpresa(), site = useApp.getState().ferramentas.vitrine?.site, logo = marca.logoKey ? await blobUrl(marca.logoKey).catch(() => undefined) : undefined;
-      const d = await montarBanner({ nome: nome.trim() || 'Sua empresa', frase: frase.trim(), contato: [co.city, co.phone].filter(Boolean).join(' · '), cores: op[cor] ?? op[0], letra: site?.letra ?? t.letra, enfeite: site?.enfeite ?? t.enfeite, modelo, foto: muse || await fotoDoBanner(), logo });
+      const d = await montarBanner({ nome: nome.trim() || 'Sua empresa', frase: frase.trim(), contato: [co.city, co.phone ? formatPhoneBR(co.phone) : ''].filter(Boolean).join(' · '), cores: op[cor] ?? op[0], letra: site?.letra ?? t.letra, enfeite: site?.enfeite ?? t.enfeite, modelo, foto: muse || await fotoDoBanner(), logo });
       if (vivo) setImg(d);
     })().catch((e) => toast.err(e instanceof Error ? e.message : String(e))); }, 150);
     return () => { vivo = false; clearTimeout(i); };
@@ -52,7 +53,7 @@ export function BannerEmail({ open, onClose, banner, oferta, onBanner }: { open:
         {img ? <img className="bn-ver" src={img} alt="Como fica o banner" /> : <p className="text2">Uma imagem larga com o nome da sua empresa. Aparece dentro de cada e-mail e passa mais confiança.</p>}
         {criar && <>
           <div className="bn-cores" role="radiogroup" aria-label="Cor do banner">{op.map((c, i) => <button type="button" key={c.marca + c.papel} role="radio" aria-checked={i === cor} aria-label={`Cor ${i + 1}`} className={cls(i === cor && 'sim')} style={{ background: `linear-gradient(135deg,${c.marca} 58%,${c.apoio} 58%)` }} onClick={() => setCor(i)} />)}</div>
-          <div className="bn-onde" role="radiogroup" aria-label="Modelo do banner">{([['lado', 'Foto ao lado'], ['foto', 'Foto inteira'], ['centro', 'Só a logo']] as const).map(([id, t]) => <button type="button" key={id} role="radio" aria-checked={modelo === id} className={cls(modelo === id && 'sim')} onClick={() => setModelo(id)}>{t}</button>)}</div>
+          <div className="bn-onde tres" role="radiogroup" aria-label="Modelo do banner">{([['lado', 'Foto ao lado'], ['foto', 'Foto inteira'], ['centro', 'Só a logo']] as const).map(([id, t]) => <button type="button" key={id} role="radio" aria-checked={modelo === id} className={cls(modelo === id && 'sim')} onClick={() => setModelo(id)}>{t}</button>)}</div>
           {podeMuse() && (fazendo ? <Espera id="banner-muse" segundos={30} texto="A Jesse está criando a foto" /> : <button type="button" className="btn soft grande" onClick={() => void daMuse()}><Sparkles size={18} /> Criar uma foto com a Jesse</button>)}
           <Field label="Nome"><input className="input" value={nome} maxLength={60} onChange={(e) => setNome(e.target.value)} /></Field>
           <Field label="Frase"><input className="input" value={frase} maxLength={110} onChange={(e) => setFrase(e.target.value)} placeholder="Ex.: marmitas para equipes" /></Field>
