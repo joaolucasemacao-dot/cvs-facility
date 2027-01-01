@@ -8,7 +8,7 @@ import type { CalendarEvent, Charge, Conversation, EsperaAgenda, LeadStage, Prod
 import { JOE_PROMPT } from '../src/agents/prompts.ts';
 import { avisoDeEscopo } from '../src/lib/escopo.ts';
 import { companyContextOf, trainingContextOf } from '../src/lib/context.ts';
-import { fmtDate, nowContext, proximosDias } from '../src/lib/dates.ts';
+import { fmtDate, nowContext, proximosDias, toLocalISO } from '../src/lib/dates.ts';
 import { instrucoesDoAtendimento, ordensDoDono } from '../src/lib/atendimento.ts';
 import { respostaCurta } from '../src/lib/limites.ts';
 import { trocarNomes } from '../src/lib/nomes.ts';
@@ -16,7 +16,7 @@ import { agendaDeDias, checkBooking } from '../src/lib/schedule.ts';
 import { contextoRotina, ehDaRotina, FERRAMENTAS_ROTINA, lerRotina, rodarRotina, type Mundo } from '../src/lib/rotinaJoe.ts';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
-import { addActivity, findConversation, upsertConversation, view } from './docops.ts';
+import { addActivity, findConversation, samePhone, upsertConversation, view } from './docops.ts';
 import { mutateState, readState, type Doc } from './state.ts';
 
 const DEFAULT_MODEL = 'claude-haiku-5-5';
@@ -161,16 +161,19 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
     const hora = String(i.hora);
     if (!/^\d{2}:\d{2}$/.test(hora)) throw new Error('Hora deve estar no formato HH:MM.');
     const date = String(i.data);
-    const dur = Number(i.duracao_min) || view(readState(db).data ?? {}).atendimento.duracaoMin;
+    const dur = Number(i.duracao_min) >= 5 ? Math.min(720, Number(i.duracao_min)) : view(readState(db).data ?? {}).atendimento.duracaoMin;
     let result: unknown = null;
     mutateState(db, (d) => {
       const v = view(d);
       const conv = findConversation(d, convId);
       const check = checkBooking(v.company, v.events, date, hora, dur);
       if (!check.ok) { result = { agendado: false, motivo: check.reason, alternativas: check.alternatives }; return false; }
-      const nome = String(i.nome_cliente) || conv?.contactName || 'Cliente';
+      // uma pessoa não enche a agenda sozinha: acima de 3 horários futuros, quem decide é o dono
+      const dela = v.events.filter((e) => e.status === 'confirmado' && e.start > toLocalISO(new Date()) && (e.conversationId === convId || (!!conv?.phone && !!e.phone && samePhone(e.phone, conv.phone))));
+      if (dela.length >= 3) { result = { agendado: false, motivo: 'Este cliente já tem 3 horários marcados. Para marcar mais, chame o responsável.', marcados: dela.slice(0, 5).map((e) => e.start) }; return false; }
+      const nome = String(i.nome_cliente ?? '').trim().slice(0, 80) || conv?.contactName || 'Cliente';
       const event: CalendarEvent = {
-        id: uid('e_'), title: String(i.assunto) || `Reunião com ${nome}`, start: check.start, durationMin: dur,
+        id: uid('e_'), title: String(i.assunto ?? '').trim().slice(0, 120) || `Reunião com ${nome}`, start: check.start, durationMin: dur,
         contactName: nome, phone: conv?.phone, notes: String(i.observacoes || ''), source: 'joe', conversationId: convId,
         status: 'confirmado', createdAt: nowISO(),
       };

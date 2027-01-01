@@ -12,18 +12,25 @@ export const toMinutes = (s: string) => {
 export const fromMinutes = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
 /** Horários livres (passos de 30 min) num dia, respeitando expediente, dias de atendimento, passado e conflitos. */
+/** a data existe no calendário? (31/02 não vira 3 de março) */
+const existe = (ymd: string) => /^\d{4}-\d{2}-\d{2}$/.test(ymd) && !Number.isNaN(fromYMD(ymd).getTime()) && toYMD(fromYMD(ymd)) === ymd;
+/** "18:00 às 02:00": fecha no dia seguinte. Os horários oferecidos começam sempre antes da meia-noite */
+const fechaEm = (c: Hours) => { const a = toMinutes(c.openHour || '08:00'), f = toMinutes(c.closeHour || '18:00'); return f <= a ? f + 1440 : f; };
+const duracao = (n: number) => (Number.isFinite(n) && n >= 5 ? Math.min(720, Math.round(n)) : 60);
+
 export function freeSlots(company: Hours, events: CalendarEvent[], ymd: string, durationMin = 60, now = new Date()): string[] {
   const day = fromYMD(ymd);
-  if (Number.isNaN(day.getTime()) || !company.workDays.includes(day.getDay())) return [];
+  durationMin = duracao(durationMin);
+  if (!existe(ymd) || !company.workDays.includes(day.getDay())) return [];
   const open = toMinutes(company.openHour || '08:00');
-  const close = toMinutes(company.closeHour || '18:00');
+  const close = fechaEm(company);
   const folga = Math.min(120, Math.max(0, company.intervaloMin || 0));
   const busy = events
     .filter((e) => e.status !== 'cancelado' && e.start.slice(0, 10) === ymd)
     .map((e) => [toMinutes(e.start.slice(11, 16)) - folga, toMinutes(e.start.slice(11, 16)) + e.durationMin + folga] as [number, number]);
   if (company.pausaDe && company.pausaAte && company.pausaAte > company.pausaDe) busy.push([toMinutes(company.pausaDe), toMinutes(company.pausaAte)]);
   const slots: string[] = [];
-  for (let t = open; t + durationMin <= close; t += 30) {
+  for (let t = open; t + durationMin <= close && t < 1440; t += 30) {
     const startDate = fromLocalISO(`${ymd}T${fromMinutes(t)}`);
     if (startDate.getTime() < now.getTime() + 30 * 60000) continue; // nada no passado / em cima da hora
     if (!busy.some(([a, b]) => t < b && t + durationMin > a)) slots.push(fromMinutes(t));
@@ -37,7 +44,9 @@ export type BookingCheck = { ok: true; start: string } | { ok: false; reason: st
 export function checkBooking(company: Hours, events: CalendarEvent[], date: string, time: string, durationMin: number, now = new Date()): BookingCheck {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, reason: 'Data ou horário inválido.', alternatives: [] };
   const start = fromLocalISO(`${date}T${time}`);
-  if (Number.isNaN(start.getTime())) return { ok: false, reason: 'Data ou horário inválido.', alternatives: [] };
+  if (Number.isNaN(start.getTime()) || !existe(date) || toMinutes(time) >= 1440 || Number(time.slice(3)) > 59) return { ok: false, reason: existe(date) ? 'Horário inválido.' : 'Esse dia não existe no calendário. Confirme a data com o cliente.', alternatives: [] };
+  durationMin = duracao(durationMin);
+  if (start.getTime() > now.getTime() + 366 * 864e5) return { ok: false, reason: 'Essa data é daqui a mais de um ano. Confirme o dia com o cliente.', alternatives: [] };
   if (freeSlots(company, events, date, durationMin, now).includes(time)) return { ok: true, start: toLocalISO(start) };
 
   const alternatives: string[] = [];
@@ -48,7 +57,7 @@ export function checkBooking(company: Hours, events: CalendarEvent[], date: stri
       if (alternatives.length >= 4) break;
     }
   }
-  const outOfHours = toMinutes(time) < toMinutes(company.openHour) || toMinutes(time) + durationMin > toMinutes(company.closeHour);
+  const outOfHours = toMinutes(time) < toMinutes(company.openHour) || toMinutes(time) + durationMin > fechaEm(company);
   const closedDay = !company.workDays.includes(fromYMD(date).getDay());
   const naPausa = !!company.pausaDe && !!company.pausaAte && toMinutes(time) < toMinutes(company.pausaAte) && toMinutes(time) + durationMin > toMinutes(company.pausaDe);
   const reason = start < now
