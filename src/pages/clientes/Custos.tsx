@@ -24,7 +24,7 @@ export function CustosRevenda() {
       <header className="pe-topo"><div className="grow"><h1>Quanto custa</h1><p>Mexa nos números e a conta muda na hora.</p></div></header>
       <section className="cq-total" aria-live="polite">
         <div><small>Cada empresa gasta</small><b>{numero(c.creditos)}</b><small>créditos por mês</small></div>
-        <div><small>Você paga por ela</small><b>{brl(c.totalBRL)}</b><small>{usd(c.totalUS)} por mês</small></div>
+        <div><small>Você paga por ela</small><b style={{ whiteSpace: "nowrap" }}>{brl(c.totalBRL)}</b><small>{usd(c.totalUS)} por mês</small></div>
         <div className={cls('cq-sobra', bom ? 'ok' : c.lucroBRL > 0 ? 'media' : 'alta')}><small>Sobra para você</small><b>{brl(c.lucroBRL)}</b><small>{g.empresas > 1 ? `${brl(c.lucroBRL * n, 0)} com ${n} empresas` : `${Math.round(c.margem * 100)}% do que você cobra`}</small></div>
       </section>
       <section><h2 className="fe-titulo">O seu preço</h2><div className="fe-lista">

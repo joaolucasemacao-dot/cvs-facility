@@ -1434,3 +1434,18 @@ button.chip::before,.chip-btn::before{content:'';position:absolute;inset:-5px 0}
   .input:focus, .select:focus, .textarea:focus { box-shadow: 0 0 0 2px var(--agent); }
 }
 @supports not (height: 100dvh) { .onboard, body.imersivo .page.prospec { min-height: 100vh; } .cena-anda { margin-top: 40px; } }
+/* nome da pessoa no alto nunca empurra o botão de Ajustes para fora */
+.mobile-top>a{min-width:0;flex:0 1 auto}.mobile-top>a>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mobile-top>.row{flex:none}
+/* letra grande do aparelho: a tela vira uma de 260 a 330 pontos. Nada espreme palavra nem sai da borda */
+@media (max-width:330px){
+  .btn{max-width:100%;white-space:normal}.hero .btn{padding-inline:10px}
+  .mobile-top .cr-topo svg{display:none}.mobile-top>a{gap:6px!important}.mobile-top .cr-topo{padding-inline:8px}.chip{max-width:100%;white-space:normal}
+  .mobile-top .icon-btn{width:36px;min-width:36px}
+  .fe-linha:has(>.ja-selo){flex-wrap:wrap;row-gap:6px;position:relative;padding-right:34px}.fe-linha:has(>.ja-selo)>.grow{flex:1 1 calc(100% - 60px)}.fe-linha>.ja-selo{margin-left:56px}.fe-linha:has(>.ja-selo)>svg:last-child{position:absolute;right:12px;top:50%;margin-top:-9px}
+  .missao-agora{flex-wrap:wrap}.missao-agora>.grow{flex:1 1 calc(100% - 70px)}.missao-agora>.missao-play{margin-left:auto}
+  .missoes-topo .pilha>span:nth-child(n+2){display:none}
+  .stat .value{font-size:16.5px}.grid.g4{gap:8px}.grid.g4>.card{padding:12px 10px}
+  .ham-item{flex-wrap:wrap}.ham-item>.grow{flex:1 1 calc(100% - 50px)}.ham-item>:last-child{margin-left:auto}
+  .cq-seg button{font-size:13px;padding-inline:4px}.cq-total>div:not(:last-child) b{font-size:19px}
+  .composer{flex-wrap:wrap}.composer>.textarea,.composer>.input{order:-1;flex:1 1 100%}
+}
