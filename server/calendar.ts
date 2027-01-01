@@ -3,6 +3,7 @@ import type { CalendarEvent, Task } from '../src/store/types';
 import type { Deps } from './app.ts';
 import { calendarSecret } from './config.ts';
 import { HttpError, safeEqual, type Router } from './http.ts';
+import { instanteDaAgenda } from '../src/lib/fuso.ts';
 import { readState } from './state.ts';
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
@@ -28,15 +29,16 @@ function localToDate(s: string): Date {
   return new Date(y, m - 1, d, hh || 0, mm || 0);
 }
 
-export function buildIcs(events: CalendarEvent[], tasks: Task[], calName: string, now = new Date()): string {
+export function buildIcs(events: CalendarEvent[], tasks: Task[], calName: string, now = new Date(), empresa?: { uf?: unknown }): string {
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CVS Facility//Lex//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     `X-WR-CALNAME:${esc(calName)}`, 'X-PUBLISHED-TTL:PT15M', 'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
   ];
   for (const e of events) {
     if (e.status === 'cancelado') continue;
-    const start = localToDate(e.start);
-    if (Number.isNaN(start.getTime())) continue;
+    const naParede = localToDate(e.start);
+    if (Number.isNaN(naParede.getTime())) continue;
+    const start = instanteDaAgenda(empresa, naParede);
     const end = new Date(start.getTime() + e.durationMin * 60_000);
     const desc = [e.contactName && `Contato: ${e.contactName}`, e.phone && `Telefone: ${e.phone}`, e.notes, e.source === 'joe' ? 'Marcado pelo Joe (WhatsApp)' : '']
       .filter(Boolean).join('\n');
@@ -68,9 +70,9 @@ export function registerCalendar(router: Router, { config, db }: Deps) {
     const secret = params.file.replace(/\.ics$/, '');
     if (!safeEqual(secret, calendarSecret(config))) throw new HttpError(404, 'Não encontrado.');
     const st = readState(db);
-    const data = (st.data ?? {}) as { events?: CalendarEvent[]; tasks?: Task[]; company?: { tradeName?: string; name?: string } };
+    const data = (st.data ?? {}) as { events?: CalendarEvent[]; tasks?: Task[]; company?: { tradeName?: string; name?: string; uf?: string } };
     const name = `Lex · ${data.company?.tradeName || data.company?.name || 'CVS Facility'}`;
-    const body = buildIcs(data.events ?? [], data.tasks ?? [], name);
+    const body = buildIcs(data.events ?? [], data.tasks ?? [], name, new Date(), data.company);
     res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(body);
   }, { auth: false });

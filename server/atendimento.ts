@@ -1,6 +1,7 @@
 // Atendimento automático do Joe, igual para todos os canais (WhatsApp e Direct do Instagram):
 // espera o cliente terminar de digitar, gera a resposta, envia as fotos pedidas e depois o texto.
 // O Joe nunca fica mudo: se a IA falhar, tenta de novo e, no fim, manda uma resposta educada e avisa a equipe.
+import { relogioDaEmpresa } from '../src/lib/fuso.ts';
 import type { AjustesFerramentas, ChatMessage, Conversation } from '../src/store/types';
 import { pedidoAvaliacao } from '../src/lib/avaliacoes.ts';
 import { notificar } from './push.ts';
@@ -210,7 +211,7 @@ export function criarAtendimento(deps: Deps) {
    *  (a janela de 24 h do WhatsApp), em horário comercial (9h às 20h) e só em conversas ainda em negociação. */
   async function retomarParados(agora = new Date()): Promise<number> {
     if (!config.anthropic.key || !canaisJoe(deps).retomar) return 0;
-    if (agora.getHours() < 9 || agora.getHours() >= 20) return 0;
+    { const h = relogioDaEmpresa(view(readState(db).data ?? {}).company, agora).getHours(); if (h < 9 || h >= 20) return 0; }
     const H = 3600_000, vezes = lerRotina((readState(db).data ?? {}).rotinaJoe).vezes;
     let n = 0;
     for (const conv of view(readState(db).data ?? {}).conversations) {
@@ -240,7 +241,7 @@ export function criarAtendimento(deps: Deps) {
   async function pedirAvaliacoes(agora = new Date()): Promise<number> {
     const d0 = (readState(db).data ?? {}) as { ferramentas?: AjustesFerramentas; company?: { tradeName?: string; name?: string } }, f = d0.ferramentas ?? {};
     if (!f.joePede || !f.linkGoogle || (config.ferramentas && !config.ferramentas.includes('avaliacoes'))) return 0;
-    if (agora.getHours() < 9 || agora.getHours() >= 20) return 0;
+    { const h = relogioDaEmpresa(view(readState(db).data ?? {}).company, agora).getHours(); if (h < 9 || h >= 20) return 0; }
     const canal = canais.get('whatsapp');
     if (!canal?.pronto() || canal.cautela?.()) return 0;
     const { conversations, events } = view(d0 as never);

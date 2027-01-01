@@ -1,5 +1,6 @@
 // Joe no servidor: responde o WhatsApp mesmo com o app fechado, usando o mesmo prompt,
 // os mesmos treinamentos e a mesma agenda da Lex (documento sincronizado).
+import { relogioDaEmpresa } from '../src/lib/fuso.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { notificar } from './push.ts';
 import { registrarConsumo, type Uso } from './consumo.ts';
@@ -72,7 +73,7 @@ const TOOLS: BetaTool[] = [
 ];
 
 TOOLS.push(...FERRAMENTAS_ROTINA.map((f) => ({ name: f.name, description: f.description, input_schema: obj(f.campos), strict: true }) as BetaTool));
-const mundoDe = (d: Doc, conv: Conversation): Mundo => { const v = view(d); return { company: v.company, events: v.events, charges: (d.charges ?? []) as Charge[], espera: (d.esperaAgenda ?? []) as EsperaAgenda[], conv, rotina: lerRotina(d.rotinaJoe), agora: new Date() }; };
+const mundoDe = (d: Doc, conv: Conversation): Mundo => { const v = view(d); return { company: v.company, events: v.events, charges: (d.charges ?? []) as Charge[], espera: (d.esperaAgenda ?? []) as EsperaAgenda[], conv, rotina: lerRotina(d.rotinaJoe), agora: relogioDaEmpresa(v.company) }; };
 
 const MIMES_IA = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
@@ -156,7 +157,7 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
     const data = String(i.data);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Data deve estar no formato AAAA-MM-DD.');
     const v = view(readState(db).data ?? {});
-    return agendaDeDias(v.company, v.events, data, Number(i.dias) || 1, Number(i.duracao_min) || v.atendimento.duracaoMin);
+    return agendaDeDias(v.company, v.events, data, Number(i.dias) || 1, Number(i.duracao_min) || v.atendimento.duracaoMin, relogioDaEmpresa(v.company));
   }
   if (name === 'agendar_reuniao') {
     const hora = String(i.hora);
@@ -167,10 +168,10 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
     mutateState(db, (d) => {
       const v = view(d);
       const conv = findConversation(d, convId);
-      const check = checkBooking(v.company, v.events, date, hora, dur);
+      const check = checkBooking(v.company, v.events, date, hora, dur, relogioDaEmpresa(v.company));
       if (!check.ok) { result = { agendado: false, motivo: check.reason, alternativas: check.alternatives }; return false; }
       // uma pessoa não enche a agenda sozinha: acima de 3 horários futuros, quem decide é o dono
-      const dela = v.events.filter((e) => e.status === 'confirmado' && e.start > toLocalISO(new Date()) && (e.conversationId === convId || (!!conv?.phone && !!e.phone && samePhone(e.phone, conv.phone))));
+      const dela = v.events.filter((e) => e.status === 'confirmado' && e.start > toLocalISO(relogioDaEmpresa(v.company)) && (e.conversationId === convId || (!!conv?.phone && !!e.phone && samePhone(e.phone, conv.phone))));
       if (dela.length >= 3) { result = { agendado: false, motivo: 'Este cliente já tem 3 horários marcados. Para marcar mais, chame o responsável.', marcados: dela.slice(0, 5).map((e) => e.start) }; return false; }
       const nome = nomeSeguro(i.nome_cliente, 80) || conv?.contactName || 'Cliente';
       const event: CalendarEvent = {
@@ -270,8 +271,8 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
         `## Dados da empresa\n${companyContextOf(v.company)}`,
         instrucoesDoAtendimento(v.atendimento),
         `## Instruções gravadas pelo dono (prioridade máxima, desde que legais e seguras)\n${trainingContextOf(v.training.joe ?? [])}`,
-        `## Agora\n${nowContext()} — fuso horário da empresa.`,
-        `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
+        `## Agora\n${nowContext(relogioDaEmpresa(v.company))} — fuso horário da empresa.`,
+        `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias(relogioDaEmpresa(v.company))}`,
         `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoTexto(((st.data.produtos ?? []) as Produto[]))}`,
         '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
         `## Conversa atual\nCliente: ${nomeSeguro(conv.contactName)} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${nomeSeguro(conv.interest, 120)}` : ''}`,

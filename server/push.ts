@@ -1,6 +1,7 @@
 // Notificações no celular/computador (Web Push, padrão dos navegadores): o dono recebe um aviso quando o Joe
 // marca uma reunião, quando ele pede ajuda e um resumo do dia. Funciona com o app fechado.
 // No iPhone, só com o app instalado na Tela de Início (iOS 16.4 ou mais novo).
+import { relogioDaEmpresa } from '../src/lib/fuso.ts';
 import { diaDe } from '../src/lib/dates.ts';
 import { trocarNomes, type Nomes } from '../src/lib/nomes.ts';
 import webpush from 'web-push';
@@ -50,13 +51,14 @@ const hojeLocal = () => { const d = new Date(); return `${d.getFullYear()}-${Str
 
 /** Resumo do dia às 19h (uma vez por dia): conversas atendidas e reuniões marcadas pelo Joe. */
 export async function resumoDoDia(deps: Deps, agora = new Date()): Promise<boolean> {
-  if (agora.getHours() < 19) return false;
+  const v = view(readState(deps.db).data ?? {});
+  if (relogioDaEmpresa(v.company, agora).getHours() < 19) return false;
   chaves(deps);
   const dia = hojeLocal();
   const ja = deps.db.prepare("SELECT valor FROM kv WHERE chave = 'resumo'").get() as { valor: string } | undefined;
   if (ja?.valor === dia) return false;
   if (!(deps.db.prepare('SELECT 1 FROM push_inscricoes LIMIT 1').get())) return false;
-  const ligado = !!(deps.config.whatsapp.token || deps.config.instagram.token), v = view(readState(deps.db).data ?? {});
+  const ligado = !!(deps.config.whatsapp.token || deps.config.instagram.token);
   if (!ligado && !v.conversations.some((c) => c.channel !== 'simulacao')) return false; // sem canal ligado, não há dia para resumir
   deps.db.prepare("INSERT INTO kv (chave, valor) VALUES ('resumo', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run(dia);
   const reuniao = (n: number) => `${n} ${n > 1 ? 'reuniões' : 'reunião'}`;

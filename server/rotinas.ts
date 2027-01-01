@@ -1,6 +1,7 @@
 // O que o Joe faz sozinho, de minuto em minuto: lembrar horários, avisar vaga que abriu, cobrar com educação e voltar em quem pediu.
 // Regras de segurança: horário comercial, uma mensagem por assunto, limite por dia, nada para quem pediu para parar,
 // e fora das 24 horas só com modelo aprovado. Quando não dá para mandar, a mensagem fica pronta para o dono mandar com um toque.
+import { relogioDaEmpresa } from '../src/lib/fuso.ts';
 import type { AvisoJoe, CalendarEvent, Conversation, EsperaAgenda } from '../src/store/types';
 import { fmtDate, toYMD } from '../src/lib/dates.ts';
 import { campo, camposDaCobranca, camposDoHorario, disseSim, etapaDaCobranca, lerRotina, precisaLembrar, preencher, quandoTexto, vagaPara, type ModeloId } from '../src/lib/rotinaJoe.ts';
@@ -52,7 +53,7 @@ export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Mode
   async function tique(agora = new Date()): Promise<{ enviados: number; toques: number }> {
     const n = { enviados: 0, toques: 0 };
     if (rodando || config.cliente?.ativo?.() === false || (config.agentes && !config.agentes.includes('joe'))) return n;
-    const h = agora.getHours();
+    const la = relogioDaEmpresa(view(readState(db).data ?? {}).company, agora), h = la.getHours(); // a hora de onde a empresa fica
     if (h < 8 || h >= 20) return n;
     rodando = true;
     const conta = (e: AvisoJoe['estado'] | null) => { if (e === 'enviado') n.enviados++; if (e === 'toque') n.toques++; };
@@ -62,10 +63,10 @@ export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Mode
       // ficou no meio do caminho (o servidor caiu enviando): não se sabe se saiu, então quem decide é o dono
       const presos = avisos(d).filter((a) => a.estado === 'enviando' && agora.getTime() - Date.parse(a.em) > 5 * 60_000);
       for (const a of presos) porAviso({ ...a, estado: 'toque', motivo: 'Não sei se esta saiu. Confira a conversa antes de mandar.' });
-      const v = view(d), r = lerRotina(d.rotinaJoe), empresa = v.company.tradeName || v.company.name || '', hoje = toYMD(agora);
+      const v = view(d), r = lerRotina(d.rotinaJoe), empresa = v.company.tradeName || v.company.name || '', hoje = toYMD(la);
 
       if (r.lembrar) for (const e of v.events) {
-        if (!precisaLembrar(e, agora)) continue;
+        if (!precisaLembrar(e, la)) continue;
         const conv = achar(v.conversations, e.phone ?? '', e.conversationId); if (!conv && !e.phone) continue;
         const nome = e.contactName || conv?.contactName || 'cliente';
         conta(await mandar({ id: `horario:${e.id}:${e.start}`, ref: e.id, tipo: 'horario', nome, phone: e.phone || conv?.phone || '', conv, modelo: 'joe_lembrete_horario', campos: camposDoHorario(nome, empresa, e.start), pergunta: { tipo: 'presenca', ref: e.start } }, agora));
@@ -77,7 +78,7 @@ export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Mode
       const oferecidas = espera.some((x) => x.avisadoEm && agora.getTime() - Date.parse(x.avisadoEm) < 3 * H);
       if (r.lembrar && !oferecidas) for (const x of [...espera].sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))) {
         if (x.avisadoEm) continue;
-        const vaga = vagaPara(x, v.company, v.events, agora); if (!vaga) continue;
+        const vaga = vagaPara(x, v.company, v.events, la); if (!vaga) continue;
         const conv = achar(v.conversations, x.phone, x.convId);
         conta(await mandar({ id: `vaga:${x.id}`, ref: x.id, tipo: 'vaga', nome: x.nome, phone: x.phone, conv, modelo: 'joe_vaga_abriu', campos: camposDoHorario(x.nome, empresa, vaga), pergunta: { tipo: 'vaga', ref: vaga } }, agora));
         mutateState(db, (y) => { y.esperaAgenda = ((y.esperaAgenda ?? []) as EsperaAgenda[]).map((z) => (z.id === x.id ? { ...z, avisadoEm: nowISO(agora) } : z)); });
@@ -85,7 +86,7 @@ export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Mode
       }
 
       // cobrança: de segunda a sábado, das 9h às 18h, uma por pessoa por dia
-      if (r.cobrar && agora.getDay() !== 0 && h >= 9 && h < 18) {
+      if (r.cobrar && la.getDay() !== 0 && h >= 9 && h < 18) {
         const falei: string[] = [];
         for (const c of [...cobrancas(d)].sort((a, b) => a.due.localeCompare(b.due))) {
           const e = etapaDaCobranca(c, hoje, r); if (e === null || !c.phone || falei.some((p) => samePhone(p, c.phone))) continue;
