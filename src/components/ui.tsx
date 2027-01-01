@@ -1,3 +1,4 @@
+import { misturar } from '../lib/contraste';
 import { erroClaro } from '../lib/erroClaro';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,7 +12,7 @@ import { useVoltar } from './voltar';
 export function agentVars(id?: AgentId | null): CSSProperties {
   if (!id) return {};
   const a = AGENTS[id];
-  return { ['--agent' as string]: a.tom ?? `color-mix(in srgb, ${a.color} 64%, #0b1524)`, ['--agent-soft' as string]: a.soft } as CSSProperties;
+  return { ['--agent' as string]: a.tom ?? misturar(a.color, '#0b1524', 0.64), ['--agent-soft' as string]: a.soft } as CSSProperties;
 }
 
 export function AgentScope({ agent, children, className }: { agent?: AgentId | null; children: ReactNode; className?: string }) {

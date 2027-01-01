@@ -1,6 +1,7 @@
 // Prepara o texto dos agentes para ser falado em português do Brasil (mesmas regras do serviço de voz em Python):
 // R$ 1.234,56 → "mil duzentos e trinta e quatro reais e cinquenta e seis centavos"; 10/12 → "dez de dezembro"; 14h30 → "catorze e trinta".
 // Módulo puro (navegador, worker e testes).
+import { rx } from './rx.ts';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const UNI = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
@@ -136,7 +137,7 @@ export function normalizarFala(texto: string): string {
     return ehFem ? fem(palavras) : palavras;
   });
   for (const [k, v] of Object.entries(PRONUNCIA)) {
-    t = t.replace(new RegExp(`(?<![\\p{L}\\d-])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d-])`, 'gu'), v);
+    t = t.replace(rx(`(?<![\\p{L}\\d-])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d-])`, 'gu'), v);
   }
   t = t.replace(/\s+([,.!?;:])/g, '$1');
   return t.replace(/\s+/g, ' ').trim();

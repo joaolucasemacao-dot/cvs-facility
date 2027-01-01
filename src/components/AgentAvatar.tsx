@@ -1,3 +1,4 @@
+import { misturar, veu } from '../lib/contraste';
 import { CalendarCheck, Camera, Coins, Eye, MessageCircle, Receipt, Scale, Search, type LucideIcon } from 'lucide-react';
 import { AGENTS, type AgentId } from '../agents/registry';
 
@@ -19,7 +20,7 @@ export function AgentAvatar({ id, size = 44, light }: { id: AgentId; size?: numb
   if (a.image) {
     // retrato do personagem, com o anel na cor do agente
     return (
-      <span className="avatar foto" style={{ width: size, height: size, background: a.color, boxShadow: light ? '0 0 0 2px rgba(255,255,255,0.85)' : `0 0 0 2px #fff, 0 0 0 ${size >= 40 ? 4 : 3}px ${a.color}, 0 6px 14px color-mix(in srgb, ${a.color} 30%, transparent)` }}>
+      <span className="avatar foto" style={{ width: size, height: size, background: a.color, boxShadow: light ? '0 0 0 2px rgba(255,255,255,0.85)' : `0 0 0 2px #fff, 0 0 0 ${size >= 40 ? 4 : 3}px ${a.color}, 0 6px 14px ${veu(a.color, 0.3)}` }}>
         <img src={a.image} alt={a.name} loading="lazy" />
       </span>
     );
@@ -29,8 +30,8 @@ export function AgentAvatar({ id, size = 44, light }: { id: AgentId; size?: numb
       className="avatar"
       style={{
         width: size, height: size,
-        background: light ? 'rgba(255,255,255,0.18)' : `linear-gradient(145deg, color-mix(in srgb, ${a.color} 70%, #fff), ${a.color} 60%, color-mix(in srgb, ${a.color} 75%, #000))`,
-        boxShadow: light ? 'inset 0 0 0 1px rgba(255,255,255,0.35)' : `0 6px 14px color-mix(in srgb, ${a.color} 30%, transparent)`,
+        background: light ? 'rgba(255,255,255,0.18)' : `linear-gradient(145deg, ${misturar(a.color, '#ffffff', 0.7)}, ${a.color} 60%, ${misturar(a.color, '#000000', 0.75)})`,
+        boxShadow: light ? 'inset 0 0 0 1px rgba(255,255,255,0.35)' : `0 6px 14px ${veu(a.color, 0.3)}`,
       }}
       aria-label={a.name}
     >

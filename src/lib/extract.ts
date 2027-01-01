@@ -1,4 +1,5 @@
 // Extração determinística (modo demonstração) de receitas e despesas faladas. Módulo puro — testável.
+import { rx } from './rx.ts';
 import type { Transaction, TxCategory } from '../store/types';
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -91,7 +92,7 @@ const VERBO = '(?:gastei|paguei|comprei|recebi|vendi|pago|pagamos|gasto|gastamos
 
 export function demoExtract(text: string): ExtractedTx[] {
   const clauses = numerosPorExtenso(text)
-    .split(new RegExp(`(?<!\\d)[.;\\n]|[.;\\n](?!\\d)|,(?!\\d)|\\btambem\\b|(?<!\\bmil)\\s+e\\s+(?=(?:r\\$\\s*)?\\d|${VERBO})`, 'i'))
+    .split(rx(`(?<!\\d)[.;\\n]|[.;\\n](?!\\d)|,(?!\\d)|\\btambem\\b|(?<!\\bmil)\\s+e\\s+(?=(?:r\\$\\s*)?\\d|${VERBO})`, 'i'))
     .flatMap((s) => s.split(/(?<=\d(?:\s*mil)?(?:\s+(?:reais|real|contos?|pila))?)\s+e\s+(?=[a-zà-ú][^,;.]*\d)/i)) // "internet 99,90 e luz 210": são dois
     .map((s) => s.trim())
     .filter((s) => s.length > 3)

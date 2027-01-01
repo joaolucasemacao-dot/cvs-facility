@@ -1425,3 +1425,12 @@ a.fe-linha,.ja a.fe-linha b,.ja a.fe-linha small{text-decoration:none}
 .chip-btn,button.chip{min-height:34px;position:relative}
 button.chip::before,.chip-btn::before{content:'';position:absolute;inset:-5px 0}
 .link-doc{align-self:flex-start;background:none;border:0;padding:8px 0;margin-top:2px;font:600 13.5px/1.3 inherit;font-family:inherit;color:var(--text-2);text-decoration:underline;cursor:pointer}
+
+/* iPhone antigo (iOS 15 a 16.1): sem mistura de cores nem altura dinâmica, a tela continua legível */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .hero, .pc-heroi, .fe-heroi { background: #1c2b3f; }
+  .key-area, .sem-fotos, .revisao.boa, .js-formatos i { background: var(--surface-2); border-color: var(--line); }
+  .pc-heroi .btn.white, .fe-grade a > span { color: #0b1524; }
+  .input:focus, .select:focus, .textarea:focus { box-shadow: 0 0 0 2px var(--agent); }
+}
+@supports not (height: 100dvh) { .onboard, body.imersivo .page.prospec { min-height: 100vh; } .cena-anda { margin-top: 40px; } }

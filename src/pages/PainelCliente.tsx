@@ -1,5 +1,6 @@
 // Início do cliente da revenda: tranquilo e direto. Recado do Joe com quem ele fechou desde a última visita,
 // números do dia e do mês, e os recados (fechamentos e pedidos de ajuda).
+import { veu } from '../lib/contraste';
 import { Ic } from '../components/Ic';
 import { n, gen } from '../lib/nomes';
 import { useEffect, useMemo, useState } from 'react';
@@ -98,7 +99,7 @@ export function PainelCliente() {
       {plano.length > 1 && (
         <section className="pc-equipe" aria-label="Sua equipe">
           {plano.map((a) => (
-            <a key={a} href={`#/agente/${a}`} style={{ background: `linear-gradient(150deg, ${AGENTS[a].soft}, #fff)`, borderColor: `color-mix(in srgb, ${AGENTS[a].color} 28%, transparent)` }}>
+            <a key={a} href={`#/agente/${a}`} style={{ background: `linear-gradient(150deg, ${AGENTS[a].soft}, #fff)`, borderColor: veu(AGENTS[a].color, 0.28) }}>
               <AgentAvatar id={a} size={50} />
               <span><b>{AGENTS[a].name}</b><small>{a === 'joe' ? (whats ? 'atendendo agora' : 'esperando o WhatsApp') : a === 'mac' ? (paraAprovar ? `${paraAprovar} para aprovar` : gen('mac', 'pronto para criar', 'pronta para criar')) : AGENTS[a].role}</small></span>
             </a>

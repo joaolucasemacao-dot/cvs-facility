@@ -1,5 +1,6 @@
 // Entende por regras o que o dono falou (sem IA): números falados, horários, preços, pagamento, endereço, jeito de falar, ordens.
 // Puro, para testar. Com a IA ligada, isto serve de apoio; sem ela, é o que preenche a ficha.
+import { rx } from './rx.ts';
 import { fichaDaFala, type FichaId, type Objetivo, type Preco, type Tom } from './atendimento.ts';
 
 export interface FalaEntendida {
@@ -13,7 +14,7 @@ const U: Record<string, number> = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tr
 const D: Record<string, number> = { vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90 };
 const C: Record<string, number> = { cem: 100, cento: 100, duzentos: 200, trezentos: 300, quatrocentos: 400, quinhentos: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900 };
 const NUM = [...Object.keys(U), ...Object.keys(D), ...Object.keys(C), 'mil'].sort((a, b) => b.length - a.length).join('|');
-const SEQ = new RegExp(`(?<![\\p{L}\\d])(?:${NUM})(?:(?:\\s+e)?\\s+(?:${NUM}))*(?![\\p{L}])`, 'giu');
+const SEQ = rx(`(?<![\\p{L}\\d])(?:${NUM})(?:(?:\\s+e)?\\s+(?:${NUM}))*(?![\\p{L}])`, 'giu');
 function valor(s: string): string {
   const p = s.toLowerCase().split(/\s+/);
   const out: number[] = [];
@@ -129,7 +130,7 @@ export function precosDaFala(t: string): string[] {
     // o que a empresa COMPRA nunca é preço de venda
     if (tem(COMPRA, f)) continue;
     let inicio = 0, aoContrario = false; // "45 reais no corte e 30 na barba"
-    for (const m of casar(new RegExp(`(?:(?<!\\p{L})(${VERBO})\\s+)?(?:(a partir de|de)\\s+)?(r\\$\\s*)?(?<![\\d:])\\b(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?|\\d+(?:,\\d{1,2})?)\\b(?!:)(?:\\s*(reais|real)\\b)?(?!\\s*(?:${UNIDADE})\\b)(?!h)`), f)) {
+    for (const m of casar(rx(`(?:(?<!\\p{L})(${VERBO})\\s+)?(?:(a partir de|de)\\s+)?(r\\$\\s*)?(?<![\\d:])\\b(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?|\\d+(?:,\\d{1,2})?)\\b(?!:)(?:\\s*(reais|real)\\b)?(?!\\s*(?:${UNIDADE})\\b)(?!h)`), f)) {
       if (!m[1] && !m[3] && !m[5] && !m[2] && !(aoContrario && tem(/^\s+(?:n|pel)[oa]s?\s/, f.slice(m.fim)))) { if (!tem(new RegExp(`^\\s*(?:${UNIDADE})\\b`), f.slice(m.fim))) inicio = m.fim; continue; }
       let antes = f.slice(inicio, m.index);
       // volta só até a última vírgula, "e o…", hora ou número solto

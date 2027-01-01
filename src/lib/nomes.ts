@@ -1,5 +1,6 @@
 // Nome que o dono deu para cada agente (ex.: o Joe pode se chamar "Ana"). Vale na tela e na conversa com os clientes.
 // Puro: o app e o servidor usam o mesmo código. Os ids internos (joe, mac…) nunca mudam.
+import { rx } from './rx.ts';
 import { chave } from './espaco.ts';
 
 export type Genero = 'o' | 'a';
@@ -31,7 +32,7 @@ export function trocarNomes(texto: string, nomes: Nomes | undefined): string {
   // tudo numa passada: se o Joe virar "Lex" e a Lex virar "Bia", uma troca não atropela a outra
   const mudou = Object.keys(NOMES_PADRAO).filter((id) => { const n = nomeDe(nomes, id); return n.nome !== NOMES_PADRAO[id].nome || n.genero !== NOMES_PADRAO[id].genero; });
   if (!mudou.length) return texto;
-  const re = new RegExp(`(?:(?<![\\p{L}\\d])(o|a|do|da|no|na|ao|à|pelo|pela|pro|pra|um|uma|seu|sua) )?(?<![\\p{L}\\d@/])(${mudou.map((id) => NOMES_PADRAO[id].nome).join('|')})(?![\\p{L}\\d])`, 'giu');
+  const re = rx(`(?:(?<![\\p{L}\\d])(o|a|do|da|no|na|ao|à|pelo|pela|pro|pra|um|uma|seu|sua) )?(?<![\\p{L}\\d@/])(${mudou.map((id) => NOMES_PADRAO[id].nome).join('|')})(?![\\p{L}\\d])`, 'giu');
   return texto.replace(re, (tudo, art: string | undefined, nome: string) => {
     const id = mudou.find((k) => NOMES_PADRAO[k].nome === nome);
     if (!id) return tudo; // "joe" minúsculo é endereço ou id, não é o nome

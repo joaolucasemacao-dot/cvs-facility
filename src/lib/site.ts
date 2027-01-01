@@ -4,7 +4,7 @@ import { normPhone } from './telefone.ts';
 import { CSS_BASE, CSS_FICHAS, VISUAIS, visualDe, type Cores, type VisualId } from './siteVisuais.ts';
 import { acharTema, ENFEITES, faixaDe, letraDe, temasPara, type Tema } from './siteTemas.ts';
 import { fichaDe } from './siteFichas.ts';
-import { contraste, lum, rgb } from './contraste.ts';
+import { contraste, lum, rgb, veu } from './contraste.ts';
 
 /** um site precisa de foto: sem isto ele não é criado nem vai ao ar */
 export const MIN_FOTOS = 3;
@@ -154,7 +154,7 @@ const real = (v: number) => `R$ ${v.toFixed(2).replace('.', ',').replace(/\B(?=(
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const hora = (x: string) => { const [h, m] = x.split(':'); return m && m !== '00' ? `${+h}h${m}` : `${+h}h`; };
 export function horarioTexto(d: Pick<DadosSite, 'dias' | 'abre' | 'fecha'>): string {
-  if (!d.abre || !d.fecha || !d.dias?.length) return '';
+  if (![d.abre, d.fecha].every((h) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(h)) || !d.dias?.length) return '';
   const l = [...new Set(d.dias)].filter((x) => x >= 0 && x < 7).sort((a, b) => (a || 7) - (b || 7)), seguidos = l.every((x, i) => !i || (x || 7) === (l[i - 1] || 7) + 1);
   return `${l.length === 7 ? 'Todos os dias' : maiuscula(seguidos && l.length > 2 ? `${DIAS[l[0]]} a ${DIAS[l[l.length - 1]]}` : l.map((x) => DIAS[x]).join(', '))}, ${hora(d.abre)} às ${hora(d.fecha)}`;
 }
@@ -165,6 +165,7 @@ const SVG_ZAP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentCo
 
 export interface ComoMostrar { foto: (chave: string) => string; desenho: (nome: string) => string; fonte: (arquivo: string) => string; /** i = posição do produto, ou -1 */ zap: (i: number) => string; url?: string }
 export function renderSite(s: SiteSpec, d: DadosSite, m: ComoMostrar): string {
+  s = lerSite(s, siteBasico(d)); // nada entra na página sem passar pela limpeza
   const v = visualDe(s.visual), c = s.cores, temZap = !!zapDe(d.telefone), L = letraDe(s.letra), fichas = d.produtos.slice(0, 40).map((p) => fichaDe(p, d.segmento)), emFichas = fichas.some(Boolean);
   const img = (k: string, alt: string, extra = 'loading="lazy"') => `<img src="${esc(m.foto(k))}" alt="${esc(alt)}" ${extra}>`;
   const botao = (t: string) => (temZap ? `<a class="bt" href="${esc(m.zap(-1))}">${SVG_ZAP}${esc(t)}</a>` : '');
@@ -199,8 +200,8 @@ export function renderSite(s: SiteSpec, d: DadosSite, m: ComoMostrar): string {
       if (ig) l.push(`<div><dt>Instagram</dt><dd><a href="https://instagram.com/${ig}">@${ig}</a></dd></div>`);
       return l.length > (temZap ? 1 : 0) ? `<section class="lugar" id="onde"><div class="dentro"><h2>${esc(s.lugar.titulo)}</h2><dl>${l.join('')}</dl></div></section>` : ''; },
   };
-  const corpo = s.ordem.map((o) => partes[o]()).join(''), marcaT = contraste(c.marca, c.papel) >= 4.5 ? c.marca : c.tinta;
-  const vars = `--papel:${c.papel};--tinta:${c.tinta};--marca:${c.marca};--apoio:${c.apoio};--na-marca:${sobre(c.marca, c)};--no-apoio:${sobre(c.apoio, c)};--marca-t:${marcaT};--claro:${mistura(c.papel, lum(c.papel) > 0.4 ? '#ffffff' : c.tinta, lum(c.papel) > 0.4 ? 0.75 : 0.08)};--linha:${mistura(c.papel, c.tinta, 0.2)};--ft:${L ? `"${L.fontes[0][0]}",Georgia,serif` : v.titulo};--fc:${L ? `"${(L.fontes[1] ?? L.fontes[0])[0]}",system-ui,sans-serif` : v.corpo};--pt:${L ? L.peso : v.id === 'noite' ? 900 : v.id === 'oficina' ? 850 : v.id === 'festa' ? 800 : v.id === 'feira' ? 900 : v.id === 'sereno' ? 600 : v.id === 'revista' ? 500 : 400};--lado:max(20px,min(5vw,64px))`;
+  const corpo = s.ordem.map((o) => partes[o]?.() ?? '').join(''), marcaT = contraste(c.marca, c.papel) >= 4.5 ? c.marca : c.tinta;
+  const vars = `--papel:${c.papel};--papel-72:${veu(c.papel, 0.72)};--papel-35:${veu(c.papel, 0.35)};--tinta:${c.tinta};--marca:${c.marca};--apoio:${c.apoio};--na-marca:${sobre(c.marca, c)};--no-apoio:${sobre(c.apoio, c)};--marca-t:${marcaT};--claro:${mistura(c.papel, lum(c.papel) > 0.4 ? '#ffffff' : c.tinta, lum(c.papel) > 0.4 ? 0.75 : 0.08)};--linha:${mistura(c.papel, c.tinta, 0.2)};--ft:${L ? `"${L.fontes[0][0]}",Georgia,serif` : v.titulo};--fc:${L ? `"${(L.fontes[1] ?? L.fontes[0])[0]}",system-ui,sans-serif` : v.corpo};--pt:${L ? L.peso : v.id === 'noite' ? 900 : v.id === 'oficina' ? 850 : v.id === 'festa' ? 800 : v.id === 'feira' ? 900 : v.id === 'sereno' ? 600 : v.id === 'revista' ? 500 : 400};--lado:max(20px,min(5vw,64px))`;
   // o título nunca estoura a largura: a maior palavra manda no tamanho
   const maior = Math.max(...s.titulo.split(/\s+/).map((w) => w.length)), aperto = Math.max(0.5, Math.min(1, (v.id === 'cartaz' || v.id === 'noite' ? 11 : v.id === 'oficina' ? 9.5 : 10.5) / maior)) * (s.titulo.length > 44 ? 0.74 : s.titulo.length > 30 ? 0.86 : 1);
   const sl = L ? `h1,h2{font-weight:${L.peso};text-transform:${L.maius ? 'uppercase' : 'none'};${L.css}}` : '';

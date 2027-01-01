@@ -51,7 +51,8 @@ export function PrimeirosPassos({ whats }: { whats?: boolean }) {
     if (antes === null) return;
     const novas = feitas.filter((m) => !antes.split(',').includes(m.id));
     if (novas.length) {
-      toast.ok(`Pronto: ${novas[0].titulo}!`);
+      const FEITO: Record<string, string> = { ensinar: 'Tudo anotado. Já sei como a sua empresa funciona.', logo: 'Logo colocada', testar: n('Joe testado'), whatsapp: 'WhatsApp conectado', arte: 'Primeira arte criada', instagram: 'Instagram conectado', produtos: 'Produtos cadastrados' };
+      toast.ok(FEITO[novas[0].id] ?? 'Feito');
     }
   }, [chaveFeitas]); // eslint-disable-line react-hooks/exhaustive-deps
 
