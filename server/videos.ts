@@ -1,6 +1,6 @@
 // Vídeos que o cliente grava (sem edição) e manda para a revenda aprovar. O arquivo fica no disco, nunca no banco nem na memória.
 import { createHmac, randomBytes } from 'node:crypto';
-import { createReadStream, createWriteStream, mkdirSync, mkdtempSync, openSync, readSync, closeSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
+import { createReadStream, createWriteStream, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, closeSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -16,7 +16,10 @@ export const PREMIADOS = "creditos > 0 AND mudou_em LIKE ?";
 export function registerVideos(router: Router, { config, db, log }: Deps) {
   db.exec(`CREATE TABLE IF NOT EXISTS videos (id TEXT PRIMARY KEY, tema TEXT NOT NULL, recado TEXT NOT NULL DEFAULT '', trafego INTEGER NOT NULL DEFAULT 0, roteiro TEXT NOT NULL DEFAULT '[]', seg INTEGER NOT NULL DEFAULT 0, tamanho INTEGER NOT NULL DEFAULT 0, capa TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL, resposta TEXT NOT NULL DEFAULT '', creditos INTEGER NOT NULL DEFAULT 0, final INTEGER NOT NULL DEFAULT 0, em TEXT NOT NULL, mudou_em TEXT NOT NULL)`);
   let dir = '';
-  const pasta = () => { if (!dir) { dir = config.dataDir === ':memory:' ? mkdtempSync(join(tmpdir(), 'cvs-videos-')) : join(config.dataDir, 'videos'); mkdirSync(dir, { recursive: true }); } return dir; };
+  const pasta = () => { if (!dir) { dir = config.dataDir === ':memory:' ? mkdtempSync(join(tmpdir(), 'cvs-videos-')) : join(config.dataDir, 'videos'); mkdirSync(dir, { recursive: true });
+    for (const f of readdirSync(dir)) if (f.endsWith('.tmp')) rmSync(join(dir, f), { force: true }); // pedaço de envio que ficou de quando o servidor caiu
+  } return dir; };
+  const recebendo = new Set<string>();
   const arq = (id: string, final = false) => join(pasta(), `${id}${final ? '-final' : ''}.bin`);
   const t = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n);
   const linha = (id: string) => { const l = /^vd_[0-9a-f]{12}$/.test(id) ? db.prepare('SELECT * FROM videos WHERE id = ?').get(id) as L | undefined : undefined; if (!l) throw new HttpError(404, 'Não achei este vídeo.'); return l; };
@@ -65,15 +68,17 @@ export function registerVideos(router: Router, { config, db, log }: Deps) {
     if (tema.length < 3) throw new HttpError(400, 'Diga sobre o que é o vídeo.');
     const seg = Math.round(Number(b.seg) || 0); if (seg > MAX_SEG + 5) throw new HttpError(400, `O vídeo pode ter até ${MAX_SEG / 60} minutos.`);
     // quem começou a enviar e desistiu não ocupa lugar
-    for (const v of db.prepare("SELECT id FROM videos WHERE estado = 'subindo' AND em < ?").all(new Date(Date.now() - 864e5).toISOString()) as { id: string }[]) apagar(v.id);
-    if ((db.prepare("SELECT COUNT(*) n FROM videos WHERE estado IN ('subindo', 'enviado')").get() as { n: number }).n >= NA_FILA) throw new HttpError(429, 'Já tem 10 vídeos esperando resposta. Espere um deles ser visto.');
+    const soltos = (db.prepare("SELECT id, em FROM videos WHERE estado = 'subindo' ORDER BY em DESC").all() as { id: string; em: string }[]).filter((v) => !recebendo.has(v.id));
+    for (const [k, v] of soltos.entries()) if (k >= 3 || Date.parse(v.em) < Date.now() - 2 * 3600_000) apagar(v.id);
+    if ((db.prepare("SELECT COUNT(*) n FROM videos WHERE estado = 'enviado'").get() as { n: number }).n + recebendo.size >= NA_FILA) throw new HttpError(429, 'Já tem 10 vídeos esperando resposta. Espere um deles ser visto.');
     const id = `vd_${randomBytes(6).toString('hex')}`, q = agora();
     db.prepare('INSERT INTO videos (id, tema, recado, trafego, roteiro, seg, capa, estado, em, mudou_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, tema, t(b.recado, 500), b.querTrafego ? 1 : 0, JSON.stringify(lerRoteiro(b.roteiro)), Math.max(0, seg), capaValida(b.capa) ? b.capa : '', 'subindo', q, q);
     send(res, 200, ver(linha(id)));
   });
   router.add('PUT', '/api/videos/:id/arquivo', async ({ req, res, params }) => {
     const l = linha(params.id); if (l.estado !== 'subindo') throw new HttpError(409, 'Este vídeo já foi enviado.');
-    const n = await receber(req, l.id, false);
+    if (recebendo.has(l.id)) throw new HttpError(409, 'Este vídeo ainda está chegando. Espere um pouco.');
+    recebendo.add(l.id); let n = 0; try { n = await receber(req, l.id, false); } finally { recebendo.delete(l.id); }
     db.prepare("UPDATE videos SET tamanho = ?, estado = 'enviado', mudou_em = ? WHERE id = ?").run(n, agora(), l.id);
     log('videos', `Vídeo recebido: ${l.tema} (${Math.round(n / 1048576)} MB).`);
     config.cliente?.videoChegou?.(l.tema); send(res, 200, ver(linha(l.id)));

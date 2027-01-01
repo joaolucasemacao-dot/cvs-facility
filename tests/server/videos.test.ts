@@ -51,7 +51,8 @@ test('vídeo: recusa o que não é vídeo, tamanho falso, fila cheia e quem não
     const a = await empresa(s, 'A');
     for (const ruim of [Buffer.from('<html><script>alert(1)</script>'.repeat(100)), Buffer.alloc(5000), mp4(100)]) assert.equal((await mandar(a, ruim)).r.status, 400);
     assert.equal((await a.api('/api/videos/..%2f..%2fx/arquivo', { method: 'PUT', body: new Uint8Array(mp4()) })).status, 404);
-    for (let i = 0; i < 7; i++) assert.equal((await mandar(a)).r.status, 200);
+    for (let i = 0; i < 12; i++) await a.api('/api/videos', { method: 'POST', body: JSON.stringify({ tema: 'desisti no meio' }) }); // envio que não chegou não ocupa lugar na fila
+    for (let i = 0; i < 10; i++) assert.equal((await mandar(a)).r.status, 200);
     assert.equal((await a.api('/api/videos', { method: 'POST', body: JSON.stringify({ tema: 'mais um' }) })).status, 429);
     const c = await (await s.api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: 'Sem vídeo', agentes: ['joe'], ferramentas: ['avaliacoes'] }) })).json() as { id: string; link: string };
     assert.equal((await fetch(`${s.url}/c/${c.id}/api/videos`, { headers: { Authorization: `Bearer ${c.link.split('#/entrar/')[1]}` } })).status, 403);
