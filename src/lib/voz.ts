@@ -157,6 +157,8 @@ function falarNoAparelho(agent: AgentId, texto: string, chave: string, volume: n
     u.onend = fim(null);
     u.onerror = (e) => fim(['interrupted', 'canceled'].includes(e.error) ? null : 'Não consegui falar neste celular agora.')();
     speechSynthesis.speak(u);
+    // o iPhone às vezes ignora a fala sem avisar: não deixa o botão preso em "falando"
+    setTimeout(() => { if (!speechSynthesis.speaking && !speechSynthesis.pending && usePlayer.getState().chave === chave) fim(null)(); }, 2500);
   });
 }
 

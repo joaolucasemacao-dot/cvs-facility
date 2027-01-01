@@ -44,7 +44,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
         {revenda ? <>
           {navItem('/', 'Suas empresas', <Building2 size={18} />)}
           {navItem('/pedidos', 'Pedidos', <Film size={18} />, novos ? <span className="count">{novos}</span> : null)}
-          {navItem('/custos', 'Quanto custa', <Calculator size={18} />)}
+          {navItem('/custos', 'Quanto cobrar', <Calculator size={18} />)}
           {navItem('/divulgar', 'Divulgar', <Megaphone size={18} />)}
           {navItem('/ligacoes', 'Ligações', <Plug size={18} />)}
           {navItem('/dono', 'Gasto real', <Wallet size={18} />)}
@@ -104,7 +104,7 @@ export function Shell({ route, children, onVoice }: { route: string; children: R
         <a href="#/" className={cls(['/', '/clientes', '/painel', '/nova'].includes(route) && 'active')}><Building2 size={21} />Empresas</a>
         <a href="#/pedidos" className={cls(route === '/pedidos' && 'active')}><span className="bn-conta"><Film size={21} />{novos > 0 && <i>{novos > 9 ? '9+' : novos}</i>}</span>Pedidos</a>
         <a href="#/nova" className="fab" aria-label="Nova empresa"><Plus size={26} /></a>
-        <a href="#/custos" className={cls(['/custos', '/dono'].includes(route) && 'active')}><Calculator size={21} />Custos</a>
+        <a href="#/custos" className={cls(['/custos', '/dono'].includes(route) && 'active')}><Calculator size={21} />Cobrar</a>
         <a href="#/ajustes" className={cls((route.startsWith('/ajustes') || ['/divulgar', '/ligacoes', '/manual', '/meus-agentes'].includes(route)) && 'active')}><Settings size={21} />Ajustes</a>
       </nav> : <nav className="bottom-nav">
         <a href="#/" className={cls(route === '/' && 'active')}><Home size={21} />Início</a>

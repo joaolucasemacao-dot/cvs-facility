@@ -261,7 +261,10 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
   const [busy, setBusy] = useState(false);
 
   // o botão + do menu abre a janela em qualquer tela do painel
-  useEffect(() => { if (nova) { setNovo(true); window.location.replace('#/'); } }, [nova]);
+  useEffect(() => { if (nova) {
+    // veio da calculadora: nome, agentes e créditos já preenchidos
+    try { const r = JSON.parse(sessionStorage.getItem('cvs-empresa-pronta') ?? 'null') as { nome?: string; agentes?: AgentId[]; us?: number } | null; sessionStorage.removeItem('cvs-empresa-pronta'); if (r) { const a = AGENT_ORDER.filter((x) => r.agentes?.includes(x)); setNome(r.nome ?? ''); if (a.length) setAgentes(a); if (r.us) setUs(String(r.us)); } } catch { /* abre vazia */ }
+    setNovo(true); window.location.replace('#/'); } }, [nova]);
 
   const carregar = async () => {
     try {
