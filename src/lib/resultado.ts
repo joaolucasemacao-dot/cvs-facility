@@ -1,4 +1,5 @@
 // Quanto o app já rendeu: dinheiro que a pessoa CONFIRMOU que economizou, e o tempo que os agentes pouparam (estimativa aberta).
+import { diaDe } from './dates.ts';
 import type { Activity, Conversation, Economia, Invoice, Post } from '../store/types';
 import { round2 } from './util.ts';
 
@@ -21,7 +22,7 @@ export type Guardado = Record<string, { respostas: number; pessoas: number; fech
 export const MINUTOS = { resposta: 2, arte: 30, nota: 8, email: 10 } as const;
 export interface TempoPoupado { minutos: number; itens: { emoji: string; nome: string; quantos: number; minutos: number }[] }
 export function tempoPoupado(e: { conversations: Conversation[]; posts: Post[]; invoices: Invoice[]; emails?: number; activity?: Activity[]; guardado?: Guardado }, mes: string): TempoPoupado {
-  const no = (d?: string) => !!d && d.startsWith(mes);
+  const no = (d?: string) => !!d && diaDe(d).startsWith(mes);
   const q = {
     resposta: e.conversations.filter((c) => c.channel !== 'simulacao').reduce((n, c) => n + c.messages.filter((m) => m.from === 'agente' && no(m.at)).length, e.guardado?.[mes]?.respostas ?? 0),
     arte: e.posts.filter((p) => no(p.createdAt)).length,
@@ -36,7 +37,7 @@ export const falaTempo = (min: number) => (min < 60 ? `${min} min` : `${Math.flo
 
 /** o que aconteceu no mês, contado do que está guardado (nada estimado) */
 export function doMes(e: { conversations: Conversation[]; guardado?: Guardado }, mes: string): { pessoas: number; fechados: number; respostas: number } {
-  const c = e.conversations.filter((x) => x.channel !== 'simulacao'), no = (d?: string) => !!d && d.startsWith(mes), ult = (x: Conversation) => x.messages[x.messages.length - 1]?.at ?? x.updatedAt;
+  const c = e.conversations.filter((x) => x.channel !== 'simulacao'), no = (d?: string) => !!d && diaDe(d).startsWith(mes), ult = (x: Conversation) => x.messages[x.messages.length - 1]?.at ?? x.updatedAt;
   const g = e.guardado?.[mes] ?? { respostas: 0, pessoas: 0, fechados: 0 };
   return { pessoas: g.pessoas + c.filter((x) => x.messages.some((m) => m.from === 'cliente' && no(m.at))).length, fechados: g.fechados + c.filter((x) => x.stage === 'fechado' && no(ult(x))).length, respostas: g.respostas + c.reduce((n, x) => n + x.messages.filter((m) => m.from === 'agente' && no(m.at)).length, 0) };
 }

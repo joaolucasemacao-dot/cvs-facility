@@ -9,7 +9,7 @@ import { useApp } from '../../store/store';
 import type { Task } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer, CommandBar } from '../../components/Voice';
-import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
+import { Aos, AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
 import { exportICS, planMyDay, tasksFromSpeech, weekDays, type ExtractedTask } from '../../services/op';
 import { takePendingCommand } from '../../services/command';
 import { AGENTS, temNoPlano } from '../../agents/registry';
@@ -194,7 +194,7 @@ export function OpPage() {
                 return (
                   <div key={c.id} className="kanban-col">
                     <h4><span>{c.label}</span><span>{list.length}</span></h4>
-                    {list.map((t) => (
+                    <Aos itens={list} de={20}>{(t) => (
                       <div key={t.id} className="kcard">
                         <div className="small bold" style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.title}</div>
                         <div className="row wrap mt8" style={{ gap: 4 }}>
@@ -207,7 +207,7 @@ export function OpPage() {
                           <button className="icon-btn sm plain" style={{ marginLeft: 'auto' }} onClick={() => removeTask(t.id)} aria-label="Excluir"><Trash2 size={13} /></button>
                         </div>
                       </div>
-                    ))}
+                    )}</Aos>
                   </div>
                 );
               })}

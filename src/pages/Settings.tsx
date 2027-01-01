@@ -1,3 +1,4 @@
+import { toYMD } from '../lib/dates';
 import { copiarTexto } from '../lib/copiar';
 import { Protecao } from '../components/Protecao';
 import { Espera } from '../components/Espera';
@@ -13,6 +14,7 @@ import { CELULAR } from '../lib/aparelho';
 import { VOZES_PADRAO, VOZ_FABRICA, falar, listarVozes, motorDisponivel, nomeMotor, setVoz, useVozConfig, useVozInfo, type ClaudeVoice } from '../lib/voz';
 import { VOZES_AGENTES } from '../lib/vozesAgentes';
 import { prepararVozesNavegador, useVozNavegador, vozesNoNavegadorInstaladas } from '../lib/vozNavegador';
+import { gravar, ler } from '../lib/aperto';
 import { guardarAgora } from '../store/guardar';
 import { useApp, DEFAULT_MODEL } from '../store/store';
 import { ExplicarEmpresa } from '../components/ExplicarEmpresa';
@@ -20,7 +22,7 @@ import { PersonalizarAgentes } from '../components/PersonalizarAgentes';
 import { RevisaoConfig } from '../components/RevisaoConfig';
 import { proporConfiguracao, propostaBasica, type PropostaConfig } from '../services/configAudio';
 import { Field, Modal, Switch, toast, confirmDialog } from '../components/ui';
-import { cls, downloadBlob, nowISO, onlyDigits } from '../lib/util';
+import { cls, downloadBlob, onlyDigits } from '../lib/util';
 import { clearBlobs } from '../lib/blobs';
 import { buscarCnpj } from '../lib/cnpj';
 import { formatDocument, isValidCNPJ, isValidEmail, isValidIBGE, UFS } from '../lib/validators';
@@ -311,13 +313,13 @@ export function SettingsPage() {
   const { setSettings, resetAll } = useApp.getState();
   const file = useRef<HTMLInputElement>(null);
 
-  const exportData = () => {
-    guardarAgora();
-    const raw = localStorage.getItem(chave('cvs-facility-v1')) ?? '{}';
+  const exportData = async () => {
+    await guardarAgora();
+    const raw = (await ler(chave('cvs-facility-v1'))) ?? '{}';
     const data = JSON.parse(raw);
     if (data.state?.settings) data.state.settings.anthropicKey = '';
     if (data.state?.integrations) for (const k of Object.keys(data.state.integrations)) data.state.integrations[k].fields = {};
-    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `cvs-facility-backup-${nowISO().slice(0, 10)}.json`);
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `cvs-facility-backup-${toYMD(new Date())}.json`);
     toast.ok('Cópia exportada (sem chaves de API, por segurança).');
   };
   const importData = async (f: File) => {
@@ -325,8 +327,9 @@ export function SettingsPage() {
       const data = JSON.parse(await f.text());
       if (!data.state) throw new Error();
       const key = settings.anthropicKey;
-      guardarAgora();
-      localStorage.setItem(chave('cvs-facility-v1'), JSON.stringify(data));
+      await guardarAgora();
+      data.state.integrations = useApp.getState().integrations; // a cópia sai sem as chaves: as ligações deste aparelho continuam valendo
+      if (!(await gravar(chave('cvs-facility-v1'), JSON.stringify(data)))) return toast.err('O celular está sem espaço para esta cópia.');
       await useApp.persist.rehydrate();
       if (key) setSettings({ anthropicKey: key });
       toast.ok('Dados importados.');

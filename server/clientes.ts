@@ -1,3 +1,4 @@
+import { toYMD } from '../src/lib/dates.ts';
 import { contador, criarLimite, ipDe } from './protecao.ts';
 import { creditosDoCliente, MARGEM_PADRAO } from '../src/lib/creditos.ts';
 import { mesAtual, saldo, semCreditos } from './creditos.ts';
@@ -245,7 +246,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
     const nota = lerPerfil(l);
     const perfil = { faz: nota.faz ?? '', cidade: nota.cidade ?? '', uf: nota.uf ?? '', pagina: nota.pagina ?? '', whats: nota.whats ?? '', segmento: '', instagram: '', vende: [] as string[], cores: null as unknown, fechados: 0 };
     if (app) {
-      const mes = new Date().toISOString().slice(0, 7);
+      const mes = toYMD(new Date()).slice(0, 7);
       try {
         const rows = app.db.prepare("SELECT modelo, SUM(entrada) entrada, SUM(saida) saida, SUM(cache_lido) cache_lido, SUM(cache_criado) cache_criado, SUM(chamadas) chamadas FROM consumo WHERE dia LIKE ? GROUP BY modelo").all(`${mes}%`) as { modelo: string; entrada: number; saida: number; cache_lido: number; cache_criado: number; chamadas: number }[];
         consumo = {

@@ -12,7 +12,7 @@ import type { Transaction, TxCategory } from '../../store/types';
 import { receberCobranca } from '../../services/joeSozinho';
 import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer, MicButton } from '../../components/Voice';
-import { AgentScope, Empty, Field, Modal, Stat, Tabs, toast, confirmDialog } from '../../components/ui';
+import { Aos, AgentScope, Empty, Field, Modal, Stat, Tabs, toast, confirmDialog } from '../../components/ui';
 import { CashflowChart, HBars } from '../../components/Charts';
 import {
   EXPENSE_CATEGORIES, INCOME_CATEGORIES, cashBalance, cashSeries, chargesSummary, extractTransactions, financialAdvice, monthTotals,
@@ -243,7 +243,7 @@ export function FinnPage() {
         <div className="card-title"><h3>{type === 'receita' ? 'Receitas' : 'Despesas'}</h3><button className="btn agent sm" onClick={() => setModal(type)}><Plus size={16} /> Adicionar</button></div>
         {!rows.length ? <Empty icon={<Wallet size={24} />} title="Nenhum lançamento" text={type === 'despesa' ? 'Explique suas despesas em áudio acima.' : temNoPlano('hamilton') ? n('Receitas também entram sozinhas quando o Hamilton emite notas em produção.') : 'Toque em Adicionar para lançar a primeira.'} /> : (
           <div className="list">
-            {rows.map((t) => (
+            <Aos itens={rows}>{(t) => (
               <div key={t.id} className="list-item linha-larga">
                 <div className="grow">
                   <div className="small bold ellipsis">{t.description}</div>
@@ -257,7 +257,7 @@ export function FinnPage() {
                 <b className="num small" style={{ color: type === 'receita' ? 'var(--good)' : undefined }}>{type === 'receita' ? '+' : '−'} {money(t.amount)}</b>
                 <button className="icon-btn sm plain" onClick={async () => (await confirmDialog('Excluir lançamento?')) && removeTransaction(t.id)} aria-label="Excluir"><Trash2 size={14} /></button>
               </div>
-            ))}
+            )}</Aos>
           </div>
         )}
       </div>
@@ -321,7 +321,7 @@ export function FinnPage() {
             <p className="small muted" style={{ marginTop: -6, marginBottom: 10 }}>Em aberto: {money(ch.openValue)} · Atrasado: {money(ch.overdueValue)}</p>
             {!charges.length ? <Empty icon={<Wallet size={24} />} title="Nenhuma cobrança" /> : (
               <div className="list">
-                {charges.map((c) => {
+                <Aos itens={charges}>{(c) => {
                   const text = `Olá, ${c.customer.split(' ')[0]}! Tudo bem? Aqui é da ${company.tradeName || company.name}. Passando para lembrar do pagamento de ${money(c.amount)} referente a ${c.description || 'nossos serviços'}, com vencimento em ${fmtShort(c.due)}. Qualquer dúvida estou à disposição!`;
                   return (
                     <div key={c.id} className="list-item linha-larga">
@@ -333,7 +333,7 @@ export function FinnPage() {
                       <button className="icon-btn sm plain" onClick={async () => (await confirmDialog('Excluir cobrança?')) && removeCharge(c.id)} aria-label="Excluir"><Trash2 size={14} /></button>
                     </div>
                   );
-                })}
+                }}</Aos>
               </div>
             )}
           </div>

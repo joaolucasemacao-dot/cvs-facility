@@ -4,7 +4,7 @@ import { chave } from '../lib/espaco';
 // Se dois aparelhos mudarem ao mesmo tempo, mescla pelos três lados (src/lib/merge.ts): nada se perde.
 import { create } from 'zustand';
 import { useApp } from '../store/store';
-import { abrirTexto, fecharTexto } from '../lib/aperto';
+import { apagar, gravar, ler } from '../lib/aperto';
 import { mergeDocs } from '../lib/merge';
 import { meuPapel, cApi, connectorConf } from './connector';
 import { flushBlobQueue, localBlobKeys, queueBlobs } from '../lib/blobs';
@@ -18,8 +18,9 @@ export interface SyncStatus { state: 'desligado' | 'sincronizando' | 'ok' | 'off
 export const useSync = create<SyncStatus>(() => ({ state: 'desligado', lastAt: null, message: '' }));
 
 interface Meta { version: number; base: Rec | null; url: string }
-const readMeta = (): Meta => { try { return JSON.parse(abrirTexto(localStorage.getItem(META_KEY) || '')) as Meta; } catch { return { version: 0, base: null, url: '' }; } };
-const writeMeta = (m: Meta) => { try { localStorage.setItem(META_KEY, fecharTexto(JSON.stringify(m))); } catch { /* sem espaço: começa do zero na próxima vez, sem misturar com uma base velha */ localStorage.removeItem(META_KEY); } };
+const readMeta = async (): Promise<Meta> => { try { return JSON.parse((await ler(META_KEY)) || '') as Meta; } catch { return { version: 0, base: null, url: '' }; } };
+// sem espaço: esquece a base, em vez de misturar com uma velha
+const writeMeta = async (m: Meta) => { if (!(await gravar(META_KEY, JSON.stringify(m)))) await apagar(META_KEY); };
 
 /** Os dados da empresa que vão para o servidor. */
 export function extractDoc(): Rec {
@@ -56,12 +57,13 @@ let dirty = false;
 async function cycle(): Promise<void> {
   const conf = connectorConf();
   if (!conf) { useSync.setState({ state: 'desligado', message: '' }); return; }
-  let meta = readMeta();
+  let meta = await readMeta();
   if (meta.url !== conf.url) meta = { version: 0, base: null, url: conf.url }; // outro servidor: começa do zero
   useSync.setState({ state: 'sincronizando' });
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
       const remote = await cApi<{ version: number; data?: Rec | null; unchanged?: boolean }>(`/api/sync?since=${meta.version}`);
+      dirty = false; // a partir daqui, qualquer mudança feita durante o envio pede mais uma volta
       const local = extractDoc();
       let target = local;
       if (!remote.unchanged && remote.version !== meta.version) {
@@ -70,16 +72,15 @@ async function cycle(): Promise<void> {
         target = !remote.data ? local : meta.base ? mergeDocs(local, remote.data, meta.base) : mergeDocs(remote.data, local, null);
         if (!same(target, local)) applyDoc(target);
         meta = { version: remote.version, base: remote.data ?? null, url: conf.url };
-        writeMeta(meta);
+        await writeMeta(meta);
       }
-      if (meta.base && same(target, meta.base)) { dirty = false; break; } // nada a enviar
+      if (meta.base && same(target, meta.base)) break; // nada a enviar
       // acesso só de consulta: recebe as novidades, mas nunca envia alterações
-      if (meuPapel() === 'consulta') { dirty = false; break; }
+      if (meuPapel() === 'consulta') break;
       const put = await cApi<{ version: number; conflict?: boolean; data?: Rec }>('/api/sync', { method: 'PUT', ...(await apertar(JSON.stringify({ baseVersion: meta.version, data: target }))) });
       if (put.conflict) continue; // outro aparelho gravou no meio: puxa e mescla de novo
       meta = { version: put.version, base: target, url: conf.url };
-      writeMeta(meta);
-      dirty = false;
+      await writeMeta(meta);
       break;
     }
     await flushBlobQueue();
@@ -126,13 +127,13 @@ export function startSync() {
 
 /** Primeira conexão deste aparelho a um servidor: envia todos os arquivos daqui. */
 export async function onConnectorConnected() {
-  writeMeta({ version: 0, base: null, url: connectorConf()?.url ?? '' });
+  await writeMeta({ version: 0, base: null, url: connectorConf()?.url ?? '' });
   queueBlobs(await localBlobKeys());
   await syncNow();
 }
 
 /** Desconectar: esquece a versão (os dados ficam neste aparelho). */
 export function onConnectorDisconnected() {
-  try { localStorage.removeItem(META_KEY); } catch { /* ok */ }
+  void apagar(META_KEY);
   useSync.setState({ state: 'desligado', lastAt: null, message: '' });
 }

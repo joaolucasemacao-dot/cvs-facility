@@ -8,7 +8,7 @@ import { useApp } from '../store/store';
 import { putBlob, blobUrl, deleteBlob } from '../lib/blobs';
 import { cls } from '../lib/util';
 import { useHost } from '../lib/host';
-import { fmtDate } from '../lib/dates';
+import { diaDe, fmtDate } from '../lib/dates';
 import { Modal, Switch, toast, Empty, confirmDialog } from './ui';
 
 function Wave({ level }: { level: number }) {
@@ -163,7 +163,7 @@ export function AudioTrainer({ agent }: { agent: AgentId }) {
                 <div className="grow">
                   <div className="row between">
                     <b className="small">{t.title}</b>
-                    <span className="xsmall muted">{fmtDate(t.createdAt.slice(0, 10))}{t.durationSec ? ` · ${fmtDuration(t.durationSec)}` : ''}</span>
+                    <span className="xsmall muted">{fmtDate(diaDe(t.createdAt))}{t.durationSec ? ` · ${fmtDuration(t.durationSec)}` : ''}</span>
                   </div>
                   {editing === t.id ? (
                     <div className="col mt8">

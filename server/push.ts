@@ -1,6 +1,7 @@
 // Notificações no celular/computador (Web Push, padrão dos navegadores): o dono recebe um aviso quando o Joe
 // marca uma reunião, quando ele pede ajuda e um resumo do dia. Funciona com o app fechado.
 // No iPhone, só com o app instalado na Tela de Início (iOS 16.4 ou mais novo).
+import { diaDe } from '../src/lib/dates.ts';
 import { trocarNomes, type Nomes } from '../src/lib/nomes.ts';
 import webpush from 'web-push';
 import type { Deps } from './app.ts';
@@ -59,8 +60,8 @@ export async function resumoDoDia(deps: Deps, agora = new Date()): Promise<boole
   if (!ligado && !v.conversations.some((c) => c.channel !== 'simulacao')) return false; // sem canal ligado, não há dia para resumir
   deps.db.prepare("INSERT INTO kv (chave, valor) VALUES ('resumo', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run(dia);
   const reuniao = (n: number) => `${n} ${n > 1 ? 'reuniões' : 'reunião'}`;
-  const conversas = v.conversations.filter((c) => c.channel !== 'simulacao' && c.messages.some((m) => m.from === 'cliente' && m.at.slice(0, 10) === dia)).length;
-  const reunioes = v.events.filter((e) => e.source === 'joe' && e.createdAt.slice(0, 10) === dia && e.status !== 'cancelado').length;
+  const conversas = v.conversations.filter((c) => c.channel !== 'simulacao' && c.messages.some((m) => m.from === 'cliente' && diaDe(m.at) === dia)).length;
+  const reunioes = v.events.filter((e) => e.source === 'joe' && diaDe(e.createdAt) === dia && e.status !== 'cancelado').length;
   const pedem = v.conversations.filter((c) => c.needsHuman).length;
   const corpo = conversas
     ? `Hoje o Joe atendeu ${conversas} conversa${conversas > 1 ? 's' : ''} e ${reunioes ? `marcou ${reuniao(reunioes)}` : 'não marcou reuniões'}.${pedem ? ` ${pedem} precisa${pedem > 1 ? 'm' : ''} de você.` : ''}`

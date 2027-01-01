@@ -8,6 +8,9 @@ export const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'a
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** o dia (no horário daqui) de uma data gravada em horário universal: depois das 21h no Brasil, as duas não são iguais */
+export const diaDe = (iso?: string | null): string => (!iso ? '' : iso.length <= 10 ? iso : toYMD(new Date(iso)));
+
 export function toYMD(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

@@ -203,3 +203,9 @@ export function ConfirmHost() {
 export function useConfirm() {
   return confirmDialog;
 }
+
+/** lista comprida aparece aos poucos: milhares de linhas de uma vez travam o celular */
+export function Aos<T>({ itens, de = 40, children }: { itens: T[]; de?: number; children: (x: T, i: number) => ReactNode }) {
+  const [n, setN] = useState(de), falta = itens.length - n;
+  return <>{itens.slice(0, n).map(children)}{falta > 0 && <button type="button" className="btn ghost aos-mais" onClick={() => setN(n + de * 2)}>Mostrar mais ({falta})</button>}</>;
+}

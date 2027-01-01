@@ -1,4 +1,5 @@
 // Mandar agora: o dono escolhe as pessoas e o Joe manda, uma por uma. Sem WhatsApp ligado, cada mensagem abre pronta com um toque.
+import { toYMD } from '../lib/dates';
 import { arr, aiReady, obj, str, structured } from '../lib/ai';
 import { nowISO } from '../lib/util';
 import type { Pessoa } from '../lib/publico';
@@ -14,7 +15,7 @@ export type TipoEnvio = 'retorno' | 'cobranca' | 'avaliacao';
 const real = () => { const c = connectorConf(); return !!c && !/\.invalid$/.test(c.url); };
 
 export async function mandarUma(tipo: TipoEnvio, c: Carta, link = ''): Promise<Saida> {
-  const base = { id: c.id, nome: c.nome, phone: c.phone, texto: c.texto }, hoje = nowISO().slice(0, 10), aviso = `agora:${tipo}:${c.ref || c.convId || c.phone}:${hoje}`;
+  const base = { id: c.id, nome: c.nome, phone: c.phone, texto: c.texto }, hoje = toYMD(new Date()), aviso = `agora:${tipo}:${c.ref || c.convId || c.phone}:${hoje}`;
   if (real()) try {
     const r = await cApi<{ estado: Saida['estado']; texto: string; motivo?: string; id: string }>('/api/joe/mandar', { method: 'POST', body: JSON.stringify({ tipo, nome: c.nome, phone: c.phone, convId: c.convId, ref: c.ref, texto: c.texto, assunto: c.assunto, valor: c.valor, vence: c.vence, link }) });
     return { ...base, texto: r.texto, estado: r.estado, motivo: r.motivo, aviso: r.id };

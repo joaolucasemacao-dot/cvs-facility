@@ -35,18 +35,22 @@ guardarSelo(); // demonstração: o link do cliente traz o que o servidor precis
 // (dentro do Claude o app roda num quadro, onde não há modo offline: nem tenta)
 const emQuadro = (() => { try { return window.self !== window.top; } catch { return true; } })();
 try { if ('serviceWorker' in navigator && !emQuadro) registerSW({ immediate: true, onRegisterError: () => {} }); } catch { /* sem modo offline */ }
-entrarPeloConvite(); // link de instalação enviado pela revenda
-definirPlano(useApp.getState().integrations.connector?.info?.plano?.agentes); // só os agentes contratados aparecem
-recoverInterrupted();
-const host = initHost(); // dentro do Claude: plano do Claude como cérebro, ditado e downloads
-// servidor da empresa: atualiza o que está ligado, liga a sincronização e confere notas pendentes
-const servidor = refreshConnector().finally(() => { startSync(); void reconcileProcessing(); });
-// vozes naturais, só no computador: começa a preparar em segundo plano (baixa só na primeira vez)
-void Promise.allSettled([host, servidor]).then(() => setTimeout(() => { void prepararVozesSeNecessario(); }, 2500));
-setInterval(() => { void reconcileProcessing(); }, 60_000);
+function iniciar() {
+  entrarPeloConvite(); // link de instalação enviado pela revenda
+  definirPlano(useApp.getState().integrations.connector?.info?.plano?.agentes); // só os agentes contratados aparecem
+  recoverInterrupted();
+  const host = initHost(); // dentro do Claude: plano do Claude como cérebro, ditado e downloads
+  // servidor da empresa: atualiza o que está ligado, liga a sincronização e confere notas pendentes
+  const servidor = refreshConnector().finally(() => { startSync(); void reconcileProcessing(); });
+  // vozes naturais, só no computador: começa a preparar em segundo plano (baixa só na primeira vez)
+  void Promise.allSettled([host, servidor]).then(() => setTimeout(() => { void prepararVozesSeNecessario(); }, 2500));
+  setInterval(() => { void reconcileProcessing(); }, 60_000);
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Seguro onde="app" tudo><App /></Seguro>
-  </StrictMode>,
-);
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <Seguro onde="app" tudo><App /></Seguro>
+    </StrictMode>,
+  );
+}
+// com muitos dados guardados, a leitura leva um instante: nada começa antes dela (senão o vazio cobriria o cheio)
+if (useApp.persist.hasHydrated()) iniciar(); else { const para = useApp.persist.onFinishHydration(() => { para(); iniciar(); }); }

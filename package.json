@@ -25,7 +25,6 @@
     "@fontsource/playfair-display": "^5.3.1",
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.89.0",
-    "lz-string": "^1.5.0",
     "nodemailer": "^11.4.1",
     "onnxruntime-web": "^1.31.1",
     "qrcode": "^1.5.4",

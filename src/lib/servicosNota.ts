@@ -46,12 +46,12 @@ export function acharServicos(texto: string, quantos = 4): ServicoNota[] {
   return lista.slice(0, quantos).map(({ x }) => ({ codigo: x.codigo, item: x.item, nome: x.nome }));
 }
 
-export const servicoPorCodigo = (codigo: string): ServicoNota | undefined => { const x = INDICE.find((y) => y.codigo === codigo.replace(/\D/g, '')); return x && { codigo: x.codigo, item: x.item, nome: x.nome }; };
+export const servicoPorCodigo = (codigo: string): ServicoNota | undefined => { const x = INDICE.find((y) => y.codigo === (codigo || '').replace(/\D/g, '')); return x && { codigo: x.codigo, item: x.item, nome: x.nome }; };
 
 export interface Classificacao { nbs: string; nome: string; indicador: string; classe: string; situacao: string }
 /** os códigos da CBS e do IBS que combinam com o serviço (a pessoa não precisa saber que existem) */
 export function classificacoes(codigo: string): Classificacao[] {
-  const c = codigo.replace(/\D/g, ''), i = D.i[`${c.slice(0, 2)}.${c.slice(2, 4)}`]; if (!i) return [];
+  const c = (codigo || '').replace(/\D/g, ''), i = D.i[`${c.slice(0, 2)}.${c.slice(2, 4)}`]; if (!i) return [];
   return i.n.filter((n) => /^\d{9}$/.test(n[0]) && /^\d{6}$/.test(n[2]) && /^\d{6}$/.test(n[3])).map(([nbs, nome, indicador, classe]) => ({ nbs, nome, indicador, classe, situacao: classe.slice(0, 3) }));
 }
 /** a mais provável: a que tem mais palavras em comum com o nome e a descrição do serviço */

@@ -1,6 +1,7 @@
 // Conversas antigas saem do "documento" que vai para o celular e ficam guardadas aqui, inteiras.
 // Sem isto, uma empresa com 20 pessoas por dia enchia o espaço do celular em um ou dois meses. Nada se perde:
 // quem volta a falar traz a conversa de volta, e o app mostra as mensagens antigas quando a pessoa pede.
+import { diaDe } from '../src/lib/dates.ts';
 import type { Conversation } from '../src/store/types';
 import type { Deps } from './app.ts';
 import type { DB } from './db.ts';
@@ -18,8 +19,8 @@ export type Guardado = Record<string, { respostas: number; pessoas: number; fech
 function contas(c: Conversation | null): Guardado {
   const o: Guardado = {}; if (!c || c.channel === 'simulacao') return o;
   const no = (m: string) => (o[m] ??= { respostas: 0, pessoas: 0, fechados: 0 });
-  for (const m of c.messages) { if (m.from === 'agente') no(m.at.slice(0, 7)).respostas++; else if (m.from === 'cliente') no(m.at.slice(0, 7)).pessoas = 1; }
-  if (c.stage === 'fechado') no((c.messages.at(-1)?.at ?? c.updatedAt).slice(0, 7)).fechados = 1;
+  for (const m of c.messages) { if (m.from === 'agente') no(diaDe(m.at).slice(0, 7)).respostas++; else if (m.from === 'cliente') no(diaDe(m.at).slice(0, 7)).pessoas = 1; }
+  if (c.stage === 'fechado') no(diaDe(c.messages.at(-1)?.at ?? c.updatedAt).slice(0, 7)).fechados = 1;
   return o;
 }
 /** o que sai da conversa continua contado no mês certo */

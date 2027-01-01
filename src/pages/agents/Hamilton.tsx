@@ -13,7 +13,7 @@ import { useApp } from '../../store/store';
 import type { FiscalCustomer, FiscalService, HamiltonMode, Invoice, InvoiceStatus } from '../../store/types';
 import { AgentHero } from '../../components/AgentHero';
 import { AudioTrainer, CommandBar } from '../../components/Voice';
-import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
+import { Aos, AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
 import {
   canGoAutomatic, cancelInvoice, findCustomerByName, fiscalSummary, hasErrors, interpretCommand,
   invoiceForSale, processBatch, salesForPeriod, validateInvoice, baixarXml, explicarErro, enviarPorEmail, prontidaoFiscal, listaSemNota,
@@ -244,7 +244,7 @@ function SaleModal({ open, onClose, prefill }: { open: boolean; onClose: () => v
               <div className="row">
                 <select className="select grow" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
                   <option value="">Selecione…</option>
-                  {customers.map((c) => <option key={c.id} value={c.id}>{c.name} — {formatDocument(c.document)}</option>)}
+                  <Aos itens={customers}>{(c) => <option key={c.id} value={c.id}>{c.name} — {formatDocument(c.document)}</option>}</Aos>
                 </select>
                 <button type="button" className="icon-btn" onClick={() => setNewCustomer(true)} aria-label="Novo cliente"><Plus size={18} /></button>
               </div>
@@ -527,12 +527,12 @@ export function HamiltonPage() {
             </div>
             {!filteredInvoices.length ? <Empty icon={<FileText size={24} />} title="Nenhuma nota ainda" text={nm("Use a aba Emitir ou fale com o Hamilton.")} /> : (
               <div className="ham-itens">
-                {filteredInvoices.slice(0, 200).map((i) => (
+                <Aos itens={filteredInvoices}>{(i) => (
                   <button type="button" key={i.id} className="ham-item on nota" onClick={() => setView(i)}>
                     <span><b>{customers.find((x) => x.id === i.customerId)?.name ?? 'Cliente'}</b><small>{i.number ? `Nº ${i.number} · ` : ''}{fmtDate(i.competence)}{i.environment === 'homologacao' && !i.simulada ? ' · teste' : ''}</small></span>
                     <span className="lado"><em>{money(i.amount)}</em><StatusChip s={i.status} issues={i.issues} simulada={i.simulada} /></span>
                   </button>
-                ))}
+                )}</Aos>
               </div>
             )}
           </div>

@@ -14,7 +14,7 @@ import { JeitoDeAtender } from '../../components/JeitoDeAtender';
 import { lerAtendimento } from '../../lib/atendimento';
 import { useAiOn } from '../../lib/ai';
 import { AudioTrainer } from '../../components/Voice';
-import { AgentScope, Empty, Field, Modal, Person, Switch, Tabs, toast, confirmDialog } from '../../components/ui';
+import { Aos, AgentScope, Empty, Field, Modal, Person, Switch, Tabs, toast, confirmDialog } from '../../components/ui';
 import { deliver, joeRespond, msg, newConversation, type FotoJoe } from '../../services/joe';
 import { CanaisDoJoe, Catalogo, Comentarios, EscolherFoto, Foto } from './JoeCatalogo';
 import { connectorFeatures } from '../../services/connector';
@@ -25,7 +25,7 @@ import { esperandoToque } from '../../lib/rotinaJoe';
 import { whatsappReady } from '../../services/whatsapp';
 import { friendlyError } from '../../lib/ai';
 import { cls } from '../../lib/util';
-import { timeAgo } from '../../lib/dates';
+import { timeAgo, toYMD } from '../../lib/dates';
 import { formatPhoneBR } from '../../lib/validators';
 import { irParaConexao } from '../../services/integrations';
 
@@ -231,7 +231,7 @@ export function JoePage() {
               <div className="row between" style={{ padding: '6px 8px 10px' }}><b>Conversas</b><button className="btn soft sm" onClick={() => setNewModal(true)}><MessageCirclePlus size={15} /> Nova</button></div>
               {!conversations.length ? <Empty icon={<MessageCirclePlus size={24} />} title="Nenhuma conversa" text={n("Crie uma simulação e escreva como cliente para ver o Joe vender.")} action={<button className="btn agent" onClick={() => setNewModal(true)}>{n("Testar o Joe")}</button>} /> : (
                 <div className="list">
-                  {conversations.map((c) => (
+                  <Aos itens={conversations}>{(c) => (
                     <div key={c.id} className={cls('list-item clickable')} style={{ background: c.id === openId ? 'var(--agent-soft)' : undefined }} onClick={() => setOpenId(c.id)}>
                       <Person name={c.contactName} />
                       <div className="grow">
@@ -240,7 +240,7 @@ export function JoePage() {
                         <div className="row mt8" style={{ gap: 4, marginTop: 4 }}>{stageChip(c.stage)}{c.needsHuman && <span className="chip warn">Precisa de você</span>}{c.channel === 'simulacao' ? <span className="chip">teste</span> : c.channel === 'instagram' ? <span className="chip ig">Instagram</span> : <span className="chip good">WhatsApp</span>}{c.unread > 0 && c.id !== openId && <span className="chip bad">{c.unread} nova{c.unread > 1 ? 's' : ''}</span>}</div>
                       </div>
                     </div>
-                  ))}
+                  )}</Aos>
                 </div>
               )}
               <ConversasGuardadas />
@@ -256,19 +256,19 @@ export function JoePage() {
               return (
                 <div key={s.id} className="kanban-col">
                   <h4><span>{s.label}</span><span>{list.length}</span></h4>
-                  {list.map((c) => (
+                  <Aos itens={list} de={20}>{(c) => (
                     <div key={c.id} className="kcard" onClick={() => { setTab('conversas'); setOpenId(c.id); }} style={{ cursor: 'pointer' }}>
                       <b className="small">{c.contactName}</b>
                       <div className="xsmall muted mt8" style={{ marginTop: 4 }}>{c.interest || c.summary || 'Sem resumo ainda'}</div>
                     </div>
-                  ))}
+                  )}</Aos>
                 </div>
               );
             })}
           </div>
         )}
         {tab === 'agenda' && (() => {
-          const hoje = new Date().toISOString().slice(0, 10);
+          const hoje = toYMD(new Date());
           const prox = events.filter((e) => e.status === 'confirmado' && e.start.slice(0, 10) >= hoje).sort((a, b) => a.start.localeCompare(b.start));
           const c = company;
           const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];

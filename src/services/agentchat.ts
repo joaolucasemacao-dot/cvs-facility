@@ -11,7 +11,7 @@ import { getApp } from '../store/store';
 import type { AdvisorMessage } from '../store/types';
 import { aiReady, ask, runAgent } from '../lib/ai';
 import { acaoDemo, ferramentasDo, type AcaoChat } from './acoesChat';
-import { addDays, fmtDate, toYMD } from '../lib/dates';
+import { addDays, diaDe, fmtDate, toYMD } from '../lib/dates';
 import { money, nowISO, uid } from '../lib/util';
 import { LIMITE_CONVERSA, LIMITE_ENTREGA, enxugar, pedeSoPrompt, pedeTextoPronto, quantasPediu, semMarkdown } from '../lib/limites';
 import { cashBalance, chargesSummary, monthTotals, ym } from './finn';
@@ -49,8 +49,8 @@ export function agentBrief(agent: AgentId): string[] {
   const d = hoje();
   switch (agent) {
     case 'joe': {
-      const novosHoje = s.conversations.filter((c) => c.messages.some((m) => m.from === 'cliente' && m.at.slice(0, 10) === d));
-      const marcadasHoje = s.events.filter((e) => e.source === 'joe' && e.createdAt.slice(0, 10) === d && e.status !== 'cancelado');
+      const novosHoje = s.conversations.filter((c) => c.messages.some((m) => m.from === 'cliente' && diaDe(m.at) === d));
+      const marcadasHoje = s.events.filter((e) => e.source === 'joe' && diaDe(e.createdAt) === d && e.status !== 'cancelado');
       const proximas = s.events.filter((e) => e.source === 'joe' && e.status === 'confirmado' && e.start.slice(0, 10) >= d);
       const qualificados = s.conversations.filter((c) => c.stage === 'qualificado').length;
       const pedem = s.conversations.filter((c) => c.needsHuman).length;
