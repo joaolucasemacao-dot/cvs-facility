@@ -30,12 +30,17 @@ export function identificar(db: DB, req: IncomingMessage, tokenDono: string): Us
   return row ?? null;
 }
 
+/** contas da empresa e compras: só o dono liga, troca ou paga */
+const SO_DONO = /^\/api\/(whatsapp\/(conectar|rascunho)|prospeccao\/(gmail|google)|google\/volta|vitrine\/(dominio|endereco)|(espiao|mapa)\/ligar|instagram\/notificacoes)(\/|$)/;
+export const soDono = (method: string, path: string) => method !== 'GET' && method !== 'HEAD' && SO_DONO.test(path);
+
 /** O que cada papel pode fazer (decidido no servidor, nunca só na tela). */
 export function permitido(u: Usuario, method: string, path: string): boolean {
   if (u.papel === 'dono') return true;
   if (path.startsWith('/api/credenciais') || path.startsWith('/api/usuarios') || path.startsWith('/api/clientes')) return false;
   const leitura = method === 'GET' || method === 'HEAD';
   if (!leitura && path.startsWith('/api/anuncios')) return false; // gastar dinheiro e trocar a conta: só o dono
+  if (soDono(method, path)) return false;
   if (u.papel === 'consulta') {
     if (leitura) return true;
     // conversar com os agentes e ouvir a voz não altera dados

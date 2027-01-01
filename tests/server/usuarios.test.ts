@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { permitido } from '../../server/usuarios.ts';
 import { json, start, TOKEN } from './helpers.ts';
 
 process.env.NODE_ENV = 'test';
@@ -72,4 +73,15 @@ test('reenviar nota por e-mail e campos extras da prefeitura pelo app', async ()
     await s.api('/api/nfse/emitir', { method: 'POST', body: JSON.stringify({ ref: 'sale:extra', ambiente: 'homologacao', prestador: { cnpj: '11222333000181', codigo_municipio: '3550308', regime: 'simples' }, servico: { nationalCode: '041201' }, valores: { servico: 10 }, discriminacao: 'teste campos extras', competencia: '2026-12-01' }) });
     assert.equal(JSON.parse(posts[1].body).regime_especial_tributacao, 6);
   } finally { await s.close(); }
+});
+
+test('contas da empresa e compras: funcionário não troca, só o dono', () => {
+  const u = (papel: string) => ({ id: 'x', nome: 'x', papel }) as never;
+  for (const [m, p] of [['POST', '/api/whatsapp/conectar'], ['PUT', '/api/prospeccao/gmail'], ['DELETE', '/api/prospeccao/gmail'], ['POST', '/api/vitrine/dominio/paguei'], ['POST', '/api/espiao/ligar'], ['POST', '/api/mapa/ligar'], ['POST', '/api/anuncios/ligar'], ['POST', '/api/usuarios']]) {
+    for (const papel of ['equipe', 'fiscal', 'consulta']) assert.equal(permitido(u(papel), m, p), false, `${papel} ${m} ${p}`);
+    assert.equal(permitido(u('dono'), m, p), true);
+  }
+  // o trabalho do dia a dia continua
+  for (const p of ['/api/whatsapp/send', '/api/prospeccao', '/api/espiao/buscar', '/api/mapa/buscar', '/api/videos']) assert.equal(permitido(u('equipe'), 'POST', p), true, p);
+  assert.equal(permitido(u('equipe'), 'GET', '/api/whatsapp/situacao'), true);
 });
