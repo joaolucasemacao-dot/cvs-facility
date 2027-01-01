@@ -125,8 +125,8 @@ export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onC
   const baixar = () => rodar('Preparando o arquivo…', async () => {
     const b = await exportarFormato(useApp.getState().posts.find((x) => x.id === live.id) ?? live, exp.formato, exp.tipo);
     downloadBlob(b, `cvs-${exp.formato}-${live.id}.${exp.tipo === 'image/png' ? 'png' : 'jpg'}`);
-    if (live.caption) await navigator.clipboard?.writeText(fullCaption({ ...live, caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean) })).catch(() => undefined);
-    toast.ok(`Arquivo ${FORMATOS[exp.formato].nome} (${exp.tipo === 'image/png' ? 'PNG' : 'JPEG'}) salvo${live.caption ? ' e legenda copiada' : ''}.`);
+    const copiou = !!live.caption && await copiarTexto(fullCaption({ ...live, caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean) })).then(() => true, () => false);
+    toast.ok(`Arquivo ${FORMATOS[exp.formato].nome} (${exp.tipo === 'image/png' ? 'PNG' : 'JPEG'}) salvo${copiou ? ' e legenda copiada' : ''}.`);
   });
 
   return (
@@ -207,7 +207,7 @@ export function PostEditor({ post, onClose, mensagem }: { post: Post | null; onC
             <>
               <Field label={<span className="row" style={{ gap: 6 }}>Legenda<SpeakButton agent="mac" text={legenda} id={`cap-${live.id}`} /></span>}><textarea className="textarea" style={{ minHeight: 140 }} value={legenda} onChange={(e) => setLegenda(e.target.value)} /></Field>
               <Field label="Hashtags"><input className="input" value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
-              <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(fullCaption({ ...live, caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean) })); toast.ok('Legenda copiada.'); }}><Copy size={14} /> Copiar legenda</button>
+              <button className="btn ghost sm" onClick={() => { void copiarTexto(fullCaption({ ...live, caption: legenda, hashtags: tags.split(/\s+/).filter(Boolean) })).then(() => toast.ok('Legenda copiada.'), () => toast.err('Não deu para copiar. Segure o dedo no texto e copie.')); }}><Copy size={14} /> Copiar legenda</button>
             </>
           )}
           <Field label="Publicar em"><input className="input" type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} disabled={live.status === 'agendado' || live.status === 'publicado'} /></Field>

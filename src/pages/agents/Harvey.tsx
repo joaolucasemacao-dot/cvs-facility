@@ -1,3 +1,4 @@
+import { copiarTexto } from '../../lib/copiar';
 import { Radar } from '../../components/Radar';
 import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
@@ -182,7 +183,7 @@ function Contracts() {
         <div className="row"><MicButton size="sm" onResult={(r) => r.transcript && setDetails((d) => `${d} ${r.transcript}`.trim())} /><button className="btn agent grow" disabled={busy || !aiReady()} onClick={gen}>{busy ? <Espera id="contrato" segundos={40} texto="Redigindo" curto /> : 'Gerar contrato'}</button></div>
       </div>
       <div className="card">
-        <div className="card-title"><h3>Rascunho</h3>{draft && <div className="row" style={{ gap: 6 }}><button className="icon-btn sm" onClick={() => { navigator.clipboard?.writeText(draft); toast.ok('Copiado.'); }} aria-label="Copiar"><Copy size={14} /></button><button className="icon-btn sm" onClick={() => downloadBlob(new Blob([draft], { type: 'text/plain;charset=utf-8' }), `${kind.name}.txt`)} aria-label="Baixar"><Download size={14} /></button><button className="btn soft sm" onClick={toVault}>Guardar no cofre</button></div>}</div>
+        <div className="card-title"><h3>Rascunho</h3>{draft && <div className="row" style={{ gap: 6 }}><button className="icon-btn sm" onClick={() => { void copiarTexto(draft).then(() => toast.ok('Copiado.'), () => toast.err('Não deu para copiar. Segure o dedo no texto e copie.')); }} aria-label="Copiar"><Copy size={14} /></button><button className="icon-btn sm" onClick={() => downloadBlob(new Blob([draft], { type: 'text/plain;charset=utf-8' }), `${kind.name}.txt`)} aria-label="Baixar"><Download size={14} /></button><button className="btn soft sm" onClick={toVault}>Guardar no cofre</button></div>}</div>
         {draft ? <textarea className="textarea" style={{ minHeight: 420, fontSize: 13.5 }} value={draft} onChange={(e) => setDraft(e.target.value)} /> : <Empty icon={<FileText size={24} />} title="Nenhum rascunho" text={n("Escolha o tipo, conte os detalhes e o Harvey redige.")} />}
       </div>
     </div>

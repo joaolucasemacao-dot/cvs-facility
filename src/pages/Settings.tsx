@@ -1,3 +1,4 @@
+import { copiarTexto } from '../lib/copiar';
 import { Protecao } from '../components/Protecao';
 import { Espera } from '../components/Espera';
 import { NomesDaEquipe } from '../components/JeitoDeAtender';
@@ -199,7 +200,7 @@ function AcessosEquipe() {
       {criado && (
         <div className="banner good mt12" style={{ alignItems: 'flex-start' }}>
           <div className="grow"><b className="small">Acesso de {criado.nome} criado. Copie a senha agora — ela não aparece de novo:</b><div className="code mt8" style={{ wordBreak: 'break-all' }}>{criado.token}</div></div>
-          <button className="btn soft sm" onClick={() => { void navigator.clipboard?.writeText(criado.token); toast.ok('Senha copiada.'); }}>Copiar</button>
+          <button className="btn soft sm" onClick={() => { void copiarTexto(criado.token).then(() => toast.ok('Senha copiada.'), () => toast.err('Não deu para copiar. Segure o dedo no texto e copie.')); }}>Copiar</button>
         </div>
       )}
       <div className="row wrap mt12" style={{ gap: 8 }}>

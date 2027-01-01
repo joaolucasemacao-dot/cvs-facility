@@ -126,7 +126,7 @@ export function Onboarding() {
               {time.includes('joe') && <li><span><Ic e="📲" /></span><div><b>O seu WhatsApp</b><small>Um caminho guiado, uma parada por vez.</small></div></li>}
               {!time.includes('joe') && time.includes('mac') && <li><span><Ic e="🎨" /></span><div><b>A primeira arte</b><small>Peça um post e veja nascer.</small></div></li>}
             </ol>
-            <button className="btn primary ola-btn" onClick={() => setStep(1)}>Começar <ArrowRight size={18} /></button>
+            <button className="btn primary ola-btn" onClick={() => { /* a revenda já escreveu o nome no painel: ninguém digita duas vezes */ if (cliente?.cliente && !company.tradeName) useApp.getState().setCompany({ tradeName: cliente.cliente }); setStep(1); }}>Começar <ArrowRight size={18} /></button>
           </div>
         )}
 

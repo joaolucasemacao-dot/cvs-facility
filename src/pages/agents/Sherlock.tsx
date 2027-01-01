@@ -1,3 +1,4 @@
+import { copiarTexto } from '../../lib/copiar';
 import { Radar } from '../../components/Radar';
 import { Espera } from '../../components/Espera';
 import { n as nm } from '../../lib/nomes';
@@ -211,7 +212,7 @@ export function SherlockPage() {
                   {j.platforms.map((p) => <span key={p} className="chip">{JOB_PLATFORMS.find((x) => x.id === p)?.name}</span>)}
                 </div>
                 <div className="row wrap mt12" style={{ gap: 6 }}>
-                  <button className="btn soft sm" onClick={() => { navigator.clipboard?.writeText(jobText(j)); toast.ok('Texto da vaga copiado — cole nas plataformas.'); }}><Copy size={14} /> Copiar</button>
+                  <button className="btn soft sm" onClick={() => { void copiarTexto(jobText(j)).then(() => toast.ok('Texto da vaga copiado — cole nas plataformas.'), () => toast.err('Não deu para copiar. Segure o dedo no texto e copie.')); }}><Copy size={14} /> Copiar</button>
                   <a className="btn ghost sm" href={waLink('', jobText(j))} target="_blank" rel="noreferrer"><Share2 size={14} /> WhatsApp</a>
                   <button className="btn ghost sm" onClick={() => { setJobId(j.id); setTab('candidatos'); }}>Candidatos</button>
                   <button className="btn ghost sm" onClick={() => setJobModal({ open: true, initial: j })}>Editar</button>
