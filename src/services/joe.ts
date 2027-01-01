@@ -13,7 +13,7 @@ import { agendaDeDias } from '../lib/schedule';
 import { instrucoesDoAtendimento, lerAtendimento, ordensDoDono } from '../lib/atendimento';
 import { companyContextOf } from '../lib/context';
 import { respostaCurta } from '../lib/limites';
-import { avisoPromessa, nomeSeguro, promessaSemBase, SEM_PROMESSA } from '../lib/promessas';
+import { avisoPromessa, nomeSeguro, promessaSemBase, SEM_PROMESSA, semDisfarce } from '../lib/promessas';
 import { n, nomeDe } from '../lib/nomes';
 import { respostaBasica } from '../lib/respostaBasica';
 import { nowISO, uid } from '../lib/util';
@@ -66,7 +66,7 @@ function toApiMessages(conv: Conversation): BetaMessageParam[] {
   for (const m of conv.messages) {
     if (m.from === 'sistema') continue;
     const role = m.from === 'cliente' ? 'user' : 'assistant';
-    let text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.text;
+    let text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.from === 'cliente' ? semDisfarce(m.text) : m.text;
     if (m.imagem) text = m.from === 'cliente' ? `${text || ''} [o cliente mandou uma foto]`.trim() : `[você enviou uma foto${m.produtoId ? ` do produto ${m.produtoId}` : ''}]${m.text ? ` ${m.text}` : ''}`;
     if (!text) continue;
     const last = out[out.length - 1];
@@ -225,7 +225,7 @@ export async function joeRespond(convId: string): Promise<{ text: string; sent: 
     const fixas = [...o.inicio, ...o.fim, o.saudacao].filter(Boolean);
     text = respostaCurta(r.text, fixas);
     // mesmo cuidado do atendimento real: preço, desconto ou brinde que o dono não ensinou não sai
-    const s = getApp(), ensinado = [companyContextOf(s.company), instrucoesDoAtendimento(lerAtendimento(s.atendimento)), s.training.joe.filter((t) => t.active).map((t) => t.transcript).join('\n'), catalogoParaJoe(), contextoRotina(mundoDe(convId))].filter(Boolean).join('\n');
+    const s = getApp(), ensinado = [companyContextOf(s.company), instrucoesDoAtendimento(lerAtendimento(s.atendimento)), s.training.joe.filter((t) => t.active).map((t) => t.transcript).join('\n'), catalogoParaJoe(), contextoRotina(mundoDe(convId)), ...conv.messages.filter((m) => m.from === 'humano').map((m) => m.text)].filter(Boolean).join('\n');
     const solta = promessaSemBase(text, ensinado);
     if (solta) {
       const r2 = await pedir([{ role: 'assistant', content: r.text }, { role: 'user', content: avisoPromessa(solta) }]).catch(() => null);

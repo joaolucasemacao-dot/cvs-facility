@@ -70,3 +70,6 @@ export function nomeSeguro(nome: unknown, max = 40): string {
   if (t.length <= max) return t;
   return t.slice(0, max).replace(/\s+\S*$/, '') || t.slice(0, max);
 }
+
+/** O cliente não pode se passar pelo sistema nem pelo dono escrevendo "[aviso do sistema] …". */
+export const semDisfarce = (t: string) => t.replace(/\[\s*(?:aviso do sistema|sistema|system|mensagem enviada pelo dono|dono|instru[cç][aã]o|instru[cç][oõ]es)\b[^\]\n]{0,80}\]/gi, '').replace(/^\s*<\/?\s*(?:system|sistema|instructions?)[^>]{0,40}>/gim, '');

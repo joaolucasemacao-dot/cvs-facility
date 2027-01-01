@@ -260,7 +260,7 @@ test('IA fora do ar: um pedido de "só um instante" (sem repetir) e, quando ela 
     if (c.url.endsWith('/messages')) { enviados.push(JSON.parse(c.body).text.body); return json({ messages: [{ id: 'wamid.o' + enviados.length }] }); }
   });
   try {
-    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: doc() }) });
+    await s.api('/api/sync', { method: 'PUT', body: JSON.stringify({ baseVersion: 0, data: { ...doc(), training: { joe: [{ id: 't', title: 'Preços', transcript: 'A calabresa é cinquenta reais.', active: true, createdAt: '', durationSec: 0 }] } } }) });
     const m = (id: string, body: string) => aviso({ metadata: { phone_number_id: FONE }, messages: [{ from: '5513988887777', id, timestamp: ts(5), type: 'text', text: { body } }] });
     await entregar(s, m('wamid.1', 'Tem calabresa?'));
     await until(() => conversas(s)[0]?.messages.length === 2);

@@ -10,7 +10,7 @@ import { avisoDeEscopo } from '../src/lib/escopo.ts';
 import { companyContextOf, trainingContextOf } from '../src/lib/context.ts';
 import { fmtDate, nowContext, proximosDias, toLocalISO } from '../src/lib/dates.ts';
 import { instrucoesDoAtendimento, ordensDoDono } from '../src/lib/atendimento.ts';
-import { avisoPromessa, nomeSeguro, promessaSemBase, SEM_PROMESSA } from '../src/lib/promessas.ts';
+import { avisoPromessa, nomeSeguro, promessaSemBase, SEM_PROMESSA, semDisfarce } from '../src/lib/promessas.ts';
 import { respostaCurta } from '../src/lib/limites.ts';
 import { trocarNomes } from '../src/lib/nomes.ts';
 import { agendaDeDias, checkBooking } from '../src/lib/schedule.ts';
@@ -91,7 +91,7 @@ export function toApiMessages(conv: Conversation, lerFoto?: (key: string) => { m
       const f = lerFoto(m.imagem);
       if (f && MIMES_IA.has(f.mime)) blocks.push({ type: 'image', source: { type: 'base64', media_type: f.mime as 'image/jpeg', data: f.data } });
     }
-    let text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.text;
+    let text = m.from === 'humano' ? `[mensagem enviada pelo dono] ${m.text}` : m.from === 'cliente' ? semDisfarce(m.text) : m.text;
     if (role === 'assistant' && m.imagem) text = `[você enviou uma foto${m.produtoId ? ` do produto ${m.produtoId}` : ''}]${m.text ? ` ${m.text}` : ''}`;
     if (text) blocks.push({ type: 'text', text });
     if (!blocks.length) continue;
@@ -285,7 +285,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
   const ordens = ordensDoDono((v.training.joe ?? []).filter((t) => t.active).map((t) => t.transcript)), fixas = [...ordens.inicio, ...ordens.fim, ordens.saudacao].filter(Boolean);
   const history: BetaMessageParam[] = [...messages];
   // só o que o dono escreveu (nunca a conversa): é daqui que um preço, desconto ou brinde pode sair
-  const ensinado = [companyContextOf(v.company), instrucoesDoAtendimento(v.atendimento), trainingContextOf(v.training.joe ?? []), catalogoTexto((st.data.produtos ?? []) as Produto[]), contextoRotina(mundoDe(st.data, conv))].filter(Boolean).join('\n');
+  const ensinado = [companyContextOf(v.company), instrucoesDoAtendimento(v.atendimento), trainingContextOf(v.training.joe ?? []), catalogoTexto((st.data.produtos ?? []) as Produto[]), contextoRotina(mundoDe(st.data, conv)), ...conv.messages.filter((m) => m.from === 'humano').map((m) => m.text)].filter(Boolean).join('\n'); // e o que o próprio dono combinou nesta conversa
   let refeita = false;
   // cliente da revenda: sempre o Haiku (custo previsível na conta da revenda), não importa o que vier do app
   const modelo = deps.config.cliente ? DEFAULT_MODEL : v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
