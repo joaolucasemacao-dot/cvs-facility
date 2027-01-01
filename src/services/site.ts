@@ -129,9 +129,11 @@ export async function criarCapa(): Promise<string> {
 // Primeiro o acervo que vem dentro do aplicativo (na hora, sem depender de ninguém). O que não está nele, o servidor procura no Openverse.
 export interface FotoLivre { id: string; titulo: string; autor: string; pagina: string }
 const comServidor = () => { const c = connectorConf(); return !!c && !/\.invalid$/.test(c.url); };
-const doAcervo = (id: string) => `./fotos-livres/${id}.webp`, ehAcervo = (id: string) => /^[0-9a-f]{12}$/.test(id);
+let pacote: Record<string, string> = {}; // só na demonstração dentro do Claude: as fotos vêm juntas num arquivo
+const doAcervo = (id: string) => pacote[id] ?? `./fotos-livres/${id}.webp`, ehAcervo = (id: string) => /^[0-9a-f]{12}$/.test(id);
 const cartoes = (ids: string[]): FotoLivre[] => ids.map((id) => ({ id, titulo: '', autor: '', pagina: '' }));
 export async function acharFotos(busca = '', dito = ''): Promise<FotoLivre[]> {
+  const demo = (window as { fotosDaDemo?: () => Promise<Record<string, string>> }).fotosDaDemo; if (demo) pacote = await demo().catch(() => ({}));
   const d = dadosAgora(), ramo = dito || d.segmento || d.nome; let termos = busca ? termosDeFoto(busca, []) : termosDeFoto(ramo, d.produtos.slice(0, 3).map((p) => p.nome));
   const ja = acervoDe(termos[0]); if (ja.length) return cartoes(ja);
   try {
