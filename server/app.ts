@@ -26,6 +26,7 @@ import { registerGoogle } from './google.ts';
 import { registerCreditos, saldo } from './creditos.ts';
 import { transcrever } from './transcricao.ts';
 import { registerAnuncios } from './anuncios.ts';
+import { registerFotos } from './fotos.ts';
 import { registerLoja } from './loja.ts';
 import { registerImagem } from './imagem.ts';
 import { identificar, permitido, prepararUsuarios, registerUsuarios, type Usuario } from './usuarios.ts';
@@ -158,8 +159,10 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerMapa(router, deps, credenciais.salvar);
   const rotinas = criarRotinas(deps, atendimento, whatsapp.modelos, whatsapp.enviarModelo);
   whatsapp.aoReceber(rotinas.aoReceber);
+  router.add('POST', '/api/joe/mandar', async ({ req, res }) => send(res, 200, await rotinas.mandarAgora(await readJson(req))));
   const prospeccao = registerProspeccao(router, deps);
   registerPrivacidade(router, deps);
+  registerFotos(router, deps);
   const loja = registerLoja(router, deps);
   // tráfego pago: só no painel da revenda, com a Página de cada cliente
   if (!config.cliente) registerAnuncios(router, deps, (id) => { const c = clientes?.umCliente(id); return c ? { nome: c.nome, pagina: c.perfil.pagina ?? '', ativo: c.ativo } : null; });

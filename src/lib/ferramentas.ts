@@ -20,6 +20,7 @@ export const FERRAMENTAS_ANTES: FerramentaId[] = ['prospeccao'];
 export const lerFerramentas = (v: unknown): FerramentaId[] => (Array.isArray(v) ? FERRAMENTA_IDS.filter((f) => v.includes(f)) : FERRAMENTAS_ANTES);
 /** qual ferramenta uma rota do servidor usa (para bloquear o que não foi contratado) */
 export function ferramentaDaRota(path: string, pedido = ''): FerramentaId | null {
+  if (/^\/api\/fotos(\/|$)/.test(path)) return 'vitrine';
   const m = path.match(/^\/api\/(prospeccao|avaliacoes|vitrine|seguranca)(\/|$)/);
   if (m) return m[1] as FerramentaId;
   const f = pedido.replace(/^ferramenta:/, '');

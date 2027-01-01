@@ -122,7 +122,7 @@ export interface AppState {
   addTransactions: (txs: Omit<Transaction, 'id' | 'createdAt'>[]) => void;
   updateTransaction: (id: string, p: Partial<Transaction>) => void;
   removeTransaction: (id: string) => void;
-  addCharge: (c: Omit<Charge, 'id' | 'createdAt'>) => void;
+  addCharge: (c: Omit<Charge, 'id' | 'createdAt'>) => Charge;
   setFerramentas: (p: Partial<AjustesFerramentas>) => void;
   economizou: (e: Omit<Economia, 'id' | 'at'>) => void;
   updateCharge: (id: string, p: Partial<Charge>) => void;
@@ -297,7 +297,7 @@ export const useApp = create<AppState>()(
       updateTransaction: (id, p) =>
         set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...p } : t)) })),
       removeTransaction: (id) => set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) })),
-      addCharge: (c) => set((s) => ({ charges: [{ ...c, id: uid('c_'), createdAt: nowISO() }, ...s.charges] })),
+      addCharge: (c) => { const n = { ...c, id: uid('c_'), createdAt: nowISO() }; set((s) => ({ charges: [n, ...s.charges] })); return n; },
       setFerramentas: (p) => set((s) => ({ ferramentas: { ...s.ferramentas, ...p } })),
       economizou: (e) => set((s) => ({ economias: [{ ...e, id: uid('ec_'), at: nowISO() }, ...s.economias.filter((x) => !(e.mensal && x.mensal && (x.chave ? x.chave === e.chave : x.titulo.toLowerCase() === e.titulo.toLowerCase())))] })),
       updateCharge: (id, p) => set((s) => ({ charges: s.charges.map((c) => (c.id === id ? { ...c, ...p } : c)) })),

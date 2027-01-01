@@ -36,3 +36,11 @@ test('Site: mudanças ditas sem inteligência', () => {
   assert.equal(mudarBasico('xyz qwe', b, d), null);
   assert.equal(slugDe('Pão & Cia. São João'), 'pao-cia-sao-joao'); assert.equal(zapDe('(13) 99999-0000'), '5513999990000'); assert.equal(zapDe('123'), '');
 });
+
+test('Site: cada foto tem um papel, e ele funciona com 3', () => {
+  const d = dadosDoSite(estado({ company: { ...estado().company, sobre: 'Atendemos a família toda no centro de Santos há anos.', fotos: ['f1', 'f2', 'f3', 'f4'] } })), h = renderSite(siteBasico(d), d, como);
+  assert.match(h, /class="sobre cf"/); assert.match(h, /class="frase"/); assert.match(h, /href="#sobre"/);
+  for (const k of ['f1', 'f2', 'f3', 'f4']) assert.ok(h.includes(`/f/${k}`), k);
+  assert.ok(lerSite({ ordem: ['produtos', 'onde'] }, siteBasico(d)).ordem.includes('destaque'), 'site antigo ganha a frase com foto');
+  assert.ok(!lerSite({ ordem: ['produtos', 'onde'], destaque: 'Oi' }, siteBasico(d)).ordem.includes('destaque'), 'quem tirou continua sem');
+});

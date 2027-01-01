@@ -129,3 +129,23 @@ test('Joe com a inteligência: remarca de verdade, avisa o dono e sabe da cobran
     const nomes = (JSON.parse(corpos[0]).tools as { name: string }[]).map((t) => t.name); assert.equal(new Set(nomes).size, nomes.length); assert.ok(nomes.length <= 20);
   } finally { await s.close(); }
 });
+
+test('mandar agora: dentro das 24 h vai o texto do dono, uma vez por dia; fora, só modelo aprovado ou um toque', async () => {
+  const q = quarta(), msg = [{ id: 'm', from: 'cliente', text: 'oi', at: new Date(q.getTime() - 2 * H).toISOString() }] as never;
+  const dados = { conversations: [conv('c1', '5511988887777', mais(q, 0, 9), { messages: msg })] };
+  const a = await subir(dados, { aprovados: true });
+  try {
+    const r = await a.app.rotinas.mandarAgora({ tipo: 'retorno', nome: 'Ana Lima', phone: '5511988887777', convId: 'c1', texto: 'Oi, Ana! Ficou alguma dúvida?', assunto: 'clareamento' }, q);
+    assert.equal(r.estado, 'enviado'); assert.equal(a.saiu[0].text!.body, 'Oi, Ana! Ficou alguma dúvida?');
+    assert.equal((await a.app.rotinas.mandarAgora({ tipo: 'retorno', nome: 'Ana', phone: '5511988887777', convId: 'c1', texto: 'De novo aqui' }, q)).estado, 'repetido'); assert.equal(a.saiu.length, 1);
+    const n = await a.app.rotinas.mandarAgora({ tipo: 'cobranca', nome: 'Bruno Sá', phone: '11 97777-6666', ref: 'k1', texto: 'Oi, Bruno! Texto livre', valor: 50, vence: ymd(mais(q, -3)), assunto: 'corte' }, q);
+    assert.equal(n.estado, 'enviado'); assert.equal(a.saiu[1].template!.name, 'joe_pagamento_aberto'); assert.ok(!n.texto.includes('Texto livre'), 'mostra o que saiu de verdade');
+  } finally { await a.close(); }
+  const b = await subir({});
+  try {
+    const r = await b.app.rotinas.mandarAgora({ tipo: 'avaliacao', nome: 'Caio', phone: '11977776666', texto: 'Oi, Caio! Conte como foi.', link: 'https://g.page/r/x/review' }, q);
+    assert.equal(r.estado, 'toque'); assert.ok(r.motivo); assert.equal(b.saiu.length, 0);
+    await assert.rejects(b.app.rotinas.mandarAgora({ tipo: 'retorno', nome: 'X', phone: '123', texto: 'Oi, tudo bem?' }, q), /DDD/);
+    await assert.rejects(b.app.rotinas.mandarAgora({ tipo: 'outro', phone: '11977776666', texto: 'Oi, tudo bem?' }, q), /mensagem/);
+  } finally { await b.close(); }
+});

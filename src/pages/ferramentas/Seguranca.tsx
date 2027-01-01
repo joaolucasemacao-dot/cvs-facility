@@ -8,11 +8,11 @@ import { timeAgo } from '../../lib/dates';
 import { aiReady, friendlyError } from '../../lib/ai';
 import { copiarTexto } from '../../lib/copiar';
 import { cls } from '../../lib/util';
-import { lerEndereco, mensagemParaOTecnico, NIVEL, PESO_NOME, type Item, type Peso, type Relatorio } from '../../lib/seguranca';
-import { apagarVerificacao, codigoDoSite, perguntar, verificacoes, verificarSite } from '../../services/seguranca';
+import { falhas, lerEndereco, mensagemParaOTecnico, NIVEL, PESO_NOME, type Item, type Peso, type Relatorio } from '../../lib/seguranca';
+import { apagarVerificacao, codigoDoSite, perguntar, relatorioDeExemplo, verificacoes, verificarSite } from '../../services/seguranca';
 
 const copiar = async (t: string, ok: string) => { try { await copiarTexto(t); toast.ok(ok); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
-const conta = (r: Relatorio) => { const n = r.itens.filter((i) => i.peso !== 'ok').length, u = r.itens.filter((i) => i.peso === 'alta').length; return u ? `${u} ${u === 1 ? 'urgente' : 'urgentes'}${n > u ? ` e mais ${n - u}` : ''}` : n ? `${n} ${n === 1 ? 'ponto' : 'pontos'} para arrumar` : 'nada para arrumar'; };
+const conta = (r: Relatorio) => { const n = falhas(r).length, u = r.itens.filter((i) => i.peso === 'alta').length; return u ? `${n} ${n === 1 ? 'falha' : 'falhas'}, ${u} ${u === 1 ? 'urgente' : 'urgentes'}` : n ? `${n} ${n === 1 ? 'falha' : 'falhas'} para arrumar` : 'nenhuma falha'; };
 
 export function SegurancaPage() {
   const [site, setSite] = useState(''), [erro, setErro] = useState(''), [busy, setBusy] = useState(0), [r, setR] = useState<Relatorio | null>(null), [hist, setHist] = useState<Relatorio[]>([]), [ex, setEx] = useState(false);
@@ -31,7 +31,8 @@ export function SegurancaPage() {
       <form className="fe-cartao" onSubmit={(e) => { e.preventDefault(); void ver(site); }}>
         <Field label="Endereço do site" error={erro}><input className="input grande" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={site} onChange={(e) => { setSite(e.target.value); setErro(''); }} placeholder="sualoja.com.br" /></Field>
         <button className="btn primary verde grande" type="submit">Verificar</button>
-        <p className="fe-nota">Pode ser o seu ou o de outra empresa.{ex ? ' Aqui na demonstração o resultado é um exemplo.' : ''}</p>
+        <p className="fe-nota">Pode ser o seu ou o de outra empresa.</p>
+        {ex && <button type="button" className="btn ghost grande" onClick={() => { setErro(''); setR(relatorioDeExemplo()); window.scrollTo(0, 0); }}>Ver um exemplo</button>}
       </form>
       {hist.length > 0 && <section><h2 className="fe-titulo">Já verificados</h2><div className="fe-lista">{hist.map((h) => <div key={h.id} className="se-hist"><button type="button" className="fe-linha" onClick={() => { setErro(''); setR(h); window.scrollTo(0, 0); }}><span className={cls('se-mini', NIVEL(h.nota).cor)}>{h.nota}</span><span className="grow"><b>{h.site}</b><small>{conta(h)} · {timeAgo(h.quando)}</small></span><ChevronRight size={18} /></button><button type="button" className="icon-btn plain" aria-label={`Apagar ${h.site}`} onClick={() => void apagarVerificacao(h.id).then(setHist).catch((e) => toast.err(friendlyError(e)))}><X size={16} /></button></div>)}</div></section>}
     </div>
@@ -45,13 +46,16 @@ function Linha({ i }: { i: Item }) {
 }
 
 function Resultado({ r, erro, ver, voltar }: { r: Relatorio; erro: string; ver: (e: string, dono?: boolean) => Promise<string>; voltar: () => void }) {
-  const n = NIVEL(r.nota), [provar, setProvar] = useState(false), msg = mensagemParaOTecnico(r), problemas = r.itens.filter((i) => i.peso !== 'ok'), certos = r.itens.filter((i) => i.peso === 'ok');
+  const n = NIVEL(r.nota), [provar, setProvar] = useState(false), msg = mensagemParaOTecnico(r), problemas = r.itens.filter((i) => i.peso !== 'ok'), certos = r.itens.filter((i) => i.peso === 'ok'), certas = (r.areas ?? []).reduce((a, x) => a + x.certos, 0), feitas = (r.areas ?? []).reduce((a, x) => a + x.feitos, 0);
   return (
     <div className="page fe">
       <section className={cls('se-nota', n.cor)}>
         <span className="se-anel" style={{ ['--n' as string]: r.nota }}><b>{r.nota}</b><small>de 100</small></span>
         <div><small>{r.site}</small><h1>{n.nome}</h1><p>{conta(r)[0].toUpperCase() + conta(r).slice(1)}.{r.plataforma ? ` Feito em ${r.plataforma}.` : ''}</p></div>
       </section>
+      <div className="se-numeros"><span><b>{problemas.filter((i) => i.peso === 'alta').length}</b><small>urgentes</small></span><span><b>{problemas.filter((i) => i.peso === 'media').length}</b><small>importantes</small></span><span><b>{r.areas ? `${certas}/${feitas}` : certos.length}</b><small>testes certos</small></span></div>
+      {r.parcial && <p className="ja-bom">Este site bloqueia robôs na entrada, o que é bom. Testei só o que dá para ver de fora.</p>}
+      {!!r.areas?.length && <section className="fe-cartao se-areas"><h2 className="fe-titulo">Parte por parte</h2>{r.areas.map((a) => <div key={a.id}><span>{a.nome}</span><b>{a.certos} de {a.feitos}</b><i aria-hidden><u style={{ width: `${Math.round(a.certos / a.feitos * 100)}%` }} className={cls(a.certos === a.feitos ? 'ok' : a.certos / a.feitos >= 0.6 ? 'media' : 'alta')} /></i></div>)}</section>}
       {(['alta', 'media', 'baixa'] as Peso[]).map((p) => { const l = problemas.filter((i) => i.peso === p); return l.length > 0 && <section key={p}><h2 className="fe-titulo">{PESO_NOME[p]}</h2><div className="fe-lista">{l.map((i) => <Linha key={i.id} i={i} />)}</div></section>; })}
       {problemas.length > 0 && <div className="fe-dois"><button type="button" className="btn ghost grande" onClick={() => void copiar(msg, 'Copiado. Mande para quem cuida do site.')}><Copy size={18} /> Copiar</button><a className="btn primary verde grande" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><Send size={18} /> Enviar ao técnico</a></div>}
       {problemas.length > 0 && aiReady() && <Pergunta r={r} />}

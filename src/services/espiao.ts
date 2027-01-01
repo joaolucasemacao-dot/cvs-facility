@@ -1,5 +1,6 @@
 // Espião no app. O trabalho inteiro é dele: resume o que a pessoa falou, busca pelo servidor, olha os anúncios mais fortes, recomenda e pede a arte à Jesse.
 // Também analisa um print, um vídeo ou um texto que a pessoa mandar.
+import { SKILL_ESCRITA } from '../lib/skills';
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { aiReady, arr, enm, obj, str, structured } from '../lib/ai';
 import { exemploDeBusca, gente, ideiaDaArte, limparPedido, pedidoParaArte, recomendar, resumirPedido, seuNegocio, lerAnuncio, limparNicho, semNumeroInventado, tempoNoAr, type Analise, type AnuncioVisto, type Empresa, type FormatoIdeia, type Ideia, type Vistoria } from '../lib/espiao';
@@ -108,7 +109,7 @@ async function concluir(v: Vistoria, pedido: string, etapa: (e: Etapa) => void):
     });
     blocos.push({ type: 'text', text: `O que o dono pediu: """${pedido}"""\nA empresa dele: ${e.nome || 'sem nome'}${e.vende ? `, oferece ${e.vende}` : ''}${e.cidade ? `, em ${e.cidade}` : ''}.${e.sabe ? `\nO que ela informou:\n${e.sabe.slice(0, 2500)}` : ''}` });
     etapa('ideias');
-    const x = await structured<{ servem: string[]; achei: string; porque: string[]; cuidado: string; ideias: Ideia[] }>({ agent: 'espiao', effort: 'medium', master: MESTRE_ACHADO, schema: ACHADO, content: blocos });
+    const x = await structured<{ servem: string[]; achei: string; porque: string[]; cuidado: string; ideias: Ideia[] }>({ agent: 'espiao', effort: 'medium', master: `${MESTRE_ACHADO}\n\n${SKILL_ESCRITA}`, schema: ACHADO, content: blocos });
     const limpo = (t: string) => semNumeroInventado(t ?? '', e.sabe), servem = [...new Set((x.servem ?? []).map((n) => l[parseInt(String(n).replace(/\D/g, ''), 10) - 1]).filter((a): a is AnuncioVisto => !!a))];
     const ideias = (x.ideias ?? []).slice(0, 3).map((i) => ({ titulo: i.titulo, formato: i.formato, frase: limpo(i.frase) || i.titulo, legenda: limpo(i.legenda), cena: i.cena }));
     if (x.achei?.trim() && ideias.length) r = { ...base, ia: true, porque: (x.porque ?? []).slice(0, 4), cuidado: x.cuidado || base.cuidado, ideias, achado: { ...base.achado!, frase: x.achei.trim(), base: (servem.length ? servem : base.achado!.base).slice(0, 3) } };

@@ -1,4 +1,5 @@
-// Cibersegurança no app: conversa com o servidor. Sem servidor (demonstração), mostra um relatório de exemplo.
+// Cibersegurança no app: conversa com o servidor. Sem servidor (demonstração) não dá para entrar em sites:
+// mostra só um exemplo de uma loja inventada. Nunca dá nota a um site que não foi verificado.
 import { obj, str, structured } from '../lib/ai';
 import { assinaDa } from '../agents/registry';
 import { analisar, lerEndereco, notaDe, PESO_NOME, type Relatorio } from '../lib/seguranca';
@@ -10,16 +11,17 @@ const temServidor = () => { const c = connectorConf(); return !!c && !/\.invalid
 
 const env = (corpo: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(corpo) });
 let ex: Relatorio[] = [];
-function exemplo(endereco: string): Relatorio {
-  const e = lerEndereco(endereco); if (!e) throw new Error('Escreva o endereço do site, ex.: sualoja.com.br');
-  const { itens, plataforma } = analisar({ https: true, httpVaiParaHttps: false, cadeado: { ok: true, dias: 60 }, scripts: [], robots: '', spf: true, dmarc: false, pagina: { url: e, status: 200, cabecalhos: { 'x-powered-by': 'PHP/7.4.3' }, cookies: ['sessao=1; Path=/'], corpo: '<a href="/admin">Entrar</a><form></form><script src="/jquery-1.12.4.min.js"></script>' } });
-  const r: Relatorio = { id: uid(), site: new URL(e).hostname.replace(/^www\./, ''), quando: new Date().toISOString(), nota: notaDe(itens), dono: false, plataforma, itens, olhadas: 4 };
-  ex = [r, ...ex].slice(0, 8); return r;
+export function relatorioDeExemplo(): Relatorio {
+  const e = 'https://loja-de-exemplo.com.br/';
+  const { itens, plataforma, areas } = analisar({ https: true, httpVaiParaHttps: false, cadeado: { ok: true, dias: 60 }, scripts: [], robots: '', spf: true, dmarc: false, pagina: { url: e, status: 200, cabecalhos: { 'x-powered-by': 'PHP/7.4.3' }, cookies: ['sessao=1; Path=/'], corpo: '<a href="/admin">Entrar</a><form></form><script src="/jquery-1.12.4.min.js"></script>' } });
+  const r: Relatorio = { id: uid(), site: 'loja-de-exemplo.com.br', areas, quando: new Date().toISOString(), nota: notaDe(itens), dono: false, plataforma, itens, olhadas: 4 };
+  return r;
 }
 export const verificacoes = async (): Promise<{ historico: Relatorio[]; exemplo?: boolean }> => (temServidor() ? cApi('/api/seguranca') : { historico: ex, exemplo: true });
 export async function verificarSite(endereco: string, dono = false): Promise<Relatorio> {
   if (temServidor()) return cApi<Relatorio>('/api/seguranca', env({ endereco, dono }));
-  await new Promise((ok) => setTimeout(ok, 2500)); return exemplo(endereco);
+  const e = lerEndereco(endereco); if (!e) throw new Error('Escreva o endereço do site, ex.: sualoja.com.br');
+  throw new Error(`Aqui é a demonstração, e ela não consegue entrar em sites. No seu aplicativo eu verifico ${new URL(e).hostname.replace(/^www\./, '')} de verdade.`);
 }
 export const codigoDoSite = async (endereco: string): Promise<{ codigo: string; meta: string; arquivo: string }> => (temServidor() ? cApi('/api/seguranca/codigo', env({ endereco })) : { codigo: 'cvs-exemplo', meta: '<meta name="cvs-verificacao" content="cvs-exemplo">', arquivo: 'cvs-verificacao.txt' });
 export async function apagarVerificacao(id: string): Promise<Relatorio[]> {

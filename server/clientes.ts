@@ -143,7 +143,7 @@ function saudeDe(db: DB): Saude {
 export function agenteDaRota(path: string, agenteIa: string): string | null {
   if (path.startsWith('/api/nfse')) return 'hamilton';
   if (/^\/api\/espiao(\/|$)/.test(path)) return 'espiao';
-  if (/^\/api\/mapa(\/|$)/.test(path)) return 'joe';
+  if (/^\/api\/mapa(\/|$)/.test(path) || path === '/api/joe/mandar') return 'joe';
   if (path.startsWith('/api/instagram/agendar') || path.startsWith('/api/instagram/agendados') || path.startsWith('/api/imagem')) return 'mac';
   if (path.startsWith('/api/ai/') && (AGENTES as readonly string[]).includes(agenteIa)) return agenteIa;
   return null;

@@ -2,43 +2,64 @@
 import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, ChevronRight, Copy, Download, ExternalLink, Send, Sparkles, X } from 'lucide-react';
+import { Camera, Check, ChevronRight, Copy, Download, ExternalLink, Plus, Sparkles, X } from 'lucide-react';
 import { HeroiFerramenta } from '../../components/Ferramentas';
 import { Espera } from '../../components/Espera';
 import { AGENTS, temFerramenta, temNoPlano } from '../../agents/registry';
 import { Field, Modal, Switch, toast } from '../../components/ui';
 import { aiReady, friendlyError } from '../../lib/ai';
-import { lerLinkGoogle, linkParaAvaliar, notaDe, pedidoAvaliacao, type Avaliacao } from '../../lib/avaliacoes';
+import { lerLinkGoogle, linkDaBusca, linkParaAvaliar, notaDe, pedidoAvaliacao, type Avaliacao } from '../../lib/avaliacoes';
 import { fazerPlaquinha } from '../../lib/plaquinha';
 import { acharEmpresa, buscaNoGoogle, lerPrints, responderTexto, ultimasDoGoogle, type DoGoogle, type EmpresaNoGoogle } from '../../services/avaliacoes';
-import { cls, nowISO, waLink } from '../../lib/util';
+import { Envio } from '../../components/Envio';
+import { faltamParaMeta, pessoasDoGrupo } from '../../lib/publico';
+import { cls } from '../../lib/util';
 import { useApp } from '../../store/store';
 
 export function AvaliacoesPage() {
-  const { linkGoogle, lugarGoogle, pedidos = {}, joePede, avaliacoes = [] } = useApp((s) => s.ferramentas), conversas = useApp((s) => s.conversations), empresa = useApp((s) => s.company.tradeName || s.company.name);
-  const [link, setLink] = useState(false), [outro, setOutro] = useState(false), [ler, setLer] = useState(false), [placa, setPlaca] = useState(false);
+  const { linkGoogle, lugarGoogle, pedidos = {}, joePede, avaliacoes = [], notaContada } = useApp((s) => s.ferramentas), conversas = useApp((s) => s.conversations), events = useApp((s) => s.events), avisos = useApp((s) => s.avisosJoe), c = useApp((s) => s.company), empresa = c.tradeName || c.name;
+  const [link, setLink] = useState(false), [vai, setVai] = useState<'grupo' | 'numero' | null>(null), [ler, setLer] = useState(false), [placa, setPlaca] = useState(false), [conta, setConta] = useState(false), [busca, setBusca] = useState(false), [g, setG] = useState<DadosGoogle | null>(null), [erro, setErro] = useState('');
   const { setFerramentas } = useApp.getState();
-  const pessoas = useMemo(() => conversas.filter((c) => c.stage === 'fechado' && c.channel === 'whatsapp' && c.phone), [conversas]);
-  const faltam = pessoas.filter((c) => !pedidos[c.id]);
-  if (!linkGoogle) return <div className="page fe"><HeroiFerramenta id="avaliacoes" titulo="Quem olha, escolhe pela nota" texto="Peço avaliação para os seus clientes e ajudo a responder." /><LinkGoogle /></div>;
-  const pedi = (id: string) => setFerramentas({ pedidos: { ...useApp.getState().ferramentas.pedidos, [id]: nowISO() } });
+  useEffect(() => { let on = true; void buscaNoGoogle().then((x) => on && setBusca(x)); return () => { on = false; }; }, []);
+  useEffect(() => { if (!lugarGoogle) return setG(null); let on = true; setErro(''); void ultimasDoGoogle(lugarGoogle).then((x) => on && setG(x)).catch((e) => on && setErro(friendlyError(e))); return () => { on = false; }; }, [lugarGoogle]);
+  const url = linkGoogle || linkDaBusca(empresa, c.city ?? ''), pediu = useMemo(() => new Set(avisos.filter((a) => a.tipo === 'avaliacao' && (a.estado === 'enviado' || a.estado === 'feito')).map((a) => a.ref)), [avisos]);
+  const faltam = useMemo(() => pessoasDoGrupo('comprou', conversas, events, new Date()).filter((p) => !pedidos[p.id] && !pediu.has(p.id)), [conversas, events, pedidos, pediu]), nPedidos = new Set([...Object.keys(pedidos), ...pediu]).size;
+  const nota = g ? { nota: g.nota, total: g.total } : notaContada, meta = nota && faltamParaMeta(nota.nota, nota.total), topo = (v: 'grupo' | 'numero' | null) => { setVai(v); window.scrollTo(0, 0); };
+  if (!empresa) return <div className="page fe"><HeroiFerramenta id="avaliacoes" titulo="Qual é a empresa?" texto="Com o nome eu já monto o link da avaliação." /><NomeDaEmpresa /></div>;
+  if (vai) return <div className="page fe"><Envio tipo="avaliacao" titulo={vai === 'grupo' ? 'Pedir para quem?' : 'Qual número?'} pessoas={vai === 'grupo' ? faltam : []} texto={pedidoAvaliacao('{nome}', empresa, url)} link={url} onFim={() => topo(null)} /></div>;
   return (
     <div className="page fe">
-      <HeroiFerramenta id="avaliacoes" titulo={faltam.length ? `${faltam.length} para pedir` : 'Peça para quem comprou'} texto={faltam.length ? 'Um toque e a mensagem já vai pronta.' : 'Quem fechar com você aparece aqui.'} />
-      {faltam.length > 0 && <div className="fe-lista">{faltam.slice(0, 30).map((c) => <div key={c.id} className="fe-linha"><span className="grow"><b>{c.contactName}</b><small>{c.interest || 'cliente'}</small></span><a className="btn primary verde" href={waLink(c.phone, pedidoAvaliacao(c.contactName, empresa, linkGoogle))} target="_blank" rel="noreferrer" onClick={() => pedi(c.id)}><Send size={16} /> Pedir</a></div>)}</div>}
-      {lugarGoogle && <DiretoDoGoogle lugar={lugarGoogle} />}
-      <button type="button" className="fe-opcao" onClick={() => setLer(true)}><span aria-hidden><Ic e="💬" /></span><span className="grow"><b>{lugarGoogle ? 'Responder outra' : 'Responder avaliações'}</b><small>{aiReady() ? 'Mande o print e eu respondo todas' : 'Boa ou ruim, eu escrevo'}</small></span></button>
+      <section className="av-placar"><div>{nota ? <><b>{nota.nota.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</b><span><i aria-hidden style={{ ['--n' as string]: nota.nota }}>★★★★★</i><small>{nota.total.toLocaleString('pt-BR')} avaliações no Google</small></span></> : <span className="sem"><b>A sua nota no Google</b><small>{busca ? 'Escolha a sua empresa e eu trago a nota e as últimas avaliações.' : 'Me conte a nota de hoje e eu digo quantas faltam para subir.'}</small></span>}</div>
+        {meta ? <p>Faltam <b>{meta.faltam}</b> {meta.faltam === 1 ? 'nota' : 'notas'} 5 para chegar a <b>{meta.meta.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</b>.</p> : nota ? <p>Você está no topo. Continue pedindo para não cair.</p> : null}
+        {!g && <button type="button" className="btn soft" onClick={() => (busca ? setLink(true) : setConta(true))}>{busca ? 'Achar a minha empresa' : nota ? 'Atualizar a nota' : 'Contar a minha nota'}</button>}</section>
+      {erro && <p className="fe-erro">{erro}</p>}
+      <div className="se-numeros"><span><b>{faltam.length}</b><small>para pedir</small></span><span><b>{nPedidos}</b><small>{nPedidos === 1 ? 'pedido feito' : 'pedidos feitos'}</small></span><span><b>{g ? g.lista.filter((a) => !(useApp.getState().ferramentas.respondidas ?? []).includes(a.marca)).length : avaliacoes.filter((a) => !a.feita).length}</b><small>para responder</small></span></div>
+      <section><h2 className="fe-titulo">Pedir avaliação</h2><div className="fe-lista">
+        <button type="button" className="fe-linha" disabled={!faltam.length} onClick={() => topo('grupo')}><span className={cls('ja-n', !faltam.length && 'zero')}>{faltam.length}</span><span className="grow"><b>Quem já comprou</b><small>{faltam.length ? 'Escolha as pessoas e mande na hora' : 'Quem fechar com você aparece aqui'}</small></span><ChevronRight size={18} aria-hidden /></button>
+        <button type="button" className="fe-linha" onClick={() => topo('numero')}><span className="ja-n mais"><Plus size={20} aria-hidden /></span><span className="grow"><b>Outro número</b><small>Digite, cole uma lista ou pegue da agenda</small></span><ChevronRight size={18} aria-hidden /></button>
+        {temNoPlano('joe') && <label className="ja-liga"><span className="grow"><b>{AGENTS.joe.name} pede sozinho</b><small>Depois do horário marcado, no WhatsApp</small></span><Switch on={!!joePede} onChange={(v) => setFerramentas({ joePede: v, ...(v && !linkGoogle ? { linkGoogle: url } : {}) })} label="Pedir sozinho" /></label>}
+      </div></section>
+      {lugarGoogle && !erro && <DiretoDoGoogle r={g} />}
+      <section><h2 className="fe-titulo">Responder</h2><button type="button" className="fe-opcao" onClick={() => setLer(true)}><span aria-hidden><Camera size={23} /></span><span className="grow"><b>{aiReady() ? 'Mandar o print das avaliações' : 'Escrever uma resposta'}</b><small>{aiReady() ? 'Leio todas e deixo cada resposta pronta' : 'Cole o que a pessoa escreveu'}</small></span><ChevronRight size={18} aria-hidden /></button></section>
       {avaliacoes.map((a) => <Cartao key={a.id} a={a} />)}
-      <button type="button" className="fe-opcao" onClick={() => setPlaca(true)}><span aria-hidden><Ic e="🪧" /></span><span className="grow"><b>Plaquinha do balcão</b><small>Com QR code, pronta para imprimir</small></span></button>
-      <button type="button" className="fe-opcao" onClick={() => setOutro(true)}><span aria-hidden><Ic e="👤" /></span><span className="grow"><b>Pedir para outra pessoa</b><small>É só o nome e o WhatsApp</small></span></button>
-      {temNoPlano('joe') && <div className="fe-extra"><span aria-hidden><Ic e="🤖" /></span><span className="grow"><b>{AGENTS.joe.name} pede sozinho</b><small>Depois do horário marcado, no WhatsApp</small></span><Switch on={!!joePede} onChange={(v) => setFerramentas({ joePede: v })} label="Pedir sozinho" /></div>}
-      <p className="fe-nota">O Google não deixa dar desconto ou brinde em troca de avaliação. Por isso o pedido é igual para todos. <button type="button" className="pr-link" onClick={() => setLink(true)}>Trocar o link</button></p>
-      <Modal open={link} onClose={() => setLink(false)} title="Seu link do Google"><LinkGoogle onPronto={() => setLink(false)} /></Modal>
-      {outro && <Outra link={linkGoogle} empresa={empresa} onClose={() => setOutro(false)} />}
+      <button type="button" className="fe-opcao" onClick={() => setPlaca(true)}><span aria-hidden><Ic e="🪧" /></span><span className="grow"><b>Plaquinha do balcão</b><small>Com QR code, pronta para imprimir</small></span><ChevronRight size={18} aria-hidden /></button>
+      <div className="av-link"><a href={url} target="_blank" rel="noreferrer">Conferir o link que eu mando <ExternalLink size={14} /></a><button type="button" className="pr-link" onClick={() => setLink(true)}>{linkGoogle ? 'Trocar o link' : 'Usar o meu link'}</button></div>
+      <p className="fe-nota">O Google não deixa dar desconto ou brinde em troca de avaliação. Por isso o pedido é igual para todos.</p>
+      <Modal open={link} onClose={() => setLink(false)} title={busca ? 'A sua empresa no Google' : 'Seu link do Google'}><LinkGoogle onPronto={() => setLink(false)} /></Modal>
+      <Modal open={conta} onClose={() => setConta(false)} title="A sua nota hoje"><ContarNota onPronto={() => setConta(false)} /></Modal>
       {ler && <Ler onClose={() => setLer(false)} />}
-      {placa && <Plaquinha link={linkGoogle} empresa={empresa} onClose={() => setPlaca(false)} />}
+      {placa && <Plaquinha link={url} empresa={empresa} onClose={() => setPlaca(false)} />}
     </div>
   );
+}
+type DadosGoogle = Awaited<ReturnType<typeof ultimasDoGoogle>>;
+function NomeDaEmpresa() {
+  const [n, setN] = useState('');
+  return <form className="fe-cartao" onSubmit={(e) => { e.preventDefault(); if (n.trim().length > 1) useApp.getState().setCompany({ tradeName: n.trim() }); }}><Field label="Nome como está no Google"><input className="input grande" value={n} maxLength={60} onChange={(e) => setN(e.target.value)} /></Field><button className="btn primary verde grande" disabled={n.trim().length < 2}>Continuar</button></form>;
+}
+function ContarNota({ onPronto }: { onPronto: () => void }) {
+  const a = useApp.getState().ferramentas.notaContada, [n, setN] = useState(a ? String(a.nota).replace('.', ',') : ''), [t, setT] = useState(a ? String(a.total) : ''), v = Number(n.replace(',', '.')), tt = Number(t.replace(/\D/g, '')), ok = v >= 1 && v <= 5 && tt > 0;
+  return <form className="col" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); if (!ok) return; useApp.getState().setFerramentas({ notaContada: { nota: Math.round(v * 10) / 10, total: tt } }); onPronto(); }}><p className="fe-nota">Procure a sua empresa no Google: a nota e o total aparecem ao lado do nome.</p><div className="en-dois"><Field label="Nota"><input className="input grande" inputMode="decimal" value={n} maxLength={3} onChange={(e) => setN(e.target.value)} placeholder="4,6" /></Field><Field label="Quantas avaliações"><input className="input grande" inputMode="numeric" value={t} maxLength={7} onChange={(e) => setT(e.target.value)} placeholder="87" /></Field></div><button className="btn primary verde grande" disabled={!ok}>Ver quantas faltam</button></form>;
 }
 
 /** o agente procura a empresa no Google sozinho; a pessoa só confirma. Sem a busca ligada, cola o link. */
@@ -60,18 +81,15 @@ function LinkGoogle({ onPronto }: { onPronto?: () => void }) {
 }
 
 /** as últimas avaliações, trazidas na hora, com a resposta já escrita */
-function DiretoDoGoogle({ lugar }: { lugar: string }) {
-  const [r, setR] = useState<{ nota: number; total: number; lista: DoGoogle[] } | null>(null), [erro, setErro] = useState('');
+function DiretoDoGoogle({ r }: { r: DadosGoogle | null }) {
   const feitas = useApp((s) => s.ferramentas.respondidas) ?? [];
-  useEffect(() => { let on = true; void ultimasDoGoogle(lugar).then((x) => on && setR(x)).catch((e) => on && setErro(friendlyError(e))); return () => { on = false; }; }, [lugar]);
   const feita = (m: string) => { const f = useApp.getState().ferramentas.respondidas ?? []; if (!f.includes(m)) useApp.getState().setFerramentas({ respondidas: [m, ...f].slice(0, 200) }); };
-  if (erro) return <p className="fe-erro">{erro}</p>;
   if (!r) return <Espera id="google-ultimas" segundos={aiReady() ? 9 : 2} texto="Buscando as suas avaliações no Google" />;
   const l = r.lista.filter((a) => !feitas.includes(a.marca));
   return (
     <section className="col" style={{ gap: 12 }}>
       <h2 className="fe-titulo" style={{ margin: 0 }}>{l.length ? `${l.length} ${l.length === 1 ? 'resposta pronta' : 'respostas prontas'}` : 'Tudo respondido'}</h2>
-      <p className="fe-nota" style={{ marginTop: -6 }}>{r.total ? `Nota ${r.nota.toLocaleString('pt-BR')} em ${r.total.toLocaleString('pt-BR')} avaliações. ` : 'Ainda sem avaliações. '}O Google me mostra até 5 por vez.</p>
+      <p className="fe-nota" style={{ marginTop: -6 }}>O Google me mostra até 5 por vez.</p>
       {l.map((a) => <DoGoogleCartao key={a.marca} a={a} onFeita={() => feita(a.marca)} />)}
     </section>
   );
@@ -90,22 +108,13 @@ function DoGoogleCartao({ a, onFeita }: { a: DoGoogle; onFeita: () => void }) {
 }
 function ColarLink({ onPronto }: { onPronto?: () => void }) {
   const [v, setV] = useState(useApp.getState().ferramentas.linkGoogle ?? ''), [erro, setErro] = useState('');
-  const salvar = () => { const l = lerLinkGoogle(v); if (!l) return setErro('Não achei um link do Google aqui. Ele começa com g.page ou maps.app.goo.gl.'); useApp.getState().setFerramentas({ linkGoogle: l, lugarGoogle: undefined }); toast.ok('Link guardado.'); onPronto?.(); };
+  const salvar = () => { const l = lerLinkGoogle(v); if (!l) return setErro('Não achei um link do Google aqui. Ele começa com g.page ou maps.app.goo.gl.'); useApp.getState().setFerramentas({ linkGoogle: l }); toast.ok('Link guardado.'); onPronto?.(); };
   return (
     <form className="fe-cartao" onSubmit={(e) => { e.preventDefault(); salvar(); }}>
       <ol className="pr-guia"><li><span>1</span><div>Abra o <a href="https://business.google.com/reviews" target="_blank" rel="noreferrer">Perfil da Empresa no Google <ExternalLink size={13} /></a>.</div></li><li><span>2</span><div>Toque em <b>Receber mais avaliações</b> e copie o link.</div></li><li><span>3</span><div>Cole aqui.</div></li></ol>
       <Field label="Link para avaliar" error={erro}><input className="input grande" inputMode="url" autoCapitalize="none" value={v} onChange={(e) => { setV(e.target.value); setErro(''); }} placeholder="https://g.page/r/…" /></Field>
       <button className="btn primary verde grande" type="submit">Guardar</button>
     </form>
-  );
-}
-
-function Outra({ link, empresa, onClose }: { link: string; empresa: string; onClose: () => void }) {
-  const [nome, setNome] = useState(''), [tel, setTel] = useState(''), ok = nome.trim() && tel.replace(/\D/g, '').length >= 10;
-  return (
-    <Modal open onClose={onClose} title="Pedir avaliação" footer={<a className={cls('btn primary verde grande', !ok && 'desligado')} href={ok ? waLink(tel, pedidoAvaliacao(nome, empresa, link)) : undefined} target="_blank" rel="noreferrer" onClick={(e) => { if (!ok) { e.preventDefault(); toast.err('Preencha o nome e o WhatsApp com DDD.'); return; } onClose(); }}><Send size={18} /> Enviar pedido</a>}>
-      <div className="col" style={{ gap: 14 }}><Field label="Nome"><input className="input grande" value={nome} maxLength={60} onChange={(e) => setNome(e.target.value)} /></Field><Field label="WhatsApp"><input className="input grande" type="tel" inputMode="tel" value={tel} maxLength={20} onChange={(e) => setTel(e.target.value)} placeholder="DDD + número" /></Field></div>
-    </Modal>
   );
 }
 

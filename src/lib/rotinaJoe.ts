@@ -16,7 +16,7 @@ const diaMes = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
 
 // ---------------- mensagens (as mesmas palavras do modelo aprovado pela Meta) ----------------
 // Fora das 24 horas o WhatsApp só entrega modelo aprovado. O texto não pode começar nem terminar com um campo.
-export type ModeloId = 'joe_lembrete_horario' | 'joe_vaga_abriu' | 'joe_vencimento' | 'joe_pagamento_aberto' | 'joe_retorno';
+export type ModeloId = 'joe_lembrete_horario' | 'joe_vaga_abriu' | 'joe_vencimento' | 'joe_pagamento_aberto' | 'joe_retorno' | 'joe_avaliacao';
 export interface Modelo { id: ModeloId; categoria: 'UTILITY' | 'MARKETING'; nome: string; texto: string; exemplo: string[] }
 export const MODELOS: Modelo[] = [
   { id: 'joe_lembrete_horario', categoria: 'UTILITY', nome: 'Lembrete de horário', texto: 'Olá, {{1}}! Aqui é da {{2}}. Passando para lembrar do seu horário: {{3}}. Responda SIM para confirmar ou REMARCAR para escolher outro.', exemplo: ['Ana', 'Clínica Sorriso', 'quinta-feira, 12 de março, às 15h'] },
@@ -24,6 +24,7 @@ export const MODELOS: Modelo[] = [
   { id: 'joe_vencimento', categoria: 'UTILITY', nome: 'Aviso de vencimento', texto: 'Olá, {{1}}! Aqui é da {{2}}. O pagamento de {{3}}, referente a {{4}}, vence em {{5}}. Para receber os dados do pagamento, é só responder por aqui.', exemplo: ['Ana', 'Clínica Sorriso', 'R$ 180,00', 'limpeza', '12/03'] },
   { id: 'joe_pagamento_aberto', categoria: 'UTILITY', nome: 'Pagamento em aberto', texto: 'Olá, {{1}}! Aqui é da {{2}}. Ainda não identificamos o pagamento de {{3}}, referente a {{4}}, com vencimento em {{5}}. Se já pagou, me avise por aqui. Se precisar de ajuda para pagar, é só responder.', exemplo: ['Ana', 'Clínica Sorriso', 'R$ 180,00', 'limpeza', '12/03'] },
   { id: 'joe_retorno', categoria: 'MARKETING', nome: 'Voltar a falar', texto: 'Olá, {{1}}! Aqui é da {{2}}. Conversamos sobre {{3}} e fiquei de falar com você de novo. Ainda posso ajudar? Se não quiser receber mensagens, responda PARAR.', exemplo: ['Ana', 'Clínica Sorriso', 'clareamento'] },
+  { id: 'joe_avaliacao', categoria: 'MARKETING', nome: 'Pedir avaliação', texto: 'Olá, {{1}}! Aqui é da {{2}}. Obrigado por escolher a gente. Conte no Google como foi, leva 1 minuto: {{3}} Se não quiser receber mensagens, responda PARAR.', exemplo: ['Ana', 'Clínica Sorriso', 'https://g.page/r/exemplo/review'] },
 ];
 /** a Meta recusa campo vazio, com quebra de linha ou com muitos espaços */
 export const campo = (v: string, reserva: string, max = 60) => { const t = v.replace(/[\s{}]+/g, ' ').trim(); return (t || reserva).slice(0, max).trim(); };

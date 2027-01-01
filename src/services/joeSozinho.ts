@@ -19,7 +19,7 @@ export const linkDoAviso = (a: AvisoJoe) => waLink(a.phone, a.texto);
 
 /** o dono conferiu: a cobrança fecha e o dinheiro entra nas receitas */
 export function receberCobranca(c: Charge) {
-  getApp().updateCharge(c.id, { status: 'paga', dizPagou: undefined, prometeu: undefined, pausada: undefined });
+  getApp().updateCharge(c.id, { status: 'paga', pagaEm: toYMD(new Date()), dizPagou: undefined, prometeu: undefined, pausada: undefined });
   useApp.setState((s) => ({ avisosJoe: s.avisosJoe.map((a) => (a.ref === c.id && a.estado === 'toque' ? { ...a, estado: 'feito' as const } : a)) }));
   getApp().addTransactions([{ type: 'receita', description: `${c.customer}${c.description ? ` — ${c.description}` : ''}`, category: 'Vendas de serviços', amount: c.amount, date: toYMD(new Date()), recurrence: 'unica', status: 'pago', source: 'manual' }]);
   toast.ok(`Recebimento de ${money(c.amount)} lançado nas receitas.`);

@@ -34,7 +34,7 @@ export function registerSeguranca(router: Router, deps: Deps) {
   db.exec('CREATE TABLE IF NOT EXISTS seguranca (id TEXT PRIMARY KEY, criado_em TEXT NOT NULL, site TEXT NOT NULL, dados TEXT NOT NULL)');
   let rodando = false;
 
-  async function pegar(endereco: string, max = 600_000, saltos = 5): Promise<(Baixado & { passou: string[] }) | { erro: string; url: string }> {
+  async function pegar(endereco: string, max = 600_000, saltos = 5, ms = 12_000): Promise<(Baixado & { passou: string[] }) | { erro: string; url: string }> {
     let url = new URL(endereco); const passou: string[] = [];
     for (let i = 0; i <= saltos; i++) {
       if (!/^https?:$/.test(url.protocol) || (url.port && !['80', '443'].includes(url.port)) || url.username) return { erro: 'endereco', url: url.href };
@@ -42,7 +42,7 @@ export function registerSeguranca(router: Router, deps: Deps) {
       if (!ips.length) return { erro: 'dns', url: url.href };
       if (ips.some(ipInterno)) return { erro: 'interno', url: url.href }; // nunca entra na rede do servidor
       let r: Response;
-      try { r = await fetch(url.href, { redirect: 'manual', headers: { 'User-Agent': AGENTE, Accept: 'text/html,*/*;q=0.5', 'Accept-Language': 'pt-BR' }, signal: AbortSignal.timeout(12_000) }); }
+      try { r = await fetch(url.href, { redirect: 'manual', headers: { 'User-Agent': AGENTE, Accept: 'text/html,*/*;q=0.5', 'Accept-Language': 'pt-BR' }, signal: AbortSignal.timeout(ms) }); }
       catch (e) { const c = String((e as { cause?: { code?: string } }).cause?.code ?? (e as Error).name); return { erro: /CERT|ALTNAME|SELF_SIGNED|UNABLE_TO/.test(c) ? 'cadeado' : 'fora', url: url.href }; }
       passou.push(url.href);
       const l = r.headers.get('location');
@@ -74,19 +74,19 @@ export function registerSeguranca(router: Router, deps: Deps) {
       else { p = q; https = !!defeito || q.url.startsWith('https:'); }
     }
     const pg = p, final = new URL(pg.url), origem = final.origin, home = pg.corpo;
-    const ligou = pg.status >= 200 && pg.status < 400;
-    if (!ligou && !defeito) throw new HttpError(422, [401, 403, 429, 503].includes(pg.status) ? 'Esse site bloqueia verificações automáticas. É um bom sinal: ele tem um porteiro.' : `O site respondeu com erro (${pg.status}). Confira o endereço.`);
+    const ligou = pg.status >= 200 && pg.status < 400, bloqueou = !defeito && [401, 403, 405, 406, 429, 503].includes(pg.status);
+    if (!ligou && !defeito && !bloqueou) throw new HttpError(422, `O site respondeu com erro (${pg.status}). Confira o endereço.`);
     const proprios = [...new Set([...home.matchAll(/<script[^<>]+src=["']([^"']+)["']/gi)].map((m) => { try { return new URL(m[1], pg.url); } catch { return null; } }).filter((u): u is URL => !!u && raizDominio(u.hostname) === raizDominio(final.hostname)).map((u) => u.href))].slice(0, 5);
     const raiz = raizDominio(final.hostname), nuvem = /\.(wixsite|wordpress|blogspot|shopify|myshopify|onrender|vercel|netlify|github|web|pages|webnode|lojavirtualnuvem)\.|\.(onrender\.com|vercel\.app|netlify\.app|github\.io|web\.app|pages\.dev)$/.test(final.hostname);
     const ips = await rede.enderecos(final.hostname).catch(() => [] as string[]);
     const [simples, robots, spf, dmarc, cadeado, ...scripts] = await Promise.all([
-      https && !defeito ? pegar(`http://${final.hostname}/`, 2000) : null,
-      pegar(`${origem}/robots.txt`, 30_000, 2), nuvem ? null : olhos.txt(raiz), nuvem ? null : olhos.txt(`_dmarc.${raiz}`),
+      https && !defeito ? pegar(`http://${final.hostname}/`, 2000, 3, 5000) : null,
+      pegar(`${origem}/robots.txt`, 30_000, 2, 5000), nuvem ? null : olhos.txt(raiz), nuvem ? null : olhos.txt(`_dmarc.${raiz}`),
       https && !defeito && ips[0] ? olhos.cadeado(final.hostname, ips[0]) : defeito,
-      ...proprios.map((u) => pegar(u, 1_500_000, 2)),
+      ...proprios.map((u) => pegar(u, 1_500_000, 2, 7000)),
     ]);
     const coleta: Coleta = {
-      pagina: pg, https, cadeado, httpVaiParaHttps: simples && 'url' in simples && !('erro' in simples) ? simples.url.startsWith('https:') : null,
+      pagina: pg, https, cadeado, ...(bloqueou ? { bloqueou } : {}), httpVaiParaHttps: simples && 'url' in simples && !('erro' in simples) ? simples.url.startsWith('https:') : null,
       scripts: scripts.flatMap((s, i) => ('corpo' in s && s.status === 200 ? [{ url: proprios[i], corpo: s.corpo }] : [])),
       robots: 'corpo' in robots && robots.status === 200 && !/<html/i.test(robots.corpo) ? robots.corpo : '',
       spf: spf && spf.some((x) => /^v=spf1/i.test(x)) || (spf ? false : null), dmarc: dmarc && dmarc.some((x) => /^v=dmarc1/i.test(x)) || (dmarc ? false : null),
@@ -103,8 +103,8 @@ export function registerSeguranca(router: Router, deps: Deps) {
         await new Promise((ok) => setTimeout(ok, olhos.pausaMs));
       }
     }
-    const { itens, plataforma } = analisar(coleta);
-    return { id: randomBytes(8).toString('hex'), site: final.hostname.replace(/^www\./, '') + (final.pathname.length > 1 ? final.pathname.replace(/\/$/, '') : ''), quando: new Date().toISOString(), nota: notaDe(itens), dono, plataforma, itens, olhadas };
+    const { itens, plataforma, areas } = analisar(coleta);
+    return { id: randomBytes(8).toString('hex'), site: final.hostname.replace(/^www\./, '') + (final.pathname.length > 1 ? final.pathname.replace(/\/$/, '') : ''), quando: new Date().toISOString(), nota: notaDe(itens), areas, ...(bloqueou ? { parcial: true } : {}), dono, plataforma, itens, olhadas };
   }
 
   const historico = () => (db.prepare('SELECT dados FROM seguranca ORDER BY criado_em DESC, rowid DESC LIMIT 8').all() as { dados: string }[]).map((x) => JSON.parse(x.dados) as Relatorio);

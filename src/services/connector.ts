@@ -117,3 +117,11 @@ export function entrarPeloConvite(): boolean {
   history.replaceState(null, '', window.location.pathname + '#/');
   return true;
 }
+
+/** um arquivo do servidor (foto), com a mesma entrada das outras chamadas */
+export async function cBlob(path: string, conf = connectorConf()): Promise<Blob> {
+  if (!conf) throw new ConnectorError(0, 'O servidor não está conectado.');
+  const r = await fetch(`${conf.url}${path}`, { headers: { Authorization: `Bearer ${conf.token}` }, signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new ConnectorError(r.status, ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'A foto não abriu.');
+  return r.blob();
+}

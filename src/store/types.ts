@@ -226,7 +226,7 @@ export interface EsperaAgenda { id: ID; convId: ID; nome: string; phone: string;
 /** o que o Joe faz sozinho (retomar conversa liga e desliga em canaisJoe.retomar) */
 export interface RotinaJoe { vezes: 1 | 2 | 3; lembrar: boolean; cobrar: boolean; avisarAntes: boolean; pix: string; favorecido: string }
 /** mensagem que o Joe mandou por conta própria, ou deixou pronta para o dono mandar com um toque */
-export interface AvisoJoe { id: ID; tipo: 'horario' | 'vaga' | 'cobranca' | 'retorno'; nome: string; phone: string; texto: string; em: string; estado: 'enviando' | 'enviado' | 'toque' | 'feito' | 'falhou'; motivo?: string; ref: ID }
+export interface AvisoJoe { id: ID; tipo: 'horario' | 'vaga' | 'cobranca' | 'retorno' | 'avaliacao'; nome: string; phone: string; texto: string; em: string; estado: 'enviando' | 'enviado' | 'toque' | 'feito' | 'falhou'; motivo?: string; ref: ID }
 
 export interface Task {
   id: ID;
@@ -282,6 +282,8 @@ export interface Charge {
   due: string;
   status: 'aberta' | 'paga' | 'atrasada';
   createdAt: string;
+  /** dia em que o dono marcou como recebida */
+  pagaEm?: string;
   /** quando cada lembrete foi mandado */
   lembretes?: string[];
   /** passos da régua que já saíram */
@@ -300,6 +302,8 @@ export interface Economia { id: ID; /** o achado de onde veio: se cobrar de novo
 export interface AjustesFerramentas {
   linkGoogle?: string;
   /** o código da empresa no Google: o Lex busca as avaliações com ele */
+  /** a nota que a pessoa contou, para saber quantas faltam (sem a busca do Google ligada) */
+  notaContada?: { nota: number; total: number };
   lugarGoogle?: string;
   /** avaliações do Google já respondidas (só uma marca, sem o texto) */
   respondidas?: string[];

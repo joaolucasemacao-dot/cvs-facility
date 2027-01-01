@@ -4,7 +4,8 @@
 import type { AvisoJoe, CalendarEvent, Conversation, EsperaAgenda } from '../src/store/types';
 import { fmtDate, toYMD } from '../src/lib/dates.ts';
 import { campo, camposDaCobranca, camposDoHorario, disseSim, etapaDaCobranca, lerRotina, precisaLembrar, preencher, quandoTexto, vagaPara, type ModeloId } from '../src/lib/rotinaJoe.ts';
-import { samePhone } from '../src/lib/telefone.ts';
+import { normPhone, samePhone } from '../src/lib/telefone.ts';
+import { HttpError } from './http.ts';
 import { nowISO, uid } from '../src/lib/util.ts';
 import type { Deps } from './app.ts';
 import { canaisJoe, type Atendimento, type Envio } from './atendimento.ts';
@@ -14,7 +15,7 @@ import { mutateState, readState, type Doc } from './state.ts';
 import type { Modelos } from './wamodelos.ts';
 
 const H = 3600_000, POR_DIA = 60;
-interface Pedido { id: string; ref: string; tipo: AvisoJoe['tipo']; nome: string; phone: string; conv?: Conversation; modelo: ModeloId; campos: string[]; pergunta?: Conversation['pergunta'] }
+interface Pedido { id: string; ref: string; tipo: AvisoJoe['tipo']; nome: string; phone: string; conv?: Conversation; modelo: ModeloId; campos: string[]; /** mandado pelo dono agora: vale o texto dele quando a conversa está aberta */ texto?: string; pergunta?: Conversation['pergunta'] }
 
 export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Modelos, enviarModelo: (c: Pick<Conversation, 'phone' | 'waUser'> & { id?: string }, id: ModeloId, campos: string[]) => Promise<Envio>) {
   const { db, log, config } = deps;
@@ -26,7 +27,7 @@ export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Mode
   async function mandar(p: Pedido, agora: Date): Promise<AvisoJoe['estado'] | null> {
     const d0 = readState(db).data ?? {};
     if (avisos(d0).some((a) => a.id === p.id)) return null;
-    const texto = preencher(p.modelo, p.campos), base: AvisoJoe = { id: p.id, ref: p.ref, tipo: p.tipo, nome: p.nome, phone: p.phone || p.conv?.phone || '', texto, em: nowISO(agora), estado: 'enviando' };
+    const texto = p.texto ?? preencher(p.modelo, p.campos), base: AvisoJoe = { id: p.id, ref: p.ref, tipo: p.tipo, nome: p.nome, phone: p.phone || p.conv?.phone || '', texto, em: nowISO(agora), estado: 'enviando' };
     if (p.conv?.parouEm) { porAviso({ ...base, estado: 'falhou', motivo: 'Pediu para não receber mensagens.' }); return 'falhou'; }
     const canal = atendimento.canal(p.conv?.channel ?? 'whatsapp'), fala = [...(p.conv?.messages ?? [])].reverse().find((m) => m.from === 'cliente');
     const aberta = !!fala && agora.getTime() - Date.parse(fala.at) < 23 * H, hoje = toYMD(agora);
@@ -34,13 +35,14 @@ export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Mode
     const motivo = !canal?.pronto() ? 'O WhatsApp ainda não está conectado.' : canal.cautela?.() ? 'A Meta pediu cuidado com este número: melhor mandar você.' : usados >= POR_DIA ? 'Limite do dia: o resto fica com você.'
       : aberta ? '' : p.conv?.channel === 'instagram' ? 'Passaram 24 horas desde a última mensagem.' : !modelos.aprovado(p.modelo) ? 'Passaram 24 horas e falta a Meta aprovar os avisos.' : '';
     if (motivo) { if (!base.phone) return null; porAviso({ ...base, estado: 'toque', motivo }); return 'toque'; }
+    if (p.texto && !aberta) base.texto = preencher(p.modelo, p.campos); // fora das 24 horas sai o modelo aprovado
     porAviso(base); // marcado antes de sair: se o servidor cair no meio, não manda de novo
     const alvo = p.conv ?? { phone: p.phone };
     const r = aberta ? await canal!.enviarTexto(p.conv!, texto) : await enviarModelo(alvo, p.modelo, p.campos);
     if (!r.ok) { porAviso({ ...base, estado: base.phone ? 'toque' : 'falhou', motivo: r.message }); log('rotina', `${p.tipo} para ${p.nome}: ${r.message}`); return 'toque'; }
     mutateState(db, (d) => {
       const v = view(d), c: Conversation = achar(v.conversations, p.phone, p.conv?.id) ?? { id: uid('cv_'), contactName: p.nome, phone: p.phone, messages: [], stage: 'qualificado', summary: '', interest: '', autopilot: true, unread: 0, updatedAt: nowISO(agora), needsHuman: false, channel: 'whatsapp' };
-      upsertConversation(d, { ...c, messages: [...c.messages, { id: uid('m_'), from: 'agente', text: texto, at: nowISO(agora) }], updatedAt: nowISO(agora), ...(p.pergunta ? { pergunta: p.pergunta } : {}) });
+      upsertConversation(d, { ...c, messages: [...c.messages, { id: uid('m_'), from: 'agente', text: base.texto, at: nowISO(agora) }], updatedAt: nowISO(agora), ...(p.pergunta ? { pergunta: p.pergunta } : {}) });
       d.avisosJoe = [{ ...base, estado: 'enviado' as const }, ...avisos(d).filter((x) => x.id !== p.id)].slice(0, 200);
     });
     return 'enviado';
@@ -136,6 +138,23 @@ export function criarRotinas(deps: Deps, atendimento: Atendimento, modelos: Mode
       if (r?.ok) mutateState(db, (d) => { const y = findConversation(d, convId); if (!y) return false; upsertConversation(d, { ...y, messages: [...y.messages, { id: uid('m_'), from: 'agente', text: t, at: nowISO() }] }); });
     })();
   }
-  return { tique, aoReceber };
+  /** o dono escolheu a pessoa e tocou em mandar: sai na hora. Uma vez por dia para a mesma pessoa e assunto. */
+  async function mandarAgora(b: { tipo?: unknown; nome?: unknown; phone?: unknown; convId?: unknown; ref?: unknown; texto?: unknown; assunto?: unknown; valor?: unknown; vence?: unknown; link?: unknown }, agora = new Date()): Promise<{ estado: AvisoJoe['estado'] | 'repetido'; texto: string; motivo?: string; id: string }> {
+    const S = (v: unknown, n: number) => String(v ?? '').replace(/\p{Cc}+/gu, (x) => (x.includes('\n') ? '\n' : ' ')).trim().slice(0, n);
+    const tipo = (['retorno', 'cobranca', 'avaliacao'] as const).find((t) => t === b.tipo), phone = normPhone(S(b.phone, 20)), nome = S(b.nome, 60) || 'Cliente', texto = S(b.texto, 900);
+    const d = readState(db).data ?? {}, v = view(d), conv = achar(v.conversations, phone, S(b.convId, 60)), empresa = v.company.tradeName || v.company.name || '', hoje = toYMD(agora);
+    if (!tipo || texto.length < 5) throw new HttpError(400, 'Faltou a mensagem.');
+    if (!conv && !/^\d{12,13}$/.test(phone)) throw new HttpError(400, 'Confira o número: DDD e mais 8 ou 9 números.');
+    const ref = S(b.ref, 60) || conv?.id || phone, id = `agora:${tipo}:${ref}:${hoje}`, ja = avisos(d).find((a) => a.id === id);
+    if (ja && ja.estado !== 'toque') return { estado: 'repetido', texto: ja.texto, motivo: 'Já mandei hoje.', id };
+    if (ja) mutateState(db, (x) => { x.avisosJoe = avisos(x).filter((a) => a.id !== id); }); // estava esperando um toque: tenta mandar de novo
+    const primeiro = campo(nome.replace(/^\+?\d.*/, '').split(' ')[0], 'tudo bem'), emp = campo(empresa, 'nossa empresa'), vence = /^\d{4}-\d{2}-\d{2}$/.test(S(b.vence, 10)) ? S(b.vence, 10) : hoje;
+    const [modelo, campos]: [ModeloId, string[]] = tipo === 'retorno' ? ['joe_retorno', [primeiro, emp, campo(S(b.assunto, 60), 'o seu atendimento')]]
+      : tipo === 'avaliacao' ? ['joe_avaliacao', [primeiro, emp, S(b.link, 200)]]
+      : [vence < hoje ? 'joe_pagamento_aberto' : 'joe_vencimento', camposDaCobranca({ customer: nome, amount: Number(b.valor) || 0, description: S(b.assunto, 60), due: vence } as import('../src/store/types').Charge, empresa)];
+    const estado = await mandar({ id, ref, tipo, nome, phone: phone || conv?.phone || '', conv, modelo, campos, texto }, agora), feito = avisos(readState(db).data ?? {}).find((a) => a.id === id);
+    return { estado: estado ?? 'falhou', texto: feito?.texto ?? texto, ...(feito?.motivo ? { motivo: feito.motivo } : {}), id };
+  }
+  return { tique, aoReceber, mandarAgora };
 }
 const cobrancas = (d: Doc) => (d.charges ?? []) as import('../src/store/types').Charge[];

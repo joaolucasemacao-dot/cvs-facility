@@ -2,23 +2,28 @@
 // Puro: recebe o que o servidor baixou e devolve os achados. Nunca devolve o segredo encontrado, só um pedacinho.
 export type Peso = 'alta' | 'media' | 'baixa' | 'ok';
 export interface Item { id: string; peso: Peso; titulo: string; risco: string; arrumar: string; prova?: string }
-export interface Relatorio { id: string; site: string; quando: string; nota: number; dono: boolean; plataforma: string; itens: Item[]; /** páginas olhadas */ olhadas: number }
+/** uma parte da nota: quantos testes passaram */
+export interface Area { id: AreaId; nome: string; certos: number; feitos: number }
+export type AreaId = 'cadeado' | 'dados' | 'programas' | 'navegador' | 'email' | 'acessos';
+export interface Relatorio { /** o site bloqueia robôs: só o que dá para ver de fora foi testado */ parcial?: boolean; areas?: Area[]; id: string; site: string; quando: string; nota: number; dono: boolean; plataforma: string; itens: Item[]; /** páginas olhadas */ olhadas: number }
 export interface Baixado { url: string; status: number; cabecalhos: Record<string, string>; cookies: string[]; corpo: string }
 export interface Coleta {
   /** endereço final da página, e ela */ pagina: Baixado;
   /** abrindo por http:// vai para https? */ httpVaiParaHttps: boolean | null; https: boolean;
   /** problema do cadeado */ cadeado?: { ok: boolean; motivo?: string; dias?: number };
   /** arquivos do próprio site que qualquer visitante baixa */ scripts: { url: string; corpo: string }[];
+  /** a página não abriu para nós: o site tem um porteiro */ bloqueou?: boolean;
   robots: string; spf: boolean | null; dmarc: boolean | null;
   /** só com prova de que é o dono */ portas?: { caminho: string; achou: Porta | null }[];
 }
 export type Porta = 'segredo' | 'codigo' | 'copia' | 'pasta' | 'admin' | 'usuarios' | 'tecnico';
 
-export const NIVEL = (n: number) => (n >= 85 ? { nome: 'Está bem protegido', cor: 'ok' } : n >= 60 ? { nome: 'Dá para melhorar', cor: 'media' } : { nome: 'Precisa de atenção', cor: 'alta' }) as { nome: string; cor: Peso };
-export const PESO_NOME: Record<Peso, string> = { alta: 'Urgente', media: 'Importante', baixa: 'Vale arrumar', ok: 'Certo' };
-const CUSTO: Record<Peso, number> = { alta: 32, media: 11, baixa: 4, ok: 0 };
-/** detalhes pequenos somados nunca pesam como uma falha urgente */
-export const notaDe = (itens: Item[]) => { const s = (p: Peso, max = 100) => Math.min(max, itens.filter((i) => i.peso === p).length * CUSTO[p]); return Math.max(5, 100 - s('alta') - s('media', 40) - s('baixa', 16)); };
+export const NIVEL = (n: number) => (n >= 90 ? { nome: 'Está bem protegido', cor: 'ok' } : n >= 65 ? { nome: 'Dá para melhorar', cor: 'media' } : { nome: 'Precisa de atenção', cor: 'alta' }) as { nome: string; cor: Peso };
+export const PESO_NOME: Record<Peso, string> = { alta: 'Urgente', media: 'Importante', baixa: 'Detalhes que deixam melhor', ok: 'Certo' };
+/** falha é o que alguém consegue usar contra o site. Detalhe (baixa) é reforço: quase todo site grande tem algum, e ele quase não mexe na nota. */
+export const falhas = (r: Pick<Relatorio, 'itens'>) => r.itens.filter((i) => i.peso === 'alta' || i.peso === 'media');
+const CUSTO: Record<Peso, number> = { alta: 34, media: 12, baixa: 1, ok: 0 };
+export const notaDe = (itens: Item[]) => { const s = (p: Peso, max = 100) => Math.min(max, itens.filter((i) => i.peso === p).length * CUSTO[p]); return Math.max(5, 100 - s('alta') - s('media', 48) - s('baixa', 5)); };
 
 /** "www.loja.com.br/promo" → "https://www.loja.com.br/promo"; vazio quando não é endereço */
 export function lerEndereco(t: string): string {
@@ -45,7 +50,22 @@ const SEGREDOS: { nome: string; re: RegExp; vale?: (m: string) => boolean }[] = 
 ];
 const menor = (v: string, min: string) => { const a = v.split('.').map(Number), b = min.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); } return false; };
 
-export function analisar(c: Coleta): { itens: Item[]; plataforma: string } {
+const AREAS: Record<AreaId, [string, string[]]> = {
+  cadeado: ['Cadeado e conexão', ['https', 'http', 'hsts', 'misto']], dados: ['Dados dos clientes', ['segredo', 'cpf', 'emails', 'form', 'cors']], acessos: ['Portas de entrada', ['entrada', 'robots', 'porta']],
+  programas: ['Programas em dia', ['jquery', 'wordpress', 'php', 'versao']], navegador: ['Proteção do visitante', ['moldura', 'csp', 'tipo', 'cookie', 'lgpd']], email: ['E-mail falso', ['spf', 'dmarc']],
+};
+/** quantos testes de cada parte passaram */
+function contar(c: Coleta, itens: Item[], cuidam: boolean): Area[] {
+  const ruim = (k: string) => itens.some((i) => i.peso !== 'ok' && (i.id === k || i.id.startsWith(`${k}-`))), fora: string[] = c.bloqueou ? ['misto', 'segredo', 'cpf', 'emails', 'form', 'cors', 'entrada', 'robots', 'jquery', 'wordpress', 'php', 'versao', 'moldura', 'csp', 'tipo', 'cookie', 'lgpd'] : cuidam ? ['hsts', 'moldura', 'csp', 'tipo'] : [];
+  return (Object.keys(AREAS) as AreaId[]).map((id) => {
+    const [nome, testes] = AREAS[id];
+    if (id === 'email') { const l = [c.spf, c.dmarc].filter((x) => x !== null); return { id, nome, feitos: l.length, certos: l.filter(Boolean).length }; }
+    const l = testes.filter((t) => !fora.includes(t) && t !== 'porta'), portas = id === 'acessos' ? c.portas ?? [] : [];
+    return { id, nome, feitos: l.length + portas.length, certos: l.filter((t) => !ruim(t)).length + portas.filter((x) => !x.achou).length };
+  }).filter((a) => a.feitos > 0);
+}
+
+export function analisar(c: Coleta): { itens: Item[]; plataforma: string; areas: Area[] } {
   const p = c.pagina, h = p.cabecalhos, html = p.corpo, itens: Item[] = [], host = new URL(p.url).hostname;
   const plataforma = PLATAFORMAS.find(([, re]) => re.test(html) || re.test(Object.keys(h).join(' ')))?.[0] ?? '';
   const cuidam = CUIDAM.has(plataforma);
@@ -61,6 +81,8 @@ export function analisar(c: Coleta): { itens: Item[]; plataforma: string } {
   if (c.https && c.httpVaiParaHttps === false) por('http', 'media', 'Dá para abrir o site sem o cadeado', 'Quem entra pelo endereço antigo (http) fica sem proteção.', 'Mandar todo endereço http para https (redirecionamento 301).');
   if (c.https && !h['strict-transport-security'] && !cuidam) por('hsts', 'baixa', 'O navegador não é obrigado a usar o cadeado', 'Em um Wi-Fi público, alguém pode tentar abrir a versão sem proteção.', 'Enviar o cabeçalho Strict-Transport-Security: max-age=31536000.');
 
+  if (c.bloqueou) por('porteiro', 'ok', 'Tem um porteiro: bloqueia robôs na entrada');
+  if (!c.bloqueou) {
   // ---- dados vazando ----
   const arquivos = [{ url: p.url, corpo: html }, ...c.scripts], achados = new Map<string, { m: string; url: string }>();
   for (const a of arquivos) for (const s of SEGREDOS) { const m = a.corpo.match(s.re)?.[0]; if (m && (s.vale?.(m) ?? true) && !/x{6}|example|exemplo|your[_-]/i.test(m) && !achados.has(s.nome)) achados.set(s.nome, { m, url: a.url }); }
@@ -93,16 +115,17 @@ export function analisar(c: Coleta): { itens: Item[]; plataforma: string } {
   else if (/\d+\.\d+/.test(`${h['x-powered-by'] ?? ''}${h.server ?? ''}`)) por('versao', 'baixa', 'O servidor conta qual programa e versão usa', 'Ajuda quem procura falhas daquela versão.', 'Esconder a versão nos cabeçalhos Server e X-Powered-By.', h['x-powered-by'] || h.server);
   if (!cuidam) {
     const csp = h['content-security-policy'] ?? '';
-    if (!h['x-frame-options'] && !/frame-ancestors/i.test(csp)) por('moldura', temForm ? 'media' : 'baixa', 'Outro site pode colocar o seu dentro dele', 'Golpistas usam isso para fazer a pessoa clicar sem perceber.', 'Enviar o cabeçalho X-Frame-Options: SAMEORIGIN.');
+    if (!h['x-frame-options'] && !/frame-ancestors/i.test(csp)) por('moldura', temSenha ? 'media' : 'baixa', 'Outro site pode colocar o seu dentro dele', 'Golpistas usam isso para fazer a pessoa clicar sem perceber.', 'Enviar o cabeçalho X-Frame-Options: SAMEORIGIN.');
     if (!csp) por('csp', 'baixa', 'Falta a lista do que pode rodar na página', 'Se alguém conseguir colocar um código estranho, nada bloqueia.', 'Criar uma Content-Security-Policy, começando no modo de teste (Report-Only).');
     if (!/nosniff/i.test(h['x-content-type-options'] ?? '')) por('tipo', 'baixa', 'Falta uma proteção simples contra arquivos disfarçados', 'Um arquivo enviado como imagem pode ser aberto como programa.', 'Enviar o cabeçalho X-Content-Type-Options: nosniff.');
   }
   if (h['access-control-allow-credentials'] === 'true' && /^(\*|null)$/.test(h['access-control-allow-origin'] ?? '')) por('cors', 'media', 'Outros sites podem pedir dados em nome do visitante', 'Uma página mal-intencionada consegue ler informações de quem está conectado.', 'Liberar no CORS só os endereços do próprio negócio.');
 
+  }
   // ---- e-mail falso e LGPD ----
-  if (c.dmarc === false || c.spf === false) por('email', c.spf === false && c.dmarc === false ? 'media' : 'baixa', 'Dá para mandar e-mail fingindo ser a empresa', 'Golpistas conseguem enviar boleto falso com o endereço da empresa.', `Criar no DNS ${[c.spf === false && 'o registro SPF', c.dmarc === false && 'o registro DMARC (comece com p=none)'].filter(Boolean).join(' e ')}.`);
+  if (c.dmarc === false || c.spf === false) por('email', c.spf === false && c.dmarc === false ? 'media' : 'baixa', c.spf === false && c.dmarc === false ? 'Dá para mandar e-mail fingindo ser a empresa' : 'A proteção contra e-mail falso está pela metade', 'Golpistas conseguem enviar boleto falso com o endereço da empresa.', `Criar no DNS ${[c.spf === false && 'o registro SPF', c.dmarc === false && 'o registro DMARC (comece com p=none)'].filter(Boolean).join(' e ')}.`);
   else if (c.spf && c.dmarc) por('email', 'ok', 'O e-mail da empresa tem proteção contra falsificação');
-  if (temForm && !/privacidade|privacy/i.test(html)) por('lgpd', 'baixa', 'Pede dados, mas não achei a política de privacidade', 'A LGPD manda explicar para que os dados são usados.', 'Criar a página de política de privacidade e colocar o link perto do formulário.');
+  if (temForm && !c.bloqueou && !/privacidade|privacy/i.test(html)) por('lgpd', 'baixa', 'Pede dados, mas não achei a política de privacidade', 'A LGPD manda explicar para que os dados são usados.', 'Criar a página de política de privacidade e colocar o link perto do formulário.');
 
   // ---- só para o dono: o que abre sem senha ----
   if (c.portas) {
@@ -120,7 +143,7 @@ export function analisar(c: Coleta): { itens: Item[]; plataforma: string } {
     if (!abertas.length) por('portas', 'ok', `Testei ${c.portas.length} portas dos fundos e nenhuma abriu`);
   }
   const ordem: Record<Peso, number> = { alta: 0, media: 1, baixa: 2, ok: 3 };
-  return { itens: itens.sort((a, b) => ordem[a.peso] - ordem[b.peso]), plataforma };
+  return { itens: itens.sort((a, b) => ordem[a.peso] - ordem[b.peso]), plataforma, areas: contar(c, itens, cuidam) };
 }
 
 /** os endereços testados, só no site de quem provou ser dono */

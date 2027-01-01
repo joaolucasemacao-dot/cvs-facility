@@ -1,4 +1,5 @@
 // Prospecção no app: conversa com o servidor. Sem servidor (demonstração), mostra tudo com empresas de exemplo e não envia nada.
+import { SKILL_EMAIL } from '../lib/skills';
 import { alvoDe, ideiaPadrao, lerLista, mensagemPadrao, quemDe, regrasDaMensagem, type Banner, type Busca, type Contato, type Ideia, type QuemEscreve, type TipoEmail } from '../lib/prospeccao';
 import { aiReady, structured } from '../lib/ai';
 import { getApp } from '../store/store';
@@ -54,7 +55,7 @@ const local = {
       let feitos = 0;
       const um = async (l: Contato[]) => {
         try {
-          const r = await structured<{ emails: { id: string; assunto: string; texto: string }[] }>({ agent: 'sherlock', effort: 'low', master: 'Você escreve o primeiro e-mail comercial da empresa para possíveis clientes.', extra: regrasDaMensagem(b.oferta || q.oferta, b.tipo), content: `Contatos:\n${JSON.stringify(l.map((c) => ({ id: c.id, nome: c.nome, ramo: c.ramo })))}`,
+          const r = await structured<{ emails: { id: string; assunto: string; texto: string }[] }>({ agent: 'sherlock', effort: 'low', master: 'Você escreve o primeiro e-mail comercial da empresa para possíveis clientes.', extra: `${regrasDaMensagem(b.oferta || q.oferta, b.tipo)}\n\n${SKILL_EMAIL}`, content: `Contatos:\n${JSON.stringify(l.map((c) => ({ id: c.id, nome: c.nome, ramo: c.ramo })))}`,
             schema: { type: 'object', properties: { emails: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, assunto: { type: 'string' }, texto: { type: 'string' } }, required: ['id', 'assunto', 'texto'], additionalProperties: false } } }, required: ['emails'], additionalProperties: false } });
           for (const c of l) { const m = r.emails.find((x) => x.id === c.id); if (m?.texto?.trim()) Object.assign(c, { assunto: m.assunto.trim().slice(0, 90), texto: m.texto.trim(), estado: 'escrito' }); }
         } catch { /* sem resposta: usa a mensagem pronta */ }
