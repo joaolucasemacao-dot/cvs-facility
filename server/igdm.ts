@@ -1,4 +1,5 @@
 import { AVISO_SEM_AUDIO, transcrever } from './transcricao.ts';
+import { nomeSeguro } from '../src/lib/promessas.ts';
 import { notificar } from './push.ts';
 // Joe no Instagram: responde o Direct (DM) e os comentários dos posts, com o app fechado.
 // Tudo conforme a documentação oficial da Meta (Instagram Platform):
@@ -192,7 +193,7 @@ export function registerInstagramDm(router: Router, deps: Deps, atendimento: Ate
       const v = view(d);
       let conv = v.conversations.find((c) => c.channel === 'instagram' && c.igsid === m.igsid) ?? trazerDeVolta(db, d, { user: m.igsid });
       if (!conv) {
-        const nome = p?.nome || (p?.user ? `@${p.user}` : 'Cliente do Instagram');
+        const nome = nomeSeguro(p?.nome) || (p?.user ? `@${p.user}` : 'Cliente do Instagram');
         conv = {
           id: uid('cv_'), contactName: nome, phone: '', messages: [], stage: 'novo', summary: '', interest: '',
           autopilot: true, unread: 0, updatedAt: m.at, needsHuman: false, channel: 'instagram', igsid: m.igsid, igUser: p?.user || undefined,

@@ -10,8 +10,10 @@ import { aiReady, enm, int, obj, runAgent, str, type ToolHandler } from '../lib/
 import { fmtDate, proximosDias } from '../lib/dates';
 import { contextoRotina, FERRAMENTAS_ROTINA, rodarRotina, type Mundo } from '../lib/rotinaJoe';
 import { agendaDeDias } from '../lib/schedule';
-import { lerAtendimento, ordensDoDono } from '../lib/atendimento';
+import { instrucoesDoAtendimento, lerAtendimento, ordensDoDono } from '../lib/atendimento';
+import { companyContextOf } from '../lib/context';
 import { respostaCurta } from '../lib/limites';
+import { avisoPromessa, nomeSeguro, promessaSemBase, SEM_PROMESSA } from '../lib/promessas';
 import { n, nomeDe } from '../lib/nomes';
 import { respostaBasica } from '../lib/respostaBasica';
 import { nowISO, uid } from '../lib/util';
@@ -213,13 +215,23 @@ export async function joeRespond(convId: string): Promise<{ text: string; sent: 
       `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoParaJoe()}`,
       '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Nunca afirme que tem um produto que não está no catálogo. Preço: só o do catálogo ou das instruções do dono.',
       `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
-      `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+      `## Conversa atual\nCliente: ${nomeSeguro(conv.contactName)} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${nomeSeguro(conv.interest, 120)}` : ''}`,
       contextoRotina(mundoDe(convId)),
       avisoDeEscopo(conv.messages, getApp().produtos.map((p) => p.nome)),
     ].filter(Boolean).join('\n\n');
-    const r = await runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: toApiMessages(conv), tools: joeTools(convId, fotos), effort: 'low' });
+    const pedir = (mais: ReturnType<typeof toApiMessages> = []) => runAgent({ agent: 'joe', master: JOE_PROMPT, extra, messages: [...toApiMessages(conv), ...mais], tools: joeTools(convId, fotos), effort: 'low' });
+    const r = await pedir();
     const o = ordensDoDono(getApp().training.joe.filter((t) => t.active).map((t) => t.transcript));
-    text = respostaCurta(r.text, [...o.inicio, ...o.fim, o.saudacao].filter(Boolean));
+    const fixas = [...o.inicio, ...o.fim, o.saudacao].filter(Boolean);
+    text = respostaCurta(r.text, fixas);
+    // mesmo cuidado do atendimento real: preço, desconto ou brinde que o dono não ensinou não sai
+    const s = getApp(), ensinado = [companyContextOf(s.company), instrucoesDoAtendimento(lerAtendimento(s.atendimento)), s.training.joe.filter((t) => t.active).map((t) => t.transcript).join('\n'), catalogoParaJoe(), contextoRotina(mundoDe(convId))].filter(Boolean).join('\n');
+    const solta = promessaSemBase(text, ensinado);
+    if (solta) {
+      const r2 = await pedir([{ role: 'assistant', content: r.text }, { role: 'user', content: avisoPromessa(solta) }]).catch(() => null);
+      const t2 = r2 ? respostaCurta(r2.text, fixas) : '';
+      text = t2 && !promessaSemBase(t2, ensinado) ? t2 : SEM_PROMESSA;
+    }
   } else {
     text = responderSemIA(conv, fotos);
   }

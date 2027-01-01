@@ -1,5 +1,6 @@
 // WhatsApp Business (API oficial da Meta): recebe mensagens por webhook e responde pelo servidor.
 // Assim o Joe atende mesmo com o app fechado.
+import { nomeSeguro } from '../src/lib/promessas.ts';
 import { registerModelos } from './wamodelos.ts';
 import { trazerDeVolta } from './arquivo.ts';
 import type { ModeloId } from '../src/lib/rotinaJoe.ts';
@@ -230,7 +231,7 @@ export function registerWhatsApp(router: Router, deps: Deps, atendimento: Atendi
       let conv: Conversation | undefined = v.conversations.find((c) => c.channel === 'whatsapp' && ((m.user && c.waUser === m.user) || samePhone(c.phone, m.from))) ?? trazerDeVolta(db, d, { phone: m.from, user: m.user });
       if (!conv) {
         conv = {
-          id: uid('cv_'), contactName: m.name || (m.from ? mostrarFone(m.from) : 'Cliente do WhatsApp'), phone: m.from, messages: [], stage: 'novo', summary: '', interest: '',
+          id: uid('cv_'), contactName: nomeSeguro(m.name) || (m.from ? mostrarFone(m.from) : 'Cliente do WhatsApp'), phone: m.from, messages: [], stage: 'novo', summary: '', interest: '',
           autopilot: true, unread: 0, updatedAt: m.at, needsHuman: false, channel: 'whatsapp',
         };
         addActivity(d, 'joe', `Novo contato no WhatsApp: ${conv.contactName}.`, '#/agente/joe');

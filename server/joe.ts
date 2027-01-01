@@ -10,6 +10,7 @@ import { avisoDeEscopo } from '../src/lib/escopo.ts';
 import { companyContextOf, trainingContextOf } from '../src/lib/context.ts';
 import { fmtDate, nowContext, proximosDias, toLocalISO } from '../src/lib/dates.ts';
 import { instrucoesDoAtendimento, ordensDoDono } from '../src/lib/atendimento.ts';
+import { avisoPromessa, nomeSeguro, promessaSemBase, SEM_PROMESSA } from '../src/lib/promessas.ts';
 import { respostaCurta } from '../src/lib/limites.ts';
 import { trocarNomes } from '../src/lib/nomes.ts';
 import { agendaDeDias, checkBooking } from '../src/lib/schedule.ts';
@@ -171,7 +172,7 @@ function runTool(deps: Deps, convId: string, name: string, i: Record<string, unk
       // uma pessoa não enche a agenda sozinha: acima de 3 horários futuros, quem decide é o dono
       const dela = v.events.filter((e) => e.status === 'confirmado' && e.start > toLocalISO(new Date()) && (e.conversationId === convId || (!!conv?.phone && !!e.phone && samePhone(e.phone, conv.phone))));
       if (dela.length >= 3) { result = { agendado: false, motivo: 'Este cliente já tem 3 horários marcados. Para marcar mais, chame o responsável.', marcados: dela.slice(0, 5).map((e) => e.start) }; return false; }
-      const nome = String(i.nome_cliente ?? '').trim().slice(0, 80) || conv?.contactName || 'Cliente';
+      const nome = nomeSeguro(i.nome_cliente, 80) || conv?.contactName || 'Cliente';
       const event: CalendarEvent = {
         id: uid('e_'), title: String(i.assunto ?? '').trim().slice(0, 120) || `Reunião com ${nome}`, start: check.start, durationMin: dur,
         contactName: nome, phone: conv?.phone, notes: String(i.observacoes || ''), source: 'joe', conversationId: convId,
@@ -273,7 +274,7 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
         `## Calendário (use estas datas, não calcule de cabeça)\n${proximosDias()}`,
         `## Catálogo de produtos (fotos que você pode enviar com enviar_foto_produto)\n${catalogoTexto(((st.data.produtos ?? []) as Produto[]))}`,
         '## Fotos\n- Se o cliente pedir para ver um produto, envie a foto certa com enviar_foto_produto (escolha pela descrição da foto).\n- Se o cliente mandar uma foto/print, olhe a imagem e descubra qual produto do catálogo é; se não tiver certeza, pergunte com gentileza. Nunca afirme que tem um produto que não está no catálogo.\n- Preço: só o que está no catálogo ou nas instruções do dono.',
-        `## Conversa atual\nCliente: ${conv.contactName} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${conv.interest}` : ''}`,
+        `## Conversa atual\nCliente: ${nomeSeguro(conv.contactName)} · ${contato} · etapa ${conv.stage}${conv.interest ? ` · interesse: ${nomeSeguro(conv.interest, 120)}` : ''}`,
         contextoRotina(mundoDe(st.data, conv)),
         CANAL[conv.channel] ?? CANAL.whatsapp,
         avisoDeEscopo(conv.messages, ((st.data.produtos ?? []) as Produto[]).map((p) => p.nome)),
@@ -283,6 +284,9 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
   // o que o dono mandou dizer sempre não conta no limite de 2 frases
   const ordens = ordensDoDono((v.training.joe ?? []).filter((t) => t.active).map((t) => t.transcript)), fixas = [...ordens.inicio, ...ordens.fim, ordens.saudacao].filter(Boolean);
   const history: BetaMessageParam[] = [...messages];
+  // só o que o dono escreveu (nunca a conversa): é daqui que um preço, desconto ou brinde pode sair
+  const ensinado = [companyContextOf(v.company), instrucoesDoAtendimento(v.atendimento), trainingContextOf(v.training.joe ?? []), catalogoTexto((st.data.produtos ?? []) as Produto[]), contextoRotina(mundoDe(st.data, conv))].filter(Boolean).join('\n');
+  let refeita = false;
   // cliente da revenda: sempre o Haiku (custo previsível na conta da revenda), não importa o que vier do app
   const modelo = deps.config.cliente ? DEFAULT_MODEL : v.settings.modeloJoe || v.settings.model || DEFAULT_MODEL;
   // o Haiku 5.5 não tem o "fallback" do lado do servidor: mandar esse parâmetro daria erro
@@ -309,7 +313,16 @@ export async function joeReply(deps: Deps, convId: string, opts: { retomar?: boo
     if (res.stop_reason !== 'tool_use' || !uses.length) {
       const texto = res.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
       if (opts.retomar && /SEM_RETOMADA/.test(texto)) return vazio;
-      return { text: respostaCurta(texto, fixas), imagens };
+      const curta = respostaCurta(texto, fixas), solta = promessaSemBase(curta, ensinado);
+      for (const f of imagens) if (f.legenda && promessaSemBase(f.legenda, ensinado)) f.legenda = '';
+      if (solta && !refeita) { refeita = true; history.push({ role: 'user', content: avisoPromessa(solta) }); continue; }
+      if (solta) {
+        deps.log('joe', `Segurei uma resposta que prometia ${solta} sem base.`);
+        if (opts.retomar) return vazio;
+        runTool(deps, convId, 'chamar_responsavel', { motivo: `o cliente quer ${solta}, que não está no que você ensinou` });
+        return { text: SEM_PROMESSA, imagens };
+      }
+      return { text: curta, imagens };
     }
     const results: BetaContentBlockParam[] = [];
     for (const u of uses) {
@@ -386,6 +399,10 @@ export async function joeComentario(deps: Deps, c: { username: string; texto: st
   try {
     const d = JSON.parse(txt) as DecisaoComentario;
     if (d.acao !== 'responder' && d.acao !== 'ignorar') return null;
+    // comentário é público: promessa sem base não sai de jeito nenhum, quem responde é uma pessoa
+    const ensinado = [companyContextOf(v.company), instrucoesDoAtendimento(v.atendimento), trainingContextOf(v.training.joe ?? []), catalogoTexto((st.data.produtos ?? []) as Produto[])].join('\n');
+    const solta = promessaSemBase(`${d.resposta_publica ?? ''}\n${d.mensagem_privada ?? ''}`, ensinado);
+    if (solta) return { acao: 'ignorar', precisa_responsavel: true, motivo: `O Joe ia falar em ${solta}, que não está no que você ensinou. Responda você.`, resposta_publica: '', mensagem_privada: '' };
     return {
       acao: d.acao, precisa_responsavel: !!d.precisa_responsavel, motivo: String(d.motivo ?? '').slice(0, 300),
       resposta_publica: String(d.resposta_publica ?? '').trim().slice(0, 300),
