@@ -271,10 +271,11 @@ export const INTEGRATIONS: IntegrationDef[] = [
     ],
     steps: [
       { title: 'Crie a conta na Focus NFe', text: 'Cadastre a empresa (CNPJ) e envie o certificado digital A1 (.pfx) pelo painel deles. O certificado fica com a Focus — nunca no celular.', ui: 'Cadastrar empresa', url: 'https://focusnfe.com.br/' },
-      { title: 'Confirme os códigos com o contador', text: n('Para cada serviço: código de tributação nacional (6 dígitos), item da LC 116 e alíquota de ISS. Cadastre em Hamilton › Serviços.'), ui: 'Serviços' },
+      { title: 'Ligue a NFS-e Nacional', text: 'No painel da Focus, em Empresas, abra a sua empresa e marque a NFS-e Nacional nos dois ambientes (homologação e produção).', ui: 'NFSe Nacional' },
+      { title: 'Mostre os serviços ao contador', text: n('O Hamilton acha o código de cada serviço sozinho. Peça para o contador conferir em Hamilton › Serviços antes da primeira nota de verdade.'), ui: 'Serviços' },
       { title: 'Copie o token de homologação', text: 'No painel da Focus, na sua empresa, copie o token de HOMOLOGAÇÃO. Cole no campo acima, escolha "Homologação" e toque em Enviar e ativar.', ui: 'Token homologação' },
       { title: 'Emita notas de teste', text: n('No Hamilton, emita algumas notas e confira cada uma no painel da Focus.'), ui: 'Homologação' },
-      { title: 'Vire para produção', text: n('Tudo certo? Volte aqui, cole o token de PRODUÇÃO, escolha "Produção" e envie. No Hamilton, mude para Produção.'), ui: 'Produção' },
+      { title: 'Vire para produção', text: n('Tudo certo? Volte aqui, cole o token de PRODUÇÃO, escolha "Produção" e toque em Testar. O Hamilton muda junto.'), ui: 'Produção' },
     ],
     requisitos: (s) => [
       servidorReq(s),
@@ -284,8 +285,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     test: async () => {
       if (!connectorConf()) return { ok: false, message: 'Conecte primeiro o servidor (CVS Connector).' };
       try {
-        const d = await cApi<{ ok: boolean; mensagem: string }>('/api/nfse/testar');
-        if (d.ok) getApp().setHamilton({ provider: 'focusnfe' });
+        const d = await cApi<{ ok: boolean; mensagem: string; ambiente?: 'homologacao' | 'producao' }>('/api/nfse/testar');
+        if (d.ok) getApp().setHamilton({ provider: 'focusnfe', ...(d.ambiente ? { environment: d.ambiente } : {}) }); // um lugar só decide: teste ou de verdade
         return { ok: d.ok, message: d.mensagem };
       } catch (e) {
         return { ok: false, message: e instanceof Error ? e.message : String(e) };

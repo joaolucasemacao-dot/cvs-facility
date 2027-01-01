@@ -20,6 +20,7 @@ import { proporConfiguracao, propostaBasica, type PropostaConfig } from '../serv
 import { Field, Modal, Switch, toast, confirmDialog } from '../components/ui';
 import { cls, downloadBlob, nowISO, onlyDigits } from '../lib/util';
 import { clearBlobs } from '../lib/blobs';
+import { buscarCnpj } from '../lib/cnpj';
 import { formatDocument, isValidCNPJ, isValidEmail, isValidIBGE, UFS } from '../lib/validators';
 import { loadExampleData } from '../services/seed';
 import { brainWhere, friendlyError, useAiOn } from '../lib/ai';
@@ -36,17 +37,12 @@ export function CompanyForm() {
   const cnpjOk = !c.cnpj || isValidCNPJ(c.cnpj);
   const lookupCnpj = async () => {
     if (!isValidCNPJ(c.cnpj)) return;
-    try {
-      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${onlyDigits(c.cnpj)}`);
-      if (!r.ok) return;
-      const d = await r.json();
-      setCompany({
-        name: c.name || d.razao_social || '', tradeName: c.tradeName || d.nome_fantasia || '', city: c.city || d.municipio || '', uf: c.uf || d.uf || '',
-        ibgeCode: c.ibgeCode || (d.codigo_municipio_ibge ? String(d.codigo_municipio_ibge) : ''),
-        address: c.address || [d.logradouro, d.numero, d.bairro].filter(Boolean).join(', '),
-      });
-      toast.ok('Dados do CNPJ preenchidos automaticamente.');
-    } catch { /* sem internet — preenchimento manual */ }
+    const d = await buscarCnpj(c.cnpj); if (!d) return; // sem internet: preenche à mão
+    setCompany({
+      name: c.name || d.razao, tradeName: c.tradeName || d.fantasia, city: c.city || d.city, uf: c.uf || d.uf, ibgeCode: c.ibgeCode || d.ibgeCode,
+      address: c.address || [d.street, d.number, d.district].filter(Boolean).join(', '), ...(d.mei ? { regime: 'mei' as TaxRegime } : d.simples ? { regime: 'simples' as TaxRegime } : {}),
+    });
+    toast.ok('Dados do CNPJ preenchidos.');
   };
   return (
     <div className="grid g2">

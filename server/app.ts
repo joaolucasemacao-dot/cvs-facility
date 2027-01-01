@@ -130,7 +130,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   registerConsumo(router, db);
   registerCreditos(router, deps);
   registerImagem(router, deps);
-  registerNfse(router, deps);
+  const notas = registerNfse(router, deps);
   const atendimento = criarAtendimento(deps);
   const whatsapp = registerWhatsApp(router, deps, atendimento, credenciais.salvar);
   const instagram = registerInstagram(router, deps);
@@ -225,7 +225,7 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
     whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
     void prospeccao.tique(); void atendimento.pedirAvaliacoes(); void rotinas.tique();
-    clientes?.tarefas();
+    notas.tique(); clientes?.tarefas();
   };
   return { handle, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, rotinas, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string) => { void notificar(deps, t, c, '#/creditos'); } };
 }

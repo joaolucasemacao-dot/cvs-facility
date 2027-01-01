@@ -13,7 +13,19 @@
 | Integração real com o emissor (Focus NFe, NFS-e padrão nacional) | `server/nfse.ts` |
 | Credenciais (criptografadas no servidor) | `server/credenciais.ts`, `server/config.ts` |
 | Configuração na tela Conexões | `src/services/integrations.ts` (`id: 'nfse'`) |
-| Testes | `tests/server/nfse.test.ts` |
+| O que falta emitir (junta vendas, cobranças e banco) | `src/lib/notas.ts` |
+| Lista nacional de serviços e CBS/IBS | `src/lib/servicosNota.ts`, `src/lib/servicosNota.json` |
+| Botão "Resolver todas as notas" | `src/pages/agents/HamiltonResolver.tsx` |
+| Testes | `tests/notas.test.ts`, `tests/server/nfse.test.ts`, `tests/server/nfseLote.test.ts` (emissor exigente em `emissorFalso.ts`) |
+
+## Resolver todas as notas (janeiro de 2027)
+
+1. **Junta** vendas, cobranças que o Joe recebeu e entradas do extrato do Milton, sem repetir o mesmo dinheiro.
+2. **Pergunta** só o que falta, uma coisa por vez: nome, CPF, o que foi feito. Aceita "não quis dar o CPF".
+3. **Envia o lote** para `POST /api/nfse/lote`. A fila fica no servidor: continua com o app fechado, respeita o limite de 100 pedidos por minuto da Focus, espera se a internet cair e avisa no celular quando termina.
+4. **Conserta sozinho** o que é regra da cidade (inscrição municipal proibida, alíquota exigida ou proibida, CBS/IBS, CEP de pessoa física) e guarda para as próximas. Nunca muda valor, cliente ou serviço.
+
+A nota segue o leiaute 1.02 do Sistema Nacional NFS-e (dezembro de 2026): os campos foram validados no esquema XSD oficial e as regras do Anexo I viraram testes. Fontes das tabelas em `docs/skills.md`.
 
 ## O que funciona
 
@@ -21,7 +33,8 @@
   - CNPJ, IBGE e inscrição municipal do prestador;
   - CPF/CNPJ e e-mail do tomador;
   - código de tributação nacional e item da LC 116;
-  - ISS entre 2% e 5%, valores e casas decimais;
+  - código do serviço que existe na lista nacional; ISS entre 2% e 5% fora do Simples; valores e casas decimais;
+  - endereço completo quando o cliente tem CNPJ;
   - descrição, competência, duplicidade e limite do MEI.
 - **Emissão pela Focus NFe** (`/v2/nfsen`):
   - consulta a referência antes de emitir, para nunca emitir duas vezes;
@@ -74,4 +87,4 @@ O histórico fiscal (`GET /api/nfse/historico`) registra quem emitiu, cancelou o
 1. **Token da Focus NFe e certificado A1 da empresa.** Sem eles, nenhuma nota real pode ser emitida (o app avisa e só simula).
 2. **NF-e e NFC-e (nota de produto).** Não implementadas. O Hamilton diz isso se alguém pedir.
 3. **Campos que alguns municípios exigem.** Você cola em Conexões, conforme o contador indicar.
-4. **Teste em homologação com a conta real da Focus.** Aqui foi testado com uma Focus simulada, então não declaro a integração real como funcionando antes desse teste.
+4. **Teste em homologação com a conta real da Focus.** Aqui foi testado com um emissor de mentira que aplica as regras oficiais, então não declaro a integração real como funcionando antes desse teste.

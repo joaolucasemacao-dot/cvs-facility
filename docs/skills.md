@@ -21,3 +21,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 # Fotos que vêm no aplicativo
 
 As fotos de `public/fotos-livres` são do Wikimedia Commons, todas CC0 ou domínio público (Public Domain Mark), achadas pelo catálogo [PD12M](https://huggingface.co/datasets/Spawning/PD12M), da Spawning. Podem ser usadas em negócio sem pagar e sem citar. CC0 não cobre o direito de imagem de quem aparece: por isso a tela avisa para não dizer que é a equipe da empresa.
+
+## Notas fiscais (Hamilton)
+
+| De onde | O que usamos | Licença |
+|---|---|---|
+| Portal Nacional da NFS-e (Anexo I e Anexo VIII) | Lista nacional de serviços, regras de recusa, correlação serviço × NBS × CBS/IBS | documento público |
+| [romanymelo/nfse-consulta](https://github.com/romanymelo/nfse-consulta) | Tabela do Anexo VIII já organizada e palavras do dia a dia de cada serviço | MIT |
+| [nfse-nacional/nfse-php](https://github.com/nfse-nacional/nfse-php) | Esquemas XSD oficiais 1.02, usados só para conferir | MIT |
+| [gabrielbuzziv/emissor-nfse-nacional](https://github.com/gabrielbuzziv/emissor-nfse-nacional) | Explicação das recusas mais comuns | MIT |
+
+Os códigos são sugestão: o contador confirma antes da primeira nota de verdade.

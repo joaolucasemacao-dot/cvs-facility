@@ -153,7 +153,7 @@ export interface AppState {
   addService: (s: Omit<FiscalService, 'id'>) => string;
   updateService: (id: string, p: Partial<FiscalService>) => void;
   removeService: (id: string) => void;
-  addSale: (s: Omit<PendingSale, 'id' | 'createdAt'>) => void;
+  addSale: (s: Omit<PendingSale, 'id' | 'createdAt'>) => string;
   updateSale: (id: string, p: Partial<PendingSale>) => void;
   removeSale: (id: string) => void;
   upsertInvoice: (inv: Invoice) => void;
@@ -345,7 +345,7 @@ export const useApp = create<AppState>()(
       },
       updateService: (id, p) => set((s) => ({ services: s.services.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
       removeService: (id) => set((s) => ({ services: s.services.filter((x) => x.id !== id) })),
-      addSale: (sale) => set((s) => ({ sales: [{ ...sale, id: uid('sa_'), createdAt: nowISO() }, ...s.sales] })),
+      addSale: (sale) => { const id = uid('sa_'); set((s) => ({ sales: [{ ...sale, id, createdAt: nowISO() }, ...s.sales] })); return id; },
       updateSale: (id, p) => set((s) => ({ sales: s.sales.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
       removeSale: (id) => set((s) => ({ sales: s.sales.filter((x) => x.id !== id) })),
       removeInvoice: (id) => set((s) => ({ invoices: s.invoices.filter((i) => i.id !== id || !(i.status === 'rascunho' || i.status === 'rejeitada')) })),

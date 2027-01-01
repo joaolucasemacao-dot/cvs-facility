@@ -509,6 +509,9 @@ export interface FiscalCustomer {
   uf: string;
   ibgeCode: string;
   createdAt: string;
+  phone?: string;
+  /** a pessoa não quis dar o CPF: a nota sai sem identificar o cliente (o padrão nacional aceita) */
+  semDocumento?: boolean;
 }
 
 export interface FiscalService {
@@ -522,6 +525,10 @@ export interface FiscalService {
   issRate: number; // %
   description: string;
   defaultValue: number;
+  /** código da NBS (9 dígitos), de onde saem a CBS e o IBS */
+  nbs?: string;
+  /** o contador confirmou os códigos */
+  conferido?: boolean;
 }
 
 export interface PendingSale {
@@ -533,6 +540,8 @@ export interface PendingSale {
   description: string;
   createdAt: string;
   invoiceId?: ID;
+  /** de onde veio: c:<cobrança> ou b:<entrada do banco> (não deixa faturar duas vezes) */
+  origem?: string;
 }
 
 export type InvoiceStatus = 'rascunho' | 'aguardando_aprovacao' | 'processando' | 'autorizada' | 'rejeitada' | 'cancelada';
@@ -591,7 +600,11 @@ export interface HamiltonConfig {
   nextNumber: number;
   approvalsRequired: number;
   approvedCount: number;
-  /** destacar CBS/IBS (Reforma Tributária — fase de teste 2026) */
+  /** recebimentos que a pessoa disse que não precisam de nota (c:<cobrança> ou b:<banco>) */
+  ignoradas?: string[];
+  /** ME/EPP: % do preço que vai em imposto no Simples (sai escrito na nota, Lei da Transparência) */
+  tributosSimples?: number;
+  /** mandar a classificação da CBS e do IBS na nota */
   showReformTaxes: boolean;
   cbsRate: number;
   ibsRate: number;

@@ -41,7 +41,7 @@ export function permitido(u: Usuario, method: string, path: string): boolean {
     // conversar com os agentes e ouvir a voz não altera dados
     return path.startsWith('/api/ai/') || path === '/api/voz' || path.startsWith('/api/voz/');
   }
-  const operacaoFiscal = path === '/api/nfse/emitir' || path === '/api/nfse/cancelar';
+  const operacaoFiscal = ['/api/nfse/emitir', '/api/nfse/lote', '/api/nfse/cancelar'].includes(path) && !leitura;
   if (u.papel === 'equipe' && operacaoFiscal) return false;
   return true;
 }

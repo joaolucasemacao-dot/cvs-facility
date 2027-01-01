@@ -27,7 +27,7 @@ test('acessos da equipe: dono cria, cada papel só faz o que pode (decidido no s
     assert.deepEqual((await (await como(consulta.token, '/api/status')).json()).eu, { nome: 'Contador', papel: 'consulta' });
     assert.deepEqual((await (await s.api('/api/status')).json()).eu, { nome: 'Dono', papel: 'dono' });
 
-    const emitir = (t: string) => como(t, '/api/nfse/emitir', { method: 'POST', body: JSON.stringify({ ref: 'sale:x1', ambiente: 'homologacao', prestador: { cnpj: '1', codigo_municipio: '3550308', regime: 'simples' }, valores: { servico: 10 }, discriminacao: 'teste de permissao', competencia: '2026-12-01' }) });
+    const emitir = (t: string) => como(t, '/api/nfse/emitir', { method: 'POST', body: JSON.stringify({ ref: 'sale:x1', ambiente: 'homologacao', prestador: { cnpj: '11222333000181', codigo_municipio: '3550308', regime: 'simples' }, servico: { nationalCode: '041201' }, valores: { servico: 10 }, discriminacao: 'teste de permissao', competencia: '2026-12-01' }) });
     assert.equal((await emitir(equipe.token)).status, 403, 'equipe não emite');
     assert.equal((await emitir(consulta.token)).status, 403, 'consulta não emite');
     assert.equal((await emitir(fiscal.token)).status, 200, 'fiscal emite');

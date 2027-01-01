@@ -5,6 +5,9 @@ import {
   Plus, Lock, ShieldCheck, Zap, Hand, FileText, AlertTriangle, CheckCircle2, XCircle, Clock, Printer, Pencil, Trash2, Users, Package, Receipt, Search, Lightbulb, ExternalLink, Download, Mail,
 } from 'lucide-react';
 import { falar } from '../../lib/voz';
+import { ResolverNotas } from './HamiltonResolver';
+import { acharServicos, ehProduto, servicoPorCodigo } from '../../lib/servicosNota';
+import { buscarCep, buscarCnpj } from '../../lib/cnpj';
 import { SpeakButton } from '../../components/SpeakButton';
 import { useApp } from '../../store/store';
 import type { FiscalCustomer, FiscalService, HamiltonMode, Invoice, InvoiceStatus } from '../../store/types';
@@ -13,7 +16,7 @@ import { AudioTrainer, CommandBar } from '../../components/Voice';
 import { AgentScope, Empty, Field, Modal, Tabs, toast, confirmDialog } from '../../components/ui';
 import {
   canGoAutomatic, cancelInvoice, findCustomerByName, fiscalSummary, hasErrors, interpretCommand,
-  invoiceForSale, processBatch, salesForPeriod, validateInvoice, baixarXml, explicarErro, enviarPorEmail, prontidaoFiscal,
+  invoiceForSale, processBatch, salesForPeriod, validateInvoice, baixarXml, explicarErro, enviarPorEmail, prontidaoFiscal, listaSemNota,
 } from '../../services/hamilton';
 import { takePendingCommand } from '../../services/command';
 import { getPapelNome, podeAlterar, podeEmitirNotas } from '../../services/connector';
@@ -177,7 +180,7 @@ function InvoiceView({ inv, onClose }: { inv: Invoice | null; onClose: () => voi
           {live.simulada && <div className="watermark" style={{ marginBottom: 10 }}>SIMULAÇÃO — NÃO FOI ENVIADA À PREFEITURA</div>}
           <div className="lbl" style={{ marginBottom: 8 }}>Resumo para conferência — o documento oficial é o DANFSe do emissor.</div>
           <div className="box"><div className="lbl">Prestador</div><b>{company.name || company.tradeName}</b><div>CNPJ {formatDocument(company.cnpj)} · IM {company.inscricaoMunicipal || '—'}</div><div>{company.address}</div></div>
-          <div className="box"><div className="lbl">Tomador</div><b>{c?.name}</b><div>{c ? `${c.document.length === 11 ? 'CPF' : 'CNPJ'} ${formatDocument(c.document)}` : ''}{c?.email ? ` · ${c.email}` : ''}</div><div>{c?.street ? `${c.street}, ${c.number} — ${c.district}, ${c.city}/${c.uf} · CEP ${formatCEP(c.cep)}` : ''}</div></div>
+          <div className="box"><div className="lbl">Tomador</div><b>{c?.name}</b><div>{c ? (c.document ? `${c.document.length === 11 ? 'CPF' : 'CNPJ'} ${formatDocument(c.document)}` : 'Não identificado') : ''}{c?.email ? ` · ${c.email}` : ''}</div><div>{c?.street ? `${c.street}, ${c.number} — ${c.district}, ${c.city}/${c.uf} · CEP ${formatCEP(c.cep)}` : ''}</div></div>
           <div className="box"><div className="lbl">Serviço</div><b>{s?.name}</b><div>Cód. tributação nacional {s?.nationalCode} · LC 116 item {s?.lc116Item}{s?.cnae ? ` · CNAE ${s.cnae}` : ''}</div><p style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{live.description}</p></div>
           <div className="box">
             <div className="grid g3" style={{ gap: 8 }}>
@@ -268,27 +271,29 @@ function SaleModal({ open, onClose, prefill }: { open: boolean; onClose: () => v
 export function CustomerModal({ open, onClose, initial }: { open: boolean; onClose: (createdId?: string) => void; initial?: FiscalCustomer }) {
   const addCustomer = useApp((s) => s.addCustomer);
   const updateCustomer = useApp((s) => s.updateCustomer);
-  const empty = { name: '', document: '', email: '', cep: '', street: '', number: '', district: '', city: '', uf: '', ibgeCode: '' };
+  const empty = { name: '', document: '', email: '', cep: '', street: '', number: '', district: '', city: '', uf: '', ibgeCode: '', semDocumento: false };
   const [f, setF] = useState(empty);
   const [cepBusy, setCepBusy] = useState(false);
   useEffect(() => { if (open) setF({ ...empty, ...(initial || {}) }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const docOk = isValidDocument(f.document);
   const emailOk = !f.email || isValidEmail(f.email);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const set = (k: Exclude<keyof typeof f, 'semDocumento'>) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const lookupCep = async () => {
     if (!isValidCEP(f.cep)) return;
-    setCepBusy(true);
-    try {
-      const r = await fetch(`https://viacep.com.br/ws/${onlyDigits(f.cep)}/json/`);
-      const d = await r.json();
-      if (d.erro) toast.err('CEP não encontrado.');
-      else setF((p) => ({ ...p, street: d.logradouro || p.street, district: d.bairro || p.district, city: d.localidade, uf: d.uf, ibgeCode: d.ibge }));
-    } catch { toast.err('Não consegui consultar o CEP agora. Preencha manualmente.'); }
-    setCepBusy(false);
+    setCepBusy(true); const d = await buscarCep(f.cep); setCepBusy(false);
+    if (d === 'nao existe') toast.err('CEP não encontrado.'); else if (!d) toast.err('Não consegui consultar o CEP agora. Preencha à mão.');
+    else setF((p) => ({ ...p, street: d.street || p.street, district: d.district || p.district, city: d.city || p.city, uf: d.uf || p.uf, ibgeCode: d.ibgeCode || p.ibgeCode }));
   };
-  const ok = f.name.trim().length >= 3 && docOk && emailOk;
+  const doCnpj = async () => {
+    if (!docOk) return; setF((p) => ({ ...p, document: formatDocument(p.document) }));
+    if (onlyDigits(f.document).length !== 14) return;
+    setCepBusy(true); const d = await buscarCnpj(f.document); setCepBusy(false); if (!d) return;
+    if (!d.ativa) toast.err('Este CNPJ não está ativo na Receita.');
+    setF((p) => ({ ...p, name: p.name || d.razao, email: p.email || d.email, cep: d.cep || p.cep, street: d.street || p.street, number: d.number || p.number, district: d.district || p.district, city: d.city || p.city, uf: d.uf || p.uf, ibgeCode: d.ibgeCode || p.ibgeCode }));
+  };
+  const ok = f.name.trim().length >= 3 && (docOk || (f.semDocumento && !onlyDigits(f.document))) && emailOk;
   const save = () => {
-    const data = { ...f, document: onlyDigits(f.document), cep: onlyDigits(f.cep), name: f.name.trim(), email: f.email.trim() };
+    const data = { ...f, semDocumento: f.semDocumento && !onlyDigits(f.document), document: onlyDigits(f.document), cep: onlyDigits(f.cep), name: f.name.trim(), email: f.email.trim() };
     if (initial?.id) { updateCustomer(initial.id, data); onClose(); }
     else onClose(addCustomer(data));
     toast.ok('Cliente salvo.');
@@ -299,7 +304,8 @@ export function CustomerModal({ open, onClose, initial }: { open: boolean; onClo
       <div className="grid g2">
         <Field label="Nome / Razão social" className="span2"><input className="input" value={f.name} onChange={set('name')} /></Field>
         <Field label="CPF ou CNPJ" error={f.document && !docOk ? 'Documento inválido — confira os números' : null} help={docOk ? 'Documento válido' : undefined}>
-          <input className={cls('input', f.document && !docOk && 'invalid')} inputMode="numeric" value={f.document} onChange={set('document')} onBlur={() => docOk && setF({ ...f, document: formatDocument(f.document) })} />
+          <input className={cls('input', f.document && !docOk && 'invalid')} inputMode="numeric" value={f.document} onChange={set('document')} onBlur={doCnpj} />
+          {!onlyDigits(f.document) && <label className="row small mt8" style={{ gap: 8 }}><input type="checkbox" checked={f.semDocumento} onChange={(e) => setF({ ...f, semDocumento: e.target.checked })} /> Não quis dar o CPF</label>}
         </Field>
         <Field label="E-mail (para enviar a nota)" error={!emailOk ? 'E-mail inválido' : null}><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
         <Field label="CEP" help={cepBusy ? 'Buscando…' : 'Preenche o endereço sozinho'}><input className="input" inputMode="numeric" value={f.cep} onChange={set('cep')} onBlur={lookupCep} /></Field>
@@ -326,8 +332,10 @@ function ServiceModal({ open, onClose, initial }: { open: boolean; onClose: () =
   const rate = Number(f.issRate.replace(',', '.'));
   const codeOk = /^\d{6}$/.test(onlyDigits(f.nationalCode));
   const itemOk = /^\d{1,2}\.\d{2}$/.test(f.lc116Item.trim());
-  const rateOk = regime === 'mei' || (rate >= 2 && rate <= 5);
-  const ok = f.name.trim() && codeOk && itemOk && rateOk && f.description.trim().length >= 10;
+  const rateOk = regime === 'mei' || regime === 'simples' || (rate >= 2 && rate <= 5);
+  const sug = useMemo(() => (open && f.name.trim().length > 3 ? acharServicos(f.name) : []), [open, f.name]), escolhido = servicoPorCodigo(f.nationalCode);
+  const escolher = (x: { codigo: string; item: string }) => setF((p) => ({ ...p, nationalCode: x.codigo, lc116Item: x.item.replace(/^0/, ''), description: p.description.trim().length >= 10 ? p.description : p.name.trim().length >= 10 ? p.name.trim() : `Serviço prestado: ${p.name.trim()}` }));
+  const ok = f.name.trim() && codeOk && !!escolhido && itemOk && rateOk && f.description.trim().length >= 10;
   const save = () => {
     const data = { name: f.name.trim(), nationalCode: onlyDigits(f.nationalCode), lc116Item: f.lc116Item.trim(), cnae: onlyDigits(f.cnae), issRate: rate || 0, description: f.description.trim(), defaultValue: parseMoneyInput(f.defaultValue) };
     if (initial) updateService(initial.id, data); else addService(data);
@@ -339,10 +347,14 @@ function ServiceModal({ open, onClose, initial }: { open: boolean; onClose: () =
       footer={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn agent" disabled={!ok} onClick={save}>Salvar</button></>}>
       <div className="grid g2">
         <Field label="Nome do serviço" className="span2"><input className="input" value={f.name} onChange={set('name')} placeholder="Ex.: Consulta de avaliação" /></Field>
+        {ehProduto(f.name) ? <div className="banner span2"><Package size={18} /><span className="small grow">Venda de produto usa outra nota, a do estado (NFC-e). O Hamilton emite a nota de serviço.</span></div>
+          : sug.length > 0 && <Field label="Qual combina mais?" className="span2"><div className="ham-lista">{sug.map((x) => <button key={x.codigo} type="button" className={cls('ham-op', f.nationalCode === x.codigo && 'on')} onClick={() => escolher(x)}><span>{x.nome.replace(/\.$/, '')}</span>{f.nationalCode === x.codigo && <CheckCircle2 size={18} />}</button>)}</div></Field>}
+ <details className="span2 ham-mais"><summary>Códigos, para o contador conferir</summary><div className="grid g2 mt12">
         <Field label="Item da LC 116" error={f.lc116Item && !itemOk ? 'Formato 4.12' : null} help="Seu contador informa. Ex.: 4.12 (odontologia)"><input className="input" value={f.lc116Item} onChange={set('lc116Item')} placeholder="4.12" /></Field>
         <Field label="Código de tributação nacional" error={f.nationalCode && !codeOk ? '6 dígitos' : null} help="cTribNac. Ex.: 041201"><input className="input" inputMode="numeric" value={f.nationalCode} onChange={set('nationalCode')} placeholder="041201" /></Field>
         <Field label="CNAE (opcional)" help="7 dígitos"><input className="input" inputMode="numeric" value={f.cnae} onChange={set('cnae')} /></Field>
-        <Field label="Alíquota de ISS (%)" error={!rateOk ? 'Deve estar entre 2% e 5% (LC 116)' : null} help={regime === 'mei' ? 'MEI: ISS já está no DAS' : undefined}><input className="input" inputMode="decimal" value={f.issRate} onChange={set('issRate')} /></Field>
+        <Field label="Alíquota de ISS (%)" error={!rateOk ? 'Deve estar entre 2% e 5% (LC 116)' : null} help={regime === 'mei' || regime === 'simples' ? 'O ISS já vai na guia mensal' : undefined}><input className="input" inputMode="decimal" value={f.issRate} onChange={set('issRate')} /></Field>
+        </div></details>
         <Field label="Valor padrão (R$)"><input className="input" inputMode="decimal" value={f.defaultValue} onChange={set('defaultValue')} /></Field>
         <Field label="Descrição padrão na nota" className="span2" error={f.description && f.description.trim().length < 10 ? 'Mínimo 10 caracteres' : null}><textarea className="textarea" value={f.description} onChange={set('description')} /></Field>
       </div>
@@ -355,7 +367,7 @@ function Prontidao() {
   useApp((s) => s.invoices.length + s.services.length + (s.integrations.connector.info?.checkedAt ?? '') + s.company.cnpj + s.hamilton.environment);
   const itens = prontidaoFiscal();
   const faltam = itens.filter((i) => !i.ok).length;
-  const [aberto, setAberto] = useState(faltam > 0);
+  const [aberto, setAberto] = useState(false);
   return (
     <div className={cls('card', 'prontidao', faltam ? '' : 'ok')} style={{ marginBottom: 12 }}>
       <button type="button" className="row prontidao-topo" onClick={() => setAberto((x) => !x)} aria-expanded={aberto}>
@@ -374,16 +386,13 @@ function Prontidao() {
 
 export function HamiltonPage() {
   const [tab, setTab] = useState<Tab>('emitir');
+  const [foco, setFoco] = useState(false); // no meio das perguntas, só a pergunta na tela
   const sales = useApp((s) => s.sales);
   const invoices = useApp((s) => s.invoices);
   const customers = useApp((s) => s.customers);
   const services = useApp((s) => s.services);
-  const company = useApp((s) => s.company);
-  const mode = useApp((s) => s.hamilton.mode);
-  const removeSale = useApp((s) => s.removeSale);
   const removeCustomer = useApp((s) => s.removeCustomer);
   const removeService = useApp((s) => s.removeService);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [answer, setAnswer] = useState<string | null>(null);
@@ -397,8 +406,9 @@ export function HamiltonPage() {
   useApp((s) => s.hamilton.approvedCount);
   const summary = fiscalSummary();
 
+  const charges = useApp((s) => s.charges), transactions = useApp((s) => s.transactions);
+  const semNotaN = useMemo(() => listaSemNota().filter((x) => x.marcada).length, [sales, invoices, customers, charges, transactions]);
   const pendingSales = useMemo(() => salesForPeriod('todas'), [sales, invoices]); // eslint-disable-line react-hooks/exhaustive-deps
-  const companyReady = company.cnpj && company.ibgeCode && company.city;
 
   const runBatch = async (saleIds: string[]) => {
     if (!saleIds.length) return toast.info('Nenhuma venda pendente nesse período.');
@@ -413,7 +423,6 @@ export function HamiltonPage() {
       if (r.rejected) parts.push(`${r.rejected} rejeitada(s)`);
       if (r.blocked) parts.push(`${r.blocked} com dados para corrigir`);
       (r.blocked || r.rejected ? toast.err : toast.ok)(nm(`Hamilton: ${parts.join(', ') || 'nada a fazer'}.`));
-      setSelected(new Set());
       if (r.blocked || r.rejected) setTab('notas');
     } catch (e) {
       toast.err(friendlyError(e));
@@ -454,7 +463,6 @@ export function HamiltonPage() {
     if (cmd) onCommand(cmd);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggle = (id: string) => { const n = new Set(selected); n.has(id) ? n.delete(id) : n.add(id); setSelected(n); };
   const hojeYmd = toYMD(new Date());
   const mesPassado = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return toYMD(d).slice(0, 7); })();
   const filteredInvoices = invoices.filter((i) => {
@@ -469,82 +477,36 @@ export function HamiltonPage() {
 
   return (
     <AgentScope agent="hamilton" className="page">
-      <AgentHero id="hamilton" stats={[
+      {!foco && <AgentHero id="hamilton" stats={[
         { label: 'notas hoje', value: summary.today },
         { label: 'faturado no mês', value: money(summary.monthValue) },
         { label: 'aguardando você', value: summary.awaiting },
         { label: 'para corrigir', value: summary.blocked + summary.rejected },
-      ]} />
+      ]} />}
 
-      {!companyReady && (
-        <a href="#/ajustes" className="banner bad" style={{ textDecoration: 'none', marginBottom: 16 }}>
-          <AlertTriangle size={18} /><span className="grow">Para emitir notas, complete os dados fiscais da empresa (CNPJ, cidade e código IBGE) em Ajustes.</span>
-        </a>
-      )}
-
-      <Tabs value={tab} onChange={setTab} items={[
-        { id: 'emitir', label: 'Emitir', count: pendingSales.length },
+      {!foco && <Tabs value={tab} onChange={setTab} items={[
+        { id: 'emitir', label: 'Emitir', count: semNotaN },
         { id: 'notas', label: 'Notas', count: summary.blocked + summary.rejected },
         { id: 'clientes', label: 'Clientes' },
         { id: 'servicos', label: 'Serviços' },
         { id: 'treinar', label: 'Treinar por áudio' },
-      ]} />
+      ]} />}
 
       <div className="mt16 stack">
         {tab === 'emitir' && (
           <>
-            <Prontidao />
-            {!podeEmitirNotas() && <div className="banner" style={{ marginBottom: 12 }}><Lock size={16} /><span className="small grow">Você entrou como <b>{getPapelNome()}</b>: pode ver e preparar, mas emitir e cancelar notas é só para o dono ou para quem cuida do fiscal.</span></div>}
-            <div className="card">
-              <div className="card-title"><h3>{nm("Dê um comando ao Hamilton")}</h3><span className="hint">Fale ou escreva</span></div>
-              <CommandBar placeholder={nm("Ex.: emite as notas de hoje")} onSubmit={onCommand} busy={busy} />
-              <div className="row wrap mt12" style={{ gap: 6 }}>
-                {['Emite as notas de hoje', 'Emite todas as pendentes', 'Faz uma nota de 250 reais para Mariana Alves Costa', 'Quantas notas emiti este mês?'].map((s) => (
-                  <button key={s} className="chip" onClick={() => onCommand(s)} disabled={busy}>{s}</button>
-                ))}
-              </div>
+            {!podeEmitirNotas() && <div className="banner"><Lock size={16} /><span className="small grow">Você entrou como <b>{getPapelNome()}</b>: emitir e cancelar notas é só para o dono ou para quem cuida do fiscal.</span></div>}
+            <ResolverNotas focar={setFoco} verNota={(id) => setView(invoices.find((i) => i.id === id) ?? useApp.getState().invoices.find((i) => i.id === id) ?? null)} editarCliente={(id) => { const s = useApp.getState(), c = s.customers.find((x) => x.id === s.invoices.find((i) => i.id === id)?.customerId); if (c) setCustModal({ open: true, initial: c }); }} />
+            {!foco && <><div className="card">
+              <div className="card-title"><h3>Outra nota</h3><button className="btn soft sm" onClick={() => setSaleModal({ open: true })}><Plus size={16} /> Nova nota</button></div>
+              <CommandBar placeholder="Ex.: nota de 250 reais para Mariana" onSubmit={onCommand} busy={busy} />
               {progress && <div className="banner info mt12"><Espera id="nota" segundos={20} texto={progress.replace(/…$/, '')} className="colada" /></div>}
               {answer && !progress && <div className="banner info mt12" style={{ whiteSpace: 'pre-wrap' }}><Receipt size={18} /><span className="grow">{answer}</span><SpeakButton agent="hamilton" text={answer} id="ham-answer" /></div>}
             </div>
-
-            <div className="card">
-              <div className="card-title">
-                <h3>Vendas para faturar</h3>
-                <div className="row" style={{ gap: 8 }}>
-                  <button className="btn ghost sm" onClick={() => setSaleModal({ open: true })}><Plus size={16} /> Venda</button>
-                  <button className="btn agent sm" disabled={busy || !pendingSales.length} onClick={() => runBatch(selected.size ? [...selected] : pendingSales.map((s) => s.id))}>
-                    <Receipt size={16} /> {selected.size ? `Faturar ${selected.size}` : 'Faturar todas'}
-                  </button>
-                </div>
-              </div>
-              <p className="xsmall muted" style={{ marginTop: -6, marginBottom: 10 }}>
-                Modo {mode === 'manual' ? 'manual: cada nota vai para sua aprovação' : mode === 'supervisionado' ? 'supervisionado: o lote vai para uma única aprovação' : nm('automático: o Hamilton emite na hora')}. Notas com qualquer erro são bloqueadas antes de sair.
-              </p>
-              {!pendingSales.length ? (
-                <Empty icon={<CheckCircle2 size={24} />} title="Tudo faturado" text="Registre vendas aqui ou deixe que cheguem pelas integrações." />
-              ) : (
-                <div className="list">
-                  {pendingSales.map((s) => {
-                    const c = customers.find((x) => x.id === s.customerId);
-                    const sv = services.find((x) => x.id === s.serviceId);
-                    const inv = invoices.find((i) => i.id === s.invoiceId);
-                    return (
-                      <div key={s.id} className="list-item">
-                        <button className={cls('checkbox', selected.has(s.id) && 'on')} onClick={() => toggle(s.id)} aria-label="Selecionar">{selected.has(s.id) && <CheckCircle2 size={14} />}</button>
-                        <div className="grow">
-                          <div className="small bold ellipsis">{c?.name ?? 'Cliente removido'}</div>
-                          <div className="xsmall muted ellipsis">{sv?.name} · {fmtShort(s.date)}{inv?.status === 'rejeitada' ? ' · rejeitada antes' : ''}</div>
-                        </div>
-                        {inv && <StatusChip s={inv.status} issues={inv.issues} />}
-                        <b className="num small">{money(s.amount)}</b>
-                        <button className="icon-btn sm plain" onClick={async () => (await confirmDialog('Remover esta venda?')) && removeSale(s.id)} aria-label="Remover"><Trash2 size={14} /></button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-            <ModePanel />
+            <Prontidao />
+            <details className="card ham-mais"><summary>Como as notas saem</summary>
+              <ModePanel />
+            </details></>}
           </>
         )}
 
@@ -564,27 +526,13 @@ export function HamiltonPage() {
               <span className="xsmall muted" style={{ alignSelf: 'center' }}>{plural(`${filteredInvoices.length} nota(s)`)}</span>
             </div>
             {!filteredInvoices.length ? <Empty icon={<FileText size={24} />} title="Nenhuma nota ainda" text={nm("Use a aba Emitir ou fale com o Hamilton.")} /> : (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead><tr><th>Nº</th><th>Cliente</th><th className="hide-mobile">Competência</th><th className="right">Valor</th><th>Status</th><th /></tr></thead>
-                  <tbody>
-                    {filteredInvoices.map((i) => {
-                      const c = customers.find((x) => x.id === i.customerId);
-                      return (
-                        <tr key={i.id} style={{ cursor: 'pointer' }} onClick={() => setView(i)}>
-                          <td className="num bold">{i.number ?? '—'}</td>
-                          <td><div className="ellipsis" style={{ maxWidth: 220 }}>{c?.name}</div>{i.environment === 'homologacao' && <span className="xsmall muted">homologação</span>}</td>
-                          <td className="hide-mobile">{fmtDate(i.competence)}</td>
-                          <td className="right num">{money(i.amount)}</td>
-                          <td><StatusChip s={i.status} issues={i.issues} simulada={i.simulada} /></td>
-                          <td className="right">{(i.status === 'rascunho' || i.status === 'rejeitada') && podeEmitirNotas() && !hasErrors(validateInvoice(i)) && (
-                            <button className="btn agent sm" onClick={async (e) => { e.stopPropagation(); const r = await processBatch([i.id]); toast.ok(r.emitted ? 'Autorizada!' : r.awaiting ? 'Enviada para aprovação.' : 'Verifique a nota.'); }}>Emitir</button>
-                          )}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              <div className="ham-itens">
+                {filteredInvoices.slice(0, 200).map((i) => (
+                  <button type="button" key={i.id} className="ham-item on nota" onClick={() => setView(i)}>
+                    <span><b>{customers.find((x) => x.id === i.customerId)?.name ?? 'Cliente'}</b><small>{i.number ? `Nº ${i.number} · ` : ''}{fmtDate(i.competence)}{i.environment === 'homologacao' && !i.simulada ? ' · teste' : ''}</small></span>
+                    <span className="lado"><em>{money(i.amount)}</em><StatusChip s={i.status} issues={i.issues} simulada={i.simulada} /></span>
+                  </button>
+                ))}
               </div>
             )}
           </div>
