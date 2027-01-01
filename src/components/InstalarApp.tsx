@@ -12,7 +12,7 @@ let guardado: PromptEvt | null = null;
 if (typeof window !== 'undefined') window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); guardado = e as PromptEvt; });
 
 export const instalado = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true);
-const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** Safari de verdade (Chrome, Edge, Copilot, Instagram etc. no iPhone se identificam de outro jeito) */
 const safari = () => /version\/[\d.]+.*safari/i.test(navigator.userAgent) && !/crios|fxios|edgios|copilot|opt\/|gsa\/|duckduckgo|instagram|fban|fbav|whatsapp/i.test(navigator.userAgent);
 
@@ -43,6 +43,7 @@ export function InstalarApp() {
           {noSafari && <li><i>1</i><span>Copie o link aqui embaixo e abra no <b>Safari</b> (o ícone de bússola azul). Este navegador pode não instalar.</span></li>}
           <li><i>{noSafari ? 2 : 1}</i><span>Toque em <Share size={15} style={{ verticalAlign: '-2px' }} /> <b>Compartilhar</b>.</span></li>
           <li><i>{noSafari ? 3 : 2}</i><span>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</span></li>
+          <li><i>{noSafari ? 4 : 3}</i><span>Abra pelo ícone novo e entre com o <b>mesmo usuário e senha</b>. O iPhone pede só na primeira vez.</span></li>
         </ol>
       ) : (
         <ol>

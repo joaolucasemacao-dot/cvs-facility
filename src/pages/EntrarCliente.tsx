@@ -10,7 +10,7 @@ import { refreshConnector } from '../services/connector';
 import { onConnectorConnected } from '../services/sync';
 import { nowISO } from '../lib/util';
 import { SeloEntrada } from '../components/Protecao';
-import { InstalarApp } from '../components/InstalarApp';
+import { InstalarApp, instalado, ios } from '../components/InstalarApp';
 
 const base = () => (window.location.origin + window.location.pathname).replace(/index\.html$/, '').replace(/\/+$/, '');
 
@@ -41,7 +41,7 @@ export function EntrarCliente() {
       <form className="onboard-card entrar" onSubmit={entrar}>
         <div className="row" style={{ gap: 14 }}><Logo altura={84} /><div className="pilha">{(time?.agentes ?? []).slice(0, 7).map((a) => <span key={a} title={AGENTS[a].name}><AgentAvatar id={a} size={(time?.agentes.length ?? 1) > 5 ? 34 : (time?.agentes.length ?? 1) > 3 ? 40 : 58} /></span>)}</div></div>
         <h1 className="onboard-title mt16">{time?.nome ? `Olá, ${time.nome}!` : 'Entrar'}</h1>
-        <p className="text2 small mt8">Use o usuário e a senha que você recebeu junto com o link.</p>
+        <p className="text2 small mt8">{instalado() && ios() ? 'O aplicativo está instalado. Entre com o mesmo usuário e senha, só desta vez.' : 'Use o usuário e a senha que você recebeu junto com o link.'}</p>
         <label className="col mt16" style={{ gap: 6 }}><span className="small bold">Usuário</span>
           <input className="input" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="ex.: pizzariadoze" /></label>
         <label className="col mt12" style={{ gap: 6 }}><span className="small bold">Senha</span>
