@@ -1449,3 +1449,7 @@ button.chip::before,.chip-btn::before{content:'';position:absolute;inset:-5px 0}
   .cq-seg button{font-size:13px;padding-inline:4px}.cq-total>div:not(:last-child) b{font-size:19px}
   .composer{flex-wrap:wrap}.composer>.textarea,.composer>.input{order:-1;flex:1 1 100%}
 }
+/* o celular no modo escuro não pode inverter as cores (logo, fotos e avisos foram feitos para fundo claro) */
+:root{color-scheme:only light}
+/* celular deitado: botão fixo cobriria a tela quase toda */
+@media (max-height:460px){.pr-pe.fixo{position:static;background:none}}
