@@ -1,3 +1,4 @@
+import { erroClaro } from '../lib/erroClaro.ts';
 import { copiarTexto } from '../lib/copiar';
 import { Espera } from '../components/Espera';
 import { n as nm } from '../lib/nomes';
@@ -207,7 +208,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
       setResult({ ok: true, message: nm('Avisos ligados: quando alguém mandar Direct ou comentar, o Joe responde sozinho.') });
       await refreshConnector().catch(() => undefined);
     } catch (e) {
-      setResult({ ok: false, message: e instanceof Error ? e.message : String(e) });
+      setResult({ ok: false, message: erroClaro(e) });
     } finally { setBusy(false); }
   };
 
@@ -264,7 +265,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
         if (r.ok) { log('system', `${def.name} ativado.`); toast.ok(r.message); }
       }
     } catch (e) {
-      setResult({ ok: false, message: e instanceof Error ? e.message : String(e) });
+      setResult({ ok: false, message: erroClaro(e) });
     }
     setBusy(false);
   };
@@ -291,7 +292,7 @@ function ConexaoForm({ def, s, cred, recarregar, abrir }: { def: IntegrationDef;
       setResult(null);
       toast.ok('Pronto, apagado.');
     } catch (e) {
-      toast.err(e instanceof Error ? e.message : String(e));
+      toast.err(erroClaro(e));
     }
   };
 

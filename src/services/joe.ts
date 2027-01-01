@@ -1,5 +1,6 @@
 // Joe (WhatsApp) → Lex (agenda). Toda reunião fechada pelo Joe passa pela Lex, que confere
 // disponibilidade e conflitos antes de gravar na agenda.
+import { erroClaro } from '../lib/erroClaro.ts';
 import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { getApp, useApp } from '../store/store';
 import type { ChatMessage, Conversation, LeadStage } from '../store/types';
@@ -244,7 +245,7 @@ export async function deliver(conv: Conversation, m: ChatMessage) {
   if (m.imagem && fresh.channel !== 'simulacao') {
     // foto em conversa real: o servidor sobe e envia (WhatsApp por upload; Direct por link)
     try { await cApi('/api/joe/enviar-foto', { method: 'POST', body: JSON.stringify({ convId: fresh.id, key: m.imagem, legenda: m.text, produtoId: m.produtoId ?? '' }) }); }
-    catch (e) { falha(`Foto não enviada: ${e instanceof Error ? e.message : String(e)}`); }
+    catch (e) { falha(`Foto não enviada: ${erroClaro(e)}`); }
     return;
   }
   if (fresh.channel === 'whatsapp' && (fresh.phone || fresh.waUser)) {
@@ -252,7 +253,7 @@ export async function deliver(conv: Conversation, m: ChatMessage) {
     if (!r.ok) falha(`Não enviado pelo WhatsApp: ${r.message}`);
   } else if (fresh.channel === 'instagram' && fresh.igsid) {
     try { await cApi('/api/instagram/dm/send', { method: 'POST', body: JSON.stringify({ igsid: fresh.igsid, text: m.text }) }); }
-    catch (e) { falha(`Não enviado pelo Instagram: ${e instanceof Error ? e.message : String(e)}`); }
+    catch (e) { falha(`Não enviado pelo Instagram: ${erroClaro(e)}`); }
   }
 }
 

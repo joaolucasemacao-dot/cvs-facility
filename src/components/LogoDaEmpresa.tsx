@@ -1,4 +1,5 @@
 // Colocar a logo, ou criar uma simples quando a pessoa ainda não tem. Usada no site, nos ajustes e no começo do aplicativo.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, PencilRuler } from 'lucide-react';
 import { useBlobUrl } from './useBlobUrl';
@@ -11,12 +12,12 @@ import { Modal, toast } from './ui';
 
 export function LogoDaEmpresa({ nome, ramo, nota }: { nome: string; ramo: string; nota?: string }) {
   const k = useApp((s) => s.brand.logoKey), url = useBlobUrl(k), arq = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [cria, setCria] = useState(false);
-  const por = async (f?: File) => { if (!f) return; setBusy(true); try { await guardarLogo(f); toast.ok('Logo guardada.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
+  const por = async (f?: File) => { if (!f) return; setBusy(true); try { await guardarLogo(f); toast.ok('Logo guardada.'); } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(false); } };
   return (
     <div className="logo-cx">
       <button type="button" className={cls('lg-vaga', k && 'cheia')} disabled={busy} onClick={() => arq.current?.click()} aria-label={k ? 'Trocar a logo' : 'Colocar a logo'}>{url ? <img src={url} alt="Logo da empresa" /> : <ImagePlus size={34} />}</button>
       <input ref={arq} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void por(f); }} />
-      {busy ? <Espera id="logo" segundos={2} texto="Ajustando a logo" curto /> : <button type="button" className="btn soft grande" onClick={() => arq.current?.click()}><ImagePlus size={19} /> {k ? 'Trocar a logo' : 'Colocar a minha logo'}</button>}
+      {busy ? <Espera id="logo" segundos={2} texto="Ajustando a logo" curto /> : <button type="button" className={k ? 'btn soft grande' : 'btn primary grande'} onClick={() => arq.current?.click()}><ImagePlus size={19} /> {k ? 'Trocar a logo' : 'Colocar a minha logo'}</button>}
       {!busy && <button type="button" className="pr-link centro" onClick={() => setCria(true)}><PencilRuler size={17} /> {k ? 'Criar outra com o nome' : 'Ainda não tenho logo'}</button>}
       {nota && <small className="fe-nota">{nota}</small>}
       {cria && <CriarLogo nome={nome} ramo={ramo} onClose={() => setCria(false)} />}
@@ -34,7 +35,7 @@ function CriarLogo({ nome, ramo, onClose }: { nome: string; ramo: string; onClos
   const letras = [...new Set([...ts.map((t) => t.letra ?? 'limpa'), 'limpa', 'romana', 'galeria'] as const)].slice(0, 3);
   const [l, setL] = useState<Rascunho[]>([]);
   useEffect(() => setL(letras.flatMap((letra, i) => [{ letra, cor, forma: 'nome' as const }, { letra, cor, forma: i % 2 ? 'inicial' as const : 'selo' as const }])), [cor]); // eslint-disable-line react-hooks/exhaustive-deps
-  const usar = async () => { setBusy(true); try { await usarLogoDesenhada(nome, l[sim]); toast.ok('Logo guardada.'); onClose(); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); setBusy(false); } };
+  const usar = async () => { setBusy(true); try { await usarLogoDesenhada(nome, l[sim]); toast.ok('Logo guardada.'); onClose(); } catch (e) { toast.err(erroClaro(e)); setBusy(false); } };
   return (
     <Modal open onClose={onClose} title="Uma logo com o nome" footer={<button className="btn primary verde grande" disabled={busy || !nome.trim() || !l.length} onClick={() => void usar()}>Usar esta</button>}>
       <div className="col" style={{ gap: 16 }}>

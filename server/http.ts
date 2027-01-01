@@ -1,7 +1,8 @@
 // HTTP mínimo e sem dependências: rotas, corpo, autenticação, CORS e arquivos do app.
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { brotliCompress, constants, gunzipSync, gzip, gzipSync } from 'node:zlib';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { cabecalhosDoApp, contador, ipDe, porSegredo } from './protecao.ts';
@@ -130,6 +131,19 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
 };
 
+// cada arquivo do app é comprimido uma vez só e fica pronto na memória (o pacote principal cai de 1 MB para perto de 300 mil letras)
+const prontos = new Map<string, Promise<Buffer>>();
+const APERTA = new Set(['.js', '.css', '.html', '.json', '.svg', '.webmanifest', '.txt']);
+function comprimido(file: string, jeito: 'br' | 'gzip', marca: string): Promise<Buffer> {
+  const k = `${jeito}|${file}|${marca}`; let p = prontos.get(k);
+  if (!p) {
+    if (prontos.size > 400) prontos.clear();
+    p = readFile(file).then((b) => new Promise<Buffer>((ok, no) => { const f = (e: Error | null, r: Buffer) => (e ? no(e) : ok(r)); if (jeito === 'br') brotliCompress(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }, f); else gzip(b, { level: 7 }, f); }));
+    p.catch(() => prontos.delete(k)); prontos.set(k, p);
+  }
+  return p;
+}
+
 /** Serve o app (pasta dist). Tudo que não é arquivo cai no index.html (o app usa rotas com #). */
 export function serveStatic(root: string, pathname: string, res: ServerResponse, req?: IncomingMessage): boolean {
   const base = resolve(root);
@@ -148,12 +162,16 @@ export function serveStatic(root: string, pathname: string, res: ServerResponse,
   }
   const ext = extname(file);
   const immutable = file.includes(`${join(base, 'assets')}`) || file.includes(join(base, 'fontes'));
-  res.writeHead(200, {
+  const info = statSync(file), aceita = String(req?.headers['accept-encoding'] ?? ''), jeito = !APERTA.has(ext) || info.size < 1000 ? null : /\bbr\b/.test(aceita) ? 'br' as const : /\bgzip\b/.test(aceita) ? 'gzip' as const : null;
+  const cab = {
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
+    ...(APERTA.has(ext) ? { Vary: 'Accept-Encoding' } : {}),
     'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
     'X-Content-Type-Options': 'nosniff',
     ...(ext === '.html' && req ? cabecalhosDoApp(req) : {}),
-  });
-  const s = createReadStream(file); s.on('error', () => res.destroy()); res.on('close', () => s.destroy()); s.pipe(res);
+  };
+  const cru = () => { if (res.destroyed) return; res.writeHead(200, { ...cab, 'Content-Length': info.size }); if (req?.method === 'HEAD') return void res.end(); const s = createReadStream(file); s.on('error', () => res.destroy()); res.on('close', () => s.destroy()); s.pipe(res); };
+  if (!jeito) { cru(); return true; }
+  void comprimido(file, jeito, `${info.size}-${info.mtimeMs}`).then((b) => { if (res.destroyed) return; res.writeHead(200, { ...cab, 'Content-Encoding': jeito, 'Content-Length': b.length }); res.end(req?.method === 'HEAD' ? undefined : b); }, cru);
   return true;
 }

@@ -1,5 +1,5 @@
 import { Espera } from './components/Espera';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Seguro, SemInternet, tela } from './components/Rede';
 import { useApp } from './store/store';
 import { planoCliente, temFerramenta, temNoPlano, type AgentId } from './agents/registry';
@@ -10,18 +10,19 @@ import { PintarApp } from './components/CoresDoApp';
 import { ConfirmHost, Toasts } from './components/ui';
 import { JanelaOuvido } from './components/JanelaOuvido';
 import { VoicePlayer } from './components/VoicePlayer';
-import { VoiceCenter } from './pages/VoiceCenter';
 import { Home as InicioDoApp, HomeRevenda } from './pages/Home';
 import { ehRevenda } from './services/connector';
 import { Team } from './pages/Team';
-import { Approvals } from './pages/Approvals';
-import { Onboarding } from './pages/Onboarding';
 import { EntrarPainel } from './pages/EntrarPainel';
 import { EntrarCliente } from './pages/EntrarCliente';
 import { Preparando } from './pages/Preparando';
 import { Suspenso } from './pages/Suspenso';
 import { ESPACO } from './lib/espaco';
 import { CreditosPage } from './pages/Creditos';
+const pegarVoz = () => import('./pages/VoiceCenter');
+const VoiceCenter = tela(pegarVoz, 'VoiceCenter');
+const Approvals = tela(() => import('./pages/Approvals'), 'Approvals');
+const Onboarding = tela(() => import('./pages/Onboarding'), 'Onboarding');
 const Integrations = tela(() => import('./pages/Integrations'), 'Integrations');
 const Ensinar = tela(() => import('./pages/Ensinar'), 'Ensinar');
 const ProspeccaoPage = tela(() => import('./pages/Prospeccao'), 'ProspeccaoPage');
@@ -110,7 +111,9 @@ function Page({ route }: { route: string }) {
 export default function App() {
   const route = useHashRoute();
   const onboarded = useApp((s) => s.settings.onboarded);
-  const [voice, setVoice] = useState(false);
+  const [voice, setVoice] = useState(false), [abriuVoz, setAbriuVoz] = useState(false);
+  // o microfone é baixado logo depois de o app abrir: quando a pessoa tocar, já está pronto
+  useEffect(() => { const t = setTimeout(() => { void pegarVoz().catch(() => undefined); }, 2500); return () => clearTimeout(t); }, []);
   useApp((s) => s.integrations.connector?.info?.plano); // redesenha quando o plano chega
   const conectado = useApp((s) => s.integrations.connector?.status === 'conectado');
   const suspenso = useApp((s) => s.integrations.connector?.lastError === 'suspenso');
@@ -122,17 +125,17 @@ export default function App() {
   // painel da revenda aberto no endereço do próprio servidor: #/painel (pede a senha) ou #/painel/<chave> (entra direto)
   const painel = route.match(/^\/painel(?:\/([\w-]{24,128}))?$/);
   if (!ESPACO && painel && (!conectado || painel[1])) return (<><EntrarPainel key={painel[1] ?? 'senha'} chave={painel[1]} /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
-  if (!onboarded && !ehRevenda()) return (<><PintarApp /><Onboarding /><Toasts /><ConfirmHost /><JanelaOuvido /></>);
+  if (!onboarded && !ehRevenda()) return (<><PintarApp /><Seguro onde="inicio"><Suspense fallback={<div className="page"><Espera id="abrir-tela" segundos={2} texto="Abrindo" /></div>}><Onboarding /></Suspense></Seguro><Toasts /><ConfirmHost /><JanelaOuvido /></>);
   return (
     <>
       <PintarApp />
-      <Shell route={route} onVoice={() => setVoice(true)}>
+      <Shell route={route} onVoice={() => { setAbriuVoz(true); setVoice(true); }}>
         <SemInternet />
         <Seguro onde={route}><Suspense fallback={<div className="page"><Espera id="abrir-tela" segundos={2} texto="Abrindo" /></div>}>
           <Page route={route} />
         </Suspense></Seguro>
       </Shell>
-      <VoiceCenter open={voice} onClose={() => setVoice(false)} />
+      {abriuVoz && <Seguro onde={voice ? 'voz' : 'sem-voz'}><Suspense fallback={null}><VoiceCenter open={voice} onClose={() => setVoice(false)} /></Suspense></Seguro>}
       <VoicePlayer />
       <Toasts /><ConfirmHost /><JanelaOuvido />
     </>

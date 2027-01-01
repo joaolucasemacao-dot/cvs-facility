@@ -5,19 +5,14 @@ import { X } from 'lucide-react';
 import { HeroiFerramenta } from '../../components/Ferramentas';
 import { confirmDialog } from '../../components/ui';
 import { AGENTS, temFerramenta, temNoPlano } from '../../agents/registry';
-import { comparar, doMes, economizado, falaTempo, mesAnterior, MINUTOS, tempoPoupado } from '../../lib/resultado';
-import { MONTHS, toYMD } from '../../lib/dates';
+import { comparar, falaTempo, mesAnterior, MINUTOS } from '../../lib/resultado';
+import { useResultado } from '../../components/useResultado';
+import { MONTHS } from '../../lib/dates';
 import { money } from '../../lib/util';
 import { connectorConf } from '../../services/connector';
 import { verProspeccao } from '../../services/prospeccao';
 import { site, type SituacaoSite } from '../../services/site';
 import { useApp } from '../../store/store';
-
-export function useResultado() {
-  const conversations = useApp((s) => s.conversations), posts = useApp((s) => s.posts), invoices = useApp((s) => s.invoices), economias = useApp((s) => s.economias), guardado = useApp((s) => s.joeGuardado);
-  const mes = toYMD(new Date()).slice(0, 7);
-  return { mes, economias, agora: doMes({ conversations, guardado }, mes), antes: doMes({ conversations, guardado }, mesAnterior(mes)), ...economizado(economias), calc: (emails = 0) => tempoPoupado({ conversations, posts, invoices, emails, guardado }, mes) };
-}
 
 export function ResultadoPage() {
   const { economias, porMes, total, calc, mes, agora, antes } = useResultado();

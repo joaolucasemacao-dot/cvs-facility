@@ -1,4 +1,5 @@
 // O que as empresas mandaram: o vídeo, o assunto e como é o trabalho da pessoa. A revenda vê tudo em uma folha e decide.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleCheck, Download, Film, Megaphone, MessageCircle, RotateCcw, Upload } from 'lucide-react';
 import { Espera } from '../../components/Espera';
@@ -15,7 +16,7 @@ import { AnunciarVideo } from './AnunciarVideo';
 
 export interface Pedido extends VideoCliente { cliente: string; nome: string; telefone: string; premio: number; trabalho: { empresa: string; ramo: string; sobre: string; cidade: string; instagram: string; vende: string[]; estilo: string } }
 interface R { lista: Pedido[]; premio: number; ganhou?: number }
-const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const msg = (e: unknown) => erroClaro(e);
 export const verPedidos = () => cApi<R>('/api/clientes/solicitacoes');
 
 export function PedidosPage() {

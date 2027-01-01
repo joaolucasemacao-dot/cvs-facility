@@ -1,4 +1,5 @@
 // Endereços de site pedidos pelos clientes: conferir o dinheiro, comprar, ligar e conferir se abriu. E o preço e o Pix da revenda.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { Ic } from '../../components/Ic';
 import { useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
@@ -24,7 +25,7 @@ export function Andamento({ c, onde, host, copiar, onMudou, onClose }: { c: ComS
       setRecado(r.recado); if (acao === 'conferir' && r.site?.dominio?.estado !== 'noar') toast.info(r.recado); await onMudou();
       if (r.site?.dominio?.estado === 'noar') { toast.ok(`${d.nome} está no ar! O cliente já foi avisado.`); }
       if (acao === 'recusar') onClose();
-    } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(''); }
+    } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(''); }
   };
   const Dado = ({ n, v }: { n: string; v: string }) => <button type="button" className="st-dado" onClick={() => copiar(v, 'Copiado.')}><span><small>{n}</small><b>{v}</b></span><Copy size={16} aria-label="Copiar" /></button>;
   if (d.estado === 'pedido' || d.estado === 'avisou') return (
@@ -60,7 +61,7 @@ export function VenderEndereco({ venda, demo, onMudou }: { venda: VendaSite; dem
       const r = await cApi<VendaSite>('/api/clientes/venda-dominio', { method: 'PUT', body: JSON.stringify({ ...v, preco: parseMoneyInput(v.preco) }) });
       if (demo) { try { localStorage.setItem(VENDA, JSON.stringify(r)); } catch { /* sem espaço */ } }
       toast.ok('Guardado. Os clientes já veem este preço.'); await onMudou();
-    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); }
   };
   return (
     <details className={cls('cerebro muse', venda.pix && 'ligado')} open={!!msg || undefined}><summary><span aria-hidden><Ic e="🌐" /></span><span className="grow"><b>Endereço de site (.com.br)</b><small>{venda.pix ? `${money(venda.preco)} por ano, direto no seu Pix` : 'Coloque o seu Pix para receber'}</small></span></summary>

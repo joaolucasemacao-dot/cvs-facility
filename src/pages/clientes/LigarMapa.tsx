@@ -1,4 +1,5 @@
 // Ligações da revenda: a chave do Google Maps, uma só para todos os clientes.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { useEffect, useState } from 'react';
 import { Espera } from '../../components/Espera';
 import { Ic } from '../../components/Ic';
@@ -16,13 +17,13 @@ export function LigarMapa({ demo, ondeChave, copiar }: { demo: boolean; ondeChav
     if (!x.ligado && g) try { x = await mandar(g); } catch { localStorage.removeItem(GUARDA); } // o servidor grátis esquece quando dorme
     setS(x);
   })().catch(() => undefined); }, []);
-  const ligar = async () => { setBusy(true); setMsg(''); try { const r = await mandar(k.trim()); if (r.guardar) try { localStorage.setItem(GUARDA, r.guardar); } catch { /* sem espaço */ } setS(r); setK(''); toast.ok('Google Maps ligado para todos os clientes!'); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
+  const ligar = async () => { setBusy(true); setMsg(''); try { const r = await mandar(k.trim()); if (r.guardar) try { localStorage.setItem(GUARDA, r.guardar); } catch { /* sem espaço */ } setS(r); setK(''); toast.ok('Google Maps ligado para todos os clientes!'); } catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); } };
   if (!s) return null;
   const abrir = (href: string, t: string) => <a href={href} target="_blank" rel="noreferrer">{t}</a>;
   return (
     <details className={cls('cerebro muse', s.ligado && 'ligado')} open={!!msg || undefined}><summary><span aria-hidden><Ic e="📍" /></span><span className="grow"><b>Google Maps do Joe</b><small>{s.ligado ? 'Ligado para todos os clientes' : 'Falta a chave. Sem ela, usa um mapa com menos empresas'}</small></span></summary>
       <div className="col" style={{ gap: 12 }}>
-        {s.ligado ? <button type="button" className="btn soft grande" onClick={async () => { if (!(await confirmDialog('Desligar o Google Maps de todos os clientes?', { okLabel: 'Desligar' }))) return; localStorage.removeItem(GUARDA); try { setS(await mandar('')); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } }}>Trocar ou desligar</button> : <>
+        {s.ligado ? <button type="button" className="btn soft grande" onClick={async () => { if (!(await confirmDialog('Desligar o Google Maps de todos os clientes?', { okLabel: 'Desligar' }))) return; localStorage.removeItem(GUARDA); try { setS(await mandar('')); } catch (e) { toast.err(erroClaro(e)); } }}>Trocar ou desligar</button> : <>
           <ol>
             <li>{abrir('https://console.cloud.google.com/projectcreate', 'Crie um projeto no Google Cloud')} e {abrir('https://console.cloud.google.com/billing', 'ative o faturamento')} com um cartão.</li>
             <li>{abrir('https://console.cloud.google.com/apis/library/places.googleapis.com', 'Abra a Places API (New)')} e toque em <b>Ativar</b>.</li>

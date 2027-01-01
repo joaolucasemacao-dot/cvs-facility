@@ -1,4 +1,5 @@
 // Catálogo das conexões: o que cada uma precisa, onde colar a chave e o manual "como conseguir".
+import { erroClaro } from '../lib/erroClaro.ts';
 import { n } from '../lib/nomes';
 import type { AgentId } from '../agents/registry';
 import type { IntegrationId } from '../store/types';
@@ -74,7 +75,7 @@ async function serverTest(path: string, ok: (d: Record<string, unknown>) => stri
     const d = await cApi<Record<string, unknown>>(path);
     return { ok: true, message: ok(d) };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    return { ok: false, message: erroClaro(e) };
   }
 }
 
@@ -289,7 +290,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
         if (d.ok) getApp().setHamilton({ provider: 'focusnfe', ...(d.ambiente ? { environment: d.ambiente } : {}) }); // um lugar só decide: teste ou de verdade
         return { ok: d.ok, message: d.mensagem };
       } catch (e) {
-        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+        return { ok: false, message: erroClaro(e) };
       }
     },
   },

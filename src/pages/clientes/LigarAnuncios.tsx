@@ -1,4 +1,5 @@
 // Ligações da revenda: a busca de anúncios do Brasil, que faz o Espião trabalhar sozinho em todos os clientes. Também a lista do que falta ligar.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { useEffect, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { Espera } from '../../components/Espera';
@@ -21,9 +22,9 @@ export function LigarAnuncios({ demo, ondeChave, copiar, onMudou }: { demo: bool
   const ligar = async () => {
     setBusy(true); setMsg('');
     try { const r = await mandar(k.trim()); if (r.guardar) try { localStorage.setItem(GUARDA, r.guardar); } catch { /* sem espaço */ } setS(r); setK(''); toast.ok(`Ligado! O teste achou ${r.achou ?? 0} anúncios no ar.`); onMudou(); }
-    catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); }
   };
-  const desligar = async () => { if (!(await confirmDialog('Desligar a busca de anúncios de todos os clientes?', { okLabel: 'Desligar' }))) return; localStorage.removeItem(GUARDA); try { setS(await mandar('')); onMudou(); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } };
+  const desligar = async () => { if (!(await confirmDialog('Desligar a busca de anúncios de todos os clientes?', { okLabel: 'Desligar' }))) return; localStorage.removeItem(GUARDA); try { setS(await mandar('')); onMudou(); } catch (e) { toast.err(erroClaro(e)); } };
   if (!s) return null;
   const b = s.brasil, semCredito = b?.problema === 'credito', abrir = (href: string, t: string) => <a href={href} target="_blank" rel="noreferrer">{t}</a>;
   return (

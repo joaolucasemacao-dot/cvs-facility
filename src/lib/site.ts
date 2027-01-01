@@ -3,6 +3,7 @@
 import { CSS_BASE, CSS_FICHAS, VISUAIS, visualDe, type Cores, type VisualId } from './siteVisuais.ts';
 import { acharTema, ENFEITES, faixaDe, letraDe, temasPara, type Tema } from './siteTemas.ts';
 import { fichaDe } from './siteFichas.ts';
+import { contraste, lum, rgb } from './contraste.ts';
 
 /** um site precisa de foto: sem isto ele não é criado nem vai ao ar */
 export const MIN_FOTOS = 3;
@@ -30,9 +31,7 @@ const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ---------- cores ----------
 export const HEX = /^#[0-9a-f]{6}$/i;
-const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-const lum = (h: string) => { const [r, g, b] = rgb(h).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-export const contraste = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+export { contraste };
 /** a cor de letra que dá para ler em cima desse fundo */
 const sobre = (fundo: string, c: Cores) => [c.papel, c.tinta, '#ffffff', '#111111'].find((x) => contraste(fundo, x) >= 4.6) ?? (contraste(fundo, '#ffffff') > contraste(fundo, '#111111') ? '#ffffff' : '#111111');
 const mistura = (a: string, b: string, q: number) => { const x = rgb(a), y = rgb(b); return `#${x.map((v, i) => Math.round((v * (1 - q) + y[i] * q) * 255).toString(16).padStart(2, '0')).join('')}`; };

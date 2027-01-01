@@ -1,4 +1,5 @@
 // Banner da empresa nos e-mails da Prospecção: manda uma imagem pronta ou o app monta um na hora, com as cores e a foto da empresa.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Sparkles } from 'lucide-react';
 import { blobUrl } from '../lib/blobs';
@@ -39,11 +40,11 @@ export function BannerEmail({ open, onClose, banner, oferta, onBanner }: { open:
       const t = temaDaEmpresa(), site = useApp.getState().ferramentas.vitrine?.site, logo = marca.logoKey ? await blobUrl(marca.logoKey).catch(() => undefined) : undefined;
       const d = await montarBanner({ nome: nome.trim() || 'Sua empresa', frase: frase.trim(), contato: [co.city, co.phone ? formatPhoneBR(co.phone) : ''].filter(Boolean).join(' · '), cores: op[cor] ?? op[0], letra: site?.letra ?? t.letra, enfeite: site?.enfeite ?? t.enfeite, modelo, foto: muse || await fotoDoBanner(), logo });
       if (vivo) setImg(d);
-    })().catch((e) => toast.err(e instanceof Error ? e.message : String(e))); }, 150);
+    })().catch((e) => toast.err(erroClaro(e))); }, 150);
     return () => { vivo = false; clearTimeout(i); };
   }, [open, criar, nome, frase, cor, modelo, muse, op, co.capa, co.city, co.phone, marca.logoKey]);
-  const daMuse = async () => { setFazendo(true); try { setMuse(await fotoDaMuse()); if (modelo === 'centro') setModelo('foto'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setFazendo(false); } };
-  const fazer = async (f: () => Promise<{ banner: Banner | null }>, ok: string) => { setBusy(true); try { onBanner((await f()).banner); toast.ok(ok); onClose(); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
+  const daMuse = async () => { setFazendo(true); try { setMuse(await fotoDaMuse()); if (modelo === 'centro') setModelo('foto'); } catch (e) { toast.err(erroClaro(e)); } finally { setFazendo(false); } };
+  const fazer = async (f: () => Promise<{ banner: Banner | null }>, ok: string) => { setBusy(true); try { onBanner((await f()).banner); toast.ok(ok); onClose(); } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(false); } };
   return (
     <Modal open={open} onClose={onClose} title="Banner da empresa" footer={img
       ? <>{banner && !criar && <button className="btn ghost" disabled={busy} onClick={() => void fazer(tirarBanner, 'Banner tirado.')}>Tirar</button>}<button className="btn primary verde grow" disabled={busy} onClick={() => void fazer(() => salvarBanner({ imagem: img, onde }), 'Banner guardado! Vai em todos os e-mails.')}>{busy ? <Spinner /> : 'Usar este banner'}</button></>

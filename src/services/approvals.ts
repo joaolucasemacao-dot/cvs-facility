@@ -62,12 +62,13 @@ export async function decide(a: Approval, approve: boolean): Promise<DecisionRes
       }
       app.updatePost(id, { status: 'aprovado' });
       app.log('mac', 'Post aprovado.');
-      return { message: 'Post aprovado. Publique com Compartilhar ou ligue o Instagram no servidor.' };
+      return { message: 'Post aprovado. Toque em Compartilhar para publicar, ou ligue o Instagram em Conectar.' };
     }
     case 'finn.charge': {
       const phone = String(a.payload.phone ?? '');
       const text = String(a.payload.text ?? '');
       return { message: 'Cobrança aprovada.', links: phone ? [{ label: 'Abrir WhatsApp', url: waLink(phone, text) }] : [] };
     }
+    default: return { message: approve ? 'Aprovado.' : 'Recusado.' }; // pedido de uma versão mais nova do app
   }
 }

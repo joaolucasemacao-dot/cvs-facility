@@ -1,4 +1,5 @@
 // Peças do tráfego pago do painel da revenda: uma linha por anúncio e a escolha de quanto gastar.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { toast } from './ui';
@@ -8,7 +9,7 @@ import { mudarAnuncio, type Anuncio } from '../services/anuncios';
 
 export const LinhaAnuncio = ({ a, onMudou }: { a: Anuncio; onMudou: () => void }) => {
   const [busy, setBusy] = useState(false);
-  const mudar = async () => { setBusy(true); try { await mudarAnuncio(a.id, a.estado === 'ativo' ? 'pausar' : 'ligar'); toast.ok(a.estado === 'ativo' ? 'Anúncio pausado. Não gasta mais.' : 'Anúncio de volta no ar.'); onMudou(); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
+  const mudar = async () => { setBusy(true); try { await mudarAnuncio(a.id, a.estado === 'ativo' ? 'pausar' : 'ligar'); toast.ok(a.estado === 'ativo' ? 'Anúncio pausado. Não gasta mais.' : 'Anúncio de volta no ar.'); onMudou(); } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(false); } };
   return <div className="fe-linha"><span className="grow"><b>{a.nome}</b><small><em className={a.estado === 'ativo' ? 'good' : a.estado === 'pausado' ? 'warn' : ''}>{a.estado === 'ativo' ? 'No ar' : a.estado === 'pausado' ? 'Pausado' : 'Acabou'}</em>{money(a.gasto)} de {money(a.total)}{a.conversas ? ` · ${a.conversas} ${a.conversas === 1 ? 'conversa' : 'conversas'}` : ''}</small></span>{a.estado !== 'acabou' && <button className="btn soft" disabled={busy} aria-label={a.estado === 'ativo' ? `Pausar ${a.nome}` : `Ligar ${a.nome}`} onClick={() => void mudar()}>{a.estado === 'ativo' ? <Pause size={18} /> : <Play size={18} />}</button>}</div>;
 };
 

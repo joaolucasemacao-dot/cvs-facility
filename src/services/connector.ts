@@ -1,3 +1,4 @@
+import { erroClaro } from '../lib/erroClaro.ts';
 import { ESPACO } from '../lib/espaco';
 import { definirPlano, planoCliente } from '../agents/registry';
 // Conversa do app com o CVS Connector (o servidor da empresa).
@@ -79,7 +80,7 @@ export async function checkConnector(url: string, token: string): Promise<{ ok: 
       info: { features: st.features, calendarUrl: st.calendarUrl, checkedAt: nowISO(), eu: st.eu ?? null, plano: st.plano ?? null },
     };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    return { ok: false, message: erroClaro(e) };
   }
 }
 

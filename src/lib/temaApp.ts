@@ -1,5 +1,5 @@
 // As cores do aplicativo de cada cliente: nascem do ramo da empresa, ou da logo dela. Só muda a cor; o desenho das telas é o mesmo.
-import { contraste } from './site.ts';
+import { contraste } from './contraste.ts';
 
 export interface TemaApp { id: string; nome: string; r: RegExp; /** botão e destaque */ cor: string; /** fundo da tela */ fundo: string }
 const sem = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

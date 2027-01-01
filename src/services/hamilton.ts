@@ -1,6 +1,7 @@
 // Motor fiscal do Hamilton: valida, prepara e transmite notas fiscais de serviço.
 // Regra de ouro: NENHUMA nota é transmitida com erro de validação. A IA só interpreta comandos;
 // cálculos, validações e transmissão são determinísticos e auditáveis (histórico em cada nota).
+import { erroClaro } from '../lib/erroClaro.ts';
 import { n as nm } from '../lib/nomes';
 import { getApp } from '../store/store';
 import type { FiscalCustomer, FiscalService, Invoice, PendingSale, ValidationIssue } from '../store/types';
@@ -243,8 +244,8 @@ async function transmitConnector(inv: Invoice): Promise<TransmitResult> {
   } catch (e) {
     const status = e instanceof ConnectorError ? e.status : 0;
     // sem resposta: pode ter saído ou não — conferimos pela referência antes de qualquer nova tentativa
-    if (status === 0 || status === 502 || status === 504) return { ok: false, pending: true, reason: e instanceof Error ? e.message : String(e) };
-    return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+    if (status === 0 || status === 502 || status === 504) return { ok: false, pending: true, reason: erroClaro(e) };
+    return { ok: false, reason: erroClaro(e) };
   }
 }
 
@@ -403,7 +404,7 @@ export async function cancelInvoice(id: string, reason: string): Promise<{ ok: b
       const r = await cApi<ServerNfse>('/api/nfse/cancelar', { method: 'POST', body: JSON.stringify({ ref: inv.ref, ambiente: inv.environment, justificativa: reason.trim() }) });
       if (r.status !== 'cancelada') return { ok: false, message: r.mensagem || 'O emissor recusou o cancelamento.' };
     } catch (e) {
-      return { ok: false, message: `${e instanceof Error ? e.message : String(e)} Nada foi cancelado.` };
+      return { ok: false, message: `${erroClaro(e)} Nada foi cancelado.` };
     }
   }
   upsertInvoice({ ...inv, status: 'cancelada', cancelReason: reason.trim(), history: [...inv.history, hist(`Cancelada: ${reason.trim()}`)] });
@@ -602,11 +603,12 @@ export function fiscalSummary() {
  * Se o app foi fechado no meio de uma transmissão, a nota ficaria presa em "processando".
  * Simulador: volta para rascunho. Emissor real: fica em processando e a conferência abaixo resolve pela referência.
  */
-export function recoverInterrupted() {
+/** `paradas`: as que já estavam no meio quando o app abriu (as de agora não podem ser mexidas) */
+export function recoverInterrupted(paradas?: Set<string>) {
   const { invoices, upsertInvoice, hamilton } = getApp();
   if (hamilton.provider !== 'simulador') return;
   for (const inv of invoices) {
-    if (inv.status !== 'processando') continue;
+    if (inv.status !== 'processando' || (paradas && !paradas.has(inv.id))) continue;
     upsertInvoice({ ...inv, status: 'rascunho', history: [...inv.history, hist('Transmissão interrompida (o app foi fechado). Pode emitir de novo com segurança.')] });
   }
 }
@@ -642,7 +644,7 @@ export async function reconcileProcessing() {
 export async function baixarXml(inv: Invoice): Promise<{ ok: boolean; message: string; blob?: Blob }> {
   const conf = connectorConf();
   if (inv.simulada) return { ok: false, message: 'Esta nota é uma simulação: não existe XML oficial.' };
-  if (!conf) return { ok: false, message: 'Conecte o servidor (CVS Connector) para baixar o XML.' };
+  if (!conf) return { ok: false, message: 'O XML fica guardado no servidor. Conecte este aparelho para baixar.' };
   try {
     const r = await fetch(`${conf.url}/api/nfse/${encodeURIComponent(inv.ref)}/xml`, { headers: { Authorization: `Bearer ${conf.token}` } });
     if (!r.ok) {
@@ -651,7 +653,7 @@ export async function baixarXml(inv: Invoice): Promise<{ ok: boolean; message: s
     }
     return { ok: true, message: 'XML baixado.', blob: await r.blob() };
   } catch (e) {
-    return { ok: false, message: `Sem conexão com o servidor (${e instanceof Error ? e.message : String(e)}).` };
+    return { ok: false, message: `Sem conexão com o servidor (${erroClaro(e)}).` };
   }
 }
 
@@ -687,7 +689,7 @@ export async function enviarPorEmail(inv: Invoice, emails: string[]): Promise<{ 
     getApp().upsertInvoice({ ...inv, history: [...inv.history, hist(`Enviada por e-mail para ${lista.join(', ')} (pelo emissor).`)] });
     return { ok: true, message: 'Pedido de envio aceito pelo emissor. O e-mail pode levar alguns minutos.' };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    return { ok: false, message: erroClaro(e) };
   }
 }
 

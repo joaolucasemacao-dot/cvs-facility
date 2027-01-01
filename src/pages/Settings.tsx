@@ -1,3 +1,4 @@
+import { erroClaro } from '../lib/erroClaro.ts';
 import { toYMD } from '../lib/dates';
 import { copiarTexto } from '../lib/copiar';
 import { Protecao } from '../components/Protecao';
@@ -189,7 +190,7 @@ function AcessosEquipe() {
   const [novoPapel, setNovoPapel] = useState<'fiscal' | 'equipe' | 'consulta'>('equipe');
   const [criado, setCriado] = useState<{ nome: string; token: string } | null>(null);
   const [erro, setErro] = useState('');
-  const carregar = async () => { try { setLista((await cApi<{ usuarios: typeof lista }>('/api/usuarios')).usuarios ?? []); setErro(''); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } };
+  const carregar = async () => { try { setLista((await cApi<{ usuarios: typeof lista }>('/api/usuarios')).usuarios ?? []); setErro(''); } catch (e) { setErro(erroClaro(e)); } };
   useEffect(() => { if (conectado && papel === 'dono') void carregar(); }, [conectado, papel]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!conectado) return null;
   if (papel !== 'dono') return <div className="card"><div className="card-title"><h3 className="row" style={{ gap: 8 }}><KeyRound size={18} /> Seu acesso</h3></div><p className="small text2">Você entrou como <b>{useApp.getState().integrations.connector.info?.eu?.nome}</b> ({papel}). Quem gerencia os acessos é o dono.</p></div>;
@@ -212,7 +213,7 @@ function AcessosEquipe() {
         </select>
         <button className="btn primary" disabled={nome.trim().length < 2} onClick={async () => {
           try { const r = await cApi<{ nome: string; token: string }>('/api/usuarios', { method: 'POST', body: JSON.stringify({ nome: nome.trim(), papel: novoPapel }) }); setCriado(r); setNome(''); void carregar(); }
-          catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+          catch (e) { toast.err(erroClaro(e)); }
         }}>Criar acesso</button>
       </div>
       {!!lista?.length && (
@@ -220,7 +221,7 @@ function AcessosEquipe() {
           {lista.map((u) => (
             <div key={u.id} className="list-item">
               <div className="grow"><b className="small">{u.nome}</b><div className="xsmall muted">{NOMES[u.papel] ?? u.papel} · desde {new Date(u.criado_em).toLocaleDateString('pt-BR')}</div></div>
-              <button className="btn ghost sm" onClick={async () => { if (!(await confirmDialog(`Remover o acesso de ${u.nome}? A senha dela para de funcionar na hora.`))) return; try { await cApi(`/api/usuarios/${u.id}`, { method: 'DELETE' }); void carregar(); toast.ok('Acesso removido.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } }}>Remover</button>
+              <button className="btn ghost sm" onClick={async () => { if (!(await confirmDialog(`Remover o acesso de ${u.nome}? A senha dela para de funcionar na hora.`))) return; try { await cApi(`/api/usuarios/${u.id}`, { method: 'DELETE' }); void carregar(); toast.ok('Acesso removido.'); } catch (e) { toast.err(erroClaro(e)); } }}>Remover</button>
             </div>
           ))}
         </div>

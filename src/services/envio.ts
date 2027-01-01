@@ -1,4 +1,5 @@
 // Mandar agora: o dono escolhe as pessoas e o Joe manda, uma por uma. Sem WhatsApp ligado, cada mensagem abre pronta com um toque.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { toYMD } from '../lib/dates';
 import { arr, aiReady, obj, str, structured } from '../lib/ai';
 import { nowISO } from '../lib/util';
@@ -19,7 +20,7 @@ export async function mandarUma(tipo: TipoEnvio, c: Carta, link = ''): Promise<S
   if (real()) try {
     const r = await cApi<{ estado: Saida['estado']; texto: string; motivo?: string; id: string }>('/api/joe/mandar', { method: 'POST', body: JSON.stringify({ tipo, nome: c.nome, phone: c.phone, convId: c.convId, ref: c.ref, texto: c.texto, assunto: c.assunto, valor: c.valor, vence: c.vence, link }) });
     return { ...base, texto: r.texto, estado: r.estado, motivo: r.motivo, aviso: r.id };
-  } catch (e) { return { ...base, estado: c.phone ? 'toque' : 'falhou', motivo: e instanceof Error ? e.message : String(e), aviso }; }
+  } catch (e) { return { ...base, estado: c.phone ? 'toque' : 'falhou', motivo: erroClaro(e), aviso }; }
   return { ...base, estado: c.phone ? 'toque' : 'falhou', motivo: 'O WhatsApp ainda não está conectado.', aviso };
 }
 /** a pessoa tocou e mandou pelo próprio WhatsApp: conta nos números */

@@ -1,4 +1,5 @@
 // Meu site: a Jesse cria um site de verdade, a pessoa pede mudanças falando, coloca no ar e, se quiser, compra o endereço próprio.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { AoVoltar } from '../../components/voltar';
 import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
@@ -52,7 +53,7 @@ export function VitrinePage() {
     setCriando(true); window.scrollTo(0, 0);
     const t0 = Date.now();
     try { const r = await criarSite(estilo); await new Promise((ok) => setTimeout(ok, Math.max(0, 2500 - (Date.now() - t0)))); guardarSite(r.site); if (r.aviso) toast.info(r.aviso); }
-    catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setCriando(false); }
+    catch (e) { toast.err(erroClaro(e)); } finally { setCriando(false); }
   };
   const noAr = async (on: boolean) => {
     if (on && !temZap) return toast.err('Escreva o seu WhatsApp com DDD primeiro.');
@@ -197,7 +198,7 @@ function Livre({ f, sim, on }: { f: FotoLivre; sim: boolean; on: () => void }) {
 /** banco de fotos livres: a Jesse procura pelo ramo, a pessoa só escolhe */
 function AcharFotos({ ramo, faltam, onClose, onPronto }: { ramo?: string; faltam: number; onClose: () => void; onPronto: (k: string[]) => void }) {
   const [l, setL] = useState<FotoLivre[] | null>(null), [sim, setSim] = useState<string[]>([]), [erro, setErro] = useState(''), [q, setQ] = useState(''), [traz, setTraz] = useState(-1), vez = useRef(0);
-  const ir = useCallback(async (busca: string) => { const eu = ++vez.current; setL(null); setErro(''); setSim([]); try { const r = await acharFotos(busca, ramo); if (eu === vez.current) { setL(r); setSim(busca ? [] : r.slice(0, Math.max(faltam, 4)).map((x) => x.id)); } } catch (e) { if (eu === vez.current) { setL([]); setErro(e instanceof Error ? e.message : String(e)); } } }, [faltam, ramo]);
+  const ir = useCallback(async (busca: string) => { const eu = ++vez.current; setL(null); setErro(''); setSim([]); try { const r = await acharFotos(busca, ramo); if (eu === vez.current) { setL(r); setSim(busca ? [] : r.slice(0, Math.max(faltam, 4)).map((x) => x.id)); } } catch (e) { if (eu === vez.current) { setL([]); setErro(erroClaro(e)); } } }, [faltam, ramo]);
   useEffect(() => { void ir(''); return () => { vez.current++; }; }, [ir]);
   const usar = async () => {
     const k: string[] = []; setTraz(0);
@@ -221,7 +222,7 @@ function Mudar({ onClose }: { onClose: () => void }) {
   const [t, setT] = useState(''), [busy, setBusy] = useState(false);
   const pedir = async () => {
     setBusy(true);
-    try { const r = await mudarSite(t.trim()); guardarSite(r.site); toast.ok(r.fiz); onClose(); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); setBusy(false); }
+    try { const r = await mudarSite(t.trim()); guardarSite(r.site); toast.ok(r.fiz); onClose(); } catch (e) { toast.err(erroClaro(e)); setBusy(false); }
   };
   return (
     <Modal open onClose={busy ? () => undefined : onClose} title="O que você quer mudar?" footer={busy ? <Espera id={aiReady() ? 'site-mudar' : 'site-mudar0'} segundos={aiReady() ? 25 : 1} texto="Mudando o site" /> : <button className="btn primary verde grande" disabled={t.trim().length < 4} onClick={() => void pedir()}>Mudar</button>}>
@@ -254,7 +255,7 @@ function Fotos({ spec, onClose }: { spec: SiteSpec; onClose: () => void }) {
   const todas = [...new Set([...fotosDisponiveis(dadosAgora(), s), ...s.fotos.chaves])];
   const entrou = (k: string[]) => { porFotos(k); setS((x) => ({ ...x, capa: x.capa ?? k[0], fotos: { ...x.fotos, chaves: [...x.fotos.chaves, ...k.filter((y) => x.capa || y !== k[0])].slice(0, 9) } })); }, f = useMandarFotos(entrou), n = new Set([s.capa, ...s.fotos.chaves].filter(Boolean)).size;
   const tocar = (k: string) => setS((x) => (x.capa === k ? { ...x, capa: undefined } : { ...x, capa: k, fotos: { ...x.fotos, chaves: [...(x.capa ? [x.capa] : []), ...x.fotos.chaves.filter((y) => y !== k)].slice(0, 9) } }));
-  const muse = async () => { setCria(true); try { const k = await criarCapa(); setS((x) => ({ ...x, capa: k, fotos: { ...x.fotos, chaves: x.capa ? [x.capa, ...x.fotos.chaves] : x.fotos.chaves } })); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setCria(false); } };
+  const muse = async () => { setCria(true); try { const k = await criarCapa(); setS((x) => ({ ...x, capa: k, fotos: { ...x.fotos, chaves: x.capa ? [x.capa, ...x.fotos.chaves] : x.fotos.chaves } })); } catch (e) { toast.err(erroClaro(e)); } finally { setCria(false); } };
   return (
     <Modal open onClose={cria ? () => undefined : onClose} title="Fotos do site" footer={cria ? <Espera id="capa-muse" segundos={30} texto="Criando a foto" /> : <button className="btn primary verde grande" onClick={() => { if (s !== spec) guardarSite(s); onClose(); }}>Pronto</button>}>
       <div className="col" style={{ gap: 14 }}>

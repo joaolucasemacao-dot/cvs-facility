@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
+    "@fontsource-variable/inter": "^6.0.3",
     "@fontsource/anton": "^5.3.1",
     "@fontsource/cormorant-garamond": "^5.3.1",
     "@fontsource/dm-serif-display": "^5.3.1",

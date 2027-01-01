@@ -1,4 +1,5 @@
 // Prospecção: o Sherlock acha clientes novos em poucos toques. Tudo já vem preenchido com o que a empresa contou no áudio do começo.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { AoVoltar } from '../components/voltar';
 import { Ic } from '../components/Ic';
 import { useCallback, useEffect, useState } from 'react';
@@ -19,7 +20,7 @@ import { salvarBanner, apagarBusca, caminhosDeEnvio, cidadesParecidas, conectarG
 import { useApp } from '../store/store';
 
 const CHANCE: Record<Chance, { nome: string }> = { boa: { nome: 'Boa chance' }, media: { nome: 'Pode funcionar' }, fora: { nome: 'Tirei da lista' } };
-const erroDe = (e: unknown) => toast.err(e instanceof Error ? e.message : String(e));
+const erroDe = (e: unknown) => toast.err(erroClaro(e));
 
 export function ProspeccaoPage() {
   const [sit, setSit] = useState<Situacao | null>(null);
@@ -29,7 +30,7 @@ export function ProspeccaoPage() {
     try {
       const s = await verProspeccao(); setSit(s); setErro('');
       if (abrir) { const viva = s.buscas.find((x) => !['feito', 'erro'].includes(x.etapa)); if (viva) setB(viva); }
-    } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setErro(erroClaro(e)); }
   }, []);
   useEffect(() => { void carregar(true); }, [carregar]);
   const id = b?.id, etapa = b?.etapa;
@@ -313,7 +314,7 @@ function Mensagens({ b, setB, sit, setSit, onNovo }: { b: Busca; setB: (b: Busca
 function LigarGmail({ open, enviar, atual, onClose, onSit, onLigado, onNaMao }: { open: boolean; enviar?: { id: string; n: number }; atual?: string; onClose: () => void; onSit: (s: Partial<Situacao>) => void; onLigado: () => void; onNaMao: () => void }) {
   const [email, setEmail] = useState(''), [senha, setSenha] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
   const [via, setVia] = useState<{ google: boolean; senha: boolean } | null>(null);
-  useEffect(() => { if (open) { setMsg(''); void caminhosDeEnvio().then(setVia).catch((e) => { setVia({ google: false, senha: false }); setMsg(e instanceof Error ? e.message : String(e)); }); } }, [open]);
+  useEffect(() => { if (open) { setMsg(''); void caminhosDeEnvio().then(setVia).catch((e) => { setVia({ google: false, senha: false }); setMsg(erroClaro(e)); }); } }, [open]);
   // no app instalado o Google abre por cima, em outra janela: fica olhando até a conta ligar
   const [espera, setEspera] = useState(false);
   useEffect(() => {
@@ -322,10 +323,10 @@ function LigarGmail({ open, enviar, atual, onClose, onSit, onLigado, onNaMao }: 
     return () => clearInterval(t);
   }, [open, espera]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = enviar?.n ?? 0, depois = !enviar ? '' : n === 1 ? ' A mensagem sai sozinha.' : ` As ${n} mensagens saem sozinhas.`;
-  const google = async () => { setBusy(true); setMsg(''); try { const { url } = await entrarComGoogle(enviar?.id); setEspera(true); location.href = url; setTimeout(() => setBusy(false), 4000); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); } };
+  const google = async () => { setBusy(true); setMsg(''); try { const { url } = await entrarComGoogle(enviar?.id); setEspera(true); location.href = url; setTimeout(() => setBusy(false), 4000); } catch (e) { setMsg(erroClaro(e)); setBusy(false); } };
   const ligar = async () => {
     setBusy(true); setMsg('');
-    try { const s = await conectarGmail(email, senha); onSit({ gmail: s.gmail }); setSenha(''); toast.ok('Gmail ligado!'); if (enviar) onLigado(); else onClose(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    try { const s = await conectarGmail(email, senha); onSit({ gmail: s.gmail }); setSenha(''); toast.ok('Gmail ligado!'); if (enviar) onLigado(); else onClose(); } catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); }
   };
   const comSenha = (<div className="col" style={{ gap: 14 }}>
     <p className="text2">O Google cria uma senha especial só para este app. A sua senha normal não serve e ninguém precisa dela.</p>

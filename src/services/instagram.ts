@@ -1,4 +1,5 @@
 // Instagram — o CVS Connector guarda a arte e publica sozinho no horário (feed ou story).
+import { erroClaro } from '../lib/erroClaro.ts';
 import { n } from '../lib/nomes';
 import type { Post } from '../store/types';
 import { getBlob } from '../lib/blobs';
@@ -10,7 +11,7 @@ export const instagramReady = () => !!connectorFeatures()?.instagram;
 
 /** Envia a arte e a legenda para o servidor publicar no horário marcado (sem horário: publica já). */
 export async function scheduleOnInstagram(p: Post): Promise<{ ok: boolean; message: string }> {
-  if (!instagramReady()) return { ok: false, message: 'Instagram não está ligado no servidor.' };
+  if (!instagramReady()) return { ok: false, message: 'O Instagram ainda não está ligado. Abra Conectar › Instagram.' };
   const blob = p.renderKey ? await getBlob(p.renderKey) : undefined;
   if (!blob) return { ok: false, message: 'A arte deste post não está neste aparelho. Gere de novo em Refazer arte.' };
   try {
@@ -20,7 +21,7 @@ export async function scheduleOnInstagram(p: Post): Promise<{ ok: boolean; messa
     });
     return { ok: true, message: p.scheduledFor ? n('Agendado no Instagram: a Jesse publica sozinha no horário.') : n('Enviado: a Jesse publica em instantes.') };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    return { ok: false, message: erroClaro(e) };
   }
 }
 

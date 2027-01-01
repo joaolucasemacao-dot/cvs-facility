@@ -203,7 +203,7 @@ export function OpPage() {
                           {t.owner && <span className="chip">{t.owner}</span>}
                         </div>
                         <div className="row mt8" style={{ gap: 4 }}>
-                          {COLS.filter((x) => x.id !== t.status).map((x) => <button key={x.id} className="btn ghost sm" style={{ height: 28, padding: '0 10px', fontSize: 12 }} onClick={() => updateTask(t.id, { status: x.id })}>{x.label}</button>)}
+                          {COLS.filter((x) => x.id !== t.status).map((x) => <button key={x.id} className="btn ghost sm" style={{ height: 36, padding: '0 12px', fontSize: 13 }} onClick={() => updateTask(t.id, { status: x.id })}>{x.label}</button>)}
                           <button className="icon-btn sm plain" style={{ marginLeft: 'auto' }} onClick={() => removeTask(t.id)} aria-label="Excluir"><Trash2 size={13} /></button>
                         </div>
                       </div>

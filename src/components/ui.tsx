@@ -1,3 +1,4 @@
+import { erroClaro } from '../lib/erroClaro';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -37,9 +38,9 @@ const useToasts = create<{ items: ToastItem[]; push: (t: string, k: ToastKind) =
   drop: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
 }));
 
-export const toast = {
+export const toast = { // o vermelho passa pelo erroClaro: nada técnico na tela
   ok: (t: string) => useToasts.getState().push(t, 'good'),
-  err: (t: string) => useToasts.getState().push(t, 'bad'),
+  err: (t: string) => useToasts.getState().push(erroClaro(t), 'bad'),
   info: (t: string) => useToasts.getState().push(t, 'info'),
 };
 

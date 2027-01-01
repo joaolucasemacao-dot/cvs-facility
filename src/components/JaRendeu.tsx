@@ -1,7 +1,7 @@
 import { temFerramenta } from '../agents/registry';
 import { falaTempo } from '../lib/resultado';
 import { money } from '../lib/util';
-import { useResultado } from '../pages/ferramentas/Resultado';
+import { useResultado } from './useResultado';
 import { CartaoResultado } from './Ferramentas';
 
 /** aparece no início só quando já existe algo de verdade para mostrar */

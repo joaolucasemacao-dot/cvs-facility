@@ -1,4 +1,5 @@
 // Ativa os avisos do Joe neste aparelho (reunião marcada, pedido de ajuda, resumo do dia às 19h).
+import { erroClaro } from '../lib/erroClaro.ts';
 import { n, gen } from '../lib/nomes';
 import { temNoPlano } from '../agents/registry';
 import { useState } from 'react';
@@ -33,7 +34,7 @@ export function AtivarNotificacoes() {
       {on ? <BellRing size={22} /> : <Bell size={22} />}
       <div className="grow"><b className="small">{temNoPlano('joe') ? (on ? n('Avisos do Joe ligados') : n('Receba avisos do Joe no celular')) : on ? 'Avisos ligados' : 'Receba avisos no celular'}</b>
         <div className="xsmall muted">{temNoPlano("joe") ? `Quando ${gen('joe', 'ele', 'ela')} marcar uma reunião, precisar de você, e um resumo do dia às 19h.` : "Quando algo precisar de você."}{ios() && !instalado() ? ' No iPhone, funciona com o app instalado na Tela de Início.' : ''}</div></div>
-      <button className="btn soft sm" disabled={busy} onClick={async () => { setBusy(true); try { const r = await ativarNotificacoes(); if (r.ok) { setOn(true); toast.ok(r.message); } else toast.err(r.message); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } }}>{on ? 'Testar' : 'Ativar'}</button>
+      <button className="btn soft sm" disabled={busy} onClick={async () => { setBusy(true); try { const r = await ativarNotificacoes(); if (r.ok) { setOn(true); toast.ok(r.message); } else toast.err(r.message); } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(false); } }}>{on ? 'Testar' : 'Ativar'}</button>
     </div>
   );
 }

@@ -5,9 +5,12 @@ import { useApp } from '../store/store';
 import { AGENTS } from '../agents/registry';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { Empty, Modal, Tabs, toast, agentVars } from '../components/ui';
-import { decide, type DecisionResult } from '../services/approvals';
+import type { DecisionResult } from '../services/approvals';
 import { timeAgo } from '../lib/dates';
 import type { Approval } from '../store/types';
+
+/** baixado só quando a pessoa aprova ou recusa (o início do app não precisa disso para abrir) */
+const decide = async (a: Approval, sim: boolean) => (await import('../services/approvals')).decide(a, sim);
 
 export function ApprovalCard({ a, onDone }: { a: Approval; onDone?: (r: DecisionResult) => void }) {
   const [busy, setBusy] = useState(false);

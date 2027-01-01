@@ -1,5 +1,6 @@
 // Painel da revenda: cada cliente recebe um link para instalar o app com só os agentes contratados.
 // O cliente usa a chave do Claude do SEU servidor (o gasto aparece aqui) e conecta o WhatsApp/Instagram dele.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { LigarMapa } from './clientes/LigarMapa';
 import { FaltaLigar, LigarAnuncios, quantasFaltam, type Ligacoes } from './clientes/LigarAnuncios';
 import { LigarMeta } from './clientes/LigarMeta';
@@ -128,7 +129,7 @@ function LigarInteligencia({ demo, ondeChave, copiar, onLigada }: { demo: boolea
       await ligarChave(k);
       if (demo) { try { localStorage.setItem(CHAVE, k); } catch { /* sem espaço */ } }
       setChave(''); toast.ok('Inteligência ligada para todos os clientes!'); onLigada();
-    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); }
   };
   return (
     <details className="cerebro muse"><summary><span aria-hidden><Ic e="🧠" /></span><span className="grow"><b>Falta só a sua chave do Claude</b><small>Com ela, tudo pensa de verdade. É uma vez só</small></span></summary><div>
@@ -159,11 +160,11 @@ function LigarMuse({ onLigado }: { onLigado: () => void }) {
       const r = await cApi<Muse & { ok: boolean; imagem?: { mime: string; data: string } }>('/api/muse/testar', { method: 'POST' });
       setM(r);
       if (r.ok && r.imagem) { setImg(`data:${r.imagem.mime};base64,${r.imagem.data}`); toast.ok('O Muse está funcionando!'); onLigado(); } else setMsg('A chave está certa. Falta só o cartão na sua conta da Meta.');
-    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); }
   };
   const guardar = async () => {
     const k = chave.trim(); setBusy(true); setMsg('');
-    try { await cApi('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { MUSE_API_KEY: k } }) }); setChave(''); await testar(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); }
+    try { await cApi('/api/credenciais', { method: 'PUT', body: JSON.stringify({ valores: { MUSE_API_KEY: k } }) }); setChave(''); await testar(); } catch (e) { setMsg(erroClaro(e)); setBusy(false); }
   };
   if (!m) return null;
   return (
@@ -203,7 +204,7 @@ function LigarGoogle({ demo, ondeChave, copiar }: { demo: boolean; ondeChave?: s
       await mandar(v); await cApi('/api/google/testar', { method: 'POST' });
       if (demo) { try { localStorage.setItem(GOOGLE, JSON.stringify(v)); } catch { /* sem espaço */ } }
       setG(await cApi('/api/google')); setOk(true); setId(''); setChave(''); toast.ok('Envio automático ligado para todos os clientes!');
-    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); }
   };
   if (!g) return null;
   const abrir = (href: string, t: string) => <a href={href} target="_blank" rel="noreferrer">{t}</a>;
@@ -253,7 +254,7 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
   const [usMais, setUsMais] = useState('5');
   const abrirEdicao = (c: Cliente) => { setEditar({ ...c }); setUsEd(c.custoUS ? String(c.custoUS).replace('.', ',') : ''); };
   const darMais = async (c: Cliente, valor: number) => {
-    try { if (demo) await carregar(); await cApi(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: valor }) }); await carregar(); setMais(null); if (valor) { toast.ok(`${c.nome} recebeu mais ${numero(creditosDoCliente(valor, c.margem))} créditos.`); } } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+    try { if (demo) await carregar(); await cApi(`/api/clientes/${c.id}/creditos`, { method: 'POST', body: JSON.stringify({ us: valor }) }); await carregar(); setMais(null); if (valor) { toast.ok(`${c.nome} recebeu mais ${numero(creditosDoCliente(valor, c.margem))} créditos.`); } } catch (e) { toast.err(erroClaro(e)); }
   };
   const [editar, setEditar] = useState<Cliente | null>(null);
   const [qr, setQr] = useState<Cliente | null>(null);
@@ -276,7 +277,7 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
       setDemo(!!r.demo);
       setLista(r.clientes); setInfo({ ligacoes: r.ligacoes, ia: r.ia, publico: r.publico, ondeChave: r.ondeChave, ondeSite: r.ondeSite, host: r.host, venda: r.venda, servidor: r.servidor }); setErro('');
       const t0 = performance.now(); void cApi('/api/health').then(() => setViagem(performance.now() - t0)).catch(() => undefined); }
-    catch (e) { setErro(e instanceof Error ? e.message : String(e)); setLista([]); }
+    catch (e) { setErro(erroClaro(e)); setLista([]); }
   };
   useEffect(() => {
     if (!connectorConf()) return;
@@ -304,17 +305,17 @@ export function ClientesPage({ aba = 'inicio', nova = false }: { aba?: AbaPainel
       await carregar();
       setQr(c);
      
-    } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(false); }
   };
   const salvar = async (c: Cliente, p: Partial<Pick<Cliente, 'agentes' | 'ativo' | 'nome' | 'telefone' | 'custoUS' | 'margem' | 'ferramentas'>>, ok = 'Salvo. Já vale no app do cliente.'): Promise<boolean> => {
     try {
       if (demo) await carregar(); // se o servidor grátis dormiu, os clientes voltam antes de mudar
       await cApi(`/api/clientes/${c.id}`, { method: 'PUT', body: JSON.stringify(p) }); await carregar(); toast.ok(ok); return true;
-    } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); return false; }
+    } catch (e) { toast.err(erroClaro(e)); return false; }
   };
   const senhaNova = async (c: Cliente) => {
     if (!await confirmDialog('Gerar uma senha nova? A antiga para de funcionar e os aparelhos pedem para entrar de novo. Os dados continuam.')) return;
-    try { if (demo) await carregar(); const x = await cApi<Cliente>(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); setQr(x); toast.ok('Senha nova pronta. Envie para o cliente.'); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); }
+    try { if (demo) await carregar(); const x = await cApi<Cliente>(`/api/clientes/${c.id}/nova-senha`, { method: 'POST' }); await carregar(); setQr(x); toast.ok('Senha nova pronta. Envie para o cliente.'); } catch (e) { toast.err(erroClaro(e)); }
   };
   const copiar = async (t: string, ok = 'Link copiado.') => { try { await copiarTexto(t); toast.ok(ok); } catch { toast.err('Não consegui copiar: selecione e copie à mão.'); } };
 

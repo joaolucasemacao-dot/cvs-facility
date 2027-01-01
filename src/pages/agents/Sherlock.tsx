@@ -239,7 +239,7 @@ export function SherlockPage() {
                         <div className="row between"><b className="small ellipsis" style={{ cursor: 'pointer' }} onClick={() => setViewCand(c)}>{c.name}</b>{c.score !== undefined && <span className={cls('chip', c.score >= 75 ? 'good' : c.score >= 50 ? 'warn' : 'bad')}>{c.score}</span>}</div>
                         <div className="xsmall muted">{c.source}</div>
                         <div className="row mt8" style={{ gap: 4 }}>
-                          <button className="btn soft sm" style={{ height: 28, padding: '0 10px', fontSize: 12 }} disabled={!!busy} onClick={() => screen(c)}>{busy === c.id ? <Espera id="triagem" segundos={12} texto="Lendo" curto /> : <><ScanSearch size={12} /> Triagem</>}</button>
+                          <button className="btn soft sm" style={{ height: 36, padding: '0 12px', fontSize: 13 }} disabled={!!busy} onClick={() => screen(c)}>{busy === c.id ? <Espera id="triagem" segundos={12} texto="Lendo" curto /> : <><ScanSearch size={12} /> Triagem</>}</button>
                           <select className="select" style={{ height: 28, fontSize: 12, padding: '0 8px' }} value={c.stage} onChange={(e) => updateCandidate(c.id, { stage: e.target.value as CandidateStage })}>{STAGES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
                         </div>
                       </div>

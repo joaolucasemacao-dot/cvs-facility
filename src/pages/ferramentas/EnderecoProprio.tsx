@@ -1,4 +1,5 @@
 // O endereço próprio do site (exemplo.com.br): escolher, pagar por Pix e acompanhar. Quem compra e liga é a revenda, pelo painel dela.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { Ic } from '../../components/Ic';
 import { copiarTexto } from '../../lib/copiar';
 import { useEffect, useState } from 'react';
@@ -15,7 +16,7 @@ const sugerir = (n: string) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowe
 export function EnderecoProprio({ sit, nome, noAr, onSit, onClose }: { sit: SituacaoSite; nome: string; noAr: boolean; onSit: (s: SituacaoSite) => void; onClose: () => void }) {
   const d = sit.dominio, [q, setQ] = useState(sugerir(nome)), [r, setR] = useState<BuscaDominio | null>(null), [busy, setBusy] = useState<'' | 'procura' | 'pede'>(''), [qr, setQr] = useState('');
   useEffect(() => { if (d?.pix) void QRCode.toDataURL(d.pix, { margin: 1, width: 460 }).then(setQr); }, [d?.pix]);
-  const fazer = async (o: 'procura' | 'pede', f: () => Promise<void>) => { setBusy(o); try { await f(); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(''); } };
+  const fazer = async (o: 'procura' | 'pede', f: () => Promise<void>) => { setBusy(o); try { await f(); } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(''); } };
   const procurar = (n = q) => fazer('procura', async () => { setQ(n.replace(/\.com\.br$/, '')); setR(null); setR(await api.procurar(n)); });
   const pedir = (n: string) => fazer('pede', async () => { onSit(await api.pedir(n)); setR(null); });
   if (d) {

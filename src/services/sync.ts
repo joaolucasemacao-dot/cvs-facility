@@ -1,3 +1,4 @@
+import { erroClaro } from '../lib/erroClaro.ts';
 import { chave } from '../lib/espaco';
 // Sincronização entre aparelhos pelo CVS Connector.
 // Puxa ao abrir, ao voltar para o app e a cada 20 s; envia 1,5 s depois de cada mudança.
@@ -87,7 +88,7 @@ async function cycle(): Promise<void> {
     useSync.setState({ state: 'ok', lastAt: new Date().toISOString(), message: '' });
   } catch (e) {
     const offline = !navigator.onLine || (e as { status?: number }).status === 0;
-    useSync.setState({ state: offline ? 'offline' : 'erro', message: e instanceof Error ? e.message : String(e) });
+    useSync.setState({ state: offline ? 'offline' : 'erro', message: erroClaro(e) });
   }
 }
 

@@ -1,3 +1,4 @@
+import { erroClaro } from './erroClaro.ts';
 import { gen, trocouGenero } from './nomes';
 // Vozes dos agentes. Três motores, sempre com a mesma interface (e a mesma voz de cada agente nos dois primeiros):
 // 1) Kokoro pelo serviço de voz (computador 127.0.0.1:8880, só quando o app roda no computador, ou o servidor CVS Connector /api/voz).
@@ -202,7 +203,7 @@ export async function falar(agent: AgentId, texto: string, chave: string, opts: 
         ultimoMotor = { motor: { tipo: 'claude' }, em: Date.now() };
         return falar(agent, texto, chave, opts);
       }
-      return opts.auto ? null : `Não consegui gerar a voz: ${(e as Error).message}`;
+      return opts.auto ? null : `Não consegui gerar a voz: ${erroClaro(e)}`;
     } finally {
       if (usePlayer.getState().chave === chave) { navegadorFalando = false; usePlayer.setState({ estado: 'parado', chave: null, agente: null }); }
     }
@@ -248,8 +249,8 @@ export async function falar(agent: AgentId, texto: string, chave: string, opts: 
     } catch (e) {
       if ((e as Error).name === 'AbortError') return null;
       ultimoMotor = null;
-      usePlayer.setState({ estado: 'parado', chave: null, agente: null, erro: (e as Error).message });
-      return `Não consegui gerar a voz: ${(e as Error).message}`;
+      usePlayer.setState({ estado: 'parado', chave: null, agente: null, erro: erroClaro(e) });
+      return `Não consegui gerar a voz: ${erroClaro(e)}`;
     } finally {
       controle = null;
     }

@@ -1,4 +1,5 @@
 // O carrossel pronto na tela: passa com o dedo, copia o texto e leva para o Instagram. E a conta de anúncios.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { copiarTexto } from '../lib/copiar';
 import { useState } from 'react';
 import { Copy, ExternalLink, Share2 } from 'lucide-react';
@@ -24,7 +25,7 @@ export function LigarAnuncios({ onPronto, onClose, revenda }: { onPronto: (token
       if (x.ligado && (x.pagina || revenda)) { toast.ok('Conta de anúncios ligada!'); onPronto(token.trim(), conta); return; }
       if (!r && !x.paginas.length && !revenda) return setErro('A chave não tem nenhuma Página do Facebook. Dê acesso à Página para o usuário da chave.');
       setR(x); if (x.contas.length === 1) setConta(x.contas[0].id); if (x.paginas.length === 1) setPagina(x.paginas[0].id);
-    } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { setErro(erroClaro(e)); } finally { setBusy(false); }
   };
   const lista = (titulo: string, l: Escolha[], v: string, set: (x: string) => void) => l.length > 1 && <div className="field"><span>{titulo}</span><div className="fe-chips coluna">{l.slice(0, 40).map((x) => <button type="button" key={x.id} aria-pressed={v === x.id} className={v === x.id ? 'sim' : ''} onClick={() => set(x.id)}>{x.nome}</button>)}</div></div>;
   return (

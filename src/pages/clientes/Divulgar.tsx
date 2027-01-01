@@ -1,4 +1,5 @@
 // Divulgação dos clientes da revenda: um carrossel por empresa e anúncio para todas de uma vez, com o total na tela.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { Ic } from '../../components/Ic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Megaphone, Sparkles } from 'lucide-react';
@@ -22,7 +23,7 @@ export interface Empresa { id: string; nome: string; empresa: string; ativo: boo
 const dados = (c: Empresa): DadosCarrossel => ({ nome: c.empresa || c.nome, faz: c.perfil.faz, segmento: c.perfil.segmento, cidade: c.perfil.cidade, vende: c.perfil.vende });
 const opcoes = (c: Empresa) => ({ cores: paletaOk(c.perfil.cores) ? c.perfil.cores : null, handle: c.perfil.instagram });
 const guardarPerfil = (id: string, p: Partial<Pick<PerfilResumo, 'faz' | 'cidade' | 'uf' | 'pagina'>>) => cApi(`/api/clientes/${id}`, { method: 'PUT', body: JSON.stringify({ perfil: p }) });
-const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const msg = (e: unknown) => erroClaro(e);
 const tempoArte = () => (aiReady() ? 14 : 2);
 
 /** as ferramentas que o cliente vai ter, além dos agentes */

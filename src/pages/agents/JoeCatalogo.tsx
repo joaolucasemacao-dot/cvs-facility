@@ -1,4 +1,5 @@
 // Joe: catálogo de produtos com fotos, comentários do Instagram e onde o Joe atende sozinho.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { Espera } from '../../components/Espera';
 import { n } from '../../lib/nomes';
 import { useEffect, useRef, useState } from 'react';
@@ -55,7 +56,7 @@ export function EditarProduto({ inicial, onClose }: { inicial: Produto; onClose:
       }
       if (files.length > espaco) toast.info(`Entraram ${espaco} foto(s): o limite é ${MAX_FOTOS} por produto.`);
     } catch (e) {
-      toast.err(e instanceof Error ? e.message : String(e));
+      toast.err(erroClaro(e));
     } finally {
       setSubindo(false);
       if (input.current) input.current.value = '';
@@ -214,7 +215,7 @@ function ItemComentario({ c }: { c: ComentarioIG }) {
       useApp.setState((s) => ({ comentarios: s.comentarios.map((x) => (x.id === c.id ? { ...x, status: 'respondido' as const, resposta: t, erro: undefined } : x)) }));
       toast.ok('Resposta publicada no Instagram.');
       setAberto(false);
-    } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(false); }
   };
   const st = STATUS[c.status];
   return (

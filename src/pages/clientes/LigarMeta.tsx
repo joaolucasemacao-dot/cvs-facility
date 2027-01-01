@@ -1,4 +1,5 @@
 // Ligações da revenda: a chave da Biblioteca de Anúncios da Meta, que faz o Espião buscar sozinho em todos os clientes.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { useEffect, useState } from 'react';
 import { Espera } from '../../components/Espera';
 import { Ic } from '../../components/Ic';
@@ -23,7 +24,7 @@ export function LigarMeta({ demo, ondeChave, copiar }: { demo: boolean; ondeChav
       const r = await mandar({ token: token.trim(), appId: app.trim(), segredo: segredo.trim() });
       if (r.guardar) try { localStorage.setItem(GUARDA, r.guardar); } catch { /* sem espaço */ }
       setS(r); setToken(''); setSegredo(''); setTrocar(false); toast.ok(r.dias ? `Ligado por ${r.dias} dias para todos os clientes!` : 'Ligado para todos os clientes!');
-    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    } catch (e) { setMsg(erroClaro(e)); } finally { setBusy(false); }
   };
   if (!s) return null;
   const abrir = (href: string, t: string) => <a href={href} target="_blank" rel="noreferrer">{t}</a>;

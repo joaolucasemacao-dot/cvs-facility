@@ -1,8 +1,5 @@
 // Compositor da Jesse: monta a peça final no próprio aparelho (canvas), com a tipografia desenhada por código
 // — assim o texto sai sempre correto, com acentos, mesmo quando a imagem vem de um gerador que erra letras.
-import '@fontsource/inter/latin-400.css';
-import '@fontsource/inter/latin-600.css';
-import '@fontsource/inter/latin-800.css';
 import '@fontsource/playfair-display/latin-500.css';
 import '@fontsource/playfair-display/latin-700.css';
 import '@fontsource/playfair-display/latin-500-italic.css';

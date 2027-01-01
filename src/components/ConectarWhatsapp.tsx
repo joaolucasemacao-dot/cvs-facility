@@ -1,5 +1,6 @@
 // Conectar o WhatsApp como um caminho: uma parada por vez, o Joe anda junto e cada parada acende quando fica pronta.
 // A pessoa só cola dois códigos (token e chave secreta). O servidor faz o resto na API oficial da Meta.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { Ic } from './Ic';
 import { copiarTexto } from '../lib/copiar';
 import { Espera } from './Espera';
@@ -27,7 +28,7 @@ const PARADAS = [
   { emoji: '🚀', nome: 'Publicar' },
   { emoji: '👋', nome: 'O oi' },
 ];
-const msgErro = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const msgErro = (e: unknown) => erroClaro(e);
 const copiar = async (t: string) => { try { await copiarTexto(t); toast.ok('Copiado.'); } catch { toast.err('Segure o dedo no texto e copie.'); } };
 
 /** Um passinho dentro da parada: o que fazer e o que procurar na tela da Meta. */

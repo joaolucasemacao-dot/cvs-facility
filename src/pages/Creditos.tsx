@@ -1,4 +1,5 @@
 // Créditos do cliente: quanto tem, em que gastou e o pedido de mais. O medidor pequeno fica no início.
+import { erroClaro } from '../lib/erroClaro.ts';
 import { Ic } from '../components/Ic';
 import { Espera } from '../components/Espera';
 import { useCallback, useEffect, useState } from 'react';
@@ -34,7 +35,7 @@ export function CreditosPage() {
   const n = nivelDe(s), maior = Math.max(1, ...gastos.map((g) => g.creditos));
   const enviar = async () => {
     setBusy(true);
-    try { const r = await cApi<{ saldo: Saldo }>('/api/creditos/pedir', { method: 'POST', body: JSON.stringify({ recado }) }); setS(r.saldo); setPedir(false); setRecado(''); toast.ok('Pedido enviado! Você recebe um aviso quando chegar.'); void refreshConnector(); } catch (e) { toast.err(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    try { const r = await cApi<{ saldo: Saldo }>('/api/creditos/pedir', { method: 'POST', body: JSON.stringify({ recado }) }); setS(r.saldo); setPedir(false); setRecado(''); toast.ok('Pedido enviado! Você recebe um aviso quando chegar.'); void refreshConnector(); } catch (e) { toast.err(erroClaro(e)); } finally { setBusy(false); }
   };
   return (
     <div className="page creditos">

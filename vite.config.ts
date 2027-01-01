@@ -12,7 +12,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/favicon.png', 'icons/apple-touch-icon.png', 'brand/*.svg', 'agents/sherlock-corpo.webp', 'sherlock/parado-olhar.webp'],
+      includeAssets: ['icons/favicon.png', 'icons/abrir.webp', 'icons/apple-touch-icon.png', 'brand/*.svg', 'agents/sherlock-corpo.webp', 'sherlock/parado-olhar.webp'],
       manifest: {
         name: 'CVS Facility',
         short_name: 'CVS Facility',

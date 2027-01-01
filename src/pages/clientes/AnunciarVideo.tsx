@@ -1,4 +1,5 @@
 // O vídeo aprovado vira anúncio: cidade, Página, valor e pronto. O total aparece antes, e nada vai ao ar sem ele.
+import { erroClaro } from '../../lib/erroClaro.ts';
 import { useEffect, useState } from 'react';
 import { Megaphone } from 'lucide-react';
 import { EscolherVerba } from '../../components/Anuncio';
@@ -13,7 +14,7 @@ import { cApi } from '../../services/connector';
 import { quadroDoVideo } from '../../services/videos';
 import type { Pedido } from './Pedidos';
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const msg = (e: unknown) => erroClaro(e);
 const inteira = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$/, '')}`);
 export function AnunciarVideo({ v, url, onClose, onNoAr }: { v: Pedido; url: string; onClose: () => void; onNoAr: () => void }) {
   const an = useAnuncios(), t = v.trabalho, quem = t.empresa || v.nome;
