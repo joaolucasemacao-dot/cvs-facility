@@ -7,7 +7,8 @@ import { registerPush, resumoDoDia } from './push.ts';
 // Monta o servidor: rotas de cada parte + arquivos do app.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type Config, calendarSecret, features } from './config.ts';
-import { type DB, writeLog } from './db.ts';
+import { type DB, epocaDe, writeLog } from './db.ts';
+import { copiarHoje, copiei, vezDaCopia } from './copia.ts';
 import { HttpError, Router, authOk, cors, readJson, readRaw, send, serveStatic, type Ctx } from './http.ts';
 import { putState, readState, type Doc } from './state.ts';
 import { registerNfse } from './nfse.ts';
@@ -83,16 +84,18 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
   router.add('GET', '/api/sync', ({ res, url }) => {
     const st = readState(db);
     const since = Number(url.searchParams.get('since') ?? '-1');
-    if (since === st.version) return send(res, 200, { version: st.version, unchanged: true });
-    send(res, 200, st);
+    const epoca = epocaDe(db), dele = url.searchParams.get('epoca');
+    if (since === st.version && (!dele || dele === epoca)) return send(res, 200, { version: st.version, epoca, unchanged: true });
+    send(res, 200, { ...st, epoca });
   });
 
   router.add('PUT', '/api/sync', async ({ req, res }) => {
-    const body = await readJson<{ baseVersion?: number; data?: Doc }>(req, 25 * 1024 * 1024);
+    const body = await readJson<{ baseVersion?: number; epoca?: string; data?: Doc }>(req, 25 * 1024 * 1024), epoca = epocaDe(db);
     if (typeof body.baseVersion !== 'number' || !body.data || typeof body.data !== 'object') throw new HttpError(400, 'Envie baseVersion e data.');
+    if (body.epoca && body.epoca !== epoca) return send(res, 409, { conflict: true, epoca, ...readState(db) });
     const r = putState(db, body.baseVersion, arrumar(body.data));
-    if (!r.ok) return send(res, 409, { conflict: true, ...r.current });
-    send(res, 200, { version: r.version, updatedAt: r.updatedAt });
+    if (!r.ok) return send(res, 409, { conflict: true, epoca, ...r.current });
+    send(res, 200, { version: r.version, updatedAt: r.updatedAt, epoca });
   });
 
   // o que o dono fala no app vira texto aqui, quando há chave do Google
@@ -250,11 +253,19 @@ function criarApp(config: Config, db: DB, opts: { fetch?: Fetch } = {}) {
     }
   }
 
+  const caiu = (e: unknown) => { try { writeLog(db, 'erro', `Tarefa de fundo: ${(e as Error)?.message ?? e}`); } catch { /* arquivo indisponível */ } };
+  let semEspaco = false;
+  const copiar = () => {
+    if (!vezDaCopia()) return; // uma empresa por vez: o servidor não para
+    try { const r = copiarHoje(db, config.dataDir); if (r === 'feita') copiei(); else if (r === 'sem-espaco' && !semEspaco) { semEspaco = true; writeLog(db, 'erro', 'Sem espaço no disco para a cópia de segurança.'); } }
+    catch (e) { copiei(); throw new Error(`cópia de segurança não saiu: ${(e as Error).message}`); }
+  };
   const tarefas = () => {
-    void instagram.tick(); instagramDm.limpar(); void resumoDoDia(deps); void atendimento.retomarParados();
-    whatsapp.esvaziarFila(); atendimento.retomarPendentes(); whatsapp.conexao.vigiar();
-    void prospeccao.tique(); void atendimento.pedirAvaliacoes(); void rotinas.tique();
-    arquivar(); notas.tique(); clientes?.tarefas();
+    // cada tarefa por si: uma que falhe não impede as outras
+    const cada = [() => instagram.tick(), () => instagramDm.limpar(), () => resumoDoDia(deps), () => atendimento.retomarParados(),
+      () => whatsapp.esvaziarFila(), () => atendimento.retomarPendentes(), () => whatsapp.conexao.vigiar(),
+      () => prospeccao.tique(), () => atendimento.pedirAvaliacoes(), () => rotinas.tique(), () => arquivar(), () => notas.tique(), copiar, () => clientes?.tarefas()];
+    for (const t of cada) { try { void Promise.resolve(t()).catch(caiu); } catch (e) { caiu(e); } }
   };
   return { handle, videos, site: loja.servir, deps, router, whatsapp, instagram, instagramDm, atendimento, clientes, rotinas, tarefas, tiqueProspeccao: prospeccao.tique, avisarDono: (t: string, c: string, rota = '#/creditos') => { void notificar(deps, t, c, rota); } };
 }

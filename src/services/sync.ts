@@ -19,7 +19,7 @@ const LOCAL_ONLY = new Set(['integrations', 'settings']);
 export interface SyncStatus { state: 'desligado' | 'sincronizando' | 'ok' | 'offline' | 'erro'; lastAt: string | null; message: string }
 export const useSync = create<SyncStatus>(() => ({ state: 'desligado', lastAt: null, message: '' }));
 
-interface Meta { version: number; base: Rec | null; url: string }
+interface Meta { version: number; base: Rec | null; url: string; epoca?: string }
 const readMeta = async (): Promise<Meta> => { try { return JSON.parse((await ler(META_KEY)) || '') as Meta; } catch { return { version: 0, base: null, url: '' }; } };
 // sem espaço: esquece a base, em vez de misturar com uma velha
 const writeMeta = async (m: Meta) => { if (!(await gravar(META_KEY, JSON.stringify(m)))) await apagar(META_KEY); };
@@ -64,25 +64,28 @@ async function cycle(): Promise<void> {
   useSync.setState({ state: 'sincronizando' });
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
-      const remote = await cApi<{ version: number; data?: Rec | null; unchanged?: boolean }>(`/api/sync?since=${meta.version}`);
+      const remote = await cApi<{ version: number; data?: Rec | null; unchanged?: boolean; epoca?: string }>(`/api/sync?since=${meta.version}&epoca=${meta.epoca ?? ''}`);
+      // o servidor voltou de uma cópia (ou nasceu de novo): o que falta lá não foi apagado. Soma tudo e manda de novo, com as fotos
+      const voltou = meta.version > 0 && ((!!meta.epoca && !!remote.epoca && remote.epoca !== meta.epoca) || remote.version < meta.version);
       dirty = false; // a partir daqui, qualquer mudança feita durante o envio pede mais uma volta
       const local = extractDoc();
       let target = local;
-      if (!remote.unchanged && remote.version !== meta.version) {
+      if (!remote.unchanged && (voltou || remote.version !== meta.version)) {
         // servidor tem novidade: mescla com o que mudou aqui
         // sem base em comum (aparelho novo/reconectado): o servidor vale nos campos simples e as listas se somam
-        target = !remote.data ? local : meta.base ? mergeDocs(local, remote.data, meta.base) : mergeDocs(remote.data, local, null);
+        target = !remote.data ? local : voltou ? mergeDocs(local, remote.data, null) : meta.base ? mergeDocs(local, remote.data, meta.base) : mergeDocs(remote.data, local, null);
         target = arrumar(target, PADROES); // item estragado é consertado aqui e volta certo para o servidor
         if (!same(target, local)) applyDoc(target);
-        meta = { version: remote.version, base: remote.data ?? null, url: conf.url };
+        meta = { version: remote.version, base: remote.data ?? null, url: conf.url, epoca: remote.epoca };
         await writeMeta(meta);
+        if (voltou) queueBlobs(await localBlobKeys());
       }
       if (meta.base && same(target, meta.base)) break; // nada a enviar
       // acesso só de consulta: recebe as novidades, mas nunca envia alterações
       if (meuPapel() === 'consulta') break;
-      const put = await cApi<{ version: number; conflict?: boolean; data?: Rec }>('/api/sync', { method: 'PUT', ...(await apertar(JSON.stringify({ baseVersion: meta.version, data: target }))) });
+      const put = await cApi<{ version: number; conflict?: boolean; data?: Rec; epoca?: string }>('/api/sync', { method: 'PUT', ...(await apertar(JSON.stringify({ baseVersion: meta.version, epoca: meta.epoca, data: target }))) });
       if (put.conflict) continue; // outro aparelho gravou no meio: puxa e mescla de novo
-      meta = { version: put.version, base: target, url: conf.url };
+      meta = { version: put.version, base: target, url: conf.url, epoca: put.epoca ?? meta.epoca };
       await writeMeta(meta);
       break;
     }

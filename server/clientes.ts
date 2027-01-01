@@ -519,7 +519,7 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
       for (const [id, a] of abertos) {
         const l = linha(id);
         if (!l?.ativo) continue; // suspenso: nada roda (nem posts agendados, nem avisos)
-        a.tarefas();
+        try { a.tarefas(); } catch (e) { log('erro', `${l.nome}: ${(e as Error).message}`); continue; }
         // créditos do mês: avisa a revenda e o cliente em 80% e quando acabam (uma vez cada)
         const s = saldo(a.config, a.db);
         if (!s) continue;
@@ -533,6 +533,10 @@ export function registrarClientes(router: Router, principal: Config, db: DB, fet
         }
       }
     },
-    abrirTodos: () => { for (const l of db.prepare('SELECT * FROM clientes WHERE ativo = 1').all() as unknown as Linha[]) abrir(l); },
+    abrirTodos: () => {
+      for (const l of db.prepare('SELECT * FROM clientes WHERE ativo = 1').all() as unknown as Linha[]) {
+        try { abrir(l); } catch (e) { log('erro', `Não consegui abrir ${l.nome}: ${(e as Error).message}`); } // um cliente com problema nunca derruba os outros
+      }
+    },
   };
 }

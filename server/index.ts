@@ -33,6 +33,7 @@ server.listen(config.port, () => {
 });
 
 app.clientes?.abrirTodos(); // espaços dos clientes já ligados (publicações agendadas rodam mesmo sem acesso)
+setTimeout(() => app.tarefas(), 1500).unref(); // o que ficou pela metade (notas, mensagens, posts) continua logo
 const timer = setInterval(() => { app.tarefas(); }, 30_000);
 
 function shutdown() {
