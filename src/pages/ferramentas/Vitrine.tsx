@@ -79,7 +79,7 @@ export function VitrinePage() {
         {!company.segment && <Field label="O que vocês fazem?"><input className="input grande" maxLength={60} value={oque} onChange={(e) => setOque(e.target.value)} placeholder="Ex.: pizzaria, salão, advocacia" /></Field>}
         <Field label="Seu WhatsApp"><input className="input grande" type="tel" inputMode="tel" maxLength={20} value={company.phone} onChange={(e) => setCompany({ phone: e.target.value })} placeholder="DDD + número" /></Field>
       </div>
-      <PorFotos />
+      <PorFotos ramo={oque} />
       <div className="pr-pe fixo"><button className={cls('btn primary verde grande', nFotos < MIN_FOTOS && 'desligado-leve')} onClick={() => void criar()}><Sparkles size={19} /> {nFotos < MIN_FOTOS ? `${MIN_FOTOS - nFotos === 1 ? 'Falta 1 foto' : `Faltam ${MIN_FOTOS - nFotos} fotos`}` : 'Criar meu site'}</button></div>
     </div>
   );
@@ -126,7 +126,7 @@ function useMandarFotos(depois: (chaves: string[]) => void) {
   }} />;
   return { campo, busy, abrir: () => arq.current?.click() };
 }
-function PorFotos() {
+function PorFotos({ ramo }: { ramo: string }) {
   const c = useApp((s) => s.company), prod = useApp((s) => s.produtos), todas = useMemo(() => fotosDisponiveis(dadosAgora()), [c, prod]), [achar, setAchar] = useState(false), f = useMandarFotos((k) => porFotos(k)); // eslint-disable-line react-hooks/exhaustive-deps
   const minhas = new Set(c.fotos ?? []), vazios = Math.max(0, MIN_FOTOS - todas.length), tirar = (k: string) => useApp.getState().setCompany({ fotos: (c.fotos ?? []).filter((x) => x !== k) });
   return (
@@ -136,7 +136,7 @@ function PorFotos() {
       {f.campo}<button type="button" className="btn soft grande" disabled={f.busy} onClick={f.abrir}>{f.busy ? <Espera id="fotos-site" segundos={2} texto="Guardando" curto /> : <><ImagePlus size={19} /> Colocar as minhas</>}</button>
       <button type="button" className="btn soft grande" disabled={f.busy} onClick={() => setAchar(true)}><Search size={18} /> Achar fotos para mim</button>
       <small className="fe-nota">Uma do lugar, uma de quem faz e uma do trabalho pronto. Foto sua sempre convence mais.</small>
-      {achar && <AcharFotos faltam={vazios} onClose={() => setAchar(false)} onPronto={(k) => { porFotos(k); setAchar(false); }} />}
+      {achar && <AcharFotos ramo={ramo} faltam={vazios} onClose={() => setAchar(false)} onPronto={(k) => { porFotos(k); setAchar(false); }} />}
     </div>
   );
 }
@@ -147,9 +147,9 @@ function Livre({ f, sim, on }: { f: FotoLivre; sim: boolean; on: () => void }) {
   return <button type="button" aria-pressed={sim} aria-label={f.titulo || 'Foto'} className={cls(sim && 'sim')} disabled={!u} onClick={on}>{u ? <img src={u} alt="" /> : <span className="st-espera" />}{sim && <em><Check size={14} /></em>}</button>;
 }
 /** banco de fotos livres: a Jesse procura pelo ramo, a pessoa só escolhe */
-function AcharFotos({ faltam, onClose, onPronto }: { faltam: number; onClose: () => void; onPronto: (k: string[]) => void }) {
+function AcharFotos({ ramo, faltam, onClose, onPronto }: { ramo?: string; faltam: number; onClose: () => void; onPronto: (k: string[]) => void }) {
   const [l, setL] = useState<FotoLivre[] | null>(null), [sim, setSim] = useState<string[]>([]), [erro, setErro] = useState(''), [q, setQ] = useState(''), [traz, setTraz] = useState(-1), vez = useRef(0);
-  const ir = useCallback(async (busca: string) => { const eu = ++vez.current; setL(null); setErro(''); setSim([]); try { const r = await acharFotos(busca); if (eu === vez.current) { setL(r); setSim(busca ? [] : r.slice(0, Math.max(faltam, 4)).map((x) => x.id)); } } catch (e) { if (eu === vez.current) { setL([]); setErro(e instanceof Error ? e.message : String(e)); } } }, [faltam]);
+  const ir = useCallback(async (busca: string) => { const eu = ++vez.current; setL(null); setErro(''); setSim([]); try { const r = await acharFotos(busca, ramo); if (eu === vez.current) { setL(r); setSim(busca ? [] : r.slice(0, Math.max(faltam, 4)).map((x) => x.id)); } } catch (e) { if (eu === vez.current) { setL([]); setErro(e instanceof Error ? e.message : String(e)); } } }, [faltam, ramo]);
   useEffect(() => { void ir(''); return () => { vez.current++; }; }, [ir]);
   const usar = async () => {
     const k: string[] = []; setTraz(0);

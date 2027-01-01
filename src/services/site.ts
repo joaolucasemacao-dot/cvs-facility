@@ -131,8 +131,8 @@ export interface FotoLivre { id: string; titulo: string; autor: string; pagina: 
 const comServidor = () => { const c = connectorConf(); return !!c && !/\.invalid$/.test(c.url); };
 const doAcervo = (id: string) => `./fotos-livres/${id}.webp`, ehAcervo = (id: string) => /^[0-9a-f]{12}$/.test(id);
 const cartoes = (ids: string[]): FotoLivre[] => ids.map((id) => ({ id, titulo: '', autor: '', pagina: '' }));
-export async function acharFotos(busca = ''): Promise<FotoLivre[]> {
-  const d = dadosAgora(), ramo = d.segmento || d.nome; let termos = busca ? termosDeFoto(busca, []) : termosDeFoto(ramo, d.produtos.slice(0, 3).map((p) => p.nome));
+export async function acharFotos(busca = '', dito = ''): Promise<FotoLivre[]> {
+  const d = dadosAgora(), ramo = dito || d.segmento || d.nome; let termos = busca ? termosDeFoto(busca, []) : termosDeFoto(ramo, d.produtos.slice(0, 3).map((p) => p.nome));
   const ja = acervoDe(termos[0]); if (ja.length) return cartoes(ja);
   try {
     if (!comServidor()) throw new Error('Aqui na demonstração eu só tenho as fotos dos ramos mais comuns. Tente pizza, dentista, barbearia ou roupa.');
